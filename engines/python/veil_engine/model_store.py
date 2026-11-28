@@ -8,7 +8,9 @@ import shutil
 import sqlite3
 import tempfile
 
+from veil_engine.catalog import canonical_entity
 from veil_engine.components import EngineError
+from veil_engine.labels import group_label
 from veil_engine.model_configuration import approved_targets
 from veil_engine.model_specs import HASH, adapter_metadata, artifact_path
 
@@ -31,9 +33,9 @@ class Store:
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.execute("PRAGMA trusted_schema = OFF")
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2):
+        if version not in (0, 1, 2, 3):
             raise EngineError("This model library uses a newer database schema.")
-        if version < 2:
+        if version < 3:
             self.db.executescript("""
                 BEGIN IMMEDIATE;
                 CREATE TABLE IF NOT EXISTS models (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -58,11 +60,45 @@ class Store:
                         # A pristine imported manifest contains publisher choices, not local approvals.
                         if model.get("generation", 0):
                             self.record_label_approvals(model["id"], approved_targets(model))
-                    self.db.execute("PRAGMA user_version = 2")
+                if self.db.execute("PRAGMA user_version").fetchone()[0] < 3:
+                    self.promote_categories()
+                    self.db.execute("PRAGMA user_version = 3")
                 self.db.commit()
             except BaseException:
                 self.db.rollback()
                 raise
+
+    def promote_categories(self):
+        for model in self.installed():
+            changed = False
+            for candidate in model.get("adapter_candidates", ()):
+                for key, value in candidate.get("label_map", {}).items():
+                    canonical_code = canonical_entity(value)
+                    changed |= canonical_code != value
+                    candidate["label_map"][key] = canonical_code
+            for spec in model["adapters"]:
+                token = spec.get("capability") == "span_detection"
+                for index, label in enumerate(spec.get("labels", ())):
+                    if label == "O":
+                        continue
+                    marker, code = group_label(label, token)
+                    canonical_code = canonical_entity(code)
+                    if canonical_code != code:
+                        spec["labels"][index] = f"{marker}-{canonical_code}" if token else canonical_code
+                        changed = True
+            if changed:
+                model["generation"] = model.get("generation", 0) + 1
+                self.db.execute("UPDATE models SET data = ? WHERE id = ?", (canonical(model), model["id"]))
+        approvals = self.db.execute("SELECT model_id, label_key, target FROM label_approvals").fetchall()
+        for model_id, key, target in approvals:
+            prefix, _, category = key.partition(":")
+            new_key = f"category:{canonical_entity(category)}" if prefix == "category" else key
+            new_target = canonical_entity(target)
+            if (key, target) != (new_key, new_target):
+                self.db.execute("INSERT OR IGNORE INTO label_approvals VALUES (?, ?, ?)",
+                                (model_id, new_key, new_target))
+                self.db.execute("DELETE FROM label_approvals WHERE model_id=? AND label_key=? AND target=?",
+                                (model_id, key, target))
 
     @contextmanager
     def write(self):

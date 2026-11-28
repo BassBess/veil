@@ -1052,3 +1052,45 @@ textarea:focus { background: white; }
 .label-reset-changes table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
 .label-reset-changes :is(th, td) { padding: 8px; border-bottom: 1px solid #d4e1ec; overflow-wrap: anywhere; }
 .label-reset-changes small { display: block; color: #526680; font-weight: normal; }
+
+.taxonomy-groups { display: grid; gap: 12px; margin-block: 12px; }
+.category-picker .taxonomy-groups { max-height: min(55vh, 480px); overflow-y: auto; padding: 4px; }
+.taxonomy-group { border: 1px solid #d4e0eb; border-radius: 5px; padding: 10px; }
+.taxonomy-group header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.taxonomy-group .category-group-toggle { min-height: 28px; padding: 2px 8px; font-size: 12px; }
+.taxonomy-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); gap: 6px; }
+.taxonomy-subtypes { margin: 5px 0 4px 10px; font-size: 12px; }
+.taxonomy-subtypes summary { cursor: pointer; }
+.taxonomy-subtype-list { display: grid; gap: 6px; padding-top: 5px; }
+.privacy-subtype { display: flex; align-items: baseline; gap: 6px; }
+
+.settings-tabs, .inference-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.settings-tabs { border-bottom: 1px solid #d5dfeb; margin-bottom: 22px; }
+.settings-tabs button, .inference-tabs button {
+  border: 1px solid transparent; background: transparent; color: #49647f; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 600; min-height: 38px;
+}
+.settings-tabs button { border-bottom: 3px solid transparent; padding: 8px 12px; }
+.settings-tabs button[aria-selected=true] { color: #163a5c; border-bottom-color: #315777; background: #f2f7fb; }
+.inference-tabs { margin-bottom: 16px; }
+.inference-tabs button { border-radius: 5px; padding: 5px 12px; border-color: #d5dfeb; }
+.inference-tabs button[aria-selected=true] { color: #163a5c; background: #eaf1f8; border-color: #a5bcd0; }
+.settings-tabs button:hover, .inference-tabs button:hover { background: #f2f7fb; color: #153f6c; }
+.settings-tabs button:focus-visible, .inference-tabs button:focus-visible,
+.settings-panel:focus-visible, .inference-panel:focus-visible { outline: 2px solid #315777; outline-offset: 2px; }
+.settings-panel h3 { color: #254762; margin-top: 22px; }
+.settings-panel .engine-panel { min-width: 0; }
+.settings-panel .run-metrics { overflow-x: auto; }
+.category-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.category-actions span { color: #334f6c; font-size: 13px; font-weight: 600; margin-right: auto; }
+.taxonomy-group .privacy-category:not(:has(:checked)) { background: #fff; border-style: dashed; color: #536981; }
+.privacy-subtype { border-radius: 4px; padding: 3px 5px; color: #536981; }
+.privacy-subtype:has(:checked) { background: #eaf1f8; color: #213f60; }
+.taxonomy-group input[type=checkbox] { accent-color: #315777; }
+.input-section .category-scope { margin: 8px 0 0; color: #4a6079; font-size: 13px; }
+.data-management { border-color: #e2c5c5; }
+.data-management h3 { margin-top: 0; }
+@media (max-width: 900px) {
+  .settings-view { padding: 18px; }
+  .settings-tabs button { padding-inline: 8px; }
+}

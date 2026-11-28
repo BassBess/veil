@@ -318,12 +318,8 @@ pub(super) fn insert_rules(
         .prepare("INSERT INTO detection_rules VALUES (?1,?2,?3,?4)")
         .vault()?;
     for (position, rule) in rules.iter().enumerate() {
-        stmt.execute(params![
-            project,
-            write_integer(position)?,
-            rule.phrase,
-            rule.entity_type
-        ])
+        let category = ensure_category(conn, &rule.entity_type)?;
+        stmt.execute(params![project, write_integer(position)?, rule.phrase, category])
         .vault()?;
     }
     Ok(())
@@ -357,6 +353,15 @@ fn mapping_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<SavedIdentity> {
     })
 }
 
+fn ensure_category<'a>(conn: &Connection, category: &'a str) -> Result<&'a str> {
+    let category = protection::canonical_category(category);
+    if crate::review::custom_entity(category) {
+        conn.execute("INSERT INTO pii_categories VALUES (?1, ?1) ON CONFLICT(code) DO NOTHING",
+                     [category]).vault()?;
+    }
+    Ok(category)
+}
+
 fn save_mapping(
     conn: &Connection,
     project: &str,
@@ -364,6 +369,7 @@ fn save_mapping(
     value: &str,
     source: &str,
 ) -> Result<SavedIdentity> {
+    let category = protection::canonical_category(category);
     let (original, normalized) = protection::mapping_value(category, value)?;
     if let Some(identity) = conn
         .query_row(
@@ -377,6 +383,7 @@ fn save_mapping(
     {
         return Ok(identity);
     }
+    ensure_category(conn, category)?;
     let prefix: String = conn
         .query_row(
             "SELECT token_prefix FROM pii_categories WHERE code=?1",

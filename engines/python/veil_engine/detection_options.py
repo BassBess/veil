@@ -2,6 +2,9 @@
 import re
 import unicodedata
 
+from veil_engine.catalog import canonical_entity
+from veil_engine.structured import FIELD, FIELD_LABELS, normalize
+
 
 def literal_matches(text, phrase):
     def word(char):
@@ -15,16 +18,20 @@ def literal_matches(text, phrase):
 
 
 def validate_options(options, categories):
-    options = options or {}
+    options = dict(options or {})
     for name in ("session_rules", "ignored_phrases", "required_context"):
         rules = options.get(name, [])
         if not isinstance(rules, list) or len(rules) > 200:
             raise ValueError("Use at most 200 rules of each type.")
+        cleaned = []
         for rule in rules:
-            if (not isinstance(rule, dict) or rule.get("entity_type") not in categories
+            if (not isinstance(rule, dict) or canonical_entity(rule.get("entity_type")) not in categories
                     or not isinstance(rule.get("phrase"), str) or not rule["phrase"].strip()
                     or len(rule["phrase"].encode("utf-8")) > 500):
                 raise ValueError("Rules need a valid category and a phrase of 1–500 UTF-8 bytes.")
+            cleaned.append({**rule, "entity_type": canonical_entity(rule["entity_type"])})
+        if name in options:
+            options[name] = cleaned
     return options
 
 
@@ -42,13 +49,16 @@ def filter_candidates(text, candidates, options):
     for rule in options.get("required_context", []):
         contexts.setdefault(rule["entity_type"], []).extend(literal_matches(text, rule["phrase"]))
     required_categories = {rule["entity_type"] for rule in options.get("required_context", [])}
+    label_offsets = {match.span(code) for match in FIELD.finditer(normalize(text))
+                     if match["separator"] for code in FIELD_LABELS if match[code] is not None}
     accepted, suppressed = [], []
     for item in candidates:
         reason = None
         if (item.get("source") != "custom phrase"
                 and item["entity_type"] in {"PERSON", "LOCATION", "ORGANIZATION"}
-                and item["text"].strip().casefold() in labels
-                and re.match(r"[ \t]*[:：]", text[item["end"]:])):
+                and ((item["start"], item["end"]) in label_offsets or (
+                    item["text"].strip().casefold() in labels
+                    and re.match(r"[ \t]*[:：]", text[item["end"]:item["end"] + 32])))):
             reason = "Field label, not an identity"
         elif item["text"].strip().casefold() in exclusions.get(item["entity_type"], set()):
             reason = "Ignored phrase"

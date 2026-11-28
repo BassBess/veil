@@ -18,10 +18,10 @@ class TaxonomyTests(unittest.TestCase):
                   "B-emailAddress", "I-e-mail", "B-ＺＩＰ code", "B-SURNAME", "B-LastName", "B-IPV6"]
         resolved, _ = resolve_labels(labels, Capability.DETECT, {})
         self.assertEqual(resolved, [
-            "O", "B-CUSTOM_CREDIT_CARD_CVV", "I-CUSTOM_CREDIT_CARD_CVV", "U-CUSTOM_CREDIT_CARD_CVV",
-            "B-CUSTOM_DRIVER_LICENSE", "B-CUSTOM_DRIVER_LICENSE", "B-IBAN_CODE", "I-IBAN_CODE",
+            "O", "B-CREDIT_CARD_CVV", "I-CREDIT_CARD_CVV", "U-CREDIT_CARD_CVV",
+            "B-DRIVER_LICENSE", "B-DRIVER_LICENSE", "B-IBAN_CODE", "I-IBAN_CODE",
             "B-EMAIL_ADDRESS", "I-EMAIL_ADDRESS", "B-POSTAL_CODE",
-            "B-CUSTOM_FAMILY_NAME", "B-CUSTOM_FAMILY_NAME", "B-IP_ADDRESS",
+            "B-FAMILY_NAME", "B-FAMILY_NAME", "B-IP_ADDRESS",
         ])
 
     def test_taxonomy_keeps_different_sensitive_categories_distinct(self):
@@ -87,7 +87,7 @@ class ApprovalTests(unittest.TestCase):
         reopened = Store(self.store.root)
         self.addCleanup(reopened.db.close)
         self.assertEqual(reopened.label_approvals(), {
-            "category:CUSTOM_CREDIT_CARD_CVV": "CUSTOM_PAYMENT_VERIFIER",
+            "category:CREDIT_CARD_CVV": "CUSTOM_PAYMENT_VERIFIER",
             "label:PRIVATE_BADGE": "CUSTOM_STAFF_BADGE",
         })
         second = self.install("second", ["O", "B-Credit Card CVV", "I-PRIVATE_BADGE"])
@@ -138,7 +138,11 @@ class ApprovalTests(unittest.TestCase):
         self.engine.profiles.activate(profile["id"])
         result = self.engine.dispatch({"action": "detect", "text": "😀 CVV: 483", "language": "en",
                                        "entities": ["CUSTOM_CREDIT_CARD_CVV"]})
-        self.assertEqual(result["detections"], [span("😀 CVV: 483", 7, 10, "CUSTOM_CREDIT_CARD_CVV", 0.9)])
+        self.assertEqual(len(result["detections"]), 1)
+        accepted = result["detections"][0]
+        self.assertEqual((accepted["entity_type"], accepted["start"], accepted["end"], accepted["text"]),
+                         ("CREDIT_CARD_CVV", 7, 10, "483"))
+        self.assertEqual(set(accepted["provenance"]), {step["component"] for step in detectors})
         self.assertEqual({metric["component"] for metric in self.engine.last_run["metrics"]
                           if metric["component"].startswith("model:") and metric["invocations"]},
                          {step["component"] for step in detectors})
@@ -165,9 +169,9 @@ class ApprovalTests(unittest.TestCase):
         preview = self.engine.dispatch({"action": "model_label_reset_preview", "id": model_id})
         self.assertTrue(preview["applicable"])
         self.assertEqual({row["label"]: (row["current"], row["recommended"]) for row in preview["changes"]}, {
-            "CVV": ("CUSTOM_OLD_CODE", "CUSTOM_CREDIT_CARD_CVV"),
+            "CVV": ("CUSTOM_OLD_CODE", "CREDIT_CARD_CVV"),
             "CREDIT_DEBIT_CARD": ("CUSTOM_CARD", "CREDIT_CARD"),
-            "DOB": ("DATE_TIME", "CUSTOM_DATE_OF_BIRTH"),
+            "DOB": ("DATE_TIME", "DATE_OF_BIRTH"),
             "ACCESS_ZONE": ("@ignore", "CUSTOM_ACCESS_ZONE"),
         })
         self.assertEqual(self.store.model(model_id), saved)
@@ -187,8 +191,8 @@ class ApprovalTests(unittest.TestCase):
         self.engine.dispatch({**confirm, "reset_token": latest["token"]})
         updated = self.store.model(model_id)
         self.assertEqual(updated["adapters"][0]["labels"],
-                         ["O", "B-CUSTOM_CREDIT_CARD_CVV", "B-CREDIT_CARD",
-                          "B-CUSTOM_DATE_OF_BIRTH", "B-DATE_TIME", "B-CUSTOM_ACCESS_ZONE"])
+                         ["O", "B-CREDIT_CARD_CVV", "B-CREDIT_CARD",
+                          "B-DATE_OF_BIRTH", "B-DATE_TIME", "B-CUSTOM_ACCESS_ZONE"])
         self.assertNotIn(model_id, self.engine.sessions.loaded)
         self.assertEqual(updated["files"], saved["files"])
         self.assertEqual(self.engine.profiles.get(profile["id"]), profile_before)
@@ -204,7 +208,7 @@ class ApprovalTests(unittest.TestCase):
         self.assertTrue(preview["applicable"])
         self.assertEqual(preview["changes"], [])
         self.engine.dispatch({"action": "model_label_reset", "id": draft["id"], "reset_token": preview["token"]})
-        self.assertEqual(self.store.model(draft["id"])["adapters"][0]["labels"], ["O", "B-CUSTOM_CREDIT_CARD_CVV"])
+        self.assertEqual(self.store.model(draft["id"])["adapters"][0]["labels"], ["O", "B-CREDIT_CARD_CVV"])
 
     def test_old_install_and_profile_survive_additive_migration(self):
         old = self.install("legacy", ["O", "B-DOB", "B-PrivateBadge"])
@@ -234,7 +238,7 @@ class ApprovalTests(unittest.TestCase):
         self.assertEqual(self.engine.profiles.get(profile["id"]), {key: value for key, value in profile.items() if key != "id"})
         self.assertEqual(reopened.label_approvals(), {"label:PRIVATE_BADGE": "CUSTOM_STAFF_BADGE"})
         dob = self.groups(old)["DOB"]
-        self.assertEqual((dob["target"], dob["suggested"]), ("DATE_TIME", "CUSTOM_DATE_OF_BIRTH"))
+        self.assertEqual((dob["target"], dob["suggested"]), ("DATE_TIME", "DATE_OF_BIRTH"))
         decisions = {"PRIVATEBADGE": "CUSTOM_STAFF_BADGE"}
         with self.assertRaisesRegex(EngineError, "active profile"):
             self.configure(old, decisions)
@@ -243,4 +247,29 @@ class ApprovalTests(unittest.TestCase):
         self.assertEqual(self.store.model(old["id"])["adapters"][0]["labels"][1], "B-DATE_TIME")
         decisions["DOB"] = dob["suggested"]
         self.configure(old, decisions)
-        self.assertEqual(self.store.model(old["id"])["adapters"][0]["labels"][1], "B-CUSTOM_DATE_OF_BIRTH")
+        self.assertEqual(self.store.model(old["id"])["adapters"][0]["labels"][1], "B-DATE_OF_BIRTH")
+
+
+    def test_schema_two_promotes_phase_one_labels_and_approvals_in_place(self):
+        installed = self.install("legacy spelling", ["O", "B-CVV", "I-PrivateBadge"])
+        self.configure(installed, {"PRIVATEBADGE": "CUSTOM_STAFF_BADGE"})
+        model = self.store.model(installed["id"])
+        candidate = model["adapter_candidates"][0]
+        candidate["label_map"]["CVV"] = "CUSTOM_CREDIT_CARD_CVV"
+        model["adapters"][0]["labels"][1] = "B-CUSTOM_CREDIT_CARD_CVV"
+        previous_generation = model["generation"]
+        self.store.db.execute("UPDATE models SET data=? WHERE id=?", (canonical(model), model["id"]))
+        self.store.db.execute("INSERT INTO label_approvals VALUES (?, ?, ?)", (
+            model["id"], "category:CUSTOM_CREDIT_CARD_CVV", "CUSTOM_CREDIT_CARD_CVV",
+        ))
+        self.store.db.execute("PRAGMA user_version=2")
+        before = {name: (self.store.models / model["id"] / name).read_bytes() for name in model["files"]}
+        reopened = Store(self.store.root)
+        self.addCleanup(reopened.db.close)
+        promoted = reopened.model(model["id"])
+        self.assertEqual(promoted["id"], model["id"])
+        self.assertEqual(promoted["generation"], previous_generation + 1)
+        self.assertEqual(promoted["adapter_candidates"][0]["labels"], candidate["labels"])
+        self.assertEqual(promoted["adapters"][0]["labels"], ["O", "B-CREDIT_CARD_CVV", "I-CUSTOM_STAFF_BADGE"])
+        self.assertEqual(reopened.label_approvals()["category:CREDIT_CARD_CVV"], "CREDIT_CARD_CVV")
+        self.assertEqual({name: (reopened.models / model["id"] / name).read_bytes() for name in model["files"]}, before)

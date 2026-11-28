@@ -2,7 +2,7 @@
 import argparse
 import subprocess
 import sys
-from veil_engine.languages import LANGUAGES, SPACY_MODELS, MODEL_DIR, ARABIC_PROCESSORS
+from veil_engine.languages import LANGUAGES, SPACY_MODELS, MODEL_DIR, ARABIC_PROCESSORS, require_arabic_runtime
 
 
 def main():
@@ -11,6 +11,10 @@ def main():
     args = parser.parse_args()
     for language in args.languages:
         if language == "ar":
+            try:
+                require_arabic_runtime()
+            except ValueError as error:
+                parser.exit(1, f"{error}\n")
             import stanza
             stanza.download("ar", model_dir=str(MODEL_DIR), processors=ARABIC_PROCESSORS, package=None)
         else:

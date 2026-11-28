@@ -242,38 +242,31 @@ pub fn delete_project(
 }
 
 pub(crate) fn identity_key(category: &str, value: &str) -> String {
-    match category {
-        "PERSON" | "LOCATION" | "ORGANIZATION" => value
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase(),
-        _ => value.trim().to_string(),
+    if CATEGORIES.iter().any(|entry| entry.code == category && entry.fold_identity) {
+        value.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    } else {
+        value.trim().to_string()
     }
 }
 
-pub(crate) const CATEGORY_PREFIXES: &[(&str, &str)] = &[
-    ("PERSON", "PERSON"),
-    ("EMAIL_ADDRESS", "EMAIL"),
-    ("PHONE_NUMBER", "PHONE"),
-    ("LOCATION", "LOCATION"),
-    ("ORGANIZATION", "ORG"),
-    ("STREET_ADDRESS", "ADDRESS"),
-    ("POSTAL_CODE", "POSTCODE"),
-    ("DATE_TIME", "DATE"),
-    ("CREDIT_CARD", "CARD"),
-    ("IBAN_CODE", "IBAN"),
-    ("IP_ADDRESS", "IP"),
-    ("URL", "URL"),
-    ("ID_NUMBER", "ID"),
-    ("INDIRECT_IDENTIFIER", "DETAIL"),
-];
+#[derive(Deserialize)]
+pub(crate) struct Category {
+    pub code: String,
+    pub prefix: String,
+    pub fold_identity: bool,
+}
+
+pub(crate) static CATEGORIES: std::sync::LazyLock<Vec<Category>> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../../engines/python/veil_engine/entities.json"))
+        .expect("valid bundled entity taxonomy")
+});
 
 pub(crate) fn category_prefix(category: &str) -> Option<&'static str> {
-    CATEGORY_PREFIXES
-        .iter()
-        .find(|(code, _)| *code == category)
-        .map(|(_, prefix)| *prefix)
+    CATEGORIES.iter().find(|entry| entry.code == category).map(|entry| entry.prefix.as_str())
+}
+
+pub(crate) fn canonical_category(category: &str) -> &str {
+    category.strip_prefix("CUSTOM_").filter(|code| category_prefix(code).is_some()).unwrap_or(category)
 }
 
 pub(crate) fn project_name_key(name: &str) -> Result<String, String> {
@@ -290,7 +283,7 @@ pub(crate) fn mapping_value<'a>(
     category: &str,
     value: &'a str,
 ) -> Result<(&'a str, String), String> {
-    if category_prefix(category).is_none() {
+    if category_prefix(category).is_none() && !crate::review::custom_entity(category) {
         return Err("Unsupported identity category".into());
     }
     identity_value(category, value)
@@ -387,13 +380,8 @@ pub(crate) fn approved_detections(
     detections: Vec<ReviewedEntity>,
     mode: &str,
 ) -> Result<Vec<ReviewedEntity>, String> {
-    let mapping = MappingMode::resolve(mode)?;
+    MappingMode::resolve(mode)?;
     let approved = crate::review::validate_spans(text, detections)?;
-    if matches!(mapping, MappingMode::Vault)
-        && approved.iter().any(|span| crate::review::custom_entity(&span.entity_type))
-    {
-        return Err("Custom categories are supported in anonymization only".into());
-    }
     if approved.is_empty() {
         return Err("Accept at least one detection before processing".into());
     }
@@ -440,8 +428,8 @@ impl SessionVault {
         original: &str,
         source: &str,
     ) -> Result<SavedIdentity, String> {
-        let prefix = category_prefix(category).ok_or("Unsupported identity category")?;
         let (original, normalized) = mapping_value(category, original)?;
+        let prefix = category_prefix(category).unwrap_or(category);
         let key = (category.to_string(), normalized);
         let index = self.identity_index.get_or_init(|| {
             let mut index = HashMap::new();
@@ -948,25 +936,27 @@ mod tests {
     }
 
     #[test]
-    fn custom_categories_use_document_tokens_and_are_rejected_by_the_vault() {
+    fn custom_categories_use_document_tokens_and_can_be_restored_from_the_vault() {
         let source = "α Ω-123 met Ω-123";
         let spans = vec![
             ReviewedEntity {
-                entity_type: "CUSTOM_ACCOUNT_ID".into(),
+                entity_type: "CUSTOM_CASE_TAG".into(),
                 ..entity("custom-1", "Ω-123", 2)
             },
             ReviewedEntity {
-                entity_type: "CUSTOM_ACCOUNT_ID".into(),
+                entity_type: "CUSTOM_CASE_TAG".into(),
                 ..entity("custom-2", "Ω-123", 12)
             },
         ];
         let mut vault = SessionVault::default();
         let record = vault.process(source.into(), spans.clone(), "anonymize").unwrap();
-        assert_eq!(record.text, "α CUSTOM_ACCOUNT_ID_001 met CUSTOM_ACCOUNT_ID_001");
-        assert!(matches!(vault.process(source.into(), spans, "pseudonymize"),
-            Err(message) if message.contains("anonymization only")));
+        assert_eq!(record.text, "α CUSTOM_CASE_TAG_001 met CUSTOM_CASE_TAG_001");
         assert!(vault.records.is_empty());
         assert!(vault.pseudonyms.is_empty());
+        let saved = vault.process(source.into(), spans, "pseudonymize").unwrap();
+        assert_eq!(saved.text, record.text);
+        assert_eq!(vault.restore(&saved.id).unwrap(), source);
+        assert_eq!(vault.pseudonyms.len(), 1);
     }
 
     #[test]
@@ -1227,7 +1217,8 @@ pub(crate) fn validate_rules(rules: &[DetectionRule]) -> Result<(), String> {
         || rules.iter().any(|rule| {
             rule.phrase.trim().is_empty()
                 || rule.phrase.len() > 500
-                || !crate::review::supported_entity(&rule.entity_type)
+                || !(crate::review::supported_entity(&rule.entity_type)
+                    || crate::review::custom_entity(&rule.entity_type))
         })
     {
         return Err(
@@ -1288,7 +1279,8 @@ impl DetectionOptions {
                 || rules.iter().any(|rule| {
                     rule.phrase.trim().is_empty()
                         || rule.phrase.len() > 500
-                        || !crate::review::supported_entity(&rule.entity_type)
+                        || !(crate::review::supported_entity(&rule.entity_type)
+                    || crate::review::custom_entity(&rule.entity_type))
                 })
             {
                 return Err("Use up to 200 phrases per rule type, at most 500 UTF-8 bytes each, with valid categories".into());

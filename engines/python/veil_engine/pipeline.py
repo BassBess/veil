@@ -1,20 +1,23 @@
 """Run an entire, verified detection request or return an error with no spans."""
-from veil_engine.catalog import LANGUAGES, SUPPORTED_ENTITIES
+from veil_engine.catalog import LANGUAGES, SUPPORTED_ENTITIES, canonical_entity
 from veil_engine.components import (Capability, EngineError, Request, Step, algorithms, select_nonoverlapping)
 from veil_engine.controller import Budget, Controller
 from veil_engine.detection_options import filter_candidates, validate_options
 from veil_engine.labels import is_custom
 from veil_engine.profiles import DEFAULT_STEPS, custom_categories, steps_from
+from veil_engine.reconciliation import reconcile, respect_anchors
 
 CORE = Step("shared-core", Capability.DETECT)
 CORE_NAME = "Shared detection"
 ROUTER = Step("static", Capability.ROUTE)
 VERIFY = Step("source-offsets", Capability.VERIFY)
+RECONCILE = Step("span-reconciliation", Capability.FUSE)
 
 
 class SharedCore:
     def __init__(self, legacy_nlp=True):
         self.legacy_nlp = legacy_nlp
+        self.guard = ([], [])
 
     def detect(self, request):
         from veil_engine.detector import VeilDetector
@@ -22,7 +25,8 @@ class SharedCore:
 
         try:
             return VeilDetector(request.language, legacy_nlp=self.legacy_nlp).detect(
-                request.text, list(request.entities), request.rules)
+                request.text, list(request.entities), request.rules, guard=self.guard,
+                extensions=request.entities - SUPPORTED_ENTITIES, checkpoint=request.checkpoint)
         except ModelUnavailable as error:
             raise EngineError(str(error)) from None
 
@@ -32,10 +36,13 @@ class ModelComponent:
         self.store, self.sessions, self.model_id = store, sessions, model_id
 
     def detect(self, request):
-        return self.sessions.load(self.store, self.model_id).detect(request)
+        return self.attribute(self.sessions.load(self.store, self.model_id).detect(request))
 
     def classify(self, request, regions):
-        return self.sessions.load(self.store, self.model_id).classify(request, regions)
+        return self.attribute(self.sessions.load(self.store, self.model_id).classify(request, regions))
+
+    def attribute(self, spans):
+        return [{**item, "provenance": [f"model:{self.model_id}"]} for item in spans]
 
 
 def run_detection(text, entities, language, rules=None, options=None, *, profile=None, store=None,
@@ -47,12 +54,14 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
     if profile and language not in profile["languages"]:
         raise EngineError("The active profile does not support this document language.")
     model_categories = custom_categories(profile, store)
+    if entities is not None:
+        entities = [canonical_entity(value) for value in entities]
     if entities is not None and any(is_custom(value) and value not in model_categories for value in entities):
         raise EngineError("A selected custom category is unavailable in the active profile.")
     available = SUPPORTED_ENTITIES | model_categories
     enabled = available if entities is None else available.intersection(entities)
     try:
-        options = {**validate_options(options, SUPPORTED_ENTITIES), "language": language}
+        options = {**validate_options(options, available), "language": language}
     except ValueError as error:
         raise EngineError(str(error)) from None
 
@@ -64,8 +73,8 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
             model = store.model(model_id)
             registry.register(step.component, model["name"], ModelComponent(store, sessions, model_id),
                               *(Capability(spec["capability"]) for spec in model["adapters"] if spec["capability"]))
-    registry.register(CORE.component, CORE_NAME,
-                      core if core is not None else SharedCore(profile is None or profile["legacy_nlp"]),
+    shared = core if core is not None else SharedCore(profile is None or profile["legacy_nlp"])
+    registry.register(CORE.component, CORE_NAME, shared,
                       Capability.DETECT, mandatory=True)
     controller = Controller(Budget.parse(profile["budget"]) if profile else Budget(),
                             registry.resolve(ROUTER), cancelled)
@@ -74,7 +83,8 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
         return controller.invoke(step, registry.resolve(step), *args,
                                  mandatory=registry.components[step.component].mandatory)
 
-    request = Request(text, language, frozenset(enabled), (rules or []) + options.get("session_rules", []),
+    saved = [{**rule, "entity_type": canonical_entity(rule.get("entity_type"))} for rule in rules or []]
+    request = Request(text, language, frozenset(enabled), saved + options.get("session_rules", []),
                       controller.checkpoint, controller.infer)
     try:
         baseline = invoke(CORE, request)
@@ -98,10 +108,24 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
                     additions.extend(invoke(step, request, list(regions.values())))
                 case Capability.FUSE:
                     invoke(VERIFY, request, additions)
-                    additions, rejected = filter_candidates(text, invoke(step, additions), options)
+                    additions = invoke(step, additions)
+                    if isinstance(shared, SharedCore):
+                        additions = respect_anchors(additions, *shared.guard)
+                    additions, rejected = filter_candidates(text, additions, options)
                     suppressed = merge_suppressions(suppressed, rejected, baseline)
                 case Capability.RANK:
+                    if additions:
+                        additions = controller.invoke(RECONCILE, reconcile, text, additions, enabled,
+                                                      mandatory=True)
+                    additions, rejected = filter_candidates(text, additions, options)
+                    suppressed = merge_suppressions(suppressed, rejected, baseline)
                     additions = invoke(step, additions)
+        if additions:
+            # Keep the core boundary and bring across independent corroboration on an exact match.
+            exact = {(item["entity_type"], item["start"], item["end"]): item
+                     for item in additions if item.get("provenance")}
+            baseline = [with_support(item, exact.get((item["entity_type"], item["start"], item["end"])))
+                        for item in baseline]
         result = select_nonoverlapping(additions, baseline) if additions else baseline
         invoke(VERIFY, request, result)
         return {"detections": result, "suppressed": suppressed}
@@ -120,3 +144,9 @@ def merge_suppressions(baseline, added, accepted):
 
     seen = {key(item) for item in [*baseline, *accepted]}
     return [*baseline, *(item for item in added if key(item) not in seen)]
+
+
+def with_support(anchor, prediction):
+    if prediction is None:
+        return anchor
+    return {**anchor, **{key: prediction[key] for key in ("provenance", "native_labels") if key in prediction}}

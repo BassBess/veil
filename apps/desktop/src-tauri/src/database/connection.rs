@@ -8,7 +8,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 const APPLICATION_ID: i64 = 0x5645494c;
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 pub(super) fn open(
     path: &Path,
@@ -130,16 +130,19 @@ fn migrate(conn: &mut Connection, create: bool) -> Result<()> {
         .pragma_query_value(None, "application_id", |r| r.get(0))
         .vault()?;
     match (create, version, application) {
-        (true, 0, 0) => {
-            let tx = conn
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .vault()?;
-            tx.execute_batch(include_str!("migrations/001_initial.sql"))
-                .vault()?;
-            tx.pragma_update(None, "application_id", APPLICATION_ID)
-                .vault()?;
-            tx.pragma_update(None, "user_version", SCHEMA_VERSION)
-                .vault()?;
+        (true, 0, 0) | (false, 1, APPLICATION_ID) => {
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).vault()?;
+            if create {
+                tx.execute_batch(include_str!("migrations/001_initial.sql")).vault()?;
+                tx.pragma_update(None, "application_id", APPLICATION_ID).vault()?;
+            }
+            for category in crate::protection::CATEGORIES.iter() {
+                tx.execute(
+                    "INSERT INTO pii_categories VALUES (?1, ?2) ON CONFLICT(code) DO NOTHING",
+                    [&category.code, &category.prefix],
+                ).vault()?;
+            }
+            tx.pragma_update(None, "user_version", SCHEMA_VERSION).vault()?;
             tx.commit().vault()?;
         }
         (false, SCHEMA_VERSION, APPLICATION_ID) => {}

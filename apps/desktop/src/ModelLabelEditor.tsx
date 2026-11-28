@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { categoryLabels } from "./taxonomy.ts";
 
 const ignore = "@ignore";
 const custom = "@custom";
@@ -123,7 +124,7 @@ export function ModelLabelEditor({ configuration, busy, onSave, onClose, resetPr
                         ? group.suggested : "CUSTOM_LABEL"
                       : event.target.value)}>
                     <option value="">{automatic ? `Automatic · ${automatic}` : "Unresolved"}</option>
-                    {configuration.categories.map(category => <option key={category}>{category}</option>)}
+                    {configuration.categories.map(category => <option key={category} value={category}>{categoryLabels.get(category) ?? category}</option>)}
                     <option value={custom}>Custom category</option>
                     <option value={ignore}>Ignore explicitly</option>
                   </select>
@@ -138,7 +139,7 @@ export function ModelLabelEditor({ configuration, busy, onSave, onClose, resetPr
           </div>
         </section>;
       })}
-      <p>Explicit ignores apply to this model. Custom categories appear in Anonymize.</p>
+      <p>Explicit ignores apply to this model. Active custom categories are available for anonymization and Vault pseudonymization.</p>
       <div className="engine-actions">
         <button className="primary" type="submit">Save label mapping</button>
         <button className="secondary-button" type="button" onClick={onClose}>Cancel</button>

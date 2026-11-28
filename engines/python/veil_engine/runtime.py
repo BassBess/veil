@@ -72,6 +72,7 @@ class LogitAdapter:
             raise EngineError("The tokenizer must be a compatible tokenizer.json.") from None
         self.session = runtime.open(graph)
         self.labels = spec["labels"]
+        self.native_labels = spec.get("native_labels")
         self.dtypes = {}
         inputs = {tensor.name: tensor for tensor in self.session.get_inputs()}
         if set(inputs) != set(spec["inputs"].values()):
@@ -155,10 +156,14 @@ class TokenAdapter(LogitAdapter):
                 active["end"] = max(active["end"], end)
                 active["text"] = request.text[active["start"]:active["end"]]
                 active["confidence"] = min(active["confidence"], float(score))
+                if self.native_labels and self.native_labels[label] not in active["native_labels"]:
+                    active["native_labels"].append(self.native_labels[label])
             else:
                 if active:
                     yield active
                 active = span(request.text, start, end, category, score)
+                if self.native_labels:
+                    active["native_labels"] = [self.native_labels[label]]
             if marker in {"L", "U"}:
                 yield active
                 active = None
@@ -191,7 +196,10 @@ class ContextAdapter(LogitAdapter):
             labels, scores = request.infer(self.predict, self.encode(request.text[start:end], context))
             category = self.labels[int(labels)]
             if category in request.entities and scores >= self.spec["min_confidence"]:
-                spans.append(span(request.text, start, end, category, scores))
+                item = span(request.text, start, end, category, scores)
+                if self.native_labels:
+                    item["native_labels"] = [self.native_labels[int(labels)]]
+                spans.append(item)
         return spans
 
 
@@ -244,11 +252,14 @@ class ModelSessions:
         if not self.is_loaded(model):
             self.unload(model_id)
             adapters = {}
+            native = {spec["adapter"]: spec["labels"] for spec in model.get("adapter_candidates", ())
+                      if "labels" in spec}
             for spec in model["adapters"]:
                 factory = FACTORIES.get(spec["adapter"])
                 if factory:
                     adapters[spec["capability"]] = factory(
-                        spec, self.read_verified(store, model, spec["model"]),
+                        {**spec, "native_labels": native.get(spec["adapter"])},
+                        self.read_verified(store, model, spec["model"]),
                         self.read_verified(store, model, spec["tokenizer"]), self.runtime,
                     )
             if not adapters:

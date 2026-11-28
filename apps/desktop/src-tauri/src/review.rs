@@ -47,13 +47,18 @@ pub(crate) fn validate_spans(
     let mut approved = detections;
     let mut ids = HashSet::new();
 
-    for entity in &approved {
+    for entity in &mut approved {
         if entity.id.trim().is_empty() || !ids.insert(entity.id.clone()) {
             return Err("Invalid or duplicate detection ID".into());
         }
 
         if !supported_entity(&entity.entity_type) && !custom_entity(&entity.entity_type) {
             return Err("Unsupported entity category".into());
+        }
+
+        let canonical = crate::protection::canonical_category(&entity.entity_type);
+        if canonical != entity.entity_type {
+            entity.entity_type = canonical.into();
         }
 
         if entity.start >= entity.end || entity.end > chars.len() {
