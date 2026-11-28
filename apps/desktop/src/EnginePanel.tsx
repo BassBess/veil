@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { categoryLabels } from "./taxonomy.ts";
 import { ModelLabelEditor, type LabelResetPreview, type ModelConfiguration } from "./ModelLabelEditor";
 
 type Step = { component: string; capability: string };
@@ -79,7 +80,7 @@ function readableSize(size: number) {
 
 function newProfile(): Profile {
   return {
-    name: "", schema: 1, policy: "static", legacy_nlp: true,
+    name: "", schema: 1, policy: "static", legacy_nlp: false,
     languages: ["en"],
     budget: { max_latency_ms: 170000, max_memory_mb: 0, max_invocations: 50000 },
     steps: [
@@ -89,8 +90,9 @@ function newProfile(): Profile {
   };
 }
 
-export function EnginePanel({ view, busy, onBusy, onProfileChanged, onStatus }: {
+export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onStatus }: {
   view: "Model Library" | "Profiles";
+  visible: boolean;
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onProfileChanged: () => void;
@@ -99,6 +101,7 @@ export function EnginePanel({ view, busy, onBusy, onProfileChanged, onStatus }: 
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [download, setDownload] = useState<Download | null>(null);
   const [source, setSource] = useState("");
+  const lastFinishedDownload = useRef("");
   const [modelEditor, setModelEditor] = useState<{
     id: string; configuration: ModelConfiguration; resetPreview?: LabelResetPreview;
   } | null>(null);
@@ -106,6 +109,7 @@ export function EnginePanel({ view, busy, onBusy, onProfileChanged, onStatus }: 
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const downloading = download?.status === "running" || download?.status === "cancelling";
+  const libraryVisible = visible && view === "Model Library";
 
   const refresh = useCallback(async () => {
     const snapshot = await readEngineStatus();
@@ -119,31 +123,33 @@ export function EnginePanel({ view, busy, onBusy, onProfileChanged, onStatus }: 
       if (alive) { setStatus(snapshot); onStatus(snapshot); }
     }).catch(error => { if (alive) setError(String(error)); });
     return () => { alive = false; };
-  }, [onStatus, view]);
+  }, [onStatus, view, visible]);
 
   useEffect(() => {
-    if (view !== "Model Library") return;
+    if (!libraryVisible && !downloading) return;
     let alive = true;
     let timer: number | undefined;
-    let lastFinished = "";
     async function poll() {
       try {
         const job = await invoke<Download | null>("model_download_status");
         if (!alive) return;
         setDownload(job);
-        if (job?.status === "finished" && job.id !== lastFinished) {
-          lastFinished = job.id;
+        if (job?.status === "finished" && job.id !== lastFinishedDownload.current) {
+          lastFinishedDownload.current = job.id;
           void refresh().catch(error => { if (alive) setError(String(error)); });
         }
         const running = job?.status === "running" || job?.status === "cancelling";
-        timer = window.setTimeout(() => void poll(), running ? 350 : 1000);
+        if (running || libraryVisible) timer = window.setTimeout(() => void poll(), running ? 350 : 1000);
       } catch (error) {
-        if (alive) setError(String(error));
+        if (alive) {
+          setError(String(error));
+          timer = window.setTimeout(() => void poll(), 1000);
+        }
       }
     }
     void poll();
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [refresh, view]);
+  }, [refresh, libraryVisible, downloading]);
 
   async function perform(action: () => Promise<unknown>, changed = false) {
     onBusy(true);
@@ -185,8 +191,34 @@ export function EnginePanel({ view, busy, onBusy, onProfileChanged, onStatus }: 
 
   const active = status?.profiles.find(profile => profile.id === status.active_profile);
 
-  if (view === "Model Library") {
-    return <section className="view-details engine-panel" aria-label="Model Library">
+  const optionsFor = (capability: string) => [
+    ...(status?.algorithms ?? []).filter(item => !item.mandatory && item.capabilities.includes(capability)),
+    ...(status?.models ?? []).filter(item => item.adapters.some(adapter => adapter.capability === capability))
+      .map(item => ({ id: `model:${item.id}`, name: item.name })),
+  ];
+  const series = Object.keys(capabilities).slice(0, 5);
+  function changeSteps(capability: string, components: string[]) {
+    if (!draft) return;
+    const steps = series.flatMap(task => task === capability
+      ? components.map(component => ({ component, capability }))
+      : draft.steps.filter(step => step.capability === task));
+    setDraft({ ...draft, steps });
+  }
+
+  async function saveProfile(event: React.FormEvent) {
+    event.preventDefault();
+    if (!draft) return;
+    const { id, ...profile } = draft;
+    await perform(async () => {
+      await config("profile_save", id, profile);
+      setDraft(null);
+      setMessage("Profile saved.");
+    }, !!id && id === active?.id);
+  }
+
+  return <>
+    <section className="inference-panel engine-panel" role="tabpanel" id="inference-panel-models"
+        aria-labelledby="inference-tab-models" hidden={view !== "Model Library"} tabIndex={0}>
       {error && <div className="error" role="alert">{error}</div>}
       {message && <p role="status">{message}</p>}
       <div className="engine-actions">
@@ -215,6 +247,8 @@ export function EnginePanel({ view, busy, onBusy, onProfileChanged, onStatus }: 
       {status?.models.map(model => {
         const supported = model.adapters.some(adapter => adapter.capability);
         const required = active?.steps.some(step => step.component === `model:${model.id}`);
+        const categories = [...new Set(model.adapters.flatMap(adapter => adapter.labels ?? [])
+          .filter(label => label !== "O").map(label => label.replace(/^[BILU]-/, "")))].sort();
         return <details key={model.id} className="engine-item">
           <summary><strong>{model.name}</strong><span>{readableSize(model.size)} · {model.loaded ? "Loaded" : supported ? "Installed" : model.configurable ? "Needs configuration" : "Unsupported"}</span></summary>
           <dl className="model-metadata">
@@ -227,6 +261,11 @@ export function EnginePanel({ view, busy, onBusy, onProfileChanged, onStatus }: 
               : `${adapter.adapter} (unsupported)`).join(" · ") || "No compatible adapter"}</dd>
           </dl>
           {model.compatibility_note && <p>{model.compatibility_note}</p>}
+          {!!categories.length && <details className="engine-file-list">
+            <summary>Mapped categories ({categories.length})</summary>
+            <ul>{categories.map(code => <li key={code}>{categoryLabels.get(code) ?? code}</li>)}</ul>
+          </details>}
+          {required && <p>Switch profiles to change this model's files or mappings.</p>}
           <details className="engine-file-list"><summary>Files and SHA-256 hashes</summary>
             <ul>{Object.entries(model.files).map(([name, file]) => <li key={name}><strong>{name}</strong> · {readableSize(file.size)}<code>{file.sha256}</code></li>)}</ul>
           </details>
@@ -267,35 +306,9 @@ export function EnginePanel({ view, busy, onBusy, onProfileChanged, onStatus }: 
           </div>
         </details>;
       })}
-    </section>;
-  }
-
-  const optionsFor = (capability: string) => [
-    ...(status?.algorithms ?? []).filter(item => !item.mandatory && item.capabilities.includes(capability)),
-    ...(status?.models ?? []).filter(item => item.adapters.some(adapter => adapter.capability === capability))
-      .map(item => ({ id: `model:${item.id}`, name: item.name })),
-  ];
-  const series = Object.keys(capabilities).slice(0, 5);
-  function changeSteps(capability: string, components: string[]) {
-    if (!draft) return;
-    const steps = series.flatMap(task => task === capability
-      ? components.map(component => ({ component, capability }))
-      : draft.steps.filter(step => step.capability === task));
-    setDraft({ ...draft, steps });
-  }
-
-  async function saveProfile(event: React.FormEvent) {
-    event.preventDefault();
-    if (!draft) return;
-    const { id, ...profile } = draft;
-    await perform(async () => {
-      await config("profile_save", id, profile);
-      setDraft(null);
-      setMessage("Profile saved.");
-    }, !!id && id === active?.id);
-  }
-
-  return <section className="view-details engine-panel" aria-label="Profiles">
+    </section>
+    <section className="inference-panel engine-panel" role="tabpanel" id="inference-panel-profiles"
+      aria-labelledby="inference-tab-profiles" hidden={view !== "Profiles"} tabIndex={0}>
     {error && <div className="error" role="alert">{error}</div>}
     {message && <p role="status">{message}</p>}
     <p className="active-engine-profile"><strong>Active detection</strong> {active?.name || "Veil’s existing detection"}</p>
@@ -318,7 +331,7 @@ export function EnginePanel({ view, busy, onBusy, onProfileChanged, onStatus }: 
         </fieldset>
         <label className="engine-option"><input type="checkbox" checked={draft.legacy_nlp}
           onChange={event => setDraft({ ...draft, legacy_nlp: event.target.checked })} />Include Veil’s legacy language models</label>
-        <p>Shared pattern and checksum detection, saved phrases, and offset verification always run.</p>
+        <p>Shared rules and offset verification always run. Enable legacy NLP to use the local spaCy or Stanza language models alongside selected components.</p>
         {series.map((capability, index) => {
           const options = optionsFor(capability);
           const selected = draft.steps.filter(step => step.capability === capability).map(step => step.component);
@@ -385,5 +398,6 @@ export function EnginePanel({ view, busy, onBusy, onProfileChanged, onStatus }: 
         </tr>)}</tbody>
       </table> : <p>Detection stopped before the first component ran.</p>}
     </details>}
-  </section>;
+    </section>
+  </>;
 }

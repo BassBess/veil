@@ -1,3 +1,5 @@
+import { foldedCategories } from "./taxonomy.ts";
+
 export type ReviewItem = {
   id: string; entity_type: string; text: string; start: number; end: number;
   status: "pending" | "accepted" | "rejected"; confidence: number | null; needsCorrection?: boolean;
@@ -12,7 +14,6 @@ export function groupDetections<T extends ReviewItem>(items: T[]): T[][] {
   }
   return [...groups.values()];
 }
-const foldedCategories = new Set(["PERSON", "ORGANIZATION", "LOCATION", "STREET_ADDRESS", "INDIRECT_IDENTIFIER"]);
 
 export function matchKey(item: Pick<ReviewItem, "entity_type" | "text">): string {
   const value = foldedCategories.has(item.entity_type)
@@ -96,7 +97,7 @@ export function applyReviewDecision(
     const pattern = folded ? target.text.trim().split(/\s+/u).map(escape).join("\\s+") : escape(target.text.trim());
     if (!pattern) continue;
     const expression = new RegExp(pattern, folded ? "giu" : "gu");
-    const word = (char: string | undefined) => !!char && /[\p{L}\p{N}_]/u.test(char);
+    const word = (char: string | undefined) => !!char && /[\p{L}\p{N}\p{M}_]/u.test(char);
     for (const match of source.matchAll(expression)) {
       const start = offsets.get(match.index), end = offsets.get(match.index + match[0].length);
       if (start === undefined || end === undefined) continue;

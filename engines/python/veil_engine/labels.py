@@ -1,7 +1,7 @@
 """Label resolution for local adapters. Decisions are keyed by native entity group."""
 import re
 
-from veil_engine.catalog import SUPPORTED_ENTITIES
+from veil_engine.catalog import SUPPORTED_ENTITIES, canonical_entity
 from veil_engine.components import Capability, EngineError
 from veil_engine.entity_taxonomy import CUSTOM, OPAQUE, known_category, label_key, suggested_custom
 
@@ -58,7 +58,7 @@ def resolve_labels(labels, task, overrides, *, approved=None, defaults=None, sco
             reason = "taxonomy" if category else "custom"
         suggested = learned or category or suggested_custom(key, scope=scope if reuse_key is None else "")
         default = defaults.get(group, learned)
-        target = overrides.get(group, default)
+        target = canonical_entity(overrides.get(group, default))
         if target is not None and (not isinstance(target, str) or
                 target != IGNORE and target not in SUPPORTED_ENTITIES and not is_custom(target)):
             raise EngineError("Map labels to a Veil category, a CUSTOM_ code, or explicit Ignore.")

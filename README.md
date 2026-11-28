@@ -57,14 +57,14 @@ For Rust, use the default stable MSVC toolchain.
 Windows also needs Microsoft Edge WebView2 Runtime, which is normally already installed.
 ## Status
 
-Early development — Phase 1
+Early development. The Phase 2 notes describe the core engine changes and their validation.
 
 ## Model Library and Profiles
 
 Install optional models from local files, Veil bundles, or public Hugging Face repositories.
 Create a detection profile to choose its languages, components, and inference limits.
 Model installation is explicit and detection runs locally.
-See the [engine guide](docs/modular-privacy-engine.md) for setup and adapter development.
+See the [engine guide](docs/modular-privacy-engine.md) for setup and adapter development and the [Phase 2 notes](docs/core-engine-phase-2.md) for taxonomy, migration, and validation.
 
 ## NixOS desktop development
 

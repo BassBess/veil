@@ -42,17 +42,17 @@ class LabelTests(unittest.TestCase):
     def test_aliases_unresolved_custom_and_ignore_preserve_label_index_and_boundary(self):
         native = ["O", "B-PER", "I-PER", "B-POSTCODE", "S-FIXTURE_HANDLE", "B-MEDICAL_ID", "I-MEDICAL_ID"]
         labels, groups = resolve_labels(native, Capability.DETECT, {})
-        self.assertEqual(labels, ["O", "B-PERSON", "I-PERSON", "B-POSTAL_CODE", None, "B-CUSTOM_MEDICAL_ID", "I-CUSTOM_MEDICAL_ID"])
+        self.assertEqual(labels, ["O", "B-PERSON", "I-PERSON", "B-POSTAL_CODE", None, "B-MEDICAL_ID", "I-MEDICAL_ID"])
         self.assertEqual([group["label"] for group in groups], ["PER", "POSTCODE", "FIXTURE_HANDLE", "MEDICAL_ID"])
-        labels, groups = resolve_labels(native, Capability.DETECT, {"FIXTURE_HANDLE": "CUSTOM_SECRET", "MEDICAL_ID": "@ignore"})
-        self.assertEqual(labels[-3:], ["U-CUSTOM_SECRET", "O", "O"])
+        labels, groups = resolve_labels(native, Capability.DETECT, {"FIXTURE_HANDLE": "CUSTOM_FIXTURE_SECRET", "MEDICAL_ID": "@ignore"})
+        self.assertEqual(labels[-3:], ["U-CUSTOM_FIXTURE_SECRET", "O", "O"])
         self.assertEqual(groups[-1]["target"], "@ignore")
         for mapping in [{"MISSING": "PERSON"}, {"FIXTURE_HANDLE": None}, {"FIXTURE_HANDLE": "CUSTOM_bad"}, {"FIXTURE_HANDLE": "O"}]:
             with self.subTest(mapping=mapping), self.assertRaises(EngineError):
                 resolve_labels(native, Capability.DETECT, mapping)
         context, _ = resolve_labels(["O", "email", "credentials"], Capability.CLASSIFY,
-                                    {"CREDENTIALS": "CUSTOM_SECRET"})
-        self.assertEqual(context, ["O", "EMAIL_ADDRESS", "CUSTOM_SECRET"])
+                                    {"CREDENTIALS": "CUSTOM_FIXTURE_SECRET"})
+        self.assertEqual(context, ["O", "EMAIL_ADDRESS", "CUSTOM_FIXTURE_SECRET"])
 
     def test_token_offsets_trim_separator_and_keep_combining_marks(self):
         source = "😀  Jose\u0301, ثم"
@@ -142,10 +142,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual((ignored["unresolved"], ignored["ignored"]), (0, 2))
         self.assertFalse(self.store.model(self.identifier)["adapters"])
         update = {"action": "model_configure", "id": self.identifier,
-                  "mappings": {"onnx-token-v1": {"FIXTURE_HANDLE": "CUSTOM_SECRET"}}}
+                  "mappings": {"onnx-token-v1": {"FIXTURE_HANDLE": "CUSTOM_FIXTURE_SECRET"}}}
         self.engine.dispatch(update)
         self.assertEqual(self.store.model(self.identifier)["adapters"][0]["labels"][-2:],
-                         ["B-CUSTOM_SECRET", "I-CUSTOM_SECRET"])
+                         ["B-CUSTOM_FIXTURE_SECRET", "I-CUSTOM_FIXTURE_SECRET"])
         # Repair a corrupt file using its original verified digest.
         self.weights.write_bytes(b"broken")
         hub = FakeHub()
@@ -157,7 +157,7 @@ class WorkflowTests(unittest.TestCase):
         self.engine.sessions.loaded[self.identifier] = object()
         saved = self.engine.profiles.save(profile(self.identifier))
         self.engine.profiles.activate(saved["id"])
-        self.assertEqual(self.engine.dispatch({"action": "status"})["custom_categories"], ["CUSTOM_SECRET"])
+        self.assertEqual(self.engine.dispatch({"action": "status"})["custom_categories"], ["CUSTOM_FIXTURE_SECRET"])
         with self.assertRaisesRegex(EngineError, "active profile"):
             self.engine.dispatch(update)
         with self.assertRaisesRegex(EngineError, "active profile"):
@@ -166,7 +166,7 @@ class WorkflowTests(unittest.TestCase):
         self.addCleanup(reopened_store.db.close)
         reopened = Engine(reopened_store)
         self.assertEqual(reopened.profiles.active_id(), saved["id"])
-        self.assertEqual(reopened.dispatch({"action": "status"})["custom_categories"], ["CUSTOM_SECRET"])
+        self.assertEqual(reopened.dispatch({"action": "status"})["custom_categories"], ["CUSTOM_FIXTURE_SECRET"])
 
     def test_unauthorized_failed_and_cancelled_repairs_do_not_publish_files(self):
         fake = FakeHub()

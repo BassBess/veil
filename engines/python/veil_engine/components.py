@@ -29,6 +29,9 @@ class Span(Region):
     confidence: float
     source: NotRequired[str]
     reason: NotRequired[str]
+    evidence: NotRequired[str]
+    provenance: NotRequired[list[str]]
+    native_labels: NotRequired[list[str]]
 
 
 @dataclass(frozen=True)
@@ -136,24 +139,47 @@ class ExactFusion:
         unique = {}
         for item in spans:
             key = (item["entity_type"], item["start"], item["end"])
-            if key not in unique or item["confidence"] > unique[key]["confidence"]:
+            previous = unique.get(key)
+            if previous is None:
                 unique[key] = item
+                continue
+            support = sorted(set(previous.get("provenance", ())) | set(item.get("provenance", ())))
+            strongest = max((previous, item), key=signal_priority)
+            if support:
+                labels = sorted(set(previous.get("native_labels", ())) | set(item.get("native_labels", ())))
+                strongest = {**strongest, "provenance": support}
+                if labels:
+                    strongest["native_labels"] = labels
+            unique[key] = strongest
         return list(unique.values())
+
+
+EVIDENCE_PRIORITY = {"field": 3, "validated": 2, "combined name": 1, "structured boundary": 1}
+
+
+def signal_priority(item):
+    # Neural scores have already been thresholded by their adapter. Compare
+    # independent support across models, leaving raw softmax for inspection.
+    models = item.get("provenance", ())
+    return (EVIDENCE_PRIORITY.get(item.get("evidence"), 0), len(models),
+            item["confidence"] if not models else 0)
 
 
 class VeilRanking:
     def rank(self, spans):
         return sorted(spans, key=lambda item: (
+            signal_priority(item)[:2],
             item["entity_type"] in {"STREET_ADDRESS", "POSTAL_CODE", "INDIRECT_IDENTIFIER"},
-            item["confidence"], item["end"] - item["start"],
+            signal_priority(item)[2], item["end"] - item["start"],
         ), reverse=True)
 
 
 class ConfidenceRanking:
     def rank(self, spans):
         return sorted(spans, key=lambda item: (
-            item["confidence"], item["end"] - item["start"],
+            signal_priority(item), item["end"] - item["start"],
         ), reverse=True)
+
 
 
 def select_nonoverlapping(ranked, reserved=()):
@@ -167,15 +193,24 @@ def select_nonoverlapping(ranked, reserved=()):
                 remaining.append(candidate)
         return sorted([*reserved, *select_nonoverlapping(remaining)], key=lambda item: item["start"])
 
-    selected, starts = [], []
+    # A prefix maximum of selected interval ends answers overlap queries.
+    # The Fenwick tree keeps even adversarially ordered, dense spans O(n log n).
+    offsets = sorted({item["start"] for item in ranked})
+    maximum = [0] * (len(offsets) + 1)
+    selected = []
     for candidate in ranked:
-        position = bisect_left(starts, candidate["start"])
-        before = position > 0 and selected[position - 1]["end"] > candidate["start"]
-        after = position < len(selected) and selected[position]["start"] < candidate["end"]
-        if not before and not after:
-            starts.insert(position, candidate["start"])
-            selected.insert(position, candidate)
-    return selected
+        index = bisect_left(offsets, candidate["end"])
+        while index and maximum[index] <= candidate["start"]:
+            index -= index & -index
+        if index:
+            continue
+        selected.append(candidate)
+        index = bisect_left(offsets, candidate["start"]) + 1
+        while index < len(maximum):
+            maximum[index] = max(maximum[index], candidate["end"])
+            index += index & -index
+    return sorted(selected, key=lambda item: item["start"])
+
 
 
 class StaticRouter:
@@ -225,7 +260,7 @@ def algorithms():
     registry = Registry()
     registry.register("exact-span", "Exact span fusion", ExactFusion(), Capability.FUSE)
     registry.register("veil-ranking", "Veil category priority", VeilRanking(), Capability.RANK)
-    registry.register("confidence-ranking", "Confidence first", ConfidenceRanking(), Capability.RANK)
+    registry.register("confidence-ranking", "Evidence and recognizer scores", ConfidenceRanking(), Capability.RANK)
     registry.register("capitalized-phrases", "Capitalized phrases", CapitalizedPhrases(), Capability.GENERATE,
                       languages=("en", "fr", "es"))
     registry.register("static", "Static routing", StaticRouter(), Capability.ROUTE, mandatory=True)

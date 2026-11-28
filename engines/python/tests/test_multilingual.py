@@ -129,6 +129,23 @@ class TestInstalledLanguageModels(unittest.TestCase):
                 self.assertNotIn(name, [hit["text"] for hit in hits])
                 self.assertTrue(any(hit["reason"] == "Ignored phrase" for hit in detector.suppressed))
 
+    def test_arabic_dependency_check_accepts_current_and_legacy_tokenizer_filenames(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from veil_engine.languages import require_legacy_language
+
+        for tokenizer in ("padt", "padt_nocharlm"):
+            with self.subTest(tokenizer=tokenizer), TemporaryDirectory() as folder:
+                model_dir = Path(folder)
+                for name in ("resources.json", f"ar/tokenize/{tokenizer}.pt", "ar/mwt/padt.pt",
+                             "ar/ner/aqmar_nocharlm.pt", "ar/pretrain/fasttextwiki.pt"):
+                    path = model_dir / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+                with patch("veil_engine.languages.MODEL_DIR", model_dir), patch(
+                        "veil_engine.languages.version", side_effect=["1.15.1", "2.15.0"]):
+                    require_legacy_language("ar")
+
     def test_arabic_diacritics_and_digits(self):
         detector = VeilDetector("ar")
         text = "🙂 تواصل مع هِبة سُويدان. الهاتف: +٩٦١ ٧١ ١٢٣ ٤٥٦"

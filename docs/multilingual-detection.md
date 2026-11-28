@@ -13,12 +13,12 @@ From `engines/python` on macOS:
 ```
 
 On Windows, use `.venv/Scripts/python.exe` in both commands. Requirements install
-the English, French, and Spanish spaCy 3.8.0 model packages and Stanza 1.11.0.
+the English, French, and Spanish spaCy 3.8.0 model packages and the patched Stanza and PyTorch runtimes.
 The separate setup command downloads Arabic PADT tokenization/MWT and AQMAR
 `aqmar_nocharlm` NER with its FastText word vectors into `engines/python/models/`.
 That folder is ignored by Git. These model files must be installed on every
 machine; pulling the source does not download them. Setup requires internet.
-Detection explicitly disables model downloads and loads only the chosen language.
+Detection explicitly disables model downloads and loads only the chosen language. Use `VEIL_STANZA_DIR` to select a separate directory for development or testing. Independent ONNX profiles can leave legacy NLP disabled.
 
 Choose **Document language** before detecting. All four language modes feed the
 same review, anonymization, and pseudonymization pipeline. The output token names
@@ -39,7 +39,7 @@ also suppress localized field labels immediately before a colon (for example
 `Courriel:` misclassified as a place); explicit custom inclusions can override
 that heuristic. Manual review additions can override missed/excluded spans.
 
-Arabic/Persian digits are mapped one-for-one for structured recognizers only;
+Unicode decimal digits and common punctuation are mapped one-for-one for structured recognizers;
 all returned spans reference the unchanged source text. Arabic NER runs on the
 original string. Input/output text areas use automatic direction detection.
 

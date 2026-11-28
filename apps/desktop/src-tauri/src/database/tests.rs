@@ -499,7 +499,7 @@ fn migration_duplicate_and_publication_failure_preserve_old_vault() {
 }
 
 #[test]
-fn category_catalog_matches_python_typescript_and_sql() {
+fn vault_category_catalog_matches_the_shared_taxonomy() {
     let temp = tempfile::tempdir().unwrap();
     let vault = fresh(&temp.path().join("identities.vault"));
     let mut stmt = vault
@@ -512,39 +512,10 @@ fn category_catalog_matches_python_typescript_and_sql() {
         .unwrap()
         .collect::<rusqlite::Result<std::collections::HashMap<_, _>>>()
         .unwrap();
-    let expected: std::collections::HashMap<_, _> = protection::CATEGORY_PREFIXES
-        .iter()
-        .map(|(code, prefix)| (code.to_string(), prefix.to_string()))
+    let expected: std::collections::HashMap<_, _> = protection::CATEGORIES.iter()
+        .map(|entry| (entry.code.clone(), entry.prefix.clone()))
         .collect();
     assert_eq!(sql, expected);
-    let python = include_str!("../../../../../engines/python/veil_engine/catalog.py");
-    let block = python
-        .split("SUPPORTED_ENTITIES = {")
-        .nth(1)
-        .unwrap()
-        .split('}')
-        .next()
-        .unwrap();
-    let python_codes: std::collections::HashSet<_> = block.split('"').skip(1).step_by(2).collect();
-    let typescript = include_str!("../../../src/App.tsx");
-    let block = typescript
-        .split("const PRIVACY_CATEGORIES")
-        .nth(1)
-        .unwrap()
-        .split("];")
-        .next()
-        .unwrap();
-    let ts_codes: std::collections::HashSet<_> = block
-        .split("value: \"")
-        .skip(1)
-        .map(|fragment| fragment.split('"').next().unwrap())
-        .collect();
-    let rust_codes: std::collections::HashSet<_> = protection::CATEGORY_PREFIXES
-        .iter()
-        .map(|(code, _)| *code)
-        .collect();
-    assert_eq!(rust_codes, python_codes);
-    assert_eq!(rust_codes, ts_codes);
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -653,4 +624,48 @@ fn future_schema_and_temporary_materialization_are_checked() {
     conn.pragma_update(None, "user_version", 999).unwrap();
     drop(vault);
     assert!(matches!(reopen(&path, PASSPHRASE), Err(error) if error.contains("schema")));
+}
+
+#[test]
+fn version_one_vault_migrates_without_changing_existing_tokens_or_history() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("phase-one.vault");
+    let mut vault = fresh(&path);
+    let first = "Mira Vale";
+    let old_record = process(&mut vault, "default", first, vec![entity("first", first, 0, "PERSON")]).unwrap();
+    let saved = vault.repo.mappings("default").unwrap();
+    assert_eq!(saved[0].pseudonym, "PERSON_001");
+
+    // Reproduce the previous schema's rows and version using the real encrypted repository.
+    vault.repo.0.execute("DELETE FROM pii_categories WHERE code NOT IN ('PERSON','EMAIL_ADDRESS','PHONE_NUMBER','LOCATION','ORGANIZATION','STREET_ADDRESS','POSTAL_CODE','DATE_TIME','CREDIT_CARD','IBAN_CODE','IP_ADDRESS','URL','ID_NUMBER','INDIRECT_IDENTIFIER')", []).unwrap();
+    vault.repo.0.pragma_update(None, "user_version", 1).unwrap();
+    drop(vault);
+
+    let mut vault = reopen(&path, PASSPHRASE).unwrap();
+    assert_eq!(vault.repo.restore("default", &old_record.id).unwrap(), first);
+    assert_eq!(vault.repo.mappings("default").unwrap()[0].id, saved[0].id);
+    assert_eq!(vault.repo.mappings("default").unwrap()[0].pseudonym, saved[0].pseudonym);
+    let source = "🧭 AB1234567 badge:X7 X7";
+    let record = process(&mut vault, "default", source, vec![
+        entity("passport", "AB1234567", 2, "CUSTOM_PASSPORT"),
+        entity("badge-1", "X7", 18, "CUSTOM_PROJECT_BADGE"),
+        entity("badge-2", "X7", 21, "CUSTOM_PROJECT_BADGE"),
+    ]).unwrap();
+    assert_eq!(record.text, "🧭 PASSPORT_001 badge:CUSTOM_PROJECT_BADGE_001 CUSTOM_PROJECT_BADGE_001");
+    let repeated = process(&mut vault, "default", "X7", vec![entity("again", "X7", 0, "CUSTOM_PROJECT_BADGE")]).unwrap();
+    assert_eq!(repeated.text, "CUSTOM_PROJECT_BADGE_001");
+    let second_project = vault.repo.create_project("Second fictional project".into()).unwrap();
+    let separate = process(&mut vault, &second_project, "X7", vec![entity("separate", "X7", 0, "CUSTOM_PROJECT_BADGE")]).unwrap();
+    assert_eq!(separate.text, "CUSTOM_PROJECT_BADGE_002");
+    vault.repo.replace_rules("default", &[DetectionRule {
+        phrase: "X7".into(), entity_type: "CUSTOM_PROJECT_BADGE".into(),
+    }]).unwrap();
+    drop(vault);
+
+    let vault = reopen(&path, PASSPHRASE).unwrap();
+    assert_eq!(vault.repo.restore("default", &record.id).unwrap(), source);
+    assert_eq!(vault.repo.restore("default", &repeated.id).unwrap(), "X7");
+    assert_eq!(vault.repo.restore(&second_project, &separate.id).unwrap(), "X7");
+    assert_eq!(vault.repo.rules("default").unwrap()[0].entity_type, "CUSTOM_PROJECT_BADGE");
+    assert_eq!(vault.repo.restore("default", &old_record.id).unwrap(), first);
 }

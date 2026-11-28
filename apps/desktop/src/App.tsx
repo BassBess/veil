@@ -3,9 +3,26 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
+import { categoryGroups, categoryStorage, enabledCategories, previousCategoryStorage,
+  privacyCategories as PRIVACY_CATEGORIES, restoreCategoryPreferences, setAllCategories,
+  toggleCategorySelection } from "./taxonomy.ts";
 import { EnginePanel, type EngineStatus } from "./EnginePanel";
+import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections } from "./rebaseDetections";
 import { applyReviewDecision, groupDetections, matchKey, prepareProcessing } from "./reviewActions";
+
+const settingsTabs = [
+  { id: "detection", label: "Detection Categories" },
+  { id: "inference", label: "Inference" },
+  { id: "documents", label: "Documents" },
+  { id: "security", label: "Vault & Security" },
+  { id: "data", label: "Data Management" },
+] as const;
+
+const inferenceTabs = [
+  { id: "profiles", label: "Profiles" },
+  { id: "models", label: "Model Library" },
+] as const;
 
 type VaultStatus = { exists: boolean; unlocked: boolean; account_supported: boolean; authentication_required: boolean; code_required: boolean; needs_migration: boolean };
 type Project = { id: string; name: string; documents: number; identities: number };
@@ -55,33 +72,70 @@ function importErrorMessage(error: unknown): string {
   return "The document could not be imported. Please try another file.";
 }
 
-type PrivacyCategory = {
-  label: string;
-  value: string;
-};
-
 type ManualSelection = {
   start: number;
   end: number;
   text: string;
 };
 
-const PRIVACY_CATEGORIES: PrivacyCategory[] = [
-  { label: "Person names", value: "PERSON" },
-  { label: "Email addresses", value: "EMAIL_ADDRESS" },
-  { label: "Phone numbers", value: "PHONE_NUMBER" },
-  { label: "Locations", value: "LOCATION" },
-  { label: "Organizations", value: "ORGANIZATION" },
-  { label: "Street addresses", value: "STREET_ADDRESS" },
-  { label: "ZIP / postal codes", value: "POSTAL_CODE" },
-  { label: "Dates and times", value: "DATE_TIME" },
-  { label: "Credit card numbers", value: "CREDIT_CARD" },
-  { label: "IBAN bank accounts", value: "IBAN_CODE" },
-  { label: "IP addresses", value: "IP_ADDRESS" },
-  { label: "Website links", value: "URL" },
-  { label: "Labeled ID numbers", value: "ID_NUMBER" },
-  { label: "Indirect identifiers", value: "INDIRECT_IDENTIFIER" },
-];
+function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disabled }: {
+  selected: string[];
+  custom?: { value: string; label: string }[];
+  toggle: (value: string) => void;
+  toggleGroup: (values: string[]) => void;
+  setAll: (enabled: boolean) => void;
+  disabled: boolean;
+}) {
+  const total = PRIVACY_CATEGORIES.length + (custom?.length ?? 0);
+  function checkbox(category: { value: string; label: string }, subtype = false) {
+    return <label key={category.value} className={subtype ? "privacy-subtype" : "privacy-category"}>
+      <input type="checkbox" disabled={disabled} checked={selected.includes(category.value)}
+        onChange={() => toggle(category.value)} />
+      <span>{category.label}</span>
+    </label>;
+  }
+
+  function controls(label: string, codes: string[]) {
+    const all = codes.every(code => selected.includes(code));
+    return <button type="button" className="secondary-button category-group-toggle" disabled={disabled}
+      onClick={() => toggleGroup(codes)} aria-label={`${all ? "Clear" : "Select"} all ${label}`}>
+      {all ? "Clear all" : "Select all"}
+    </button>;
+  }
+
+  return <div className="taxonomy-groups">
+    <div className="category-actions">
+      <span role="status">{selected.length} of {total} enabled</span>
+      <button type="button" className="secondary-button" disabled={disabled || selected.length === total}
+        onClick={() => setAll(true)}>Select all</button>
+      <button type="button" className="secondary-button" disabled={disabled || selected.length === 0}
+        onClick={() => setAll(false)}>Clear all</button>
+    </div>
+    {categoryGroups.map(group => {
+      const entries = PRIVACY_CATEGORIES.filter(category => category.group === group);
+      return <section className="taxonomy-group" key={group} aria-label={group}>
+        <header><strong>{group}</strong>{controls(group, entries.map(item => item.value))}</header>
+        <div className="taxonomy-choices">
+          {entries.filter(category => !category.parent || !entries.some(item => item.value === category.parent))
+            .map(category => {
+              const subtypes = entries.filter(item => item.parent === category.value);
+              return <div key={category.value}>
+                {checkbox(category)}
+                {!!subtypes.length && <details className="taxonomy-subtypes">
+                  <summary>Subtypes</summary>
+                  <div className="taxonomy-subtype-list">{subtypes.map(item => checkbox(item, true))}</div>
+                </details>}
+              </div>;
+            })}
+        </div>
+      </section>;
+    })}
+    {!!custom?.length && <section className="taxonomy-group" aria-label="Custom categories">
+      <header><strong>Custom categories</strong>{controls("custom categories", custom.map(item => item.value))}</header>
+      <div className="taxonomy-choices">{custom.map(category => checkbox(category))}</div>
+    </section>}
+  </div>;
+}
 
 function rangesOverlap(
   first: { start: number; end: number },
@@ -123,6 +177,7 @@ function App() {
   const [documentLanguage, setDocumentLanguage] = useState("en");
   const [suppressed, setSuppressed] = useState<(Detection & { reason: string })[]>([]);
   const [savedRules, setSavedRules] = useState<DetectionRule[]>([]);
+  const [rulesDraft, setRulesDraft] = useState<string | null>(null);
   const [settingsMessage, setSettingsMessage] = useState("");
   const [resetError, setResetError] = useState("");
   const importInFlightRef = useRef(false);
@@ -135,7 +190,6 @@ function App() {
   const resetConfirmationRef = useRef<HTMLInputElement>(null);
   const protectionPasswordRef = useRef<HTMLInputElement>(null);
   const protectionConfirmRef = useRef<HTMLInputElement>(null);
-  const rulesRef = useRef<HTMLTextAreaElement>(null);
   const dropRegionRef = useRef<HTMLElement>(null);
   const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ exists: false, unlocked: false, account_supported: false, authentication_required: false, code_required: false, needs_migration: false });
   const vaultLoadRef = useRef(0);
@@ -156,22 +210,22 @@ function App() {
 
 
   const [workspaceView, setWorkspaceView] = useState("Anonymize");
+  const [settingsTab, setSettingsTab] = useState<(typeof settingsTabs)[number]["id"]>("detection");
+  const [inferenceTab, setInferenceTab] = useState<(typeof inferenceTabs)[number]["id"]>("profiles");
   const [engineBusy, setEngineBusy] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [cancellingDetection, setCancellingDetection] = useState(false);
   const [activeProfile, setActiveProfile] = useState("");
   const [activeCustomCategories, setActiveCustomCategories] = useState<string[]>([]);
-  const [excludedCustomCategories, setExcludedCustomCategories] = useState<string[]>([]);
-  const customCategories = workspaceView === "Anonymize" ? activeCustomCategories : [];
-  const documentCategories = [...PRIVACY_CATEGORIES, ...customCategories.map(value => ({
+  const customCategories = activeCustomCategories.map(value => ({
     value, label: value.slice(7).split("_").map(word => word[0] + word.slice(1).toLowerCase()).join(" "),
-  }))];
+  }));
+  const documentCategories = [...PRIVACY_CATEGORIES, ...customCategories];
   const documentView = workspaceView === "Anonymize" || workspaceView === "Pseudonymize";
   const updateEngineStatus = useCallback((status: EngineStatus) => {
     setActiveProfile(status.profiles.find(profile => profile.id === status.active_profile)?.name ?? "");
     setActiveCustomCategories(status.custom_categories);
   }, []);
-  useEffect(() => { void invoke<EngineStatus>("engine_configuration", { action: "status" }).then(updateEngineStatus).catch(() => {}); }, [updateEngineStatus]);
   const [reviewQuery, setReviewQuery] = useState("");
   const [reviewFilter, setReviewFilter] = useState("all");
   const [reviewCategory, setReviewCategory] = useState("all");
@@ -209,20 +263,20 @@ function App() {
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState("");
 
-  const [selectedEntities, setSelectedEntities] = useState<string[]>(() => {
+  const [categoryPreferences, setCategoryPreferences] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("veil.detectionCategories") ?? "null");
-      if (Array.isArray(saved)) return saved.filter((value) => PRIVACY_CATEGORIES.some((category) => category.value === value));
-    } catch { /* Use defaults when local preferences are unavailable. */ }
-    return PRIVACY_CATEGORIES.slice(0, 5).map((category) => category.value);
+      return restoreCategoryPreferences(localStorage.getItem(categoryStorage), ...previousCategoryStorage.map(key => localStorage.getItem(key)));
+    } catch {
+      return restoreCategoryPreferences(null);
+    }
   });
-
-  const detectionEntities = [...selectedEntities, ...customCategories.filter(category => !excludedCustomCategories.includes(category))];
+  const detectionEntities = enabledCategories(categoryPreferences, activeCustomCategories);
+  const excludedCategoryCount = documentCategories.length - detectionEntities.length;
 
   useEffect(() => {
-    try { localStorage.setItem("veil.detectionCategories", JSON.stringify(selectedEntities)); }
+    try { localStorage.setItem(categoryStorage, JSON.stringify(categoryPreferences)); }
     catch { /* Detection remains available without saved preferences. */ }
-  }, [selectedEntities]);
+  }, [categoryPreferences]);
 
   const [manualSelection, setManualSelection] =
     useState<ManualSelection | null>(null);
@@ -282,7 +336,7 @@ function App() {
     ++vaultLoadRef.current;
     ++vaultActionEpoch.current;
     setProjectId(id);
-    setSavedIdentities([]); setVaultRecords([]); setSavedRules([]);
+    setSavedIdentities([]); setVaultRecords([]); setSavedRules([]); setRulesDraft(null);
     setRestoredText(null); setProcessed(null); setIdentityQuery(""); setSettingsMessage("");
     setDetections([]); setSuppressed([]); setAnalyzed(false);
     setEditingId(null); setManualSelection(null); setReviewError(""); setManualError(""); setReviewNotice("");
@@ -349,7 +403,7 @@ function App() {
       setValidation(null);
       setIdentityQuery("");
       if (identityNameRef.current) identityNameRef.current.value = "";
-      if (rulesRef.current) rulesRef.current.value = "";
+      setRulesDraft(null);
       await refreshVault();
     } catch (error) { setVaultError(String(error)); }
     finally { setVaultBusy(false); }
@@ -427,14 +481,14 @@ function App() {
 
   async function saveRules(event: React.FormEvent) {
     event.preventDefault();
-    const rules = (rulesRef.current?.value ?? "").split("\n").map((phrase) => phrase.trim())
+    const rules = (rulesDraft ?? savedRules.map(rule => rule.phrase).join("\n")).split("\n").map((phrase) => phrase.trim())
       .filter(Boolean).map((phrase) => ({ phrase, entity_type: "INDIRECT_IDENTIFIER" }));
     setVaultBusy(true); setVaultError(""); setSettingsMessage("");
     try {
       await invoke("save_detection_rules", { rules, projectId });
       setSavedRules(rules);
+      setRulesDraft(null);
       invalidateDetectionReview();
-      if (rules.length) setSelectedEntities((current) => [...new Set([...current, "INDIRECT_IDENTIFIER"])]);
       setSettingsMessage("Custom phrases saved.");
     } catch (error) { setVaultError(String(error)); }
     finally { setVaultBusy(false); }
@@ -457,7 +511,7 @@ function App() {
       setProjectId("default");
       ++vaultLoadRef.current;
       setVaultRecords([]); setSavedIdentities([]); setSavedRules([]);
-      if (rulesRef.current) rulesRef.current.value = "";
+      setRulesDraft(null);
       if (identityNameRef.current) identityNameRef.current.value = "";
       setExportMessage("");
       setProcessed(null); setRestoredText(null); setIdentityQuery("");
@@ -620,21 +674,16 @@ function App() {
     setReviewPage(0); setReviewCategory("all"); setManualCategory("PERSON");
   }
 
-  function toggleEntity(entity: string) {
-    if (loading) {
-      return;
-    }
-
+  function toggleCategoryGroup(values: string[]) {
+    if (loading) return;
     invalidateDetectionReview();
-    if (entity.startsWith("CUSTOM_")) {
-      setExcludedCustomCategories(current => current.includes(entity) ? current.filter(value => value !== entity) : [...current, entity]);
-      return;
-    }
-    setSelectedEntities((current) =>
-      current.includes(entity)
-        ? current.filter((item) => item !== entity)
-        : [...current, entity]
-    );
+    setCategoryPreferences(current => toggleCategorySelection(current, values));
+  }
+
+  function changeAllCategories(enabled: boolean) {
+    if (loading) return;
+    invalidateDetectionReview();
+    setCategoryPreferences(setAllCategories(enabled));
   }
 
   function updateText(value: string) {
@@ -830,7 +879,7 @@ function App() {
   }
 
   async function detectPII() {
-    if (loading || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0) {
+    if (loading || engineBusy || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0) {
       return;
     }
 
@@ -936,6 +985,17 @@ function App() {
     }
   }
 
+  const categoryPicker = <CategoryPicker selected={detectionEntities} custom={customCategories}
+    toggle={code => toggleCategoryGroup([code])} toggleGroup={toggleCategoryGroup}
+    setAll={changeAllCategories} disabled={loading} />;
+  const phrasesEditor = <form className="settings-form vault-phrases-form" onSubmit={saveRules}>
+    <label>Identifying phrases<textarea aria-label="Custom identifying phrases"
+      value={rulesDraft ?? savedRules.map(rule => rule.phrase).join("\n")}
+      onChange={event => setRulesDraft(event.target.value)}
+      placeholder="A distinctive job title or description" disabled={vaultBusy || loading} /></label>
+    <button className="primary" disabled={vaultBusy || loading}>Save phrases</button>
+  </form>;
+
   return (
     <div className="app" aria-busy={loading}>
       <header className="sidebar">
@@ -946,12 +1006,11 @@ function App() {
           <span>VEIL</span>
         </div>
         <nav aria-label="Main navigation">
-          {["Anonymize", "Pseudonymize", "Vault", "Model Library", "Profiles", "Settings"].map((view) => (
-            <button key={view} disabled={loading || vaultBusy || engineBusy} className={`nav-item ${workspaceView === view ? "active" : ""}`} aria-current={workspaceView === view ? "page" : undefined} onClick={() => {
-              if (view === "Pseudonymize" && ([...detections, ...suppressed].some(item => item.entity_type.startsWith("CUSTOM_"))
-                  || manualCategory.startsWith("CUSTOM_") || reviewCategory.startsWith("CUSTOM_"))) invalidateDetectionReview();
-              setWorkspaceView(view); void refreshVault(); setRestoredText(null); setVaultError(""); setExportMessage(""); }}>
-              <Icon name={view === "Vault" ? "vault" : view === "Settings" ? "settings" : view === "Model Library" ? "folder" : view === "Profiles" ? "document" : view === "Pseudonymize" ? "database" : "home"} />{view}
+          {([{ name: "Anonymize", icon: "home" }, { name: "Pseudonymize", icon: "database" },
+            { name: "Vault", icon: "vault" }, { name: "Settings", icon: "settings" }] as const).map(({ name, icon }) => (
+            <button key={name} type="button" className={`nav-item ${workspaceView === name ? "active" : ""}`}
+              aria-current={workspaceView === name ? "page" : undefined} onClick={() => setWorkspaceView(name)}>
+              <Icon name={icon} />{name}
             </button>
           ))}
         </nav>
@@ -962,17 +1021,17 @@ function App() {
       <main className={`workspace ${workspaceView === "Vault" && vaultStatus.unlocked ? "vault-workspace" : ""}`}>
         <header className="intro" hidden={workspaceView === "Vault" && vaultStatus.unlocked}>
           <h1>{workspaceView === "Anonymize" ? "Anonymization workspace" : workspaceView === "Pseudonymize" ? "Pseudonymization workspace" : workspaceView}</h1>
-          <p>{workspaceView === "Vault" ? "Your saved people, pseudonyms, and processed documents." : workspaceView === "Settings" ? "Manage your detection preferences." : workspaceView === "Model Library" ? "Install and inspect models for local inference." : workspaceView === "Profiles" ? "Configure which models and algorithms run during detection." : "Inspect your documents and review sensitive information before sharing."}</p>
+          <p>{workspaceView === "Vault" ? "Your saved people, pseudonyms, and processed documents." : workspaceView === "Settings" ? "Configure detection, inference, and local data." : "Inspect your documents and review sensitive information before sharing."}</p>
         </header>
 
-        {vaultStatus.unlocked && (workspaceView === "Pseudonymize" || workspaceView === "Settings") && <section className="project-toolbar" aria-label="Project">
+        {vaultStatus.unlocked && (workspaceView === "Pseudonymize" || workspaceView === "Settings" && (settingsTab === "detection" || settingsTab === "data")) && <section className="project-toolbar" aria-label="Project">
           <label>Project<select value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>
             {projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {project.documents} documents · {project.identities} identities</option>)}
           </select></label>
           <p>Mappings and documents are shared within this project. Other projects keep separate identities.</p>
         </section>}
 
-        {(workspaceView === "Vault" || workspaceView === "Settings") && <section className={workspaceView === "Vault" && vaultStatus.unlocked ? "vault-view" : "view-details"}>
+        {workspaceView === "Vault" && <section className={vaultStatus.unlocked ? "vault-view" : "view-details"}>
           {workspaceView === "Vault" && (!vaultStatus.unlocked ? <div className="vault-locked">
             <div className="vault-display" aria-hidden="true"><div className="vault-mark"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div></div>
             <h2>Your Vault</h2><p>Your projects, identities, and documents, encrypted on this device.</p>
@@ -1025,14 +1084,14 @@ function App() {
                 <h3>Add identity</h3>
                 <form className="identity-form" onSubmit={addIdentity}>
                   <label>Name or identifying text<input ref={identityNameRef} placeholder="John Smith" required maxLength={1000} disabled={vaultBusy || loading} /></label>
-                  <label>Category<select value={identityCategory} onChange={(event) => setIdentityCategory(event.target.value)} disabled={vaultBusy || loading}>{PRIVACY_CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}</select></label>
+                  <label>Category<select value={identityCategory} onChange={(event) => setIdentityCategory(event.target.value)} disabled={vaultBusy || loading}>{documentCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}</select></label>
                   <button className="primary" type="submit" disabled={vaultBusy || loading}><Icon name="plus" />Save identity</button>
                 </form>
                 <div className="vault-search"><Icon name="search" /><input type="search" aria-label="Search saved identities" placeholder="Search by name or pseudonym…" value={identityQuery} onChange={(event) => setIdentityQuery(event.target.value)} /></div>
                 <div className="identity-table-wrap"><table className="identity-table">
                   <thead><tr><th scope="col">Name or identifying text</th><th scope="col">Category</th><th scope="col">Pseudonym</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
                   <tbody>{savedIdentities.filter((identity) => (identity.original + " " + identity.pseudonym).toLowerCase().includes(identityQuery.toLowerCase())).map((identity) => <tr key={identity.id}>
-                    <td><strong>{identity.original}</strong></td><td>{PRIVACY_CATEGORIES.find((category) => category.value === identity.entity_type)?.label}</td><td><code>{identity.pseudonym}</code></td>
+                    <td><strong>{identity.original}</strong></td><td>{documentCategories.find((category) => category.value === identity.entity_type)?.label ?? identity.entity_type}</td><td><code>{identity.pseudonym}</code></td>
                     <td><div className="identity-actions"><button className="secondary-button" disabled={loading || vaultBusy || !text.trim()} onClick={() => applySavedIdentity(identity.id)}>Find in document</button><button className="secondary-button mapping-delete icon-button" aria-label={`Delete mapping for ${identity.original}`} title="Delete mapping" disabled={loading || vaultBusy} onClick={() => deleteMapping(identity)}><Icon name="trash" /></button></div></td>
                   </tr>)}</tbody>
                 </table>
@@ -1055,30 +1114,44 @@ function App() {
               </div>}
               {vaultTab === "phrases" && <div role="tabpanel" id="vault-panel-phrases" aria-labelledby="vault-tab-phrases" className="vault-tab-content">
                 <h3>Saved phrases</h3><p>Enter one identifying phrase per line to suggest it during detection in <strong>{activeProjectName}</strong>.</p>
-                <form className="settings-form vault-phrases-form" onSubmit={saveRules}>
-                  <label>Identifying phrases<textarea key={projectId + JSON.stringify(savedRules)} ref={rulesRef} aria-label="Custom identifying phrases" defaultValue={savedRules.map((rule) => rule.phrase).join("\n")} placeholder="A distinctive job title or description" disabled={vaultBusy || loading} /></label>
-                  <button className="primary" disabled={vaultBusy || loading}>Save phrases</button>
-                </form>
+                {phrasesEditor}
                 {settingsMessage && <p role="status">{settingsMessage}</p>}
               </div>}
             </section>
           </div>)}
 
-          {workspaceView === "Settings" && <>
+        </section>}
+        <section className="view-details settings-view" hidden={workspaceView !== "Settings"}>
+          <SettingsTabs name="Settings" tabs={settingsTabs} active={settingsTab} onChange={setSettingsTab} />
+          <SettingsPanel id="detection" visible={settingsTab === "detection"}>
             <h2>Detection categories</h2>
-            <p>Select the types of information to find and protect. Extra categories are optional.</p>
-            <div className="settings-category-grid">{PRIVACY_CATEGORIES.map((category) => <label className="privacy-category" key={category.value}><input type="checkbox" disabled={loading} checked={selectedEntities.includes(category.value)} onChange={() => toggleEntity(category.value)} /><span>{category.label}</span></label>)}</div>
-            <p className="selection-hint">Indirect identifiers include distinctive descriptions such as a rare role combined with a place or nationality. Suggestions need your review; uniqueness cannot be determined reliably from a document alone.</p>
-            <h3>Saved phrases</h3><p>Manage identifying phrases for each project in the Vault.</p>
-            <button className="secondary-button" onClick={() => { setVaultTab("phrases"); setWorkspaceView("Vault"); void refreshVault(); }}>Manage saved phrases<Icon name="arrow" /></button>
-            <h3>Document import</h3>
+            <p>Detection runs only for enabled categories. Existing selections are kept when new categories are added. Enable them here when needed.</p>
+            {categoryPicker}
+            <p className="selection-hint">Indirect identifiers include distinctive descriptions such as a rare role combined with a place or nationality. Review their suggestions before applying replacements.</p>
+            <h3>Saved phrases</h3>
+            {vaultStatus.unlocked ? <>
+              <p>Enter one phrase per line for <strong>{activeProjectName}</strong>. Enable Indirect identifiers to use them during detection.</p>
+              {phrasesEditor}
+            </> : <button className="secondary-button" onClick={() => { setVaultTab("phrases"); setWorkspaceView("Vault"); }}>Open Vault to manage phrases</button>}
+          </SettingsPanel>
+          <SettingsPanel id="inference" visible={settingsTab === "inference"}>
+            <SettingsTabs name="Inference" tabs={inferenceTabs} active={inferenceTab} onChange={setInferenceTab} nested />
+            <EnginePanel view={inferenceTab === "models" ? "Model Library" : "Profiles"}
+              visible={workspaceView === "Settings" && settingsTab === "inference"}
+              busy={engineBusy || loading} onBusy={setEngineBusy}
+              onProfileChanged={invalidateDetectionReview} onStatus={updateEngineStatus} />
+          </SettingsPanel>
+          <SettingsPanel id="documents" visible={settingsTab === "documents"}>
+            <h2>Document import</h2>
             <div className="settings-form">
               <label>Maximum file size <select aria-label="Maximum document file size" value={importLimitMb} disabled={loading || importing} onChange={event => setImportLimitMb(Number(event.target.value))}>
                 <option value={20}>20 MB</option><option value={50}>50 MB</option><option value={100}>100 MB</option>
               </select></label>
               <p>Local files only. Extracted text can contain up to 500,000 UTF-8 bytes. Large text is detected in overlapping chunks; PDF page and archive-expansion limits still apply. Oversized text is rejected without truncation.</p>
             </div>
-            <h3>Vault sign-in</h3>
+          </SettingsPanel>
+          <SettingsPanel id="security" visible={settingsTab === "security"}>
+            <h2>Vault sign-in</h2>
             <form className="settings-form" onSubmit={changeProtection}>
               <label><input type="radio" name="vault-protection" value="system" checked={vaultProtection === "system"} disabled={!vaultStatus.account_supported || vaultBusy || (vaultStatus.exists && !vaultStatus.unlocked)} onChange={() => setVaultProtection("system")} />Windows Hello / macOS sign-in</label>
               <p>Verify with Windows Hello (PIN, fingerprint or face), or Touch ID / your Mac login password. Verification stays on your computer and is required each time you unlock the Vault.</p>
@@ -1093,20 +1166,22 @@ function App() {
               {!vaultStatus.exists && <p>Your choice will be used when you create the Vault.</p>}
               {vaultStatus.unlocked && <button className="primary" disabled={vaultBusy || loading}>Apply Vault setting</button>}
             </form>
-            <h3>Clear data</h3>
+          </SettingsPanel>
+          <SettingsPanel id="data" visible={settingsTab === "data"}>
+            <h2>Data management</h2>
+            <div className="settings-form data-management">
+              <h3>Clear data</h3>
+              <p>Clear the current workspace, clear history for the selected project, or reset the entire Vault. Each action asks for confirmation.</p>
             <div className="data-actions">
               <button className="secondary-button" disabled={loading} onClick={clearWorkspace}>Clear workspace</button>
               <button className="secondary-button" disabled={!vaultStatus.unlocked || vaultBusy || loading} onClick={clearVault}>Clear document history</button>
               <button className="danger-button" disabled={vaultBusy || loading} onClick={() => resetDialogRef.current?.showModal()}>Reset entire Vault</button>
             </div>
-            {vaultError && <div className="error" role="alert">{vaultError}</div>}
-            {settingsMessage && <p role="status">{settingsMessage}</p>}
-          </>}
-
-        </section>}
-        {(workspaceView === "Model Library" || workspaceView === "Profiles") && <EnginePanel
-          view={workspaceView} busy={engineBusy} onBusy={setEngineBusy}
-          onProfileChanged={invalidateDetectionReview} onStatus={updateEngineStatus} />}
+            </div>
+          </SettingsPanel>
+          {settingsTab !== "inference" && vaultError && <div className="error" role="alert">{vaultError}</div>}
+          {settingsTab !== "inference" && settingsMessage && <p role="status">{settingsMessage}</p>}
+        </section>
         <div hidden={!documentView}>
         <div className={`mode-indicator ${workspaceView === "Pseudonymize" ? "pseudonymize-mode" : ""}`} role="status" aria-live="polite">
           <Icon name={workspaceView === "Pseudonymize" ? "database" : "home"} />
@@ -1183,25 +1258,20 @@ function App() {
           )}
           <p className="detection-help">Models run locally. Phone detection checks all supported regions automatically. Scores are recognizer signals, not probabilities. Automatic indirect-description suggestions currently cover English; use custom phrases for other languages.</p>
           {activeProfile && <p className="detection-help">Active profile · {activeProfile}</p>}
-          {workspaceView === "Pseudonymize" && activeCustomCategories.length > 0 &&
-            <p className="detection-help">Custom categories are available in Anonymize.</p>}
           <div className="detect-toolbar">
             <label className="document-language">Document language<select aria-label="Document language" disabled={loading} value={documentLanguage} onChange={event => { setDocumentLanguage(event.target.value); invalidateDetectionReview(); }}>
               <option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="ar">العربية</option>
             </select></label>
-            <details className="category-picker"><summary>Data categories ({detectionEntities.length})</summary>
-            <div className="privacy-categories">
-              {documentCategories.map((category) => (
-                <label key={category.value} className="privacy-category">
-                  <input type="checkbox" disabled={loading} checked={detectionEntities.includes(category.value)} onChange={() => toggleEntity(category.value)} />
-                  <span>{category.label}</span>
-                </label>
-              ))}
-            </div></details>
-            <button className="primary detect-button" onClick={detectPII} disabled={loading || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
+            <details className="category-picker"><summary>Data categories ({detectionEntities.length}/{documentCategories.length})</summary>
+              {categoryPicker}
+            </details>
+            <button className="primary detect-button" onClick={detectPII} disabled={loading || engineBusy || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
               {detecting ? "Detecting…" : "Detect"}<Icon name="arrow" />
             </button>
           </div>
+          {excludedCategoryCount > 0 && <p className="category-scope">
+            {excludedCategoryCount} {excludedCategoryCount === 1 ? "category is" : "categories are"} off. Results cover enabled categories only.
+          </p>}
           {detecting && <button className="secondary-button" disabled={cancellingDetection} onClick={cancelDetection}>
             {cancellingDetection ? "Cancelling…" : "Cancel detection"}
           </button>}
@@ -1243,7 +1313,7 @@ function App() {
           {reviewNotice && <p className="review-notice" role="status">{reviewNotice}</p>}
           {detections.length > 0 && filteredDetections.length === 0 && <p role="status" className="selection-hint">No detections match these filters.</p>}
           {detections.length === 0 ? (
-            <div className="empty-results">{analyzed ? "No sensitive information detected. Select text above to add missed information." : "Your detected information will appear here. Add your text and select Detect to get started."}</div>
+            <div className="empty-results">{analyzed ? "No sensitive information detected in the enabled categories. Select text above to add missed information." : "Your detected information will appear here. Add your text and select Detect to get started."}</div>
           ) : (
             <div className="detection-list">
               {visibleDetections.slice(visibleReviewPage * 50, (visibleReviewPage + 1) * 50).map((item) => (
