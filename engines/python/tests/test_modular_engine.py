@@ -57,7 +57,8 @@ class FictionalClassifier:
 class FictionalCore:
     def detect(self, request):
         start = request.text.index("mira@example.test")
-        return [span(request.text, start, start + len("mira@example.test"), "EMAIL_ADDRESS", 0.9)]
+        return [{**span(request.text, start, start + len("mira@example.test"), "EMAIL_ADDRESS", 0.9),
+                 "evidence": "validated"}]
 
 
 class RegistryAndPipelineTests(unittest.TestCase):
@@ -89,7 +90,7 @@ class RegistryAndPipelineTests(unittest.TestCase):
         self.assertIn(("fictional", Cap.CLASSIFY), calls)
         self.assertNotIn(document, json.dumps(metrics))
 
-    def test_profile_models_cannot_hide_a_baseline_match(self):
+    def test_profile_models_cannot_hide_a_validated_match(self):
         class Overlap:
             def detect(self, request):
                 return [span(request.text, 0, len(request.text), "PERSON", 1)]
@@ -129,12 +130,13 @@ class RegistryAndPipelineTests(unittest.TestCase):
                 self.assertNotIn(document, str(caught.exception) + json.dumps(metrics))
 
     def test_shared_checksums_and_literal_rules_run_without_legacy_models(self):
-        result = run_detection("🙂 عنوان: حي السرو؛ 4111 1111 1111 1111",
+        result = run_detection("🙂 عنوان: حي السرو؛ 4111 1111 1111 1111؛ كاتبة مجهولة",
                                ["CREDIT_CARD", "STREET_ADDRESS", "PERSON"], "ar",
-                               rules=[{"entity_type": "PERSON", "phrase": "السرو"}],
+                               rules=[{"entity_type": "PERSON", "phrase": "كاتبة مجهولة"}],
                                profile=profile(legacy=False, languages=("ar",)))
         self.assertIn("4111 1111 1111 1111", [item["text"] for item in result["detections"]])
         self.assertIn("حي السرو", [item["text"] for item in result["detections"]])
+        self.assertIn("كاتبة مجهولة", [item["text"] for item in result["detections"]])
 
 
 class StoreTests(unittest.TestCase):

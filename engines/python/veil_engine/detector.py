@@ -3,8 +3,9 @@ from veil_engine.components import ExactFusion, VeilRanking, select_nonoverlappi
 from veil_engine.languages import load_language, arabic_entities
 from veil_engine.detection_options import validate_options, filter_candidates
 from veil_engine.context_rules import suggestions
-from veil_engine.structured import normalize, scan
+from veil_engine.structured import non_identifier_ranges, normalize, scan
 from veil_engine.reconciliation import respect_anchors
+from veil_engine.phones import phone_spans
 from tldextract import TLDExtract
 from presidio_analyzer.predefined_recognizers import EmailRecognizer
 
@@ -53,6 +54,7 @@ class VeilDetector:
             return []
         normalized = normalize(text)
         anchors, ambiguous_numbers = scan(text, normalized, OfflineEmailRecognizer.has_suffix)
+        technical = non_identifier_ranges(normalized)
         detected = []
         # Scan validated structures in the entire source. Legacy NLP and Presidio
         # stay in overlapping windows to bound memory and maintain Unicode offsets.
@@ -66,18 +68,21 @@ class VeilDetector:
                 detected.append({**item, "start": item["start"] + start, "end": item["end"] + start})
             if end == len(text):
                 break
-        anchors.extend(item for item in detected if item.get("evidence"))
+        if "PHONE_NUMBER" in enabled:
+            detected.extend(phone_spans(text, normalized, self.language, checkpoint))
+        anchors.extend(item for item in detected if item.get("evidence") in {"validated", "field"})
         if guard is not None:
             guard[0].extend(anchors)
             guard[1].extend(ambiguous_numbers)
-        candidates = [item for item in detected if item["entity_type"] in enabled and not item.get("evidence")]
+            guard.extend([normalized, technical])
+        candidates = [item for item in detected if item["entity_type"] in enabled and item.get("evidence") not in {"validated", "field"}]
         for item in anchors:
             code = item["entity_type"]
             if code not in enabled and PARENTS.get(code) == "ID_NUMBER" and "ID_NUMBER" in enabled:
                 item = {**item, "entity_type": "ID_NUMBER"}
             if item["entity_type"] in enabled:
                 candidates.append(item)
-        return respect_anchors(candidates, anchors, ambiguous_numbers)
+        return respect_anchors(candidates, anchors, ambiguous_numbers, normalized, technical)
 
     def detect_window(self, text, normalized, enabled, rules):
         available = set(self.analyzer.get_supported_entities(language=self.language))

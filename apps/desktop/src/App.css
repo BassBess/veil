@@ -1025,6 +1025,7 @@ textarea:focus { background: white; }
 .profile-form fieldset { padding: 0; border: 0; min-width: 0; margin: 0 0 12px; }
 .profile-form legend { color: #223f5b; margin-bottom: 6px; font-weight: 600; }
 .profile-form .engine-option { display: inline-flex; align-items: center; gap: 8px; margin-right: 16px; }
+.profile-form small { display: block; margin-top: 4px; max-width: 38rem; }
 .profile-form input[type=text], .profile-form input:not([type]), .profile-form input[type=number] {
   display: block; font: inherit; margin: 6px 0 0; border: 1px solid #afc4d6; background: white; color: #294a69; border-radius: 4px; padding: 8px;
 }

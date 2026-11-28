@@ -34,6 +34,17 @@ ISO_DATE = re.compile(
     r"(?![\w-]|\.[0-9])", re.I)
 LOCAL_DATE = re.compile(r"([0-9]{1,4})([./-])([0-9]{1,2})\2([0-9]{1,4})")
 CLOCK = re.compile(r"[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?")
+TECHNICAL_VALUES = re.compile(
+    r"(?<!\w)(?:(?:v(?:ersion)?|versión|إصدار)(?:[ \t]+(?:du logiciel|del programa|البرنامج))?"
+    r"[ \t]*(?:(?:is|est|es|هو)[ \t]+|[:=][ \t]*)?(v?[0-9]+(?:\.[0-9]+){1,4})(?!\w|\.[0-9])"
+    r"|(?:colou?r|couleur|color|اللون)[ \t]*(?:(?:is|est|es|هو)[ \t]+|[:=][ \t]*)?"
+    r"(#[0-9a-f]{3,8})(?!\w))", re.I,
+)
+ARITHMETIC = re.compile(
+    r"(?<![\w.])[0-9]{1,16}(?:\.[0-9]{1,8})?"
+    r"(?:[ \t]*(?:[+=×÷*/]|[ \t]-)[ \t]*[0-9]{1,16}(?:\.[0-9]{1,8})?){1,6}"
+    r"(?!\w|\.[0-9])",
+)
 EMAIL = re.compile(
     r"(?<![\w.!#\x24%&'*+/=?^_\x60{|}~@-])[\w!#\x24%&'*+/=?^_\x60{|}~.-]{1,64}"
     r"@[^\W_](?:[^\W_]|[.-]){1,251}[^\W_](?![\w@-]|\.[\w.-])")
@@ -41,30 +52,49 @@ URL = re.compile(r'(?<![\w@])(?:https?://|www\.)[^\s<>"“”]{1,2048}(?![^\s<>"
 FIELD_LABELS = {
     "DATE_OF_BIRTH": r"dob|date[ \t]+of[ \t]+birth|date[ \t]+de[ \t]+naissance|fecha[ \t]+de[ \t]+nacimiento|تاريخ[ \t]+الميلاد",
     "TIME": r"time|heure|hora|الوقت",
-    "PASSPORT": r"passport|passeport|pasaporte|(?:رقم[ \t]+)?جواز[ \t]+السفر",
+    "PASSPORT": r"passport|passeport|pasaporte|(?:رقم[ \t]+)?جواز[ \t]+(?:السفر|سفر[يكه]?)",
     "DRIVER_LICENSE": r"driv(?:er'?s?|ing)[ \t]+licen[cs]e|permis[ \t]+de[ \t]+conduire|licencia[ \t]+de[ \t]+conducir|رخصة[ \t]+القيادة",
-    "NATIONAL_ID": r"national[ \t]+id|carte[ \t]+d['’]identité|dni|nie|رقم[ \t]+الهوية",
-    "MEDICAL_ID": r"patient[ \t]+id|numéro[ \t]+de[ \t]+patient|identifiant[ \t]+patient|id[ \t]+de[ \t]+paciente|رقم[ \t]+المريض",
+    "NATIONAL_ID": r"national[ \t]+(?:id|identification)|carte[ \t]+d['’]identité|dni|nie|رقم[ \t]+(?:الهوية|وطني)",
+    "MEDICAL_ID": (r"patient[ \t]+id|numéro[ \t]+de[ \t]+(?:patient|dossier[ \t]+médical)|identifiant[ \t]+patient|"
+                   r"id[ \t]+de[ \t]+paciente|número[ \t]+de[ \t]+historia[ \t]+clínica|"
+                   r"[وف]?رقم[ \t]+(?:المريض|الملف[ \t]+الطبي)"),
     "MEDICAL_RECORD_NUMBER": r"medical[ \t]+record|mrn",
-    "EMPLOYEE_ID": r"employee[ \t]+id|staff[ \t]+id",
+    "EMPLOYEE_ID": (r"employee[ \t]+(?:id|number)|staff[ \t]+(?:id|number)|matricule|"
+                    r"(?:número|identificador)[ \t]+de[ \t]+emplead[oa]|(?:الرقم|رقم[يكه]?)[ \t]+الوظيفي"),
     "LICENSE_PLATE": r"licen[cs]e[ \t]+plate|number[ \t]+plate|matrícula|رقم[ \t]+اللوحة",
     "SSN": r"ssn|social[ \t]+security(?:[ \t]+number)?",
     "TAX_ID": r"tax[ \t]+id|nif|numéro[ \t]+fiscal|الرقم[ \t]+الضريبي",
     "PASSWORD": r"password|passwd|passphrase|mot[ \t]+de[ \t]+passe|contraseña|كلمة[ \t]+(?:المرور|السر)",
     "USERNAME": r"user[ _-]?name|nom[ \t]+d['’]utilisateur|nombre[ \t]+de[ \t]+usuario|اسم[ \t]+المستخدم",
-    "PIN": r"pin(?:[ \t]+code)?|code[ \t]+pin|الرقم[ \t]+السري",
-    "CREDIT_CARD_CVV": r"cvv2?|cvc2?|card[ \t]+security[ \t]+code|رمز[ \t]+التحقق[ \t]+من[ \t]+البطاقة",
+    "PIN": (r"pin(?:[ \t]+code)?|c[oó]digo[ \t]+pin|code[ \t]+pin|"
+            r"[وف]?(?:الرقم[ \t]+السري|رمز[ \t]+(?:الدخول[ \t]+)?السري|رقم[ \t]+التعريف[ \t]+الشخصي)"),
+    "CREDIT_CARD_CVV": (r"cvv2?|cvc2?|card[ \t]+security[ \t]+code|cryptogramme(?:[ \t]+visuel)?|"
+                        r"رمز[ \t]+التحقق[ \t]+من[ \t]+البطاقة"),
     "API_KEY": r"api[ _-]?key|clé[ \t]+api|clave[ \t]+api|مفتاح[ \t]+واجهة[ \t]+البرمجة",
     "SECRET": r"client[ _-]secret",
-    "BANK_ACCOUNT": r"bank[ \t]+account|compte[ \t]+bancaire|cuenta[ \t]+bancaria|رقم[ \t]+الحساب[ \t]+المصرفي",
+    "BANK_ACCOUNT": (r"bank[ \t]+account|(?:numéro[ \t]+de[ \t]+)?compte[ \t]+bancaire|"
+                     r"(?:número[ \t]+de[ \t]+)?cuenta[ \t]+bancaria|"
+                     r"[وف]?رقم[ \t]+(?:الحساب|حساب[يكه]?)[ \t]+(?:المصرفي|البنكي)"),
     "SWIFT_BIC": r"swift(?:[ /-]bic)?|bic",
     "ROUTING_NUMBER": r"(?:aba[ \t]+)?routing[ \t]+number|aba",
+    "POSTAL_CODE": (r"zip(?:[ \t]+code)?|postal(?:[ \t]+code)?|postcode|code[ \t]+postal|"
+                    r"c[oó]digo[ \t]+postal|[وف]?(?:الرمز[ \t]+البريدي|رمز[ \t]+بريدي)"),
 }
+FIELD_SUFFIX = (
+    r"(?:[ \t]+(?:no\.?|number|n[°º]|de[ \t]+(?:démo(?:nstration)?|demostración|prueba)|"
+    r"(?:ال)?تجريبي|الخاص(?:ة)?[ \t]+(?:بي|بنا|به|بها))){0,2}"
+)
 FIELD = re.compile(
     r"(?<!\w)(?:" + "|".join(f"(?P<{code}>{label})" for code, label in FIELD_LABELS.items())
-    + r")(?!\w)(?:[ \t]+(?:no\.?|number|n[°º]))?"
-    + r"(?:(?P<separator>[ \t]*[:=#][ \t]*)|[ \t]+)", re.IGNORECASE,
+    + r")(?!\w)" + FIELD_SUFFIX
+    + r"(?:(?P<separator>[ \t]*[:=#][ \t]*)|(?P<copula>[ \t]+(?:is|est|es|هو|هي)[ \t]+)|[ \t]+)",
+    re.IGNORECASE,
 )
+POSTAL = re.compile(
+    r"(?:[A-Z]{1,2}[0-9][A-Z0-9]?[ \t]+[0-9][A-Z]{2}|[A-Z][0-9][A-Z][ \t]?[0-9][A-Z][0-9]|"
+    r"(?:[A-Z]{1,2}-)?[0-9]{3,8}(?:-[0-9]{3,4})?)(?![\w-])", re.I,
+)
+GROUPED_ACCOUNT = re.compile(r"[0-9]{2,20}(?:[ -][0-9]{2,12}){1,5}(?![\w-]|[ \t]+[0-9])")
 QUOTED_VALUE = (
     r"""“(?P<curly>[^”\r\n]{1,256})”|"(?P<double>[^"\r\n]{1,256})"|'(?P<single>[^'\r\n]{1,256})'"""
     + r"""|«(?P<guillemet>[^»\r\n]{1,256})»"""
@@ -80,7 +110,7 @@ ARABIC_MARKS = re.compile(r"[\u0610-\u061a\u064b-\u065f\u0670]")
 CREDENTIAL_LABELS = {
     "PASSWORD": r"password|passwd|passphrase|mot[ \t]+de[ \t]+passe|contraseña|[وف]?كلمة[ \t]+(?:المرور|السر)",
     "USERNAME": r"user[ _-]?name|nom[ \t]+d['’]utilisateur|nombre[ \t]+de[ \t]+usuario|mi[ \t]+usuario|[وف]?اسم[ \t]+المستخدم",
-    "PIN": r"pin(?:[ \t]+code)?|code[ \t]+pin|[وف]?(?:رقم[ \t]+التعريف[ \t]+الشخصي|الرقم[ \t]+السري)",
+    "PIN": FIELD_LABELS["PIN"] + r"|[وف]?(?:رقم[ \t]+التعريف[ \t]+الشخصي|الرقم[ \t]+السري)",
     "API_KEY": r"api[ _-]?key|clé[ \t]+api|clave[ \t]+api|[وف]?مفتاح[ \t]+واجهة[ \t]+البرمجة",
 }
 CREDENTIAL_DECLARATION = re.compile(
@@ -158,6 +188,8 @@ def valid_field(code, value):
         return re.fullmatch(r"[0-9]{4,8}", value) is not None
     if code == "CREDIT_CARD_CVV":
         return re.fullmatch(r"[0-9]{3,4}", value) is not None
+    if code == "POSTAL_CODE":
+        return POSTAL.fullmatch(value) is not None
     if code == "SWIFT_BIC":
         return re.fullmatch(r"[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?", value, re.I | re.ASCII) is not None
     if code == "ROUTING_NUMBER":
@@ -188,9 +220,25 @@ def scan(text, normalized, email_valid):
         if match.start() < last_value_end:
             continue
         code = next(code for code in FIELD_LABELS if match[code] is not None)
-        if not match["separator"] and code not in PARENTS:
+        explicit = match["separator"] or match["copula"]
+        if code in CREDENTIAL_LABELS and code != "PIN" and not match["separator"]:
+            # Credential declarations apply their own narrative plausibility checks.
             continue
-        value = VALUE.match(normalized, match.end())
+        if not explicit and code not in PARENTS and code not in {"PIN", "CREDIT_CARD_CVV"}:
+            continue
+        if code == "POSTAL_CODE":
+            value = POSTAL.match(normalized, match.end())
+            if value:
+                add(code, *value.span(), "field")
+                last_value_end = value.end()
+            continue
+        if code == "BANK_ACCOUNT":
+            account = GROUPED_ACCOUNT.match(normalized, match.end())
+            if account and valid_field(code, account[0]):
+                add(code, *account.span(), "field")
+                last_value_end = account.end()
+                continue
+        value = (VALUE if match["separator"] else NARRATIVE_VALUE).match(normalized, match.end())
         if value is None:
             continue
         group = value.lastgroup
@@ -264,6 +312,16 @@ def scan(text, normalized, email_valid):
     return spans, phone_exclusions
 
 
+def non_identifier_ranges(normalized):
+    """Identify numbers inside technical values, with punctuation left in the source."""
+    return Exclusions([
+        *(match.span(match.lastindex) for match in TECHNICAL_VALUES.finditer(normalized)),
+        # A lone slash can be a date. A lone plus can precede an international phone.
+        *(match.span() for match in ARITHMETIC.finditer(normalized)
+          if "=" in match[0] or "×" in match[0] or "÷" in match[0]),
+    ])
+
+
 class Exclusions:
     """Query coverage of any overlapping half-open interval in logarithmic time."""
     def __init__(self, ranges):
@@ -324,6 +382,8 @@ def agrees_with_structure(item):
     if code == "CREDIT_CARD":
         value = normalize(item["text"])
         return bool(CARD.fullmatch(value) and luhn(value))
+    if code in {"PIN", "CREDIT_CARD_CVV", "ROUTING_NUMBER", "SWIFT_BIC"}:
+        return valid_field(code, normalize(item["text"]))
     if code == "DATE_TIME":
         value = normalize(item["text"])
         return not impossible_date(value) and not (CARD.fullmatch(value) and "-" in value)

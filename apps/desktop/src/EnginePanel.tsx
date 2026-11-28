@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { categoryLabels } from "./taxonomy.ts";
 import { ModelLabelEditor, type LabelResetPreview, type ModelConfiguration } from "./ModelLabelEditor";
 
-type Step = { component: string; capability: string };
+type Step = { component: string; capability: string; max_candidates?: number };
 type Budget = { max_latency_ms: number; max_memory_mb: number; max_invocations: number };
 type Profile = {
   id?: string;
@@ -39,12 +39,22 @@ type Metric = {
   memory_bytes: number | null;
   decision: string;
 };
+type Algorithm = {
+  id: string;
+  name: string;
+  capabilities: string[];
+  mandatory: boolean;
+  languages?: string[] | null;
+  description?: string;
+  experimental?: boolean;
+};
+type ProfileOption = Pick<Algorithm, "id" | "name" | "description" | "experimental" | "languages">;
 export type EngineStatus = {
   active_profile: string | null;
   custom_categories: string[];
   profiles: Profile[];
   models: Model[];
-  algorithms: { id: string; name: string; capabilities: string[]; mandatory: boolean }[];
+  algorithms: Algorithm[];
   last_run: { complete: boolean; metrics: Metric[] } | null;
 };
 type Download = {
@@ -191,16 +201,18 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
 
   const active = status?.profiles.find(profile => profile.id === status.active_profile);
 
-  const optionsFor = (capability: string) => [
+  const optionsFor = (capability: string): ProfileOption[] => [
     ...(status?.algorithms ?? []).filter(item => !item.mandatory && item.capabilities.includes(capability)),
     ...(status?.models ?? []).filter(item => item.adapters.some(adapter => adapter.capability === capability))
-      .map(item => ({ id: `model:${item.id}`, name: item.name })),
+      .map(item => ({ id: `model:${item.id}`, name: item.name,
+        languages: item.adapters.find(adapter => adapter.capability === capability)?.languages })),
   ];
   const series = Object.keys(capabilities).slice(0, 5);
   function changeSteps(capability: string, components: string[]) {
     if (!draft) return;
     const steps = series.flatMap(task => task === capability
-      ? components.map(component => ({ component, capability }))
+      ? components.map(component => draft.steps.find(step => step.component === component
+          && step.capability === capability) ?? { component, capability })
       : draft.steps.filter(step => step.capability === task));
     setDraft({ ...draft, steps });
   }
@@ -335,17 +347,35 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
         {series.map((capability, index) => {
           const options = optionsFor(capability);
           const selected = draft.steps.filter(step => step.capability === capability).map(step => step.component);
+          const chosen = options.find(option => option.id === selected[0]);
           if (index >= 3) return <label key={capability}>{capabilities[capability]}
             <select value={selected[0]} onChange={event => changeSteps(capability, [event.target.value])}>
-              {options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+              {options.map(option => <option key={option.id} value={option.id}>
+                {option.name}{option.experimental ? " (Experimental)" : ""}
+              </option>)}
             </select>
+            {chosen?.description && <small>{chosen.description}</small>}
           </label>;
-          const missing = selected.filter(component => !options.some(option => option.id === component));
+          const missing: ProfileOption[] = selected.filter(component => !options.some(option => option.id === component))
+            .map(id => ({ id, name: `Missing component ${id.slice(0, 18)}…` }));
+          const generator = draft.steps.find(step => step.component === "contextual-regions");
           return <fieldset key={capability}><legend>{capabilities[capability]}</legend>
             {!options.length && !missing.length && <span>No compatible components installed.</span>}
-            {[...options, ...missing.map(id => ({ id, name: `Missing component ${id.slice(0, 18)}…` }))].map(option =>
+            {[...options, ...missing].map(option =>
               <label className="engine-option" key={option.id}><input type="checkbox" checked={selected.includes(option.id)}
-                onChange={event => changeSteps(capability, event.target.checked ? [...selected, option.id] : selected.filter(id => id !== option.id))} />{option.name}</label>)}
+                onChange={event => changeSteps(capability, event.target.checked ? [...selected, option.id] : selected.filter(id => id !== option.id))} />
+                <span>{option.name}{option.experimental ? " (Experimental)" : ""}
+                  {selected.includes(option.id) && option.description && <small>
+                    {option.description}{option.languages
+                      ? ` Supports ${option.languages.map(lang => languages[lang]).join(", ")}.` : ""}
+                  </small>}
+                </span>
+              </label>)}
+            {capability === "candidate_generation" && generator && <label>Maximum context candidates
+              <input type="number" required min={16} max={4096} value={generator.max_candidates ?? 1024}
+                onChange={event => setDraft({ ...draft, steps: draft.steps.map(step =>
+                  step === generator ? { ...step, max_candidates: event.target.valueAsNumber } : step) })} />
+            </label>}
           </fieldset>;
         })}
         <fieldset><legend>Static execution limits</legend>

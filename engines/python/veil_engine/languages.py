@@ -6,22 +6,21 @@ from importlib.metadata import PackageNotFoundError, version
 from packaging.version import Version
 from veil_engine.catalog import LANGUAGES
 import spacy
-import phonenumbers
 from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
 from presidio_analyzer.nlp_engine import SpacyNlpEngine
 from presidio_analyzer.predefined_recognizers import (
     DateRecognizer, IbanRecognizer,
-    PhoneRecognizer, UrlRecognizer,
+    UrlRecognizer,
 )
 
 SPACY_MODELS = {"en": "en_core_web_sm", "fr": "fr_core_news_sm", "es": "es_core_news_sm"}
 MODEL_DIR = Path(os.environ.get("VEIL_STANZA_DIR") or Path(__file__).resolve().parents[1] / "models" / "stanza")
 ARABIC_PROCESSORS = {"tokenize": "padt", "mwt": "padt", "ner": "aqmar_nocharlm"}
 CONTEXT = {
-    "en": {"email": ["email", "mail"], "phone": ["phone", "telephone", "mobile"], "date": ["date", "birth", "born"]},
-    "fr": {"email": ["courriel", "email", "mail"], "phone": ["téléphone", "portable", "tél"], "date": ["date", "naissance", "né"]},
-    "es": {"email": ["correo", "electrónico", "email"], "phone": ["teléfono", "móvil", "celular"], "date": ["fecha", "nacimiento"]},
-    "ar": {"email": ["بريد", "إلكتروني", "ايميل"], "phone": ["هاتف", "جوال", "موبايل"], "date": ["تاريخ", "ميلاد", "ولد"]},
+    "en": {"email": ["email", "mail"], "date": ["date", "birth", "born"]},
+    "fr": {"email": ["courriel", "email", "mail"], "date": ["date", "naissance", "né"]},
+    "es": {"email": ["correo", "electrónico", "email"], "date": ["fecha", "nacimiento"]},
+    "ar": {"email": ["بريد", "إلكتروني", "ايميل"], "date": ["تاريخ", "ميلاد", "ولد"]},
 }
 
 
@@ -96,8 +95,6 @@ def load_language(language, email_recognizer, *, legacy_nlp=True):
         registry.add_nlp_recognizer(nlp_engine=engine)
     for recognizer in [
         email_recognizer(supported_language=language, context=context["email"]),
-        PhoneRecognizer(supported_language=language, context=context["phone"],
-                        supported_regions=tuple(sorted(phonenumbers.SUPPORTED_REGIONS))),
         DateRecognizer(supported_language=language, context=context["date"]),
         IbanRecognizer(supported_language=language, exact_match=True), UrlRecognizer(supported_language=language),
     ]:

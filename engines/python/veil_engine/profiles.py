@@ -14,7 +14,8 @@ DEFAULT_STEPS = (Step("exact-span", Capability.FUSE), Step("veil-ranking", Capab
 
 
 def steps_from(document):
-    return [Step(item["component"], Capability(item["capability"])) for item in document["steps"]]
+    return [Step(item["component"], Capability(item["capability"]), item.get("max_candidates"))
+            for item in document["steps"]]
 
 
 def model_refs(profile):
@@ -55,7 +56,8 @@ def validate_profile(document, store, registry):
         raise EngineError("A profile needs 2–32 steps.")
     steps, stages = set(), []
     for raw in document["steps"]:
-        if (not isinstance(raw, dict) or set(raw) != {"component", "capability"}
+        if (not isinstance(raw, dict) or not {"component", "capability"} <= set(raw)
+                or set(raw) - {"component", "capability", "max_candidates"}
                 or not isinstance(raw["component"], str) or not isinstance(raw["capability"], str)
                 or raw["capability"] not in ORDER):
             raise EngineError("The profile has an invalid step or unsupported task.")
@@ -63,6 +65,11 @@ def validate_profile(document, store, registry):
         if step in steps:
             raise EngineError("A profile cannot repeat a component for the same capability.")
         steps.add(step)
+        if "max_candidates" in raw:
+            limit = raw["max_candidates"]
+            if (step.component != "contextual-regions" or step.capability != Capability.GENERATE
+                    or type(limit) is not int or not 16 <= limit <= 4096):
+                raise EngineError("The context candidate limit must be between 16 and 4096.")
         stages.append(step.capability)
         if step.component.startswith("model:"):
             model = store.model(step.component.removeprefix("model:"))
@@ -81,6 +88,9 @@ def validate_profile(document, store, registry):
         raise EngineError("Order steps as detection, candidate generation, classification, fusion, and ranking.")
     if (Capability.CLASSIFY in stages) != (Capability.GENERATE in stages):
         raise EngineError("Contextual classification requires both a candidate generator and a classifier.")
+    if (Step("contextual-linear", Capability.CLASSIFY) in steps
+            and Step("contextual-regions", Capability.GENERATE) not in steps):
+        raise EngineError("The contextual classifier requires Context and boundary candidates.")
     return {**document, "name": name, "budget": vars(Budget.parse(document["budget"]))}
 
 
@@ -110,6 +120,10 @@ class Profiles:
         return validate_profile(document, self.store, self.registry)
 
     def _check_dependencies(self, document):
+        for step in steps_from(document):
+            component = self.registry.components.get(step.component)
+            if component and component.ensure_available is not None:
+                component.ensure_available()
         if document["legacy_nlp"]:
             from veil_engine.languages import ModelUnavailable, require_legacy_language
             try:

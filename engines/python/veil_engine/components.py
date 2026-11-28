@@ -32,6 +32,7 @@ class Span(Region):
     evidence: NotRequired[str]
     provenance: NotRequired[list[str]]
     native_labels: NotRequired[list[str]]
+    fusion_score: NotRequired[float]
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,8 @@ class Request:
     rules: list[dict]
     checkpoint: Callable[[], None] = field(repr=False)
     infer: Callable = field(repr=False)
+    observations: tuple[Span, ...] = field(default=(), repr=False)
+    candidate_limit: int = 1024
 
 
 class SpanDetector(Protocol):
@@ -92,6 +95,7 @@ class EngineError(ValueError):
 class Step:
     component: str
     capability: Capability
+    max_candidates: int | None = None
 
 
 @dataclass(frozen=True)
@@ -101,10 +105,14 @@ class Component:
     handlers: dict[Capability, Callable]
     mandatory: bool = False
     languages: frozenset[str] | None = None
+    description: str = ""
+    experimental: bool = False
+    ensure_available: Callable | None = field(default=None, repr=False)
 
     def describe(self):
         return {"id": self.id, "name": self.name, "capabilities": list(self.handlers),
-                "mandatory": self.mandatory, "languages": sorted(self.languages) if self.languages else None}
+                "mandatory": self.mandatory, "languages": sorted(self.languages) if self.languages else None,
+                "description": self.description, "experimental": self.experimental}
 
 
 class Registry:
@@ -117,7 +125,7 @@ class Registry:
         return registry
 
     def register(self, component_id: str, name: str, implementation: object,
-                 *capabilities: Capability, mandatory=False, languages=None):
+                 *capabilities: Capability, mandatory=False, languages=None, description="", experimental=False):
         if component_id in self.components or not capabilities:
             raise EngineError("Duplicate component or missing capabilities.")
         handlers = {capability: getattr(implementation, METHODS[capability], None)
@@ -125,7 +133,9 @@ class Registry:
         if not all(map(callable, handlers.values())):
             raise EngineError("Component does not implement its declared capabilities.")
         self.components[component_id] = Component(component_id, name, handlers, mandatory,
-                                                  frozenset(languages) if languages else None)
+                                                  frozenset(languages) if languages else None,
+                                                  description, experimental,
+                                                  getattr(implementation, "ensure_available", None))
 
     def resolve(self, step: Step):
         component = self.components.get(step.component)
@@ -154,36 +164,58 @@ class ExactFusion:
         return list(unique.values())
 
 
-EVIDENCE_PRIORITY = {"field": 3, "validated": 2, "combined name": 1, "structured boundary": 1}
+EVIDENCE_PRIORITY = {"field": 4, "validated": 5, "context": 3,
+                     "combined name": 1, "structured boundary": 1}
 
 
 def signal_priority(item):
     # Neural scores have already been thresholded by their adapter. Compare
     # independent support across models, leaving raw softmax for inspection.
     models = item.get("provenance", ())
-    return (EVIDENCE_PRIORITY.get(item.get("evidence"), 0), len(models),
+    evidence = 6 if item.get("source") == "custom phrase" else EVIDENCE_PRIORITY.get(item.get("evidence"), 0)
+    # A structural check or a declared field is stronger than model consensus.
+    # Below those signals, exact independent support precedes weak heuristics.
+    return (evidence if evidence >= 4 else 0, len(models) >= 2, min(evidence, 3), len(models),
             item["confidence"] if not models else 0)
 
 
 class VeilRanking:
     def rank(self, spans):
-        return sorted(spans, key=lambda item: (
-            signal_priority(item)[:2],
+        ranked = sorted(spans, key=lambda item: (
+            signal_priority(item)[:-1],
             item["entity_type"] in {"STREET_ADDRESS", "POSTAL_CODE", "INDIRECT_IDENTIFIER"},
-            signal_priority(item)[2], item["end"] - item["start"],
+            signal_priority(item)[-1], item["end"] - item["start"],
         ), reverse=True)
+        return rank_exact_conflicts(ranked)
 
 
 class ConfidenceRanking:
     def rank(self, spans):
-        return sorted(spans, key=lambda item: (
+        ranked = sorted(spans, key=lambda item: (
             signal_priority(item), item["end"] - item["start"],
         ), reverse=True)
+        return rank_exact_conflicts(ranked)
+
+
+def rank_exact_conflicts(ranked):
+    """Use learned evidence only within equally grounded, identical source ranges."""
+    groups = {}
+    for index, item in enumerate(ranked):
+        if "fusion_score" not in item:
+            continue
+        key = item["start"], item["end"], signal_priority(item)[:-1]
+        first, best = groups.get(key, (index, index))
+        if item["fusion_score"] > ranked[best]["fusion_score"]:
+            best = index
+        groups[key] = first, best
+    for first, best in groups.values():
+        ranked[first], ranked[best] = ranked[best], ranked[first]
+    return ranked
 
 
 
 def select_nonoverlapping(ranked, reserved=()):
-    # Resolve model overlaps separately to keep the existing core suggestions intact.
+    # Callers can reserve already-selected disjoint ranges.
     if reserved:
         starts = [span["start"] for span in reserved]
         remaining = []
@@ -258,11 +290,26 @@ class CapitalizedPhrases:
 
 def algorithms():
     registry = Registry()
+    from veil_engine.contextual import ContextualCandidates, ContextualLinear
+    from veil_engine.learned_fusion import LearnedFusion
+    from veil_engine.reconciliation import TaxonomyFusion
+
     registry.register("exact-span", "Exact span fusion", ExactFusion(), Capability.FUSE)
+    registry.register("taxonomy-aware", "Taxonomy-aware fusion", TaxonomyFusion(), Capability.FUSE,
+                      description="Uses compatible categories at the same verified source range to resolve disagreements.")
+    registry.register("learned-fusion", "Learned category ranking", LearnedFusion(), Capability.FUSE,
+                      experimental=True,
+                      description="Uses a bundled local classifier to rank categories that agree on the span boundaries.")
     registry.register("veil-ranking", "Veil category priority", VeilRanking(), Capability.RANK)
     registry.register("confidence-ranking", "Evidence and recognizer scores", ConfidenceRanking(), Capability.RANK)
     registry.register("capitalized-phrases", "Capitalized phrases", CapitalizedPhrases(), Capability.GENERATE,
                       languages=("en", "fr", "es"))
+    registry.register("contextual-regions", "Context and boundary candidates", ContextualCandidates(), Capability.GENERATE,
+                      languages=("en", "fr", "es", "ar"),
+                      description="Finds values after recognized field labels and completes fragments within words.")
+    registry.register("contextual-linear", "Contextual classifier", ContextualLinear(), Capability.CLASSIFY,
+                      languages=("en", "fr", "es", "ar"), experimental=True,
+                      description="Requires Context and boundary candidates. Uses a bundled local classifier.")
     registry.register("static", "Static routing", StaticRouter(), Capability.ROUTE, mandatory=True)
     registry.register("source-offsets", "Source offset verification", OffsetVerifier(),
                       Capability.VERIFY, mandatory=True)

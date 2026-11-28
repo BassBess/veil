@@ -319,6 +319,36 @@ struct TemporaryMappings {
     counters: HashMap<String, i64>,
 }
 
+fn document_numeric_key(category: &str, value: &str) -> Option<String> {
+    let digits_only = category == "CREDIT_CARD";
+    if !digits_only && category != "PHONE_NUMBER" {
+        return None;
+    }
+    let mut digits = String::new();
+    let mut international = false;
+    for (index, char) in value.trim().chars().enumerate() {
+        match char {
+            '0'..='9' => digits.push(char),
+            '٠'..='٩' => digits.push(char::from(b'0' + (char as u32 - '٠' as u32) as u8)),
+            '۰'..='۹' => digits.push(char::from(b'0' + (char as u32 - '۰' as u32) as u8)),
+            '０'..='９' => digits.push(char::from(b'0' + (char as u32 - '０' as u32) as u8)),
+            '-' | '‐' | '‑' | '–' | '−' | '－' => {}
+            '+' | '＋' if !digits_only && index == 0 => international = true,
+            '(' | ')' | '（' | '）' | '.' | '．' if !digits_only => {}
+            value if value.is_whitespace() => {}
+            _ => return None,
+        }
+    }
+    let length = if digits_only { 13..=19 } else { 7..=15 };
+    if !length.contains(&digits.len()) {
+        return None;
+    }
+    if international {
+        digits.insert(0, '+');
+    }
+    Some(digits)
+}
+
 impl TemporaryMappings {
     fn token(&mut self, entity: &ReviewedEntity, source: &str) -> Result<String, String> {
         let prefix = if crate::review::custom_entity(&entity.entity_type) {
@@ -327,6 +357,7 @@ impl TemporaryMappings {
             category_prefix(&entity.entity_type).ok_or("Unsupported identity category")?
         };
         let (_, value) = identity_value(&entity.entity_type, &entity.text)?;
+        let value = document_numeric_key(&entity.entity_type, &entity.text).unwrap_or(value);
         let key = (entity.entity_type.clone(), value);
         if let Some(token) = self.tokens.get(&key) {
             return Ok(token.clone());
@@ -933,6 +964,32 @@ mod tests {
         assert!(vault.restore(&result.id).is_err());
         assert!(vault.pseudonyms.is_empty());
         assert!(vault.records.is_empty());
+    }
+
+    #[test]
+    fn numeric_formatting_variants_share_document_local_tokens() {
+        let values = [
+            ("+١ ٢٠٢ ٥٥٥ ٠١٤٨", "PHONE_NUMBER"),
+            ("+1 (202) 555-0148", "PHONE_NUMBER"),
+            ("202-555-0148", "PHONE_NUMBER"),
+            ("4111 1111 1111 1111", "CREDIT_CARD"),
+            ("４１１１‑１１１１‑１１１１‑１１１１", "CREDIT_CARD"),
+        ];
+        let mut source = "🧭 ".to_string();
+        let mut spans = Vec::new();
+        for (index, (value, code)) in values.into_iter().enumerate() {
+            spans.push(ReviewedEntity {
+                entity_type: code.into(),
+                ..entity(&index.to_string(), value, source.chars().count())
+            });
+            source.push_str(value);
+            source.push(';');
+        }
+        let mut vault = SessionVault::default();
+        let result = vault.process(source, spans, "anonymize").unwrap();
+        assert_eq!(result.text, "🧭 PHONE_001;PHONE_001;PHONE_002;CARD_001;CARD_001;");
+        assert!(vault.records.is_empty());
+        assert!(vault.pseudonyms.is_empty());
     }
 
     #[test]

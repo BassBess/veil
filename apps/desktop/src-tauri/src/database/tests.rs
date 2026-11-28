@@ -59,6 +59,30 @@ fn has_canary(bytes: &[u8]) -> bool {
 }
 
 #[test]
+fn numeric_formatting_variants_preserve_vault_tokens_and_restore_after_reopen() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("formatting.vault");
+    let mut vault = fresh(&path);
+    let first = "4111 1111 1111 1111";
+    let second = "4111-1111-1111-1111";
+    let stored = vault.repo.save_mapping("default", "CREDIT_CARD", first).unwrap();
+    let source = format!("🧭 {first};{second}");
+    let record = process(
+        &mut vault,
+        "default",
+        &source,
+        vec![
+            entity("one", first, 2, "CREDIT_CARD"),
+            entity("two", second, 3 + first.chars().count(), "CREDIT_CARD"),
+        ],
+    ).unwrap();
+    assert_eq!(record.text, format!("🧭 {};CARD_002", stored.pseudonym));
+    drop(vault);
+    let reopened = reopen(&path, PASSPHRASE).unwrap();
+    assert_eq!(reopened.repo.restore("default", &record.id).unwrap(), source);
+}
+
+#[test]
 fn cipher_only_round_trip_and_private_journal() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("identities.vault");

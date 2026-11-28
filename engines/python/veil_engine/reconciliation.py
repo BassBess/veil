@@ -1,14 +1,17 @@
 """Deterministic boundary and provenance reconciliation before final selection."""
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 import re
-from unicodedata import category as unicode_category
+from unicodedata import category as unicode_category, normalize as unicode_normalize
 
 from veil_engine.catalog import PARENTS
-from veil_engine.components import EVIDENCE_PRIORITY, ExactFusion
+from veil_engine.components import EVIDENCE_PRIORITY, ExactFusion, signal_priority
+from veil_engine.phones import has_phone_boundary, phone_shape
 from veil_engine.structured import Exclusions, agrees_with_structure, normalize
 
 NAME_PARTS = frozenset({"GIVEN_NAME", "FAMILY_NAME"})
+ADDRESS_PARTS = frozenset({"STREET_NAME", "BUILDING_NUMBER", "SECONDARY_ADDRESS"})
 HORIZONTAL = " \t\u00a0\u202f\u2007"
+NAME_TOKEN = re.compile(r"[^\W\d_](?:[^\W\d_]|[\u0300-\u036f\u064b-\u065f\u0670]|[-'’](?=[^\W\d_]))*")
 
 
 def evidence(item):
@@ -17,8 +20,55 @@ def evidence(item):
 
 def name_part(item):
     value = item["text"]
-    return (len(value) <= 64 and sum(char.isalpha() for char in value) >= 2
-            and all(char.isalpha() or unicode_category(char).startswith("M") or char in "-'’" for char in value))
+    words = value.split()
+    return (len(value) <= 64 and 1 <= len(words) <= (3 if item["entity_type"] == "FAMILY_NAME" else 1)
+            and sum(char.isalpha() for char in value) >= 2
+            and all(char in HORIZONTAL or char.isalpha() or unicode_category(char).startswith("M")
+                    or char in "-'’" for char in value))
+
+
+def compatible_parent(code):
+    parent = PARENTS.get(code)
+    if parent == "PERSON" and code not in NAME_PARTS:
+        return None
+    return parent
+
+
+def attach_support(item, others):
+    models = sorted({model for span in (item, *others) for model in span.get("provenance", ())})
+    labels = sorted({label for span in (item, *others) for label in span.get("native_labels", ())})
+    return {**item, **({"provenance": models} if models else {}),
+            **({"native_labels": labels} if labels else {})}
+
+
+class TaxonomyFusion:
+    """Resolve parent/child agreement on exact source ranges."""
+    def fuse(self, spans):
+        by_bounds = {}
+        for item in ExactFusion().fuse(spans):
+            by_bounds.setdefault((item["start"], item["end"]), {})[item["entity_type"]] = item
+        for group in by_bounds.values():
+            children_by_parent = {}
+            for code, item in group.items():
+                parent_code = compatible_parent(code)
+                if parent_code in group:
+                    children_by_parent.setdefault(parent_code, []).append(item)
+            for parent_code, children in children_by_parent.items():
+                parent = group[parent_code]
+                child = max(children, key=signal_priority)
+                combined = attach_support(child, [parent])
+                # One distinct, model-supported subtype can refine its parent.
+                # A structured parent or competing sibling needs stronger evidence.
+                if (len(children) == 1 and evidence(parent) < 4 and child.get("provenance")
+                        and parent.get("provenance") and len(combined.get("provenance", ())) >= 2
+                        and (parent_code != "PERSON" or evidence(child) >= 3
+                             or len(child["provenance"]) >= 2 and name_part(child))
+                        and parent.get("source") != "custom phrase"):
+                    group[child["entity_type"]] = combined
+                    del group[parent_code]
+                else:
+                    group[parent_code] = attach_support(parent, [child])
+        return [item for group in by_bounds.values() for item in group.values()]
 
 
 def merge_names(text, spans, enabled):
@@ -46,7 +96,7 @@ def merge_names(text, spans, enabled):
         start, end = first["start"], second["end"]
         merges.append({
             "entity_type": "PERSON", "start": start, "end": end, "text": text[start:end],
-            "confidence": min(first["confidence"], second["confidence"]), "source": "local model",
+            "confidence": first["confidence"], "source": "local model",
             "provenance": sorted(support), "native_labels": sorted(set(
                 [*first.get("native_labels", ()), *second.get("native_labels", ())])),
             "evidence": "combined name",
@@ -60,12 +110,17 @@ def shared_bounds(candidates):
     """
     by_category = {}
     for item in candidates:
-        if item.get("provenance"):
+        if item.get("provenance") or item.get("evidence") == "context":
             by_category.setdefault(item["entity_type"], []).append(item)
-    for items in by_category.values():
+    for code, items in by_category.items():
+        if code == "STREET_ADDRESS":
+            items = [*items, *(span for part in ADDRESS_PARTS for span in by_category.get(part, ()))]
         items.sort(key=lambda item: (item["start"], -item["end"]))
         for index, outer in enumerate(items):
-            supporting = set(outer["provenance"])
+            if outer["entity_type"] != code:
+                continue
+            original = outer.get("provenance", ())
+            supporting = set(original)
             labels = set(outer.get("native_labels", ()))
             # A bounded sweep avoids quadratic work on dense/adversarial predictions.
             for inner in items[index + 1:index + 17]:
@@ -73,9 +128,9 @@ def shared_bounds(candidates):
                     break
                 if inner["end"] <= outer["end"] and (inner["start"] == outer["start"]
                                                     or inner["end"] == outer["end"]):
-                    supporting.update(inner["provenance"])
+                    supporting.update(inner.get("provenance", ()))
                     labels.update(inner.get("native_labels", ()))
-            if len(supporting) > len(outer["provenance"]):
+            if len(supporting) > len(original):
                 outer["provenance"] = sorted(supporting)
                 outer["native_labels"] = sorted(labels)
 
@@ -107,17 +162,76 @@ def reconcile(text, spans, enabled):
     candidates = [dict(item) for item in ExactFusion().fuse(spans)]
     repair_document_bounds(text, candidates)
     candidates = ExactFusion().fuse(candidates)
+    candidates = merge_names(text, candidates, enabled)
     shared_bounds(candidates)
-    return merge_names(text, candidates, enabled)
+    return complete_repeated_names(text, candidates) if "PERSON" in enabled else candidates
 
 
-def respect_anchors(candidates, anchors, extra_phone_ranges=()):
+def complete_repeated_names(text, candidates):
+    names = set()
+    widths = {}
+    complete = set()
+    fragments = []
+    anchors = Exclusions((item["start"], item["end"]) for item in candidates
+                         if evidence(item) >= 4 or item.get("source") == "custom phrase")
+
+    def normalized(value):
+        return unicode_normalize("NFC", value).casefold().replace("’", "'")
+
+    for item in candidates:
+        code = item["entity_type"]
+        if code != "PERSON" and code not in NAME_PARTS:
+            continue
+        start, end = item["start"], item["end"]
+        parts = tuple(normalized(match[0]) for match in NAME_TOKEN.finditer(item["text"][:129]))
+        if code != "PERSON" or len(parts) < 2:
+            fragments.append((start, end))
+            continue
+        complete.add((start, end))
+        if (2 <= len(parts) <= 6 and len(item["text"]) <= 128
+                and all(NAME_TOKEN.fullmatch(word) for word in item["text"].split())
+                and (len(item.get("provenance", ())) >= 2 or item.get("evidence") == "combined name")):
+            names.add(parts)
+            widths.setdefault(parts[0], set()).add(len(parts))
+    if not names or not fragments:
+        return candidates
+
+    fragments.sort()
+    fragment_starts = [start for start, _ in fragments]
+    earliest_end = len(text) + 1
+    fragment_min_ends = []
+    for _, end in reversed(fragments):
+        earliest_end = min(end, earliest_end)
+        fragment_min_ends.append(earliest_end)
+    fragment_min_ends.reverse()
+    source_words = list(NAME_TOKEN.finditer(text))
+    values = [normalized(match[0]) for match in source_words]
+    additions = []
+    for index, word in enumerate(source_words):
+        for width in sorted(widths.get(values[index], ())):
+            last = index + width - 1
+            if last >= len(source_words) or tuple(values[index:last + 1]) not in names:
+                continue
+            start, end = word.start(), source_words[last].end()
+            item = {"start": start, "end": end}
+            nearest = bisect_left(fragment_starts, start)
+            if ((start, end) in complete or nearest == len(fragments) or fragment_min_ends[nearest] > end
+                    or anchors.overlaps(item)
+                    or any(text[source_words[i].end():source_words[i + 1].start()].strip(HORIZONTAL)
+                           for i in range(index, last))):
+                continue
+            additions.append({**item, "entity_type": "PERSON", "text": text[start:end], "confidence": .75,
+                              "source": "document name consistency", "evidence": "context"})
+    return [*candidates, *additions]
+
+
+def respect_anchors(candidates, anchors, extra_phone_ranges=(), normalized="", technical=None):
     by_type = {}
     for anchor in anchors:
         by_type.setdefault(anchor["entity_type"], []).append((anchor["start"], anchor["end"]))
-    phone_exclusions = Exclusions([
-        *extra_phone_ranges, *(pair for code, ranges in by_type.items() if code != "PHONE_NUMBER" for pair in ranges),
-    ])
+    phone_exclusions = Exclusions([*extra_phone_ranges,
+        *(pair for code, ranges in by_type.items() if code != "PHONE_NUMBER" for pair in ranges)])
+    numeric_exclusions = Exclusions(extra_phone_ranges)
     # Only context-marked values exclude alternative categories when their category
     # was deselected. Ordinary URL or email containment remains user-selectable.
     fields = {}
@@ -126,10 +240,27 @@ def respect_anchors(candidates, anchors, extra_phone_ranges=()):
             fields.setdefault(anchor["entity_type"], []).append((anchor["start"], anchor["end"]))
     field_indexes = {code: Exclusions(ranges) for code, ranges in fields.items()}
 
-    return [item for item in candidates if item.get("evidence") in {"field", "validated"} or item.get("source") == "custom phrase"
-            or (item["entity_type"] != "PHONE_NUMBER" or not phone_exclusions.overlaps(item))
-            and all(code == item["entity_type"] or code == PARENTS.get(item["entity_type"])
-                    or PARENTS.get(code) == item["entity_type"]
-                    or (code == "DATE_OF_BIRTH" and item["entity_type"] == "DATE_TIME")
-                    or not index.contains(item) for code, index in field_indexes.items())
-            and agrees_with_structure(item)]
+    def accepted(item):
+        code = item["entity_type"]
+        if item.get("evidence") == "field" or item.get("source") == "custom phrase":
+            return True
+        if technical is not None and technical.contains(item):
+            return False
+        if code == "NATIONAL_ID" and (numeric_exclusions.contains(item)
+                                      or len(item["text"].strip()) < 2
+                                      or not any(char.isalnum() for char in item["text"])):
+            return False
+        if code == "PHONE_NUMBER":
+            start, end = item["start"], item["end"]
+            if phone_exclusions.overlaps(item) or not phone_shape(normalize(item["text"])):
+                return False
+            if normalized and not has_phone_boundary(normalized, start, end):
+                return False
+        if item.get("evidence") == "validated":
+            return True
+        return (all(field == code or field == compatible_parent(code) or compatible_parent(field) == code
+                    or (field == "DATE_OF_BIRTH" and code == "DATE_TIME")
+                    or not index.contains(item) for field, index in field_indexes.items())
+                and agrees_with_structure(item))
+
+    return [item for item in candidates if accepted(item)]

@@ -57,7 +57,7 @@ For Rust, use the default stable MSVC toolchain.
 Windows also needs Microsoft Edge WebView2 Runtime, which is normally already installed.
 ## Status
 
-Early development. The Phase 2 notes describe the core engine changes and their validation.
+Early development. The [Phase 3 report](docs/detection-intelligence-phase-3.md) records the detection changes and benchmark comparisons.
 
 ## Model Library and Profiles
 

@@ -36,12 +36,15 @@ def validate_options(options, categories):
 
 
 def filter_candidates(text, candidates, options):
+    from veil_engine.context_rules import calendar_label
+
+    language = options.get("language", "en")
     labels = {
         "en": {"email", "mail", "phone", "telephone", "address", "passport", "date"},
         "fr": {"courriel", "email", "téléphone", "adresse", "passeport", "date"},
         "es": {"correo", "email", "teléfono", "dirección", "pasaporte", "fecha"},
         "ar": {"بريد", "البريد الإلكتروني", "الهاتف", "هاتف", "العنوان", "عنوان", "تاريخ"},
-    }[options.get("language", "en")]
+    }[language]
     exclusions = {}
     for rule in options.get("ignored_phrases", []):
         exclusions.setdefault(rule["entity_type"], set()).add(rule["phrase"].strip().casefold())
@@ -60,6 +63,10 @@ def filter_candidates(text, candidates, options):
                     item["text"].strip().casefold() in labels
                     and re.match(r"[ \t]*[:：]", text[item["end"]:item["end"] + 32])))):
             reason = "Field label, not an identity"
+        elif (item.get("source") != "custom phrase"
+              and item["entity_type"] in {"PERSON", "GIVEN_NAME", "FAMILY_NAME", "LOCATION", "CITY", "COUNTRY"}
+              and calendar_label(text, item["start"], item["end"], language)):
+            reason = "Month named in calendar context"
         elif item["text"].strip().casefold() in exclusions.get(item["entity_type"], set()):
             reason = "Ignored phrase"
         elif item["entity_type"] in required_categories and not any(

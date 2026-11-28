@@ -1,4 +1,7 @@
 """Run an entire, verified detection request or return an error with no spans."""
+from dataclasses import replace
+import gc
+
 from veil_engine.catalog import LANGUAGES, SUPPORTED_ENTITIES, canonical_entity
 from veil_engine.components import (Capability, EngineError, Request, Step, algorithms, select_nonoverlapping)
 from veil_engine.controller import Budget, Controller
@@ -17,18 +20,24 @@ RECONCILE = Step("span-reconciliation", Capability.FUSE)
 class SharedCore:
     def __init__(self, legacy_nlp=True):
         self.legacy_nlp = legacy_nlp
-        self.guard = ([], [])
+        self.guard = [[], []]
 
     def detect(self, request):
         from veil_engine.detector import VeilDetector
         from veil_engine.languages import ModelUnavailable
 
+        self.guard = [[], []]
         try:
             return VeilDetector(request.language, legacy_nlp=self.legacy_nlp).detect(
                 request.text, list(request.entities), request.rules, guard=self.guard,
                 extensions=request.entities - SUPPORTED_ENTITIES, checkpoint=request.checkpoint)
         except ModelUnavailable as error:
             raise EngineError(str(error)) from None
+        finally:
+            if self.legacy_nlp:
+                # Per-request spaCy/Stanza objects can retain native allocations
+                # in cycles until the next automatic collection.
+                gc.collect()
 
 
 class ModelComponent:
@@ -89,46 +98,46 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
     try:
         baseline = invoke(CORE, request)
         invoke(VERIFY, request, baseline)
-        core_fusion, core_ranking = DEFAULT_STEPS
-        baseline, suppressed = filter_candidates(text, invoke(core_fusion, baseline), options)
-        baseline = select_nonoverlapping(invoke(core_ranking, baseline))
+        baseline, suppressed = filter_candidates(text, baseline, options)
         regions = {}
         additions = []
-        for step in steps:
+        candidates = baseline
+        for step in steps or DEFAULT_STEPS:
             match step.capability:
                 case Capability.DETECT:
                     additions.extend(invoke(step, request))
                 case Capability.GENERATE:
-                    for region in invoke(step, request):
+                    invoke(VERIFY, request, additions)
+                    generation_request = replace(request, observations=tuple(additions),
+                                                 candidate_limit=step.max_candidates or request.candidate_limit)
+                    for region in invoke(step, generation_request):
                         start, end = region["start"], region["end"]
                         if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(text):
                             raise EngineError("A component returned an invalid contextual region.")
-                        regions[start, end] = region
+                        if region.get("kind") or (start, end) not in regions:
+                            regions[start, end] = region
                 case Capability.CLASSIFY:
                     additions.extend(invoke(step, request, list(regions.values())))
                 case Capability.FUSE:
                     invoke(VERIFY, request, additions)
-                    additions = invoke(step, additions)
                     if isinstance(shared, SharedCore):
                         additions = respect_anchors(additions, *shared.guard)
                     additions, rejected = filter_candidates(text, additions, options)
                     suppressed = merge_suppressions(suppressed, rejected, baseline)
+                    candidates = invoke(step, [*baseline, *additions])
+                    invoke(VERIFY, request, candidates)
                 case Capability.RANK:
                     if additions:
-                        additions = controller.invoke(RECONCILE, reconcile, text, additions, enabled,
-                                                      mandatory=True)
-                    additions, rejected = filter_candidates(text, additions, options)
-                    suppressed = merge_suppressions(suppressed, rejected, baseline)
-                    additions = invoke(step, additions)
-        if additions:
-            # Keep the core boundary and bring across independent corroboration on an exact match.
-            exact = {(item["entity_type"], item["start"], item["end"]): item
-                     for item in additions if item.get("provenance")}
-            baseline = [with_support(item, exact.get((item["entity_type"], item["start"], item["end"])))
-                        for item in baseline]
-        result = select_nonoverlapping(additions, baseline) if additions else baseline
+                        candidates = controller.invoke(RECONCILE, reconcile, text, candidates, enabled,
+                                                       mandatory=True)
+                    candidates, rejected = filter_candidates(text, candidates, options)
+                    suppressed = merge_suppressions(suppressed, rejected, [])
+                    candidates = invoke(step, candidates)
+        result = select_nonoverlapping(candidates)
         invoke(VERIFY, request, result)
-        return {"detections": result, "suppressed": suppressed}
+        return {"detections": [{key: value for key, value in span.items() if key != "fusion_score"}
+                               if "fusion_score" in span else span for span in result],
+                "suppressed": suppressed}
     except EngineError:
         raise
     except Exception:
@@ -142,11 +151,9 @@ def merge_suppressions(baseline, added, accepted):
     def key(item):
         return item["entity_type"], item["start"], item["end"]
 
-    seen = {key(item) for item in [*baseline, *accepted]}
-    return [*baseline, *(item for item in added if key(item) not in seen)]
-
-
-def with_support(anchor, prediction):
-    if prediction is None:
-        return anchor
-    return {**anchor, **{key: prediction[key] for key in ("provenance", "native_labels") if key in prediction}}
+    by_range = {key(item): item for item in baseline}
+    accepted_ranges = {key(item) for item in accepted}
+    for item in added:
+        if key(item) not in accepted_ranges:
+            by_range.setdefault(key(item), item)
+    return list(by_range.values())
