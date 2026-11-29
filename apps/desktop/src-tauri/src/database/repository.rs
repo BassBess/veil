@@ -243,6 +243,8 @@ impl Repository {
             ],
         )
         .vault()?;
+        #[cfg(all(test, target_os = "linux"))]
+        crate::foundation_tests::crash_checkpoint("history-before-commit");
         tx.commit().vault()?;
         Ok(record)
     }

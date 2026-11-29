@@ -22,9 +22,24 @@ impl Worker {
     fn start(mode: &str, root: &Path) -> Result<Self, String> {
         let mut command = crate::python_command("veil_engine.service")?;
         command.args([mode.as_ref(), root.as_os_str()]);
+        if mode == "serve" {
+            #[cfg(not(debug_assertions))]
+            {
+                let runtime = command.get_current_dir().and_then(Path::parent)
+                    .ok_or("Unable to locate optional runtime resources.")?;
+                let optional = runtime.join("gliner/bin/python");
+                command.arg(optional);
+            }
+            #[cfg(debug_assertions)]
+            if let Some(optional) = std::env::var_os("VEIL_DEV_GLINER_PYTHON").map(PathBuf::from)
+                .filter(|path| path.is_absolute()) {
+                command.arg(optional);
+            }
+        }
         if mode == "download" {
             command.env_remove("HF_HUB_OFFLINE");
         }
+        let command = crate::process::local_worker(command, Some(root), None, mode == "download")?;
         Ok(Self { pipes: Pipes::spawn(command, MAX_FRAME, true)?, sequence: 0 })
     }
 
@@ -134,7 +149,7 @@ impl EngineState {
             root,
             json!({
                 "action": "detect", "text": text, "entities": entities,
-                "rules": rules, "language": options.language, "options": options, "cancel_path": cancel_path,
+                "rules": rules, "language": options.language, "options": options,
             }),
             Some(&cancel_path),
         );
@@ -261,12 +276,40 @@ pub async fn import_engine_file(
         let path = file
             .into_path()
             .map_err(|_| "Choose a local file or folder")?;
-        state
-            .request(&root, json!({"action": action, "path": path}))
-            .map(Some)
+        #[cfg(all(target_os = "linux", not(debug_assertions)))]
+        {
+            let _ = state;
+            import_in_sandbox(&root, &path, action).map(Some)
+        }
+        #[cfg(not(all(target_os = "linux", not(debug_assertions))))]
+        state.request(&root, json!({"action": action, "path": path})).map(Some)
     })
     .await
     .map_err(|_| "The import task stopped unexpectedly".to_owned())?
+}
+
+#[cfg(all(target_os = "linux", not(debug_assertions)))]
+fn import_in_sandbox(root: &Path, path: &Path, action: &str) -> Result<Value, String> {
+    let metadata = std::fs::symlink_metadata(path).map_err(|_| "Unable to open the selected model or profile.")?;
+    let alias = Path::new("/veil-import");
+    let name = path.file_name().ok_or("Choose a named model or profile.")?;
+    let archive = path.extension().and_then(std::ffi::OsStr::to_str)
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("veilmodel"));
+    let selected = alias.join(name);
+    let (source, target) = if metadata.is_dir() || (metadata.is_file() && (archive || action == "profile_import")) {
+        (path, selected.as_path())
+    } else if metadata.is_file() {
+        // Raw weights and manifests can reference sibling artifact files.
+        (path.parent().ok_or("Choose a local model folder.")?, alias)
+    } else {
+        return Err("Choose a regular local model file, directory, or profile.".into());
+    };
+    let mut command = crate::python_command("veil_engine.service")?;
+    command.args(["import".as_ref(), root.as_os_str()]);
+    let command = crate::process::local_worker(command, Some(root), Some((source, target)), false)?;
+    let frame = crate::process::run(command, &json!({"action": action, "path": selected}),
+                                    MAX_REQUEST, MAX_FRAME, ENGINE_TIMEOUT)?;
+    payload(frame)
 }
 
 #[tauri::command]
@@ -408,7 +451,9 @@ fn run_download(
         if error == CANCELLED { "Model download cancelled.".into() } else { error }
     };
     let deadline = Instant::now() + Duration::from_secs(1800);
-    worker.send(request, deadline.min(Instant::now() + Duration::from_secs(20)), cancel)
+    let mut message = request.clone();
+    message.as_object_mut().ok_or("Invalid download request.")?.remove("cancel_path");
+    worker.send(&message, deadline.min(Instant::now() + Duration::from_secs(20)), cancel)
         .map_err(normalize_cancel)?;
     loop {
         let frame = worker.receive(deadline.min(Instant::now() + Duration::from_secs(90)), cancel)

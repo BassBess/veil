@@ -87,6 +87,8 @@ assert export_pdf(\"Veil package fixture\").startswith(b\"%PDF\")
 
 
 install -m 0644 engines/python/requirements-linux-x86_64.lock "$prefix/share/veil/"
+install -m 0644 engines/python/requirements-gliner-linux-x86_64.lock "$prefix/share/veil/"
+install -m 0755 scripts/install-phase6-1-gliner.sh "$prefix/share/veil/"
 install -m 0644 apps/desktop/src/assets/fonts/*-OFL.txt "$prefix/share/veil/"
 install -m 0644 flake.lock apps/desktop/package-lock.json apps/desktop/src-tauri/Cargo.lock "$prefix/share/veil/"
 git rev-parse HEAD > "$prefix/share/veil/source-revision"

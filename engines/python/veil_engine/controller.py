@@ -90,11 +90,14 @@ class Controller:
         if (monotonic() - self.start) * 1000 > self.budget.max_latency_ms:
             raise EngineError("Detection exceeded the profile latency budget.", "timeout")
         if self.budget.max_memory_mb:
-            memory = memory_bytes()
-            if memory is None:
-                raise EngineError("Memory measurement is unavailable for the profile budget.")
-            if memory > self.budget.max_memory_mb * 1024**2:
-                raise EngineError("Detection exceeded the profile memory budget.", "memory_budget")
+            self.check_memory()
+
+    def check_memory(self, worker_bytes=0):
+        memory = memory_bytes()
+        if memory is None:
+            raise EngineError("Memory measurement is unavailable for the profile budget.")
+        if memory + worker_bytes > self.budget.max_memory_mb * 1024**2:
+            raise EngineError("Detection exceeded the profile memory budget.", "memory_budget")
 
     def count_invocation(self):
         if self.invocations >= self.budget.max_invocations:

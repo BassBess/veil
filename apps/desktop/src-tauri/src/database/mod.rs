@@ -242,6 +242,8 @@ impl Vault {
                 .map_err(|_| "Unable to sync the staged Vault database")?;
             sync_directory(&dir)?;
             sync_directory(&root)?;
+            #[cfg(all(test, target_os = "linux"))]
+            crate::foundation_tests::crash_checkpoint("generation-synced");
             publish_bootstrap(&path, &bootstrap)?;
             Ok(Self {
                 repo: Repository(conn),
@@ -323,9 +325,13 @@ fn publish_bootstrap(path: &Path, bootstrap: &Bootstrap) -> Result<()> {
     if FAIL_BOOTSTRAP_PUBLICATION.replace(false) {
         return Err("Injected Vault publication failure".into());
     }
+    #[cfg(all(test, target_os = "linux"))]
+    crate::foundation_tests::crash_checkpoint("bootstrap-before-rename");
     pending
         .persist(path)
         .map_err(|_| "Unable to publish the Vault bootstrap")?;
+    #[cfg(all(test, target_os = "linux"))]
+    crate::foundation_tests::crash_checkpoint("bootstrap-after-rename");
     // The rename is the commit point. A post-commit sync failure must not trigger
     // cleanup of the now-referenced database or revert in-memory policy.
     let _ = sync_directory(folder);

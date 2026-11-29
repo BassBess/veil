@@ -226,17 +226,18 @@ def actual_profile(engine, name, budget):
     for model in chosen:
         loaded = engine.sessions.loaded[model["id"]]
         adapters = []
-        for adapter in loaded.adapters.values():
-            spec = adapter.spec
-            entries = {k: spec[k] for k in (
-                "model", "tokenizer", "inputs", "output", "max_length", "stride", "min_confidence")
-                if k in spec}
-            options = adapter.session.get_session_options()
-            entries.update(providers=adapter.session.get_providers(),
-                           intra_op_threads=options.intra_op_num_threads,
-                           inter_op_threads=options.inter_op_num_threads,
-                           native_label_count=len(adapter.labels))
-            adapters.append(entries)
+        with loaded.research_adapters() as loaded_adapters:
+            for adapter in loaded_adapters.values():
+                spec = adapter.spec
+                entries = {k: spec[k] for k in (
+                    "model", "tokenizer", "inputs", "output", "max_length", "stride", "min_confidence")
+                    if k in spec}
+                options = adapter.session.get_session_options()
+                entries.update(providers=adapter.session.get_providers(),
+                               intra_op_threads=options.intra_op_num_threads,
+                               inter_op_threads=options.inter_op_num_threads,
+                               native_label_count=len(adapter.labels))
+                adapters.append(entries)
         details.append({"id": model["id"], "name": model["name"], "version": model["version"], "adapters": adapters})
     return config, details
 

@@ -1,16 +1,16 @@
 """Local model runtime contracts and capability-specific ONNX adapters."""
-from dataclasses import dataclass
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import hashlib
 import io
 import os
 import sys
+from threading import RLock
 from typing import Protocol
 from unicodedata import category as unicode_category
 
 from veil_engine.components import Capability, EngineError
 from veil_engine.labels import group_label
-from veil_engine.model_import import open_local, read_json, validate_tokenizer
+from veil_engine.model_import import read_json, validate_tokenizer
 from veil_engine import semantic_specs
 from veil_engine.research_trace import ACTIVE, spans as trace_spans
 from veil_engine.token_decoding import NativeSequence, arabic_source_view, sequence_spans
@@ -346,54 +346,121 @@ def span(source, start, end, category, score):
 FACTORIES = {"onnx-token-v1": TokenAdapter, "onnx-context-v1": ContextAdapter}
 
 
-@dataclass
 class LoadedModel:
-    adapters: dict
+    def __init__(self, adapters, ownership):
+        self._adapters = adapters
+        self._ownership = ownership
+        self._lock = RLock()
+
+    def invoke(self, capability, method, *args):
+        with self._lock:
+            if self._ownership is None:
+                raise EngineError("This model was unloaded. Load it again and retry.", "model_unavailable")
+            return getattr(self._adapters[capability], method)(*args)
 
     def detect(self, request, decoding=None):
-        return self.adapters[Capability.DETECT].detect(request, decoding)
+        return self.invoke(Capability.DETECT, "detect", request, decoding)
 
     def classify(self, request, regions):
-        return self.adapters[Capability.CLASSIFY].classify(request, regions)
+        return self.invoke(Capability.CLASSIFY, "classify", request, regions)
+
+    @contextmanager
+    def research_adapters(self):
+        with self._lock:
+            if self._ownership is None:
+                raise EngineError("This model was unloaded.", "model_unavailable")
+            yield self._adapters
+
+    def close(self):
+        with self._lock:
+            if self._ownership is not None:
+                self._adapters.clear()
+                self._ownership.close()
+                self._ownership = None
+
+    def healthy(self):
+        with self._lock:
+            return self._ownership is not None and all(
+                getattr(adapter, "healthy", lambda: True)() for adapter in self._adapters.values())
+
+    def __del__(self):
+        self.close()
 
 
 class ModelSessions:
-    def __init__(self, runtime=None):
+    """One cache for a single catalog and serial engine dispatcher."""
+    def __init__(self, runtime=None, *, optional_python=None, in_process_boundary=True):
         self.loaded = {}
         self.generations = {}
         self.runtime = runtime if runtime is not None else OnnxRuntime()
+        self.optional_python = optional_python
+        self.in_process_boundary = in_process_boundary
 
     def is_loaded(self, model):
         model_id = model["id"]
         generation = model.get("generation", 0)
-        return model_id in self.loaded and self.generations.get(model_id, generation) == generation
+        loaded = self.loaded.get(model_id)
+        return (loaded is not None and self.generations.get(model_id, generation) == generation
+                and (not isinstance(loaded, LoadedModel) or loaded.healthy()))
 
-    def load(self, store, model_id):
-        model = store.model(model_id)
-        if not self.is_loaded(model):
+    def load(self, store, model_id, checkpoint=lambda: None):
+        with ExitStack() as ownership:
+            ownership.enter_context(store.model_lease(model_id, checkpoint=checkpoint))
+            model = store.model(model_id)
+            if self.is_loaded(model):
+                return self.loaded[model_id]
             self.unload(model_id)
             adapters = {}
             native = {spec["adapter"]: spec["labels"] for spec in model.get("adapter_candidates", ())
                       if "labels" in spec}
             for spec in model["adapters"]:
+                checkpoint()
                 factory = FACTORIES.get(spec["adapter"])
                 if spec["adapter"] == semantic_specs.ADAPTER:
-                    adapters[spec["capability"]] = self.load_boundary(store, model)
+                    adapters[spec["capability"]] = self.boundary(store, model, ownership, checkpoint)
                 elif factory:
                     adapters[spec["capability"]] = factory(
                         {**spec, "native_labels": native.get(spec["adapter"])},
                         self.read_verified(store, model, spec["model"]),
                         self.read_verified(store, model, spec["tokenizer"]), self.runtime,
                     )
+                elif spec.get("capability"):
+                    raise EngineError("This model requires an unavailable adapter.", "model_unavailable")
             if not adapters:
                 raise EngineError("This model has no supported Veil adapter.")
-            self.loaded[model_id] = LoadedModel(adapters)
+            checkpoint()
+            loaded = LoadedModel(adapters, ownership.pop_all())
+            self.loaded[model_id] = loaded
             self.generations[model_id] = model.get("generation", 0)
-        return self.loaded[model_id]
+            return loaded
 
     def unload(self, model_id):
-        self.loaded.pop(model_id, None)
+        loaded = self.loaded.pop(model_id, None)
         self.generations.pop(model_id, None)
+        if isinstance(loaded, LoadedModel):
+            loaded.close()
+
+    def close(self):
+        for model_id in tuple(self.loaded):
+            self.unload(model_id)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self.close()
+
+    def boundary(self, store, model, ownership, checkpoint):
+        if self.optional_python is not None:
+            from veil_engine.optional_runtime import BoundaryProxy
+            worker = BoundaryProxy(self.optional_python, store.root, model["id"], model.get("generation", 0))
+            ownership.callback(worker.close)
+            worker.load(checkpoint)
+            return worker
+        if self.in_process_boundary:
+            return self.load_boundary(store, model)
+        from veil_engine.semantic_runtime import HELP
+        raise EngineError(HELP, "model_unavailable")
 
     def load_boundary(self, store, model):
         from veil_engine.semantic_runtime import BoundaryAdapter, HELP, runtime_available
@@ -405,10 +472,7 @@ class ModelSessions:
         if model["files"] != files:
             raise EngineError("The GLiNER boundary adapter requires the exact pinned artifact set.", "invalid_model")
         directory = store.models / model["id"]
-        observed = {path.relative_to(directory).as_posix() for path in directory.rglob("*")
-                    if not path.is_dir() or path.is_symlink()}
-        if observed != files.keys():
-            raise EngineError("The GLiNER directory contains missing or unexpected artifacts.", "invalid_model")
+        store.check_tree(directory, files)
         config = {name: self.read_verified(store, model, name)
                   for name in files if name != semantic_specs.WEIGHTS}
         validate_tokenizer(config["tokenizer.json"])
@@ -430,7 +494,7 @@ class ModelSessions:
         try:
             if directory.is_symlink():
                 raise EngineError("An installed model directory is unsafe.", "invalid_model")
-            with open_local(directory, name) as stream:
+            with store.open_model_file(model["id"], name) as stream:
                 if os.fstat(stream.fileno()).st_size != entry["size"] or hashlib.file_digest(
                         stream, "sha256").hexdigest() != entry["sha256"]:
                     raise EngineError("An installed model file has changed. Repair or reinstall the model.",
@@ -440,14 +504,14 @@ class ModelSessions:
         except EngineError as error:
             if error.code == "invalid_model":
                 raise
-            if (directory / name).exists():
-                raise EngineError("An installed model file is unsafe. Repair or reinstall the model.",
-                                  "invalid_model") from None
+            raise EngineError("An installed model file is unsafe. Repair or reinstall the model.",
+                              "invalid_model") from None
+        except FileNotFoundError:
             raise EngineError("An installed model file is missing. Repair or reinstall the model.",
                               "model_unavailable") from None
         except OSError:
-            raise EngineError("An installed model file is missing. Repair or reinstall the model.",
-                              "model_unavailable") from None
+            raise EngineError("An installed model file could not be opened safely. Review or repair the model.",
+                              "invalid_model") from None
 
     @classmethod
     def read_verified(cls, store, model, name):

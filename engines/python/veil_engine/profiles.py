@@ -1,5 +1,6 @@
 """Versioned detection recipes. The shared core always runs outside user steps."""
 import json
+from contextlib import contextmanager
 from dataclasses import asdict
 from uuid import uuid4
 
@@ -164,38 +165,60 @@ class Profiles:
                     require_legacy_language(language)
             except ModelUnavailable as error:
                 raise EngineError(str(error)) from None
+        for model_id in sorted(model_refs(document)):
+            self.sessions.load(self.store, model_id)
+
+    @contextmanager
+    def preload(self, document):
         previous = set(self.sessions.loaded)
         try:
-            for model_id in sorted(model_refs(document)):
-                self.sessions.load(self.store, model_id)
-        except Exception:
+            self._check_dependencies(document)
+            yield
+        except BaseException:
             for model_id in self.sessions.loaded.keys() - previous:
                 self.sessions.unload(model_id)
             raise
 
     def save(self, document, profile_id=None):
-        with self.store.write():
-            document = self.validate(document)
-            if profile_id is None:
-                profile_id = uuid4().hex
+        document = self.validate(document)
+        if profile_id is None:
+            profile_id = uuid4().hex
+            with self.store.write():
+                self.validate(document)
                 self.store.db.execute("INSERT INTO profiles VALUES (?, ?)", (profile_id, canonical(document)))
+        else:
+            previous = self.get(profile_id)
+            was_active = self.active_id() == profile_id
+
+            def update():
+                with self.store.write():
+                    if self.get(profile_id) != previous or (self.active_id() == profile_id) != was_active:
+                        raise EngineError("The profile changed. Reload profiles and retry.", "model_busy")
+                    self.validate(document)
+                    self.store.db.execute("UPDATE profiles SET data = ? WHERE id = ?", (canonical(document), profile_id))
+
+            if was_active:
+                with self.preload(document):
+                    update()
             else:
-                self.get(profile_id)
-                if self.active_id() == profile_id:
-                    self._check_dependencies(document)
-                self.store.db.execute("UPDATE profiles SET data = ? WHERE id = ?", (canonical(document), profile_id))
+                update()
         return {"id": profile_id, **document}
 
     def activate(self, profile_id):
         required = set()
-        with self.store.write():
-            if profile_id is None:
+        if profile_id is None:
+            with self.store.write():
                 self.store.db.execute("DELETE FROM active")
-            else:
-                profile = self.validate(self.get(profile_id))
-                self._check_dependencies(profile)
+        else:
+            original = self.get(profile_id)
+            profile = self.validate(original)
+            with self.preload(profile):
                 required = model_refs(profile)
-                self.store.db.execute("INSERT OR REPLACE INTO active VALUES (1, ?)", (profile_id,))
+                with self.store.write():
+                    if self.get(profile_id) != original:
+                        raise EngineError("The profile changed. Reload profiles and retry.", "model_busy")
+                    self.validate(profile)
+                    self.store.db.execute("INSERT OR REPLACE INTO active VALUES (1, ?)", (profile_id,))
         for model_id in self.sessions.loaded.keys() - required:
             self.sessions.unload(model_id)
         return profile_id

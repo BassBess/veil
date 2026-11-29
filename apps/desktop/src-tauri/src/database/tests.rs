@@ -804,3 +804,86 @@ fn publication_fault_preserves_old_credential_and_quiescent_backup_restores() {
     backup.verify_integrity().unwrap();
     assert_eq!(backup.repo.restore("default", &record.id).unwrap(), source);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn publication_and_history_survive_abrupt_process_death() {
+    use crate::foundation_tests::kill_fixture_at;
+    use std::path::PathBuf;
+
+    const ORIGINAL: &str = "🧭 Fictional Example e\u{301}";
+    const NAME: &str = "Fictional Example";
+    if let Some(root) = std::env::var_os("VEIL_FIXTURE_CRASH_ROOT") {
+        let path = PathBuf::from(root).join("fixture.vault");
+        let stage = std::env::var("VEIL_FIXTURE_CRASH_CHECKPOINT").unwrap();
+        if stage == "generation-synced" {
+            fresh(&path);
+        } else {
+            let mut vault = reopen(&path, PASSPHRASE).unwrap();
+            if stage == "history-before-commit" {
+                process(&mut vault, "default", ORIGINAL, vec![entity("pending", NAME, 2, "PERSON")]).unwrap();
+            } else {
+                vault.change_protection(Mode::Passphrase, CHANGED_PASSPHRASE).unwrap();
+            }
+        }
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let first_run = temp.path().join("first-run");
+    fs::create_dir(&first_run).unwrap();
+    let first_path = first_run.join("fixture.vault");
+    let test = "database::tests::publication_and_history_survive_abrupt_process_death";
+    kill_fixture_at(test, "generation-synced", &first_run);
+    assert!(!first_path.exists());
+    assert!(inspect(&first_path).is_err(), "an unpublished generation requires recovery");
+    assert_eq!(fs::read_dir(generation_root(&first_path).unwrap()).unwrap().count(), 1);
+    let path = temp.path().join("fixture.vault");
+    let mut vault = fresh(&path);
+    let project = vault.repo.create_project("Unrelated".into()).unwrap();
+    let record = process(&mut vault, &project, ORIGINAL, vec![entity("kept", NAME, 2, "PERSON")]).unwrap();
+    drop(vault);
+    for (stage, now, rejected) in [
+        ("history-before-commit", PASSPHRASE, CHANGED_PASSPHRASE),
+        ("bootstrap-before-rename", PASSPHRASE, CHANGED_PASSPHRASE),
+        ("bootstrap-after-rename", CHANGED_PASSPHRASE, PASSPHRASE),
+    ] {
+        kill_fixture_at(test, stage, temp.path());
+        assert!(reopen(&path, rejected).is_err());
+        let vault = reopen(&path, now).unwrap();
+        vault.verify_integrity().unwrap();
+        assert!(vault.repo.records("default").unwrap().is_empty());
+        assert!(vault.repo.mappings("default").unwrap().is_empty());
+        assert_eq!(vault.repo.restore(&project, &record.id).unwrap(), ORIGINAL);
+    }
+    assert_eq!(fs::read_dir(generation_root(&path).unwrap()).unwrap().count(), 1);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn denied_bootstrap_write_and_failed_commit_keep_existing_vault() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("fixture.vault");
+    let mut vault = fresh(&path);
+    let record = process(&mut vault, "default", "Fictional Example",
+                         vec![entity("first", "Fictional Example", 0, "PERSON")]).unwrap();
+    let bootstrap = fs::read(&path).unwrap();
+    let permissions = root.path().metadata().unwrap().permissions();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o500)).unwrap();
+    let error = vault.change_protection(Mode::Passphrase, CHANGED_PASSPHRASE);
+    fs::set_permissions(root.path(), permissions).unwrap();
+    assert!(error.is_err());
+    assert_eq!(fs::read(&path).unwrap(), bootstrap);
+    {
+        let tx = vault.repo.0.transaction().unwrap();
+        tx.pragma_update(None, "defer_foreign_keys", "ON").unwrap();
+        tx.execute("UPDATE processing_history SET project_id='fixture-missing-project'", []).unwrap();
+        assert!(tx.commit().is_err());
+    }
+    drop(vault);
+    assert!(reopen(&path, CHANGED_PASSPHRASE).is_err());
+    let vault = reopen(&path, PASSPHRASE).unwrap();
+    vault.verify_integrity().unwrap();
+    assert_eq!(vault.repo.restore("default", &record.id).unwrap(), "Fictional Example");
+}

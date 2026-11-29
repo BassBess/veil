@@ -927,7 +927,11 @@ pub(crate) fn save_output(
 pub(crate) fn publish_output(
     pending: tempfile::NamedTempFile, path: &std::path::Path,
 ) -> Result<(), String> {
+    #[cfg(all(test, target_os = "linux"))]
+    crate::foundation_tests::crash_checkpoint("export-pre-rename");
     pending.persist(path).map_err(|_| "Unable to replace the output file")?;
+    #[cfg(all(test, target_os = "linux"))]
+    crate::foundation_tests::crash_checkpoint("export-post-rename");
     #[cfg(unix)]
     if std::fs::File::open(path.parent().ok_or("Invalid output folder")?)
         .and_then(|directory| directory.sync_all()).is_err()

@@ -47,6 +47,7 @@ class Request:
     infer: Callable = field(repr=False)
     observations: tuple[Span, ...] = field(default=(), repr=False)
     candidate_limit: int = 1024
+    check_worker_memory: Callable[[int], None] | None = field(default=None, repr=False)
 
 
 class SpanDetector(Protocol):

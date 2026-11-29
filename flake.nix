@@ -15,14 +15,19 @@
       fonts = pkgs.makeFontsConf {
         fontDirectories = with pkgs; [ dejavu_fonts noto-fonts noto-fonts-cjk-sans noto-fonts-color-emoji ];
       };
-      desktopRuntime = pkgs.writeShellScriptBin "veil-run" ''
+      desktopLauncher = pkgs.writeShellScriptBin "veil-run" ''
         export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath runtimeLibraries}"
         export XDG_DATA_DIRS="${schemaPath}:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
         export FONTCONFIG_FILE="${fonts}"
         export PATH="${pkgs.lib.makeBinPath [ pkgs.coreutils ]}"
+        export SSL_CERT_FILE="${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
         export VEIL_PACKAGED_PYTHON="${pkgs.python312}/bin/python3.12"
         exec "$@"
       '';
+      desktopRuntime = pkgs.symlinkJoin {
+        name = "veil-desktop-runtime";
+        paths = [ desktopLauncher pkgs.bubblewrap ];
+      };
       devShell = x11Workaround: pkgs.mkShell {
         packages = with pkgs; [
           python312

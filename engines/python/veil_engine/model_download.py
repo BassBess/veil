@@ -115,7 +115,13 @@ def download(store, source, authorized, checkpoint, progress, hub=None):
     checkpoint()
     pinned = pinned_variant(repo, revision, selected)
     if pinned and (installed := matching_model(pinned, store.installed())) is not None:
-        return installed
+        model_id = installed["id"]
+        with store.model_lease(model_id, checkpoint=checkpoint):
+            if store.contains(model_id):
+                current = store.model(model_id)
+                if matching_model(pinned, [current]) is not None:
+                    store.verify_orphan(store.models / model_id, current["files"], checkpoint)
+                    return current
     progress(0, None, "Resolving revision")
     with hub.open(f"/api/models/{repo}/revision/{quote(revision)}?blobs=true") as stream:
         info = read_json(stream)
@@ -131,7 +137,12 @@ def download(store, source, authorized, checkpoint, progress, hub=None):
     if cached:
         if pinned:
             raise EngineError("The verified variant has local mapping changes. Review its installed label settings.")
-        return cached
+        model_id = cached["id"]
+        with store.model_lease(model_id, checkpoint=checkpoint):
+            current = store.receipt(source_key)
+            if current and current["id"] == model_id:
+                store.verify_orphan(store.models / model_id, current["files"], checkpoint)
+                return current
 
     def open_file(name):
         return hub.open(f"/{repo}/resolve/{commit}/{quote(name, safe='/')}")
@@ -220,7 +231,7 @@ def hub_hashes(entries, names, expected):
 
 def matches_file(directory, name, entry, checkpoint):
     try:
-        with open_local(directory, name) as stream:
+        with open_local(directory, name, managed=True) as stream:
             digest = hashlib.sha256()
             remaining = entry["size"]
             while remaining:
@@ -244,6 +255,11 @@ def matches_file(directory, name, entry, checkpoint):
 def repair(store, model_id, authorized, checkpoint, progress, hub=None):
     if authorized is not True:
         raise EngineError("Authorize the model repair download first.")
+    with store.model_lease(model_id, exclusive=True, checkpoint=checkpoint):
+        return repair_locked(store, model_id, checkpoint, progress, hub)
+
+
+def repair_locked(store, model_id, checkpoint, progress, hub):
     old = store.model(model_id)
     store.require_inactive(model_id)
     source = old.get("source", {})
@@ -308,4 +324,4 @@ def repair(store, model_id, authorized, checkpoint, progress, hub=None):
             updated.update(inferred)
             if "adapter_candidates" in inferred:
                 updated.update(resolved_metadata(old, inferred["adapter_candidates"], files, approved))
-        return store.update(old, updated, checkpoint, staging=staged, staged_files=missing)
+        return store.update(old, updated, checkpoint, staging=staged, staged_files=missing, locked=True)

@@ -1,4 +1,5 @@
 """Private line-delimited IPC for the desktop. Only the download entry point has network access."""
+from contextlib import ExitStack
 import json
 from functools import lru_cache
 from importlib import import_module
@@ -7,6 +8,7 @@ from pathlib import Path
 import sys
 
 from veil_engine.local_only import offline
+from veil_engine.catalog import LANGUAGES
 from veil_engine.components import EngineError, algorithms
 from veil_engine.default_recipe import NAME, RECIPE, profile_template, recommended_profile
 from veil_engine.entity_taxonomy import CATEGORIES
@@ -17,9 +19,9 @@ from veil_engine.model_library import library_entries
 from veil_engine.model_specs import boundary_package, ADAPTER_TASKS
 from veil_engine.model_store import Store
 from veil_engine.pipeline import CORE, CORE_NAME, run_detection
-from veil_engine.profiles import DEFAULT_STEPS, Profiles, custom_categories
+from veil_engine.profiles import DEFAULT_STEPS, Profiles, custom_categories, model_refs
 from veil_engine.runtime import ModelSessions
-from veil_engine.semantic_runtime import runtime_available
+from veil_engine.optional_runtime import status as optional_status
 
 MAX_REQUEST = 5_000_000
 MAX_RESPONSE = 16_000_000
@@ -37,16 +39,30 @@ def onnx_available():
         return False
 
 
-def artifact_status(model, directory):
-    for name, expected in model["files"].items():
-        path = directory / name
+@lru_cache(maxsize=1)
+def legacy_availability():
+    from veil_engine.languages import ModelUnavailable, require_legacy_language
+
+    result = {}
+    for language in LANGUAGES:
         try:
-            if not path.is_file():
-                return "missing_artifacts"
-            if path.is_symlink() or path.stat().st_size != expected["size"]:
-                return "corrupt"
-        except OSError:
+            require_legacy_language(language)
+            result[language] = True
+        except ModelUnavailable:
+            result[language] = False
+    return result
+
+
+def artifact_status(store, model):
+    for name, expected in model["files"].items():
+        try:
+            with store.open_model_file(model["id"], name) as stream:
+                if os.fstat(stream.fileno()).st_size != expected["size"]:
+                    return "corrupt"
+        except FileNotFoundError:
             return "missing_artifacts"
+        except (EngineError, OSError):
+            return "corrupt"
     return None
 
 
@@ -57,6 +73,7 @@ class Engine:
         self.registry = algorithms()
         self.profiles = Profiles(store, self.registry, self.sessions)
         self.last_run = None
+        self.runtime_cache = None
 
     def dispatch(self, request):
         match request["action"]:
@@ -64,18 +81,31 @@ class Engine:
                 core = {"id": CORE.component, "name": CORE_NAME, "capabilities": [CORE.capability], "mandatory": True}
                 active = self.profiles.active_id()
                 profile = self.profiles.get(active) if active else None
+                if (self.runtime_cache is None or
+                        (not self.runtime_cache["installed"] and self.sessions.optional_python
+                         and self.sessions.optional_python.is_file())):
+                    self.runtime_cache = optional_status(self.sessions.optional_python, self.sessions.in_process_boundary)
+                optional = self.runtime_cache
                 models = []
                 for model in self.store.installed():
                     visible = {key: value for key, value in model.items() if key != "adapter_candidates"}
                     configurable = any(spec["adapter"] in ADAPTER_TASKS for spec in candidates_for(model))
                     boundary = boundary_package(model)
-                    missing_runtime = not runtime_available() if boundary else configurable and not onnx_available()
-                    artifacts = artifact_status(model, self.store.models / model["id"])
+                    missing_runtime = not optional["usable"] if boundary else configurable and not onnx_available()
+                    artifacts = artifact_status(self.store, model)
                     adapters = any(spec["capability"] for spec in model["adapters"])
+                    if missing_runtime and adapters:
+                        execution = "runtime_unusable" if boundary and optional["installed"] else "missing_runtime"
+                    else:
+                        execution = "compatible" if adapters else "needs_configuration" if configurable else "incompatible"
                     models.append({**visible, "loaded": self.sessions.is_loaded(model),
                                    "configurable": configurable,
-                                   "execution_status": artifacts or ("missing_runtime" if missing_runtime and adapters else
-                                   "compatible" if adapters else "needs_configuration" if configurable else "incompatible"),
+                                   "active": bool(profile and model["id"] in model_refs(profile)),
+                                   "artifact_status": artifacts or "present",
+                                   "adapter_available": adapters,
+                                   "applicable_languages": sorted({language for spec in model["adapters"]
+                                                                  for language in spec.get("languages", ())}),
+                                   "execution_status": artifacts or execution,
                                    "runtime": "Optional GLiNER CPU runtime" if boundary else
                                    "ONNX CPU" if configurable else None})
                 catalog = list(library_entries(models))
@@ -87,7 +117,11 @@ class Engine:
                         "profile_template": profile_template(DEFAULT_STEPS),
                         "recommended_profile": {**RECIPE, "name": NAME, "saved_id": saved, "models": required},
                         "profiles": profiles, "active_profile": active,
-                        "runtime_status": {"onnx": onnx_available(), "gliner": runtime_available()},
+                        "runtime_status": {"onnx": onnx_available(), "gliner": optional["usable"]},
+                        "runtime_capabilities": {"onnx": {"usable": onnx_available()}, "gliner": optional,
+                                                 "legacy": {"languages": legacy_availability()},
+                                                 "worker_isolation": os.environ.get("VEIL_WORKER_ISOLATION", "python_audit")},
+                        "stage_recovery": self.store.stage_recovery,
                         "custom_categories": sorted(custom_categories(profile, self.store)),
                         "algorithms": [core, *(item.describe() for item in self.registry.components.values())],
                         "last_run": self.last_run}
@@ -98,12 +132,21 @@ class Engine:
                                  "complete": False, "status": "running",
                                  "metrics": metrics}
                 try:
-                    profile = self.profiles.validate(self.profiles.get(profile_id)) if profile_id else None
+                    profile = self.profiles.get(profile_id) if profile_id else None
                     cancel = Path(request["cancel_path"]).exists if request.get("cancel_path") else lambda: False
-                    result = run_detection(request["text"], request.get("entities"), request.get("language", "en"),
-                                           request.get("rules"), request.get("options"),
-                                           profile=profile, store=self.store, sessions=self.sessions,
-                                           metrics=metrics, cancelled=cancel, registry=self.registry)
+                    def checkpoint():
+                        if cancel():
+                            raise EngineError("Detection was cancelled.", "cancelled")
+
+                    with ExitStack() as leases:
+                        if profile:
+                            for model_id in sorted(model_refs(profile)):
+                                leases.enter_context(self.store.model_lease(model_id, checkpoint=checkpoint))
+                            profile = self.profiles.validate(profile)
+                        result = run_detection(request["text"], request.get("entities"), request.get("language", "en"),
+                                               request.get("rules"), request.get("options"),
+                                               profile=profile, store=self.store, sessions=self.sessions,
+                                               metrics=metrics, cancelled=cancel, registry=self.registry)
                 except EngineError as error:
                     self.last_run["status"] = error.code
                     raise
@@ -119,14 +162,16 @@ class Engine:
                 return {"adapters": describe_configuration(model, self.store.label_approvals(exclude_model=model_id)),
                         "categories": sorted(CATEGORIES), "can_reset": can_reset_mapping(model)}
             case "model_configure":
+                self.store.require_inactive(request["id"])
+                self.sessions.unload(request["id"])
                 updated = configure(self.store, request["id"], request.get("mappings"))
-                self.sessions.unload(updated["id"])
                 return describe_configuration(updated, self.store.label_approvals(exclude_model=updated["id"]))
             case "model_label_reset_preview":
                 return preview_mapping_reset(self.store, request["id"])
             case "model_label_reset":
-                updated = reset_mapping(self.store, request["id"], request.get("reset_token"))
-                self.sessions.unload(updated["id"])
+                self.store.require_inactive(request["id"])
+                self.sessions.unload(request["id"])
+                reset_mapping(self.store, request["id"], request.get("reset_token"))
             case "model_load":
                 self.sessions.load(self.store, request["id"])
             case "model_unload":
@@ -134,12 +179,9 @@ class Engine:
                 self.sessions.unload(request["id"])
             case "model_remove":
                 model_id = request["id"]
-                try:
-                    self.store.remove(model_id)
-                finally:
-                    # The catalog can be removed even when disk cleanup fails.
-                    if isinstance(model_id, str) and not self.store.contains(model_id):
-                        self.sessions.unload(model_id)
+                self.store.require_inactive(model_id)
+                self.sessions.unload(model_id)
+                self.store.remove(model_id)
             case "profile_save":
                 return self.profiles.save(request["profile"], request.get("id"))
             case "profile_save_recommended":
@@ -193,16 +235,20 @@ def request_from_stdin():
     return request
 
 
-def serve(root):
+def serve(root, optional_python=None, *, in_process_boundary=True):
     offline()
     try:
-        engine = Engine(Store(root))
+        engine = Engine(Store(root), ModelSessions(
+            optional_python=optional_python, in_process_boundary=in_process_boundary))
+        with engine.store, engine.sessions:
+            serve_requests(engine)
     except EngineError as error:
         respond({"error": str(error)})
         return
     except Exception:
         respond({"error": "Could not open the local model and profile library."})
         return
+def serve_requests(engine):
     while True:
         try:
             request = request_from_stdin()
@@ -237,20 +283,20 @@ def download_job(root):
 
     try:
         request = request_from_stdin()
-        cancel = Path(request["cancel_path"])
+        cancel = Path(request["cancel_path"]) if request.get("cancel_path") else None
 
         def checkpoint():
-            if cancel.exists():
+            if cancel is not None and cancel.exists():
                 raise EngineError("Model download cancelled.")
 
         def progress(received, total, file):
             respond({"progress": {"received": received, "total": total, "file": file}})
 
-        store = Store(root)
-        if request.get("model_id") is not None:
-            result = repair(store, request["model_id"], request["authorized"], checkpoint, progress)
-        else:
-            result = download(store, request["source"], request["authorized"], checkpoint, progress)
+        with Store(root) as store:
+            if request.get("model_id") is not None:
+                result = repair(store, request["model_id"], request["authorized"], checkpoint, progress)
+            else:
+                result = download(store, request["source"], request["authorized"], checkpoint, progress)
         respond({"result": result["id"]})
     except EngineError as error:
         respond({"error": str(error)})
@@ -259,8 +305,23 @@ def download_job(root):
 
 
 if __name__ == "__main__":
-    mode, root = sys.argv[1:]
+    mode, root, *options = sys.argv[1:]
     if mode == "serve":
-        serve(root)
+        serve(root, Path(options[0]) if options else None, in_process_boundary=not options)
     elif mode == "download":
         download_job(root)
+    elif mode == "import":
+        offline()
+        try:
+            data = sys.stdin.buffer.read(MAX_REQUEST + 1)
+            if len(data) > MAX_REQUEST:
+                raise EngineError("The local engine request exceeded the size limit.")
+            request = json.loads(data)
+            if request.get("action") not in {"model_import", "profile_import"}:
+                raise EngineError("Unsupported local import action.")
+            with Store(root) as store, ModelSessions() as sessions:
+                respond({"result": Engine(store, sessions).dispatch(request)})
+        except EngineError as error:
+            respond({"error": str(error), "code": error.code})
+        except Exception:
+            respond({"error": "The local import could not complete."})

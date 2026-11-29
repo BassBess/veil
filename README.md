@@ -73,7 +73,7 @@ See the [engine guide](docs/modular-privacy-engine.md) for setup and adapter dev
 `nix develop` exposes the GTK and desktop GSettings schemas used by the native file dialogs.
 On machines with WebKit rendering issues, use `nix develop .#nixos-x11` to select GTK's X11 backend and disable WebKit's dma-buf renderer for the development shell.
 
-The NixOS x86_64 install tree runs from an installed runtime without the source checkout. See [Phase 6 packaging, isolated tests and recovery](docs/phase6-packaging-and-recovery.md) for installation, checksum verification, a manual smoke test and encrypted backup instructions.
+The NixOS x86_64 install tree uses the pinned Nix runtime and Bubblewrap workers. An optional experimental GLiNER CPU runtime can run alongside the default ONNX engine. See the installation, isolated Wayland smoke, and encrypted recovery instructions. [Packaging and recovery](docs/phase6-packaging-and-recovery.md) · [Phase 6.1 release gates](docs/phase6-1-foundation-closure.md)
 
 ## Multilingual detection
 

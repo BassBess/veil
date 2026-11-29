@@ -1,6 +1,6 @@
-# SQLCipher schema version 1
+# SQLCipher schema version 2
 
-The executable migration is [001_initial.sql](../../apps/desktop/src-tauri/src/database/migrations/001_initial.sql). A fresh keyed connection creates and seeds all six STRICT tables in one transaction. It writes `application_id=0x5645494c` and `user_version=1` in that transaction. Opening requires the current application ID, supported version, known tables and the General row. A future upgrade must register a version transition with its own tested transaction. An existing unsupported or unidentifiable database is rejected. The SQL schema version is independent of the bootstrap and cipher compatibility formats.
+The executable migration is [001_initial.sql](../../apps/desktop/src-tauri/src/database/migrations/001_initial.sql). A fresh keyed connection creates and seeds all six STRICT tables in one transaction. It writes `application_id=0x5645494c` and `user_version=2` in that transaction. Opening schema 1 inserts the additional taxonomy rows transactionally and retains historical rows, counters and tokens. Opening requires the current application ID, supported version, known tables and the General row. A future upgrade must register a version transition with its own tested transaction. An existing unsupported or unidentifiable database is rejected. The SQL schema version is independent of the bootstrap and cipher compatibility formats.
 
 All columns are non-null, except `processing_history.original_text`. Uniqueness is case-sensitive on stored SQL strings. Rust computes the normalized keys for comparison.
 
@@ -35,7 +35,7 @@ All columns are non-null, except `processing_history.original_text`. Uniqueness 
 
 Triggers protect General and cap the Vault at 100 named projects and 100 history rows per project. Every connection enables foreign keys. Unique keys and PKs already provide indexes for scoped positions, category/value lookup, record IDs and token uniqueness. No separate index duplicates those access paths. Categories form a tiny reference catalog and current operations do not search rules by category alone. The catalog and Rust, TypeScript and Python category contracts are compared by a regression test.
 
-`(project_id, category_code, normalized_value)` is unique. PERSON, LOCATION and ORGANIZATION fold Unicode whitespace to single spaces and use Rust lowercase. Other categories trim outer whitespace and keep internal whitespace/case. Unicode canonical normalization and email-specific rules would change existing behavior. Global counter increment is checked. A fresh candidate is skipped if its exact token occurs in source text. An existing candidate is reused even if it already appears literally in the document, as before.
+`(project_id, category_code, normalized_value)` is unique. PERSON, LOCATION and ORGANIZATION fold Unicode whitespace to single spaces and use Rust lowercase. Other categories trim outer whitespace and keep internal whitespace/case. Unicode canonical normalization and email-specific rules would change existing behavior. Global counter increment is checked. A fresh candidate is skipped if its exact token occurs in source text. A previously saved token appearing literally in the source is a reviewed-processing error and rolls back the transaction.
 
 ### Synthetic examples
 

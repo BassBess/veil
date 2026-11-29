@@ -109,6 +109,7 @@ const modelStatus: Record<string, string> = {
   missing_artifacts: "Model files missing",
   corrupt: "Installed artifact changed or is unsafe",
   missing_runtime: "Missing optional runtime",
+  runtime_unusable: "Optional runtime could not start",
   needs_configuration: "Needs configuration",
   incompatible: "Incompatible or research artifact",
 };
@@ -225,6 +226,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
 
   async function repairModel(model: Model) {
     await perform(async () => {
+      if (model.loaded) await config("model_unload", model.id);
       const job = await invoke<Download>("start_model_download", { modelId: model.id, authorized: true });
       setModelEditor(null);
       setDownload(job);
@@ -238,7 +240,8 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     ...(status?.algorithms ?? []).filter(item => !item.mandatory && item.capabilities.includes(capability)),
     ...(status?.models ?? []).filter(item => item.adapters.some(adapter => adapter.capability === capability))
       .map(item => ({ id: `model:${item.id}`, name: item.name,
-        description: item.execution_status === "missing_runtime" ? "Optional runtime is missing." : item.runtime ?? undefined,
+        description: ["missing_runtime", "runtime_unusable"].includes(item.execution_status ?? "")
+          ? modelStatus[item.execution_status ?? ""] : item.runtime ?? undefined,
         languages: item.adapters.find(adapter => adapter.capability === capability)?.languages })),
   ];
   const series = Object.keys(capabilities).slice(0, 6);

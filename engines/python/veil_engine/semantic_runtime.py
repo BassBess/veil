@@ -7,7 +7,7 @@ import os
 from veil_engine.components import EngineError
 from veil_engine.semantic_specs import RUNTIME, SCHEMA
 
-HELP = "Install the optional GLiNER runtime from requirements-gliner.txt."
+HELP = "Install the compatible optional GLiNER CPU runtime in the Veil installation and retry."
 WINDOW_CHARS = 1000
 OVERLAP_CHARS = 160
 ENCODER_TOKENS = 2048
@@ -44,7 +44,34 @@ def windows(source, checkpoint):
                       if source[i - 1].isspace()), target)
 
 
-class BoundaryAdapter:
+class BoundaryDecoder:
+    def detect(self, request, decoding=None):
+        if decoding is not None:
+            raise EngineError("Token decoding settings do not apply to the GLiNER boundary model.")
+        schema = {k: v for k, v in SCHEMA.items() if k in request.entities}
+        if not schema:
+            return []
+        result = {}
+        for start, end in windows(request.text, request.checkpoint):
+            window = request.text[start:end]
+            if not window.strip():
+                continue
+            output = request.infer(self.extract_checked, window, schema, request.checkpoint)
+            for item in boundary_spans(output, window, start, schema):
+                key = item["start"], item["end"], item["entity_type"]
+                if ((start and item["start"] == start and request.text[start - 1].isalnum())
+                        or (end < len(request.text) and item["end"] == end and request.text[end].isalnum())):
+                    continue
+                if key not in result or item["confidence"] > result[key]["confidence"]:
+                    result[key] = item
+        return [result[key] for key in sorted(result)]
+
+
+    def extract_checked(self, window, schema, checkpoint):
+        return self.extract(window, schema)
+
+
+class BoundaryAdapter(BoundaryDecoder):
     def __init__(self, directory, verified_config, read_weights):
         if not runtime_available():
             raise EngineError(HELP, "model_unavailable")
@@ -83,27 +110,6 @@ class BoundaryAdapter:
             raise EngineError("The GLiNER window exceeded its encoded token budget. Detection did not complete.",
                               "incomplete")
         return batch
-
-    def detect(self, request, decoding=None):
-        if decoding is not None:
-            raise EngineError("Token decoding settings do not apply to the GLiNER boundary model.")
-        schema = {k: v for k, v in SCHEMA.items() if k in request.entities}
-        if not schema:
-            return []
-        result = {}
-        for start, end in windows(request.text, request.checkpoint):
-            window = request.text[start:end]
-            if not window.strip():
-                continue
-            output = request.infer(self.extract, window, schema)
-            for item in boundary_spans(output, window, start, schema):
-                key = item["start"], item["end"], item["entity_type"]
-                if ((start and item["start"] == start and request.text[start - 1].isalnum())
-                        or (end < len(request.text) and item["end"] == end and request.text[end].isalnum())):
-                    continue
-                if key not in result or item["confidence"] > result[key]["confidence"]:
-                    result[key] = item
-        return [result[key] for key in sorted(result)]
 
     def extract(self, window, schema):
         return self.model.extract_entities(window, schema, threshold=.50, overlap_policy="all",

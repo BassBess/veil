@@ -87,8 +87,10 @@ def main(args):
     store = Store(args.library)
     model = next(item for item in store.installed() if any(spec["adapter"] == ADAPTER for spec in item["adapters"]))
     started = monotonic()
-    boundary = ModelSessions().load(store, model["id"]).adapters[Capability.DETECT]
-    result = evaluate(boundary.model)
+    with ModelSessions() as sessions:
+        loaded = sessions.load(store, model["id"])
+        with loaded.research_adapters() as adapters:
+            result = evaluate(adapters[Capability.DETECT].model)
     print(json.dumps({"model": model["id"], "elapsed_seconds": round(monotonic() - started, 3),
                       "scope": "fictional development; no fit or probability calibration", "variants": result}, indent=2))
 

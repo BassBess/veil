@@ -7,12 +7,13 @@ const [application, scenario = "manual"] = process.argv.slice(2);
 const endpoint = process.env.VEIL_WEBDRIVER ?? "http://127.0.0.1:4444";
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 const started = performance.now();
+const scriptBudget = scenario === "mixed" ? 240_000 : 115_000;
 async function request(method, path, body) {
   const response = await fetch(endpoint + path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(125_000),
+    signal: AbortSignal.timeout(scriptBudget + 10_000),
   });
   const payload = await response.json();
   if (!response.ok || (payload.value?.error && !Object.hasOwn(payload.value, "ok"))) throw new Error(payload.value?.message ?? `WebDriver request failed with HTTP ${response.status} on ${path.split("/").pop()}`);
@@ -30,10 +31,10 @@ const action = (source, ...args) => request("POST", route + "/execute/async", {
   const invoke = (name, params = {}) => window.__TAURI_INTERNALS__.invoke(name, params);
   const check = (condition, reason) => { if (!condition) throw Error(reason); };
   const readyStatus = async () => {
-    for (let attempt=0; attempt<40; attempt++) {
+    for (let attempt=0; attempt<200; attempt++) {
       try { return await invoke("engine_configuration", {action:"status"}); }
       catch (error) { if (!String(error).includes("busy")) throw error; }
-      await new Promise(resolve => setTimeout(resolve, 150));
+      await new Promise(resolve => setTimeout(resolve, 250));
     }
     throw Error("Initial engine status did not become ready.");
   };
@@ -71,9 +72,9 @@ async function enterFilename(windowTitle, path) {
           xdo("windowfocus", id);
           xdo("key", "--clearmodifiers", "Return");
         } catch {
-          const remaining = spawnSync(process.env.VEIL_XDOTOOL, ["getwindowname", id], {timeout: 5_000});
-          if (remaining.status !== 0) return;
-          throw Error("The test could not focus the native file dialog.");
+          const remaining = spawnSync(process.env.VEIL_XDOTOOL, ["search", "--onlyvisible", "--name", windowTitle],
+            {encoding: "utf8", timeout: 5_000});
+          if (!remaining.stdout.trim().split("\n").includes(id)) return;
         }
         await delay(500);
       }
@@ -86,7 +87,7 @@ async function enterFilename(windowTitle, path) {
 }
 
 try {
-  await request("POST", route + "/timeouts", { script: 115_000 });
+  await request("POST", route + "/timeouts", { script: scriptBudget });
   let ready = false;
   for (let attempt = 0; attempt < 40; attempt++) {
     ready = await script("return !!(window.__TAURI_INTERNALS__ && document.querySelector('nav'));");
@@ -181,6 +182,9 @@ try {
       };
       const name = "Morgan Example";
       const source = "🧪 " + name + " <img id=fixture-only onerror=alert(1)>";
+      setTextarea("مَرْحَبًا بكم");
+      check(getComputedStyle(textarea).direction === "rtl", "Arabic editor direction differs");
+      check(innerWidth >= 600 && innerHeight >= 460, "Desktop viewport is unexpectedly small");
       setTextarea(source);
       (await eventually(() => button("Review manually"), "Manual review")).click();
       await eventually(() => button("Add missed information"), "Manual mode");
@@ -208,12 +212,14 @@ try {
       await enterFilename("Open|Select|File", `${dialogs}/input.txt`);
       const imported = await importing;
       assert.equal(imported.text, "Fictional Morgan Example\n");
-      const preview = await checked(`
-        return invoke("process_reviewed_text", {text:args[0],mode:"anonymize",
+      const makePreview = () => checked(`
+        const revision = await invoke("invalidate_review_export");
+        return invoke("process_reviewed_text", {text:args[0],mode:"anonymize",reviewRevision:revision,
           detections:[{id:"native-file",entity_type:"PERSON",text:"Morgan Example",start:10,end:24}]});
       `, imported.text);
       for (const format of ["txt", "pdf", "docx"]) {
         const path = `${dialogs}/reviewed.${format}`;
+        const preview = await makePreview();
         const saving = checked('return invoke("export_processed_text",{recordId:args[0],format:args[1]});', preview.id, format);
         await enterFilename("Save", path);
         assert.equal(await saving, true);
@@ -222,14 +228,37 @@ try {
       }
       assert.equal(readFileSync(`${dialogs}/reviewed.txt`, "utf8"), "Fictional PERSON_001\n");
       assert.equal(readFileSync(`${dialogs}/input.txt`, "utf8"), "Fictional Morgan Example\n");
+      const importingProfile = checked('return invoke("import_engine_file",{kind:"profile"});');
+      await enterFilename("Open|Select|File", `${dialogs}/profile.json`);
+      assert.equal((await importingProfile).name, "Fictional imported profile");
+      const importingModel = checked('return invoke("import_engine_file",{kind:"model_file"});');
+      await enterFilename("Open|Select|File", `${dialogs}/fixture.gguf`);
+      assert.deepEqual((await importingModel).adapters, []);
+      assert.equal(readFileSync(`${dialogs}/fixture.gguf`, "utf8"), "Synthetic unsupported data artifact\n");
     }
-    console.log(JSON.stringify({ scenario, startupMs, csp, ...verification, gui, exports }));
+    console.log(JSON.stringify({ scenario, startupMs, csp, ...verification, gui, exports,
+      packagedImportDialogs: !!dialogs }));
   } else if (scenario === "verified") {
     const result = await checked(`
       const before = await readyStatus();
       check(before.recommended_profile.models.every(model => model.installed_id), "Verified default assets missing");
       const optional = before.models.find(model => model.runtime === "Optional GLiNER CPU runtime");
-      if (optional) check(optional.execution_status === "missing_runtime", "Unexpected optional runtime status");
+      if (optional) {
+        check(optional.execution_status === "missing_runtime", "Unexpected optional runtime status");
+        const gliner = await invoke("engine_configuration", {action:"profile_save", profile:{
+          schema:1, name:"Unavailable runtime fixture", policy:"static", legacy_nlp:false,
+          languages:["en"], budget:{}, steps:[
+            {component:"model:" + optional.id, capability:"span_detection"},
+            {component:"exact-span", capability:"detection_fusion"},
+            {component:"veil-ranking", capability:"entity_ranking"},
+          ],
+        }});
+        let rejected = false;
+        try { await invoke("engine_configuration", {action:"profile_activate", id:gliner.id}); }
+        catch (error) { rejected = String(error).includes("GLiNER"); }
+        check(rejected, "An unavailable GLiNER profile was accepted");
+        check((await readyStatus()).active_profile === before.active_profile, "Failed activation changed the profile");
+      }
       const recipe = await invoke("engine_configuration", {action:"profile_save_recommended"});
       await invoke("engine_configuration", {action:"profile_activate",id:recipe.id});
       const text = "🧪 Case no.00123/08, 23456/09 and 34567/10. Section 00123/08. Case 00123/08. Contact a(at)example(dot)com.";
@@ -245,8 +274,67 @@ try {
       return { verifiedSpans: 5, cancellationRetry: true, optionalMissing: !!optional };
     `);
     console.log(JSON.stringify({ scenario, startupMs, ...result }));
+  } else if (scenario === "mixed") {
+    const result = await checked(`
+      const status = await readyStatus();
+      const capability = status.runtime_capabilities;
+      check(capability.gliner.installed && capability.gliner.usable, "Optional runtime is unavailable");
+      check(capability.onnx.usable && capability.worker_isolation === "linux_namespaces",
+            "Packaged engine containment is unavailable");
+      const model = status.models.find(model => model.runtime === "Optional GLiNER CPU runtime");
+      check(model?.artifact_status === "present", "Optional artifacts are missing");
+      const specialist = status.models.find(item => item.applicable_languages?.join() === "ar");
+      check(specialist, "Arabic specialist fixture is missing");
+      const arabicStep = {component: "model:" + specialist.id, capability:"span_detection"};
+      const step = {component: \`model:\${model.id}\`, capability: "span_detection"};
+      const configuration = (action, values = {}) => invoke("engine_configuration", {action, ...values});
+      const recipe = await configuration("profile_save_recommended");
+      const save = profile => configuration("profile_save", {profile});
+      const activate = id => configuration("profile_activate", {id});
+      const detect = (text, language) => invoke("detect_with_rules",
+          {text, entities:["PERSON","ORGANIZATION","LOCATION"], options:{language}});
+      const firstStage = {schema: 1, name: "Fictional GLiNER-only", legacy_nlp: false,
+                          policy: "static", languages: ["ar","en"], budget: {},
+                          steps: [step, {component: "exact-span", capability: "detection_fusion"},
+                                  {component: "veil-ranking", capability: "entity_ranking"}]};
+      const gliner = await save(firstStage);
+      let timer = performance.now();
+      await activate(gliner.id);
+      const loadMs = Math.round(performance.now() - timer);
+      const source = "Fictional Morgan Example met Ariana Vale in Paris.";
+      timer = performance.now();
+      const only = await detect(source, "en");
+      const detectMs = Math.round(performance.now() - timer);
+      check(only.detections.some(item => item.provenance?.includes(step.component)), "No GLiNER-only evidence");
+      const {id, recipe: recipeIdentity, ...reference} = recipe;
+      check(recipeIdentity?.version === 1, "Unexpected default recipe version");
+      const steps = [...reference.steps];
+      steps.splice(steps.findIndex(item => item.capability !== "span_detection"), 0, step, arabicStep);
+      const mixed = await save({...reference, name: "Fictional mixed profile", steps});
+      await activate(mixed.id);
+      const combined = await detect(source, "en");
+      check(combined.detections.length > 0, "Mixed English inference returned no detections");
+      const metric = async () => (await configuration("status")).last_run.metrics
+        .find(item => item.component === arabicStep.component);
+      check((await metric())?.decision === "skipped_language", "Arabic specialist ran on English");
+      const arabic = await detect("قابلت مريم خالد في بيروت.", "ar");
+      check(arabic.detections.length > 0, "Mixed Arabic inference returned no detections");
+      check((await metric())?.model_calls > 0, "Arabic specialist did not execute on Arabic");
+      const running = detect(source.repeat(2800), "en").then(() => false, error => String(error).includes("cancelled"));
+      await new Promise(resolve => setTimeout(resolve, 250));
+      await invoke("cancel_detection");
+      check(await running, "Optional request cancellation failed");
+      check((await detect(source, "en")).detections.length === combined.detections.length, "Mixed retry differed");
+      await activate(id);
+      const final = await configuration("status");
+      check(final.active_profile === id, "Default profile was not restored");
+      return {loadMs, detectMs, optionalCount: only.detections.length, mixedCount:combined.detections.length,
+              arabicCount:arabic.detections.length, arabicSpecialistLanguageGate:true,
+              cancellationRetry:true, revertedToDefault:true};
+    `);
+    console.log(JSON.stringify({ scenario, startupMs, ...result }));
   } else {
-    throw Error("Choose manual or verified scenario");
+    throw Error("Choose manual, verified or mixed scenario");
   }
 } finally {
   await request("DELETE", route);

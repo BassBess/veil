@@ -4,14 +4,15 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import stat
+from pathlib import Path
 from zipfile import ZipFile, BadZipFile
 
 from veil_engine.catalog import LANGUAGES
 from veil_engine.components import EngineError
 from veil_engine.model_specs import (MANIFEST, MAX_JSON, MODEL_SUFFIXES, adapter_metadata, adapter_spec,
                                      artifact_path, boundary_package, bounded_string, package_spec, tokenizer_files)
+from veil_engine.model_paths import open_artifact
 from veil_engine.model_store import BLOCK_SIZE, MAX_BUNDLE, artifact_size_limit
 from veil_engine import semantic_specs
 
@@ -38,20 +39,12 @@ def read_json(stream, limit=MAX_JSON):
 
 
 @contextmanager
-def open_local(root, name):
-    path = root / artifact_path(name)
-    for part in path.relative_to(root).parts:
-        root = root / part
-        if root.is_symlink():
-            raise EngineError("Model imports cannot contain symbolic links.")
-    if not path.is_file():
-        raise EngineError("A selected model file is missing or is not a regular file.")
-    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
-    flags |= getattr(os, "O_BINARY", 0)
-    with os.fdopen(os.open(path, flags), "rb") as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            raise EngineError("Choose regular model files.")
-        yield stream
+def open_local(root, name, *, managed=False):
+    try:
+        with open_artifact(root, Path(artifact_path(name)), managed=managed) as stream:
+            yield stream
+    except OSError:
+        raise EngineError("A selected model file is missing or is not a safe regular file.") from None
 
 
 def validate_tokenizer(data):
@@ -180,7 +173,7 @@ def install_local(store, path):
             if path.is_file() and path.suffix.lower() == ".veilmodel":
                 if path.stat().st_size > semantic_specs.TOTAL + MAX_JSON * 2:
                     raise EngineError("The Veil model archive exceeds the installation size limit.")
-                with ZipFile(path) as archive:
+                with open_artifact(path.parent, Path(path.name)) as source, ZipFile(source) as archive:
                     entries = archive.infolist()
                     if not 2 <= len(entries) <= 33:
                         raise EngineError("A Veil package must contain a manifest and 1–32 files.")

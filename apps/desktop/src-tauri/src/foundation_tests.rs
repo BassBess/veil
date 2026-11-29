@@ -111,3 +111,87 @@ fn literal_prefix_collisions_and_counter_exhaustion_are_deterministic() {
     assert!(validate_spans("a", vec![span]).is_err());
     assert!(validate_spans("a\0b", vec![]).is_err());
 }
+
+#[cfg(target_os = "linux")]
+pub(crate) fn crash_checkpoint(name: &str) {
+    if std::env::var("VEIL_FIXTURE_CRASH_CHECKPOINT").as_deref() != Ok(name) {
+        return;
+    }
+    let barrier = std::env::var_os("VEIL_FIXTURE_CRASH_BARRIER").expect("fixture barrier");
+    std::fs::write(barrier, []).expect("publish fixture barrier");
+    loop {
+        std::thread::park();
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn fixture_at(test: &str, stage: &str, root: &std::path::Path) -> std::process::Command {
+    use std::process::{Command, Stdio};
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command.args(["--exact", test, "--include-ignored"])
+        .env("VEIL_FIXTURE_CRASH_CHECKPOINT", stage)
+        .env("VEIL_FIXTURE_CRASH_BARRIER", root.join("barrier"))
+        .env("VEIL_FIXTURE_CRASH_ROOT", root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    command
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn kill_fixture_at(test: &str, stage: &str, root: &std::path::Path) {
+    use std::time::{Duration, Instant};
+    let barrier = root.join("barrier");
+    let mut child = fixture_at(test, stage, root).spawn().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let found = loop {
+        if barrier.exists() {
+            break true;
+        }
+        if Instant::now() >= deadline || child.try_wait().unwrap().is_some() {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let _ = child.kill();
+    let status = child.wait().unwrap();
+    assert!(found, "fixture child failed to reach {stage}: {status}");
+    use std::os::unix::process::ExitStatusExt;
+    assert_eq!(status.signal(), Some(libc::SIGKILL));
+    std::fs::remove_file(barrier).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn interrupted_export_and_rename_failure_preserve_the_prior_destination() {
+    use crate::protection::{publish_output, save_output};
+    use std::fs;
+    use std::path::PathBuf;
+
+    const OLD: &[u8] = b"old synthetic result";
+    const NEW: &[u8] = b"new synthetic result";
+    if let Some(root) = std::env::var_os("VEIL_FIXTURE_CRASH_ROOT") {
+        let path = PathBuf::from(root).join("export.txt");
+        save_output(&path, NEW, &crate::docx::DocxState::default(), |pending| {
+            publish_output(pending, &path)
+        }).unwrap();
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("export.txt");
+    for stage in ["export-pre-rename", "export-post-rename"] {
+        fs::write(&path, OLD).unwrap();
+        kill_fixture_at(
+            "foundation_tests::interrupted_export_and_rename_failure_preserve_the_prior_destination",
+            stage, root.path(),
+        );
+        let expected = if stage == "export-pre-rename" { OLD } else { NEW };
+        assert_eq!(fs::read(&path).unwrap(), expected);
+    }
+    let directory = root.path().join("destination.txt");
+    fs::create_dir(&directory).unwrap();
+    fs::write(directory.join("preserve"), OLD).unwrap();
+    assert!(save_output(&directory, NEW, &crate::docx::DocxState::default(),
+                        |pending| publish_output(pending, &directory)).is_err());
+    assert_eq!(fs::read(directory.join("preserve")).unwrap(), OLD);
+}

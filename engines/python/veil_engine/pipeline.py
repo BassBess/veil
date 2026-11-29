@@ -62,11 +62,11 @@ class ModelComponent:
             return "skipped_categories"
 
     def detect(self, request, decoding=None):
-        model = self.sessions.load(self.store, self.model_id)
+        model = self.sessions.load(self.store, self.model_id, request.checkpoint)
         return self.attribute(model.detect(request) if decoding is None else model.detect(request, decoding))
 
     def classify(self, request, regions):
-        return self.attribute(self.sessions.load(self.store, self.model_id).classify(request, regions))
+        return self.attribute(self.sessions.load(self.store, self.model_id, request.checkpoint).classify(request, regions))
 
     def attribute(self, spans):
         return [{**item, "provenance": [f"model:{self.model_id}"]} for item in spans]
@@ -128,7 +128,8 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
 
     saved = [{**rule, "entity_type": canonical_entity(rule.get("entity_type"))} for rule in rules or []]
     request = Request(text, language, frozenset(enabled), saved + options.get("session_rules", []),
-                      controller.checkpoint, controller.infer)
+                      controller.checkpoint, controller.infer,
+                      check_worker_memory=controller.check_memory if controller.budget.max_memory_mb else None)
     try:
         if not enabled:
             controller.checkpoint()

@@ -19,6 +19,84 @@ pub struct Pipes {
     input: Option<SyncSender<Input>>,
     output: Option<Receiver<Result<Vec<u8>, &'static str>>>,
     threads: Vec<JoinHandle<()>>,
+    reaped: bool,
+    _parent_lifetime: mpsc::Sender<()>,
+}
+
+/// Production Linux workers see the runtime, their optional catalog and an
+/// explicitly chosen model-import input. Network is enabled only for downloads.
+pub fn local_worker(
+    command: Command, catalog: Option<&Path>, import: Option<(&Path, &Path)>, download: bool,
+) -> Result<Command, String> {
+    #[cfg(all(target_os = "linux", not(debug_assertions)))]
+    {
+        let exe = std::env::current_exe().map_err(|_| "Unable to locate Veil worker resources.")?;
+        let prefix = exe.parent().and_then(Path::parent).ok_or("Unable to locate Veil worker resources.")?;
+        let bwrap = prefix.join("runtime-dependencies/bin/bwrap");
+        if !bwrap.is_file() {
+            return Err("The installed Veil worker sandbox is missing. Reinstall the Veil package.".into());
+        }
+        if let Some(root) = catalog {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(root)
+                .map_err(|_| "Unable to prepare the local model library.")?;
+            if !std::fs::symlink_metadata(root).is_ok_and(|metadata| metadata.is_dir()) {
+                return Err("The local model library path is unsafe.".into());
+            }
+        }
+        Ok(sandbox(&bwrap, prefix, command, catalog, import, download))
+    }
+    #[cfg(not(all(target_os = "linux", not(debug_assertions))))]
+    {
+        let _ = (catalog, import, download);
+        Ok(command)
+    }
+}
+
+#[cfg(all(target_os = "linux", any(test, not(debug_assertions))))]
+fn sandbox(
+    bwrap: &Path, prefix: &Path, command: Command, catalog: Option<&Path>,
+    import: Option<(&Path, &Path)>, download: bool,
+) -> Command {
+    let mut wrapper = Command::new(bwrap);
+    wrapper.args(["--unshare-pid", "--die-with-parent", "--unshare-ipc", "--unshare-uts",
+                  "--new-session", "--clearenv", "--cap-drop", "ALL",
+                  "--ro-bind", "/nix/store", "/nix/store", "--dev", "/dev",
+                  "--proc", "/proc", "--tmpfs", "/tmp",
+                  "--setenv", "HOME", "/nonexistent",
+                  "--setenv", "XDG_RUNTIME_DIR", "/tmp",
+                  "--setenv", "TMPDIR", "/tmp",
+                  "--setenv", "XDG_CACHE_HOME", "/tmp",
+                  "--setenv", "PATH", "/nonexistent",
+                  "--setenv", "OPENBLAS_NUM_THREADS", "1",
+                  "--setenv", "OMP_NUM_THREADS", "2",
+                  "--setenv", "VEIL_WORKER_ISOLATION", if download { "download_network" } else { "linux_namespaces" }]);
+    wrapper.arg("--ro-bind").arg(prefix).arg(prefix);
+    if download {
+        wrapper.args(["--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf"]);
+    } else {
+        wrapper.arg("--unshare-net");
+        wrapper.args(["--setenv", "VEIL_WORKER_BWRAP"]).arg(bwrap);
+    }
+    if let Some(root) = catalog {
+        wrapper.arg("--bind").arg(root).arg(root);
+    }
+    if let Some((input, target)) = import {
+        wrapper.arg("--ro-bind").arg(input).arg(target);
+    }
+    for key in ["LD_LIBRARY_PATH", "FONTCONFIG_FILE", "XDG_DATA_DIRS", "SSL_CERT_FILE"] {
+        if let Some(value) = std::env::var_os(key) {
+            wrapper.args(["--setenv", key]).arg(value);
+        }
+    }
+    for (key, value) in command.get_envs() {
+        if let Some(value) = value {
+            wrapper.arg("--setenv").arg(key).arg(value);
+        }
+    }
+    wrapper.arg("--chdir").arg(command.get_current_dir().unwrap_or(Path::new("/")));
+    wrapper.arg("--").arg(command.get_program()).args(command.get_args());
+    wrapper
 }
 
 impl Pipes {
@@ -28,9 +106,20 @@ impl Pipes {
             use std::os::unix::process::CommandExt;
             command.process_group(0);
         }
-        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped())
-            .stderr(Stdio::null()).spawn()
-            .map_err(|_| "Unable to start the local Python runtime. Check the engine installation.")?;
+        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        // A dedicated parent thread outlives the task that requested this
+        // worker. Linux parent-death signals follow the spawning thread.
+        let (started, child) = mpsc::sync_channel(1);
+        let (parent_lifetime, closed) = mpsc::channel();
+        thread::Builder::new().name("veil-worker-parent".into()).spawn(move || {
+            let result = command.spawn();
+            let running = result.is_ok();
+            if started.send(result).is_ok() && running {
+                let _ = closed.recv();
+            }
+        }).map_err(|_| "Unable to supervise the local Python runtime.")?;
+        let mut child = child.recv().ok().and_then(Result::ok)
+            .ok_or("Unable to start the local Python runtime. Check the engine installation.")?;
         let mut stdin = child.stdin.take().expect("piped stdin");
         let stdout = child.stdout.take().expect("piped stdout");
         let (input, requests) = mpsc::sync_channel::<Input>(1);
@@ -66,7 +155,7 @@ impl Pipes {
                 }
             }
         });
-        Ok(Self { child, input: Some(input), output: Some(output), threads: vec![writer, reader] })
+        Ok(Self { child, input: Some(input), output: Some(output), threads: vec![writer, reader], reaped: false, _parent_lifetime: parent_lifetime })
     }
 
     pub fn send(&self, bytes: Vec<u8>, deadline: Instant, cancel: Option<&Path>) -> Result<(), String> {
@@ -84,8 +173,10 @@ impl Pipes {
         loop {
             check(deadline, None)?;
             match self.child.try_wait().map_err(|_| STOPPED)? {
-                Some(status) if status.success() => return Ok(()),
-                Some(_) => return Err(STOPPED.into()),
+                Some(status) => {
+                    self.reaped = true;
+                    return if status.success() { Ok(()) } else { Err(STOPPED.into()) };
+                }
                 None => thread::sleep(POLL),
             }
         }
@@ -116,11 +207,11 @@ impl Drop for Pipes {
         self.input.take();
         self.output.take();
         #[cfg(unix)]
-        {
-            // This child owns its own process group. A descendant may still hold a pipe.
+        if !self.reaped {
+            // The leader's ID has not been reaped and cannot be reused. A descendant may still hold a pipe.
             unsafe { libc::kill(-(self.child.id() as i32), libc::SIGKILL); }
         }
-        let _ = self.child.kill();
+        if !self.reaped { let _ = self.child.kill(); }
         // Keep teardown bounded even if the OS cannot currently reap a process.
         let deadline = Instant::now() + Duration::from_millis(250);
         while Instant::now() < deadline {
@@ -199,5 +290,109 @@ mod tests {
         command.args(["-c", "printf 'ok\\n'"]);
         let pipes = Pipes::spawn(command, 8, true).unwrap();
         assert_eq!(pipes.receive(Instant::now() + Duration::from_secs(1), None).unwrap(), b"ok\n");
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod namespace_tests {
+    use super::*;
+    use std::fs::{File, OpenOptions};
+    use std::os::fd::AsRawFd;
+    use std::path::PathBuf;
+
+    const LEAF: &str = r#"
+import ctypes, fcntl, os, socket, sys, time
+from pathlib import Path
+
+root, port = sys.argv[1:3]
+libc = ctypes.CDLL(None, use_errno=True)
+def try_host_loopback():
+    with socket.socket() as sock:
+        address = b'\x02\x00' + int(port).to_bytes(2, 'big') + socket.inet_aton('127.0.0.1') + b'\0' * 8
+        return libc.connect(sock.fileno(), address, len(address))
+assert try_host_loopback() == -1
+try:
+    socket.getaddrinfo('veil-fixture.invalid', 443)
+except OSError:
+    pass
+else:
+    raise AssertionError('Unexpected DNS result')
+assert not os.environ.get('WAYLAND_DISPLAY')
+assert not os.path.exists(os.path.join(root, '..', 'outside-secret'))
+fd = os.open(os.path.join(root, 'worker-lease'), os.O_CREAT | os.O_RDWR, 0o600)
+fcntl.flock(fd, fcntl.LOCK_EX)
+child = os.fork()
+if child == 0:
+    print('ready', flush=True)
+    time.sleep(60)
+else:
+    os.waitpid(child, 0)
+"#;
+
+    fn acquire(file: &File) -> bool {
+        unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
+    }
+
+    #[test]
+    #[ignore = "requires an isolated Nix shell and a working unprivileged bubblewrap"]
+    fn namespace_parent_death_releases_nested_processes_and_blocks_native_network() {
+        let port = std::env::var("VEIL_FIXTURE_PORT").ok();
+        if let Some(root) = std::env::var_os("VEIL_FIXTURE_CRASH_ROOT") {
+            let root = PathBuf::from(root);
+            let bwrap = PathBuf::from(std::env::var_os("VEIL_TEST_BWRAP").unwrap());
+            let python = PathBuf::from(std::env::var_os("VEIL_DEV_PYTHON").unwrap());
+            let prefix = python.parent().unwrap().parent().unwrap();
+            let mut command = Command::new(&python);
+            let mode = std::env::var("VEIL_FIXTURE_CRASH_CHECKPOINT").unwrap();
+            command.args(["-I", "-u", "-c", LEAF]).arg(&root).arg(port.unwrap_or_else(|| "9".into()));
+            let wrapped = sandbox(&bwrap, prefix, command, Some(&root), None, false);
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let pipes = Pipes::spawn(wrapped, 4096, true).unwrap();
+            assert_eq!(pipes.receive(deadline, None).unwrap(), b"ready\n");
+            let blocked = thread::spawn(move || {
+                if mode == "worker-write" {
+                    pipes.send(vec![0; 1_000_000], deadline, None).unwrap();
+                } else {
+                    pipes.receive(deadline, None).unwrap();
+                }
+            });
+            assert!(!blocked.is_finished());
+            crate::foundation_tests::crash_checkpoint(
+                &std::env::var("VEIL_FIXTURE_CRASH_CHECKPOINT").unwrap()
+            );
+            return;
+        }
+
+        // The isolated child targets a known listener rather than the public network.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("visible");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(parent.path().join("outside-secret"), b"fictional").unwrap();
+        let test = "process::namespace_tests::namespace_parent_death_releases_nested_processes_and_blocks_native_network";
+        for mode in ["worker-write", "worker-read", "worker-write", "worker-read"] {
+            let barrier = root.join("barrier");
+            let mut child = crate::foundation_tests::fixture_at(test, mode, &root)
+                .env("VEIL_FIXTURE_PORT", listener.local_addr().unwrap().port().to_string())
+                .spawn().unwrap();
+            let announced = Instant::now() + Duration::from_secs(12);
+            while !barrier.exists() && Instant::now() < announced && child.try_wait().unwrap().is_none() {
+                thread::sleep(POLL);
+            }
+            let held = OpenOptions::new().write(true).open(root.join("worker-lease"));
+            assert!(child.kill().is_ok(), "namespace fixture stopped before the crash checkpoint");
+            child.wait().unwrap();
+            assert!(barrier.exists(), "namespace fixture failed to signal readiness");
+            std::fs::remove_file(barrier).unwrap();
+            let held = held.unwrap();
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while !acquire(&held) {
+                assert!(Instant::now() < deadline, "descendant still owns the lease");
+                thread::sleep(POLL);
+            }
+            drop(held);
+            assert!(std::matches!(listener.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock));
+        }
     }
 }

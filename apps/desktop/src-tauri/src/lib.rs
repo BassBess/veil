@@ -83,7 +83,7 @@ fn python_command(module: &str) -> Result<Command, String> {
 }
 
 fn engine_command() -> Result<Command, String> {
-    python_command("veil_engine.bridge")
+    process::local_worker(python_command("veil_engine.bridge")?, None, None, false)
 }
 
 #[tauri::command]
