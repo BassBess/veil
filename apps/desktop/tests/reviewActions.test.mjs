@@ -8,18 +8,20 @@ function item(source, value, id, category = "PERSON", status = "pending", from =
   const start = Array.from(source.slice(0, offset)).length;
   return { id, entity_type: category, text: value, start, end: start + Array.from(value).length, status, confidence: .9 };
 }
-test("one name decision accepts all pending repeats while preserving explicit rejection", () => {
+test("finding repeated text preserves existing per-occurrence decisions", () => {
   const source = "John Smith met John Smith and John Smith.";
   const rows = [item(source, "John Smith", "1"), item(source, "John Smith", "2", "PERSON", "pending", 11), item(source, "John Smith", "3", "PERSON", "rejected", 25)];
-  const result = applyReviewDecision(source, rows, ["1"], "accepted", true, true);
-  assert.deepEqual(result.items.map(x => x.status), ["accepted", "accepted", "rejected"]);
-  assert.equal(result.changed, 2);
+  const result = applyReviewDecision(source, rows, ["1"], "accepted", true);
+  assert.deepEqual(result.items.map(x => x.status), ["accepted", "pending", "rejected"]);
+  assert.equal(result.changed, 1);
   assert.equal(result.added, 0);
 });
 test("accept finds missed full mentions with Unicode offsets and case/whitespace variation", () => {
   const source = "😀 John Smith met JOHN\nSMITH, not John Smithson or XJohn Smith.";
-  const result = applyReviewDecision(source, [item(source, "John Smith", "1")], ["1"], "accepted", true, true);
+  const result = applyReviewDecision(source, [item(source, "John Smith", "1")], ["1"], "accepted", true);
   assert.equal(result.added, 1);
+  assert.equal(result.items[1].status, "pending");
+  assert.equal(result.items[1].requires_review, true);
   assert.deepEqual(result.items.map(x => x.text), ["John Smith", "JOHN\nSMITH"]);
   const chars = Array.from(source);
   for (const row of result.items) assert.equal(chars.slice(row.start, row.end).join(""), row.text);
@@ -29,10 +31,10 @@ test("disabling linked decisions changes one occurrence only", () => {
   const rows = [item(source, "John", "1"), item(source, "John", "2", "PERSON", "pending", 5)];
   assert.deepEqual(applyReviewDecision(source, rows, ["1"], "accepted").items.map(x => x.status), ["accepted", "pending"]);
 });
-test("rejection links pending repeats but preserves previously accepted exceptions", () => {
+test("rejection preserves pending and accepted exceptions", () => {
   const source = "John John John";
   const rows = [item(source, "John", "1"), item(source, "John", "2", "PERSON", "pending", 5), item(source, "John", "3", "PERSON", "accepted", 10)];
-  assert.deepEqual(applyReviewDecision(source, rows, ["1"], "rejected", true).items.map(x => x.status), ["rejected", "rejected", "accepted"]);
+  assert.deepEqual(applyReviewDecision(source, rows, ["1"], "rejected", true).items.map(x => x.status), ["rejected", "pending", "accepted"]);
 });
 test("category-scoped bulk review does not modify another category with the same text", () => {
   const source = "Paris Paris";
@@ -64,7 +66,7 @@ test("overlapping active ranges cannot be accepted together or processed", () =>
 test("a repeated match does not overwrite a conflicting category or revive rejection", () => {
   const source = "John Smith / John Smith / John Smith";
   const rows = [item(source, "John Smith", "1"), item(source, "John Smith", "2", "ORGANIZATION", "pending", 11), item(source, "John Smith", "3", "PERSON", "rejected", 24)];
-  const result = applyReviewDecision(source, rows, ["1"], "accepted", true, true);
+  const result = applyReviewDecision(source, rows, ["1"], "accepted", true);
   assert.equal(result.items.length, 3);
   assert.equal(result.items[1].entity_type, "ORGANIZATION");
   assert.equal(result.items[1].status, "pending");
@@ -72,7 +74,7 @@ test("a repeated match does not overwrite a conflicting category or revive rejec
 });
 test("literal names with regex characters do not broaden the match", () => {
   const source = "A. Smith / Ax Smith / A. Smith";
-  const result = applyReviewDecision(source, [item(source, "A. Smith", "1")], ["1"], "accepted", true, true);
+  const result = applyReviewDecision(source, [item(source, "A. Smith", "1")], ["1"], "accepted", true);
   assert.equal(result.items.length, 2);
   assert.ok(result.items.every(x => x.text === "A. Smith"));
 });
@@ -101,4 +103,30 @@ test("group repeated values while retaining occurrence decisions and categories"
   assert.deepEqual(groups.map(group => group.map(hit => hit.id)), [["1", "2"], ["3"], ["4"]]);
   assert.equal(groups[0][1].status, "rejected");
   assert.deepEqual(groupDetections(rows.filter(hit => hit.status === "rejected"))[0].map(hit => hit.id), ["2"]);
+});
+
+test("Jordan and Apple homonyms require occurrence-specific acceptance", () => {
+  for (const [source, name, category, later] of [
+    ["🧪 Jordan approved the report. They travelled to Jordan.", "Jordan", "PERSON", "Jordan"],
+    ["Apple shipped the parts. An apple was left on the table.", "Apple", "ORGANIZATION", "apple"],
+  ]) {
+    const first = item(source, name, "first", category);
+    const selected = applyReviewDecision(source, [first], ["first"], "accepted");
+    assert.equal(selected.items.length, 1);
+    const discovery = applyReviewDecision(source, selected.items, ["first"], "accepted", true);
+    assert.equal(discovery.items[1].text, later);
+    assert.equal(discovery.items[1].requires_review, true);
+    assert.deepEqual(prepareProcessing(source, discovery.items, true).map(x => x.id), ["first"]);
+    const corrected = {...discovery.items[1], entity_type: "LOCATION"};
+    const reviewed = applyReviewDecision(source, [first, corrected], [corrected.id], "accepted");
+    assert.deepEqual(prepareProcessing(source, reviewed.items, false).map(x => x.entity_type), ["LOCATION"]);
+  }
+});
+
+test("discovery respects detector suppression and implicit processing preserves review requirements", () => {
+  const source = "Jordan and Jordan.";
+  const first = item(source, "Jordan", "first");
+  const excluded = item(source, "Jordan", "excluded", "PERSON", "pending", 7);
+  assert.equal(applyReviewDecision(source, [first], ["first"], "accepted", true, [excluded]).added, 0);
+  assert.throws(() => prepareProcessing(source, [{...first, requires_review: true}], true), /No detections/);
 });

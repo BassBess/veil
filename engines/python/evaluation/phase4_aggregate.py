@@ -10,6 +10,7 @@ import json
 
 from phase4_replay import cohort, read_rows
 from phase4_probes import fixture_rows
+from phase5_probes import fixture_rows as phase5_rows
 from realworld import Aggregate, digest, native_tab, write_json
 from realworld_metrics import MAPPING_HASH, VERSION, score
 from veil_engine.structured import FIELD, normalize
@@ -26,8 +27,9 @@ def index_run(path):
 
 
 def model_summary(cohort_rows, keys, observed):
-    groups = defaultdict(Aggregate)
+    groups, completed = defaultdict(Aggregate), defaultdict(Aggregate)
     lengths = Counter()
+    adjudication, skips, failures = Counter(), Counter(), Counter()
     first = None
     for key in keys:
         row = cohort_rows[key]
@@ -35,8 +37,17 @@ def model_summary(cohort_rows, keys, observed):
         if key in observed and first is None:
             first = {"ms": record["ms"], "model_calls": record["calls"]}
         failure = None if record["status"] == "complete" else record["status"]
+        if failure is not None:
+            failures[failure] += 1
+        adjudication.update(record.get("adjudication", {}))
+        skips.update(f"{component}:{reason}" for component, reason in record.get("skips", {}).items())
         prediction = record["spans"]
-        entry = {"error": failure, "metrics": score(row, prediction), "cluster": row["cluster"],
+        metrics = score(row, prediction)
+        quick = [span for span in prediction if not span.get("requires_review")]
+        metrics["scores"]["quick_character"] = score(row, quick)["scores"]["character"] if len(
+            quick) != len(prediction) else metrics["scores"]["character"]
+        metrics["review"] = {"individual_confirmation_required": len(prediction) - len(quick)}
+        entry = {"error": failure, "metrics": metrics, "cluster": row["cluster"],
                  "resources": {"ms": record.get("ms"), "peak_rss_kib": record.get("peak_rss_kib"),
                                "calls": record.get("calls")}}
         if "trace" in record:
@@ -48,8 +59,13 @@ def model_summary(cohort_rows, keys, observed):
         for group in (role, f"{role}/{lang}", f"{role}/{suite}/{lang}", f"{role}/length/{bucket}",
                       f"{role}/cue/{cue}"):
             groups[group].add(entry)
+            if failure is None:
+                completed[group].add(entry)
     return {"planned": len(keys), "recorded": len(observed), "length_counts": dict(lengths),
-            "first_processed": first, "groups": {k: g.result() for k, g in groups.items()}}
+            "adjudication": adjudication, "skips": skips, "failures": failures,
+            "first_processed": first, "groups": {k: g.result() for k, g in groups.items()},
+            "completed_only": {k: completed[k].result() for k, group in groups.items()
+                               if k in completed and any(status != "completed" for status in group.failures)}}
 
 
 def direct_code_delta(cohort_rows, left, right):
@@ -87,7 +103,7 @@ def direct_code_delta(cohort_rows, left, right):
 
 def run(args):
     start = monotonic()
-    source = {r["id"]: r for r in [*cohort(args.phase4, args.study), *fixture_rows()]}
+    source = {r["id"]: r for r in [*cohort(args.phase4, args.study), *fixture_rows(), *phase5_rows()]}
     results = {path.name: index_run(path) for path in args.runs}
     report = {
         "schema": "veil-phase4-aggregate-v1", "scoring": VERSION, "mapping_sha256": MAPPING_HASH,
@@ -115,6 +131,11 @@ def run(args):
                 "left_matched": model_summary(source, shared, {k: before[k] for k in shared if k in before}),
                 "right_matched": model_summary(source, shared, {k: after[k] for k in shared if k in after}),
             }
+            if len(completed) != len(shared):
+                report["paired"][name]["completed_pairs"] = {
+                    "left": model_summary(source, completed, {k: before[k] for k in completed}),
+                    "right": model_summary(source, completed, {k: after[k] for k in completed}),
+                }
     if args.tab_evaluator:
         predictions = {
             name: {ident: [(s["start"], s["end"]) for s in rec["spans"]]

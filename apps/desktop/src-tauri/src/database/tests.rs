@@ -693,3 +693,67 @@ fn version_one_vault_migrates_without_changing_existing_tokens_or_history() {
     assert_eq!(vault.repo.rules("default").unwrap()[0].entity_type, "CUSTOM_PROJECT_BADGE");
     assert_eq!(vault.repo.restore("default", &old_record.id).unwrap(), first);
 }
+
+#[test]
+fn linked_review_round_trips_without_persisting_the_alias() {
+    use crate::identity_links::{confirmed_links, propose_identity_links};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("linked.vault");
+    let mut vault = fresh(&path);
+    let text = "🧪 Éva O’Neill signed.\nO’NEILL also replied. PERSON_001";
+    let alias_start = text[..text.find("O’NEILL").unwrap()].chars().count();
+    let spans = vec![entity("a", "Éva O’Neill", 2, "PERSON"),
+                     entity("b", "O’NEILL", alias_start, "FAMILY_NAME")];
+    let proposals = propose_identity_links(text.into(), spans.clone(), None).unwrap();
+    let links = confirmed_links(text, "default", &spans, &[proposals[0].id.clone()]).unwrap();
+    let operation = Uuid::new_v4();
+    let record = vault.repo.process_linked("default", text.into(), spans.clone(), Some(operation), links).unwrap();
+    assert_eq!(record.text, "🧪 PERSON_002 signed.\nPERSON_002 also replied. PERSON_001");
+    assert_eq!(record.export_replacements[1].text, "O’NEILL");
+    assert_eq!(record.export_replacements[1].start, alias_start);
+    assert_eq!(record.export_replacements[1].replacement, "PERSON_002");
+    assert_eq!(vault.repo.mappings("default").unwrap().len(), 1);
+    let links = confirmed_links(text, "default", &spans, &[proposals[0].id.clone()]).unwrap();
+    assert!(matches!(vault.repo.process_linked("default", text.into(), spans, Some(operation), links),
+                     Err(error) if error.contains("already saved")));
+    let other = vault.repo.create_project("Another project".into()).unwrap();
+    assert!(vault.repo.restore(&other, &record.id).is_err());
+    drop(vault);
+    assert_eq!(reopen(&path, PASSPHRASE).unwrap().repo.restore("default", &record.id).unwrap(), text);
+}
+
+#[test]
+fn linked_review_refuses_preexisting_distinct_mappings_and_rolls_back() {
+    use crate::identity_links::{confirmed_links, propose_identity_links};
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = fresh(&temp.path().join("conflict.vault"));
+    let text = "Eva Vale met Vale.";
+    let spans = vec![entity("a", "Eva Vale", 0, "PERSON"), entity("b", "Vale", 13, "FAMILY_NAME")];
+    let saved = vault.repo.save_mapping("default", "FAMILY_NAME", "Vale").unwrap();
+    let full = vault.repo.save_mapping("default", "PERSON", "Eva Vale").unwrap();
+    let proposals = propose_identity_links(text.into(), spans.clone(), None).unwrap();
+    let links = confirmed_links(text, "default", &spans, &[proposals[0].id.clone()]).unwrap();
+    let attempt = vault.repo.process_linked("default", text.into(), spans, None, links);
+    assert!(matches!(attempt, Err(error) if error.contains("separate Vault identity")));
+    assert!(vault.repo.records("default").unwrap().is_empty());
+    let mappings = vault.repo.mappings("default").unwrap();
+    assert_eq!(mappings.len(), 2);
+    assert_eq!(mappings[0].pseudonym, saved.pseudonym);
+    assert_eq!(mappings[1].pseudonym, full.pseudonym);
+}
+
+#[test]
+fn a_confirmed_same_spelling_exception_reserves_distinct_tokens_without_saved_mappings() {
+    use crate::identity_links::{confirmed_links, propose_identity_links};
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = fresh(&temp.path().join("distinct.vault"));
+    let text = "Alex Martin and Alex Martin";
+    let spans = vec![entity("a", "Alex Martin", 0, "PERSON"), entity("b", "Alex Martin", 16, "PERSON")];
+    let proposals = propose_identity_links(text.into(), spans.clone(), None).unwrap();
+    let links = confirmed_links(text, "default", &spans, &[proposals[0].id.clone()]).unwrap();
+    let record = vault.repo.process_linked("default", text.into(), spans, None, links).unwrap();
+    assert_eq!(record.text, "PERSON_001 and PERSON_002");
+    assert_eq!(vault.repo.restore("default", &record.id).unwrap(), text);
+    assert!(vault.repo.mappings("default").unwrap().is_empty());
+    assert_eq!(vault.repo.save_mapping("default", "PERSON", "Alex Martin").unwrap().pseudonym, "PERSON_003");
+}

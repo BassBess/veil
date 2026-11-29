@@ -36,6 +36,8 @@ type Model = {
   size: number;
   loaded: boolean;
   configurable: boolean;
+  execution_status?: string;
+  runtime?: string | null;
   compatibility_note?: string;
   adapters: Adapter[];
   files: Record<string, { size: number; sha256: string }>;
@@ -50,6 +52,9 @@ type CatalogModel = {
   languages: string[];
   source: string;
   installed_id: string | null;
+  capability?: string;
+  runtime?: string;
+  experimental?: boolean;
 };
 type Metric = {
   component: string;
@@ -80,7 +85,7 @@ export type EngineStatus = {
   profile_template?: Profile;
   recommended_profile?: { id: string; version: number; name: string; saved_id: string | null; models: CatalogModel[] };
   algorithms: Algorithm[];
-  last_run: { complete: boolean; status?: string; metrics: Metric[] } | null;
+  last_run: { complete: boolean; status?: string; language?: string; metrics: Metric[] } | null;
 };
 type Download = {
   id: string;
@@ -93,11 +98,19 @@ const capabilities: Record<string, string> = {
   span_detection: "Sensitive span detection",
   candidate_generation: "Contextual candidate generation",
   contextual_classification: "Contextual classification",
+  candidate_adjudication: "Candidate verification",
   detection_fusion: "Detection fusion",
   entity_ranking: "Entity ranking",
-  privacy_verification: "Privacy verification",
+  privacy_verification: "Source offset verification",
 };
 const languages: Record<string, string> = { en: "English", fr: "French", es: "Spanish", ar: "Arabic" };
+const modelStatus: Record<string, string> = {
+  compatible: "Compatible · installed",
+  missing_artifacts: "Model files missing",
+  missing_runtime: "Missing optional runtime",
+  needs_configuration: "Needs configuration",
+  incompatible: "Incompatible or research artifact",
+};
 const outcomes: Record<string, string> = {
   complete: "completed", timeout: "timed out", cancelled: "cancelled",
   model_unavailable: "model unavailable", invalid_model: "invalid model",
@@ -224,9 +237,17 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     ...(status?.algorithms ?? []).filter(item => !item.mandatory && item.capabilities.includes(capability)),
     ...(status?.models ?? []).filter(item => item.adapters.some(adapter => adapter.capability === capability))
       .map(item => ({ id: `model:${item.id}`, name: item.name,
+        description: item.execution_status === "missing_runtime" ? "Optional runtime is missing." : item.runtime ?? undefined,
         languages: item.adapters.find(adapter => adapter.capability === capability)?.languages })),
   ];
-  const series = Object.keys(capabilities).slice(0, 5);
+  const series = Object.keys(capabilities).slice(0, 6);
+  const sharedLanguages = (profile: Profile) => {
+    const detectors = profile.steps.filter(step => step.capability === "span_detection");
+    if (profile.legacy_nlp || !detectors.length) return [];
+    const options = optionsFor("span_detection").filter(option => detectors.some(step => step.component === option.id));
+    return profile.languages.filter(language =>
+      !options.some(option => !option.languages || option.languages.includes(language)));
+  };
   function changeSteps(capability: string, components: string[]) {
     if (!draft) return;
     const steps = series.flatMap(task => task === capability
@@ -279,13 +300,15 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
       </div>}
       {!!status?.catalog?.length && <>
         <h2>Verified model variants</h2>
-        <p>These models run offline after installation. ONNX inference requires the optional Python runtime.</p>
+        <p>These models run offline with their listed runtime. Experimental models are available for custom profiles.</p>
         {status.catalog.map(model => <details className="engine-item" key={model.id}>
           <summary><strong>{model.name}</strong><span>{readableSize(model.size)} · {model.installed_id ? "Installed" : "Available"}</span></summary>
           <dl className="model-metadata">
             <dt>Revision</dt><dd><code>{model.revision}</code></dd>
             <dt>License</dt><dd>{model.license}</dd>
             <dt>Document languages</dt><dd>{model.languages.map(lang => languages[lang]).join(", ")}</dd>
+            {model.runtime && <><dt>Runtime</dt><dd>{model.runtime}</dd></>}
+            {model.capability && <><dt>Role</dt><dd>{capabilities[model.capability]}</dd></>}
           </dl>
           {!model.installed_id && <button className="secondary-button" disabled={busy || downloading}
             onClick={() => void downloadModel(model.source)}>Download and install {readableSize(model.size)}</button>}
@@ -299,11 +322,15 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
         const categories = [...new Set(model.adapters.flatMap(adapter => adapter.labels ?? [])
           .filter(label => label !== "O").map(label => label.replace(/^[BILU]-/, "")))].sort();
         return <details key={model.id} className="engine-item">
-          <summary><strong>{model.name}</strong><span>{readableSize(model.size)} · {model.loaded ? "Loaded" : supported ? "Installed" : model.configurable ? "Needs configuration" : "Unsupported"}</span></summary>
+          <summary><strong>{model.name}</strong><span>{readableSize(model.size)} · {
+            model.loaded && model.execution_status === "compatible" ? "Loaded and validated" :
+              modelStatus[model.execution_status ?? ""] ?? (supported ? "Installed" : "Needs configuration")
+          }</span></summary>
           <dl className="model-metadata">
             <dt>Library ID</dt><dd><code>{model.id}</code></dd>
             <dt>Version</dt><dd>{model.version}</dd>
             <dt>License</dt><dd>{model.license}</dd>
+            {model.runtime && <><dt>Runtime</dt><dd>{model.runtime}</dd></>}
             {model.source && <><dt>Source</dt><dd>{model.source.repository} · <code>{model.source.revision}</code></dd></>}
             <dt>Capabilities</dt><dd>{model.adapters.map(adapter => adapter.capability
               ? `${capabilities[adapter.capability]} (${adapter.languages?.map(lang => languages[lang]).join(", ")})`
@@ -401,7 +428,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           const options = optionsFor(capability);
           const selected = draft.steps.filter(step => step.capability === capability).map(step => step.component);
           const chosen = options.find(option => option.id === selected[0]);
-          if (index >= 3) return <label key={capability}>{capabilities[capability]}
+          if (index >= 4) return <label key={capability}>{capabilities[capability]}
             <select value={selected[0]} onChange={event => changeSteps(capability, [event.target.value])}>
               {options.map(option => <option key={option.id} value={option.id}>
                 {option.name}{option.experimental ? " (Experimental)" : ""}
@@ -418,9 +445,9 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
               <label className="engine-option" key={option.id}><input type="checkbox" checked={selected.includes(option.id)}
                 onChange={event => changeSteps(capability, event.target.checked ? [...selected, option.id] : selected.filter(id => id !== option.id))} />
                 <span>{option.name}{option.experimental ? " (Experimental)" : ""}
-                  {selected.includes(option.id) && option.description && <small>
+                  {(option.description || option.languages) && <small>
                     {option.description}{option.languages
-                      ? ` Supports ${option.languages.map(lang => languages[lang]).join(", ")}.` : ""}
+                      ? ` Runs for ${option.languages.map(lang => languages[lang]).join(", ")}.` : ""}
                   </small>}
                 </span>
               </label>)}
@@ -431,6 +458,8 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
             </label>}
           </fieldset>;
         })}
+        {sharedLanguages(draft).map(language =>
+          <p key={language}>{languages[language]} uses shared rules and applicable context steps. Select a detector for broader coverage.</p>)}
         <fieldset><legend>Static execution limits</legend>
           <div className="engine-budget">
             {([
@@ -452,7 +481,8 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     <h2>Saved profiles</h2>
     {status && !status.profiles.length && <p>No custom profiles saved.</p>}
     {status?.profiles.map(profile => <article className="engine-item profile-item" key={profile.id}>
-      <div><strong>{profile.name}</strong><span>{profile.languages.map(lang => languages[lang]).join(", ")}{profile.id === active?.id ? " · Active" : ""}</span></div>
+      <div><strong>{profile.name}</strong><span>{profile.languages.map(lang => languages[lang]).join(", ")}{profile.id === active?.id ? " · Active" : ""}</span>
+        {sharedLanguages(profile).map(language => <small key={language}>{languages[language]} uses shared rules and applicable context steps.</small>)}</div>
       <div className="engine-actions">
         <button className="secondary-button" disabled={busy || profile.id === active?.id}
           onClick={() => void perform(() => config("profile_activate", profile.id), true)}>Activate</button>
@@ -470,14 +500,15 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
       </div>
     </article>)}
     {status?.last_run && <details className="engine-item run-metrics">
-      <summary>Last detection · {outcomes[status.last_run.status ?? ""] ?? (status.last_run.complete ? "completed" : "incomplete")}</summary>
+      <summary>Last detection {status.last_run.language ? `· ${languages[status.last_run.language]} ` : ""}· {outcomes[status.last_run.status ?? ""] ?? (status.last_run.complete ? "completed" : "incomplete")}</summary>
       {status.last_run.metrics.length ? <table>
         <thead><tr><th>Component</th><th>Task</th><th>Component calls</th><th>Model calls</th><th>Failures</th><th>Latency</th><th>Memory</th><th>Decision</th></tr></thead>
         <tbody>{status.last_run.metrics.map(item => <tr key={`${item.component}:${item.capability}`}>
           <th scope="row">{status.algorithms.find(algorithm => algorithm.id === item.component)?.name
             || status.models.find(model => `model:${model.id}` === item.component)?.name || item.component}</th>
           <td>{capabilities[item.capability] ?? item.capability}</td><td>{item.invocations}</td><td>{item.model_calls}</td><td>{item.failures}</td><td>{item.latency_ms.toFixed(1)} ms</td>
-          <td>{item.memory_bytes === null ? "Unavailable" : readableSize(item.memory_bytes)}</td><td>{item.decision}</td>
+          <td>{item.memory_bytes === null ? "Unavailable" : readableSize(item.memory_bytes)}</td>
+          <td>{{ skipped_language: "Skipped for language", skipped_categories: "Skipped for selected categories" }[item.decision] ?? item.decision}</td>
         </tr>)}</tbody>
       </table> : <p>Detection stopped before the first component ran.</p>}
     </details>}

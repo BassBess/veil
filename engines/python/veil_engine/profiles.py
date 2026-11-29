@@ -14,7 +14,8 @@ from veil_engine.model_store import canonical
 from veil_engine.token_decoding import TokenDecoding, native_tag
 from veil_engine.traditional_ner import TRADITIONAL_NER
 
-ORDER = (Capability.DETECT, Capability.GENERATE, Capability.CLASSIFY, Capability.FUSE, Capability.RANK)
+ORDER = (Capability.DETECT, Capability.GENERATE, Capability.CLASSIFY, Capability.ADJUDICATE,
+         Capability.FUSE, Capability.RANK)
 DEFAULT_STEPS = (Step("exact-span", Capability.FUSE), Step("veil-ranking", Capability.RANK))
 
 
@@ -60,6 +61,7 @@ def validate_profile(document, store, registry):
     if not isinstance(document["steps"], list) or not 2 <= len(document["steps"]) <= 32:
         raise EngineError("A profile needs 2–32 steps.")
     steps, stages, normalized = set(), [], []
+    by_language = {lang: set() for lang in languages}
     for raw in document["steps"]:
         if (not isinstance(raw, dict) or not {"component", "capability"} <= set(raw)
                 or set(raw) - {"component", "capability", "max_candidates", "decoder"}
@@ -81,8 +83,7 @@ def validate_profile(document, store, registry):
             specs = [spec for spec in model["adapters"] if spec["capability"] == step.capability]
             if not specs:
                 raise EngineError("A selected model has no supported adapter for the requested task.")
-            if not set(languages).issubset(specs[0]["languages"]):
-                raise EngineError("A selected model does not support every profile language.")
+            supported = specs[0]["languages"]
             if "decoder" in raw:
                 spec = specs[0]
                 native = next((candidate["labels"] for candidate in model.get("adapter_candidates", ())
@@ -98,14 +99,22 @@ def validate_profile(document, store, registry):
                 raise EngineError("Choose either traditional entity recognition or the full legacy pipeline.")
             registry.resolve(step)
             supported = registry.components[step.component].languages
-            if supported and not set(languages).issubset(supported):
-                raise EngineError("A selected algorithm does not support every profile language.")
+        eligible = set(languages).intersection(supported) if supported else set(languages)
+        if not eligible:
+            raise EngineError("A selected component supports none of the profile languages.")
+        if step.capability in (Capability.FUSE, Capability.RANK) and len(eligible) != len(languages):
+            raise EngineError("Fusion and ranking must support every profile language.")
+        for lang in eligible:
+            by_language[lang].add(step.capability)
         normalized.append(raw)
     if (stages != sorted(stages, key=ORDER.index) or stages.count(Capability.FUSE) != 1
             or stages.count(Capability.RANK) != 1):
         raise EngineError("Order steps as detection, candidate generation, classification, fusion, and ranking.")
-    if (Capability.CLASSIFY in stages) != (Capability.GENERATE in stages):
-        raise EngineError("Contextual classification requires both a candidate generator and a classifier.")
+    if stages.count(Capability.ADJUDICATE) > 1:
+        raise EngineError("Choose at most one contextual verifier.")
+    if any((Capability.CLASSIFY in tasks) != (Capability.GENERATE in tasks)
+           for tasks in by_language.values()):
+        raise EngineError("Contextual classification requires both a candidate generator and a classifier for each language it runs in.")
     if (Step("contextual-linear", Capability.CLASSIFY) in steps
             and Step("contextual-regions", Capability.GENERATE) not in steps):
         raise EngineError("The contextual classifier requires Context and boundary candidates.")
@@ -178,13 +187,17 @@ class Profiles:
         return {"id": profile_id, **document}
 
     def activate(self, profile_id):
+        required = set()
         with self.store.write():
             if profile_id is None:
                 self.store.db.execute("DELETE FROM active")
             else:
                 profile = self.validate(self.get(profile_id))
                 self._check_dependencies(profile)
+                required = model_refs(profile)
                 self.store.db.execute("INSERT OR REPLACE INTO active VALUES (1, ?)", (profile_id,))
+        for model_id in self.sessions.loaded.keys() - required:
+            self.sessions.unload(model_id)
         return profile_id
 
     def delete(self, profile_id):

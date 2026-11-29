@@ -13,7 +13,9 @@ from veil_engine.model_import import MAX_TOKENIZER, copy_artifacts, open_local, 
 from veil_engine.model_configuration import resolved_metadata
 from veil_engine.model_library import matching_model, pinned_variant
 from veil_engine.model_store import MAX_BUNDLE
-from veil_engine.model_specs import HASH, MANIFEST, MODEL_SUFFIXES, artifact_path, bounded_string, package_spec, tokenizer_files
+from veil_engine.model_specs import (HASH, MANIFEST, MODEL_SUFFIXES, artifact_path, boundary_package,
+                                     bounded_string, package_spec, tokenizer_files)
+from veil_engine import semantic_specs
 
 REPO_SEGMENT = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}")
 REVISION = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}")
@@ -178,7 +180,7 @@ def download(store, source, authorized, checkpoint, progress, hub=None):
         files = copy_artifacts(directory, names, open_file, checkpoint, progress,
                                verified_hashes, {name: sizes[name] for name in names},
                                tokenizers=tokenizer_files(metadata) if hashes is not None else (),
-                               packaged=hashes is not None)
+                               packaged=hashes is not None, boundary=hashes is not None and boundary_package(metadata))
         if hashes is None:
             license_name = card.get("license")
             try:
@@ -271,7 +273,9 @@ def repair(store, model_id, authorized, checkpoint, progress, hub=None):
         if sizes[name] is not None and sizes[name] != entry["size"]:
             raise EngineError("The pinned revision disagrees with an installed file size.")
         sizes[name] = entry["size"]
-    if len(names) > 32 or sum(size for size in sizes.values() if size is not None) > MAX_BUNDLE:
+    boundary = boundary_package(old)
+    total_limit = semantic_specs.TOTAL if boundary else MAX_BUNDLE
+    if len(names) > 32 or sum(size for size in sizes.values() if size is not None) > total_limit:
         raise EngineError("The repair exceeds the model installation size limit.")
     expected = hub_hashes(entries, names, {name: entry["sha256"] for name, entry in current.items()})
     missing = [name for name in names if name not in current or not matches_file(root, name, current[name], checkpoint)]
@@ -284,11 +288,11 @@ def repair(store, model_id, authorized, checkpoint, progress, hub=None):
         staged = Path(stage)
         restored = (copy_artifacts(staged, missing, open_file, checkpoint, progress, expected,
                                    {name: sizes[name] for name in missing}, tokenizers=tokenizer_files(old),
-                                   packaged=source.get("kind") == "package")
+                                   packaged=source.get("kind") == "package", boundary=boundary)
                     if missing else {})
         files = {**current, **restored}
         size = sum(entry["size"] for entry in files.values())
-        if size > MAX_BUNDLE:
+        if size > total_limit:
             raise EngineError("The repair exceeds the model installation size limit.")
         updated = {**old, "files": files, "size": size}
         if "tokenizer.json" in files:

@@ -11,8 +11,9 @@ from zipfile import ZipFile, BadZipFile
 from veil_engine.catalog import LANGUAGES
 from veil_engine.components import EngineError
 from veil_engine.model_specs import (MANIFEST, MAX_JSON, MODEL_SUFFIXES, adapter_metadata, adapter_spec,
-                                     artifact_path, bounded_string, package_spec, tokenizer_files)
+                                     artifact_path, boundary_package, bounded_string, package_spec, tokenizer_files)
 from veil_engine.model_store import BLOCK_SIZE, MAX_BUNDLE, artifact_size_limit
+from veil_engine import semantic_specs
 
 TOKENIZER_LIMITS = {"BPE": 64 * 1024**2, "Unigram": 64 * 1024**2,
                     "WordPiece": 32 * 1024**2, "WordLevel": 32 * 1024**2}
@@ -110,19 +111,22 @@ def raw_metadata(name, version, license_name, directory, files, model_name, lang
 
 
 def copy_artifacts(directory, paths, opener, checkpoint, progress, expected_hashes=None, sizes=None,
-                   *, tokenizers=(), packaged=False):
+                   *, tokenizers=(), packaged=False, boundary=False):
     total_bytes = 0
     files = {}
     if not 1 <= len(paths) <= 32 or len({name.casefold() for name in paths}) != len(paths):
         raise EngineError("Choose 1–32 distinct model files.")
     reported_total = sum(sizes[name] for name in paths) if sizes and all(sizes.get(name) is not None for name in paths) else None
-    if reported_total is not None and reported_total > MAX_BUNDLE:
+    total_limit = semantic_specs.TOTAL if boundary else MAX_BUNDLE
+    if reported_total is not None and reported_total > total_limit:
         raise EngineError("The model exceeds the installation size limit.")
     for name in paths:
         artifact_path(name)
         checkpoint()
         is_tokenizer = name == "tokenizer.json" or name in tokenizers
-        if is_tokenizer:
+        if boundary:
+            limit, limit_error = semantic_specs.SIZES[name], "A pinned GLiNER artifact exceeds its exact size."
+        elif is_tokenizer:
             limit, limit_error = MAX_TOKENIZER, "The tokenizer exceeds the installation size limit."
         elif name.endswith(".json"):
             limit, limit_error = MAX_JSON, "Model JSON metadata exceeds the size limit."
@@ -145,7 +149,7 @@ def copy_artifacts(directory, paths, opener, checkpoint, progress, expected_hash
                 total_bytes += len(block)
                 if size > limit:
                     raise EngineError(limit_error)
-                if total_bytes > MAX_BUNDLE:
+                if total_bytes > total_limit:
                     raise EngineError("The model exceeds the installation size limit.")
                 output.write(block)
                 digest.update(block)
@@ -174,7 +178,7 @@ def install_local(store, path):
         with store.stage() as stage:
             directory = Path(stage)
             if path.is_file() and path.suffix.lower() == ".veilmodel":
-                if path.stat().st_size > MAX_BUNDLE + MAX_JSON * 2:
+                if path.stat().st_size > semantic_specs.TOTAL + MAX_JSON * 2:
                     raise EngineError("The Veil model archive exceeds the installation size limit.")
                 with ZipFile(path) as archive:
                     entries = archive.infolist()
@@ -185,18 +189,23 @@ def install_local(store, path):
                         name = artifact_path(entry.filename)
                         mode = stat.S_IFMT(entry.external_attr >> 16)
                         if (name.casefold() in seen or mode not in (0, stat.S_IFREG)
-                                or entry.flag_bits & 1 or not 0 < entry.file_size <= artifact_size_limit(name, packaged=True)):
+                                or entry.flag_bits & 1 or not 0 < entry.file_size):
                             raise EngineError("The Veil model archive contains an unsafe or duplicate entry.")
                         seen[name.casefold()] = entry
                     if MANIFEST not in archive.namelist():
                         raise EngineError("The Veil archive is missing its model manifest.")
                     with archive.open(MANIFEST) as stream:
                         metadata, hashes = package_spec(read_json(stream))
+                    boundary = boundary_package(metadata)
+                    if (not boundary and path.stat().st_size > MAX_BUNDLE + MAX_JSON * 2
+                            or any(entry.file_size > artifact_size_limit(entry.filename, packaged=True, boundary=boundary)
+                                   for entry in entries)):
+                        raise EngineError("The Veil model archive exceeds the installation size limit.")
                     if set(archive.namelist()) != {*hashes, MANIFEST}:
                         raise EngineError("Veil package contents must match the manifest.")
                     files = copy_artifacts(directory, hashes, archive.open, checkpoint, progress,
                                            hashes, {entry.filename: entry.file_size for entry in entries},
-                                           tokenizers=tokenizer_files(metadata), packaged=True)
+                                           tokenizers=tokenizer_files(metadata), packaged=True, boundary=boundary)
             else:
                 root = path if path.is_dir() else path.parent
                 descriptor = path.name == MANIFEST and path.is_file() or path.is_dir() and (root / MANIFEST).exists()
@@ -205,7 +214,7 @@ def install_local(store, path):
                         metadata, hashes = package_spec(read_json(stream))
                     files = copy_artifacts(directory, hashes, lambda name: open_local(root, name),
                                            checkpoint, progress, hashes, tokenizers=tokenizer_files(metadata),
-                                           packaged=True)
+                                           packaged=True, boundary=boundary_package(metadata))
                 else:
                     if path.is_dir():
                         weights = sorted(filter(lambda name: (root / name).is_file(),

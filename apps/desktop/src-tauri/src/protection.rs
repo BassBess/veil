@@ -351,21 +351,26 @@ fn document_numeric_key(category: &str, value: &str) -> Option<String> {
 
 impl TemporaryMappings {
     fn token(&mut self, entity: &ReviewedEntity, source: &str) -> Result<String, String> {
-        let prefix = if crate::review::custom_entity(&entity.entity_type) {
-            entity.entity_type.as_str()
-        } else {
-            category_prefix(&entity.entity_type).ok_or("Unsupported identity category")?
-        };
         let (_, value) = identity_value(&entity.entity_type, &entity.text)?;
         let value = document_numeric_key(&entity.entity_type, &entity.text).unwrap_or(value);
         let key = (entity.entity_type.clone(), value);
         if let Some(token) = self.tokens.get(&key) {
             return Ok(token.clone());
         }
-        let counter = self.counters.entry(entity.entity_type.clone()).or_default();
+        let token = self.allocate(&entity.entity_type, source)?;
+        self.tokens.insert(key, token.clone());
+        Ok(token)
+    }
+
+    fn allocate(&mut self, category: &str, source: &str) -> Result<String, String> {
+        let prefix = if crate::review::custom_entity(category) {
+            category
+        } else {
+            category_prefix(category).ok_or("Unsupported identity category")?
+        };
+        let counter = self.counters.entry(category.to_owned()).or_default();
         let (next, token) = next_token(*counter, prefix, source)?;
         *counter = next;
-        self.tokens.insert(key, token.clone());
         Ok(token)
     }
 }
@@ -715,13 +720,24 @@ pub fn process_reviewed_text(
     detections: Vec<ReviewedEntity>,
     mode: String,
     operation_id: Option<String>,
+    confirmed_identity_links: Option<Vec<String>>,
     vault: State<'_, VaultState>,
 ) -> Result<ProcessedResponse, String> {
     let approved = approved_detections(&text, detections, &mode)?;
+    let project = scope(&project_id);
+    let links = crate::identity_links::confirmed_links(
+        &text, project, &approved, confirmed_identity_links.as_deref().unwrap_or_default(),
+    )?;
     let record = match MappingMode::resolve(&mode)? {
         MappingMode::Document => {
             let mut identities = TemporaryMappings::default();
-            render_processed(&text, &approved, &mode, |entity| identities.token(entity, &text))?
+            render_processed(&text, &approved, &mode, |entity| {
+                if links.separate(entity) {
+                    identities.allocate(&entity.entity_type, &text)
+                } else {
+                    identities.token(links.representative(entity, &approved), &text)
+                }
+            })?
         }
         MappingMode::Vault => {
             let operation_id = operation_id
@@ -729,7 +745,7 @@ pub fn process_reviewed_text(
                 .map(uuid::Uuid::parse_str)
                 .transpose()
                 .map_err(|_| "Invalid processing request identifier")?;
-            vault.write(|opened| opened.repo.process(scope(&project_id), text, approved, operation_id))?
+            vault.write(|opened| opened.repo.process_linked(project, text, approved, operation_id, links))?
         }
     };
     Ok(record.into())

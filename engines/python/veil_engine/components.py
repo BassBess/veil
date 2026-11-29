@@ -11,6 +11,7 @@ class Capability(StrEnum):
     DETECT = "span_detection"
     GENERATE = "candidate_generation"
     CLASSIFY = "contextual_classification"
+    ADJUDICATE = "candidate_adjudication"
     FUSE = "detection_fusion"
     RANK = "entity_ranking"
     MAP = "entity_mapping"
@@ -33,6 +34,7 @@ class Span(Region):
     provenance: NotRequired[list[str]]
     native_labels: NotRequired[list[str]]
     fusion_score: NotRequired[float]
+    requires_review: NotRequired[bool]
 
 
 @dataclass(frozen=True)
@@ -81,7 +83,7 @@ class PrivacyVerifier(Protocol):
 
 METHODS = {
     Capability.DETECT: "detect", Capability.GENERATE: "generate",
-    Capability.CLASSIFY: "classify", Capability.FUSE: "fuse",
+    Capability.CLASSIFY: "classify", Capability.ADJUDICATE: "adjudicate", Capability.FUSE: "fuse",
     Capability.RANK: "rank", Capability.MAP: "map_entity",
     Capability.ROUTE: "route", Capability.VERIFY: "verify",
 }
@@ -112,6 +114,7 @@ class Component:
     description: str = ""
     experimental: bool = False
     ensure_available: Callable | None = field(default=None, repr=False)
+    categories: frozenset[str] | None = None
 
     def describe(self):
         return {"id": self.id, "name": self.name, "capabilities": list(self.handlers),
@@ -129,7 +132,8 @@ class Registry:
         return registry
 
     def register(self, component_id: str, name: str, implementation: object,
-                 *capabilities: Capability, mandatory=False, languages=None, description="", experimental=False):
+                 *capabilities: Capability, mandatory=False, languages=None, description="", experimental=False,
+                 categories=None):
         if component_id in self.components or not capabilities:
             raise EngineError("Duplicate component or missing capabilities.")
         handlers = {capability: getattr(implementation, METHODS[capability], None)
@@ -139,7 +143,8 @@ class Registry:
         self.components[component_id] = Component(component_id, name, handlers, mandatory,
                                                   frozenset(languages) if languages else None,
                                                   description, experimental,
-                                                  getattr(implementation, "ensure_available", None))
+                                                  getattr(implementation, "ensure_available", None),
+                                                  frozenset(categories) if categories else None)
 
     def resolve(self, step: Step):
         component = self.components.get(step.component)
@@ -298,9 +303,11 @@ def algorithms():
     from veil_engine.learned_fusion import LearnedFusion
     from veil_engine.reconciliation import TaxonomyFusion
     from veil_engine.traditional_ner import TRADITIONAL_NER, TraditionalNER
+    from veil_engine.adjudication import EvidenceVerifier, SEMANTIC
 
     registry.register(TRADITIONAL_NER, "Traditional entity recognition", TraditionalNER(), Capability.DETECT,
                       languages=("en", "fr", "es", "ar"),
+                      categories=("PERSON", "ORGANIZATION", "LOCATION"),
                       description="Uses installed spaCy or Stanza models for people, places, and organizations.")
     registry.register("exact-span", "Exact span fusion", ExactFusion(), Capability.FUSE)
     registry.register("taxonomy-aware", "Taxonomy-aware fusion", TaxonomyFusion(), Capability.FUSE,
@@ -318,6 +325,9 @@ def algorithms():
     registry.register("contextual-linear", "Contextual classifier", ContextualLinear(), Capability.CLASSIFY,
                       languages=("en", "fr", "es", "ar"), experimental=True,
                       description="Requires Context and boundary candidates. Uses a bundled local classifier.")
+    registry.register("evidence-verifier-v1", "Contextual evidence verifier", EvidenceVerifier(),
+                      Capability.ADJUDICATE, categories=SEMANTIC, experimental=True,
+                      description="Reviews specific occurrences using contextual cues and abstains on weak evidence.")
     registry.register("static", "Static routing", StaticRouter(), Capability.ROUTE, mandatory=True)
     registry.register("source-offsets", "Source offset verification", OffsetVerifier(),
                       Capability.VERIFY, mandatory=True)

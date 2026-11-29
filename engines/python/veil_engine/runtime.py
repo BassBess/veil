@@ -1,13 +1,17 @@
 """Local model runtime contracts and capability-specific ONNX adapters."""
 from dataclasses import dataclass
+from contextlib import contextmanager
 import hashlib
+import io
 import os
+import sys
 from typing import Protocol
 from unicodedata import category as unicode_category
 
 from veil_engine.components import Capability, EngineError
 from veil_engine.labels import group_label
-from veil_engine.model_import import open_local, validate_tokenizer
+from veil_engine.model_import import open_local, read_json, validate_tokenizer
+from veil_engine import semantic_specs
 from veil_engine.research_trace import ACTIVE, spans as trace_spans
 from veil_engine.token_decoding import NativeSequence, arabic_source_view, sequence_spans
 
@@ -373,7 +377,9 @@ class ModelSessions:
                       if "labels" in spec}
             for spec in model["adapters"]:
                 factory = FACTORIES.get(spec["adapter"])
-                if factory:
+                if spec["adapter"] == semantic_specs.ADAPTER:
+                    adapters[spec["capability"]] = self.load_boundary(store, model)
+                elif factory:
                     adapters[spec["capability"]] = factory(
                         {**spec, "native_labels": native.get(spec["adapter"])},
                         self.read_verified(store, model, spec["model"]),
@@ -389,17 +395,52 @@ class ModelSessions:
         self.loaded.pop(model_id, None)
         self.generations.pop(model_id, None)
 
+    def load_boundary(self, store, model):
+        from veil_engine.semantic_runtime import BoundaryAdapter, HELP, runtime_available
+
+        if not runtime_available():
+            raise EngineError(HELP, "model_unavailable")
+        files = {name: {"size": size, "sha256": sha}
+                 for name, (size, sha) in semantic_specs.FILES.items()}
+        if model["files"] != files:
+            raise EngineError("The GLiNER boundary adapter requires the exact pinned artifact set.", "invalid_model")
+        directory = store.models / model["id"]
+        observed = {path.relative_to(directory).as_posix() for path in directory.rglob("*")
+                    if not path.is_dir() or path.is_symlink()}
+        if observed != files.keys():
+            raise EngineError("The GLiNER directory contains missing or unexpected artifacts.", "invalid_model")
+        config = {name: self.read_verified(store, model, name)
+                  for name in files if name != semantic_specs.WEIGHTS}
+        validate_tokenizer(config["tokenizer.json"])
+
+        def weights():
+            from safetensors.torch import load, load_file
+            with self.verified_stream(store, model, semantic_specs.WEIGHTS) as stream:
+                if sys.platform.startswith("linux"):
+                    return load_file(f"/proc/self/fd/{stream.fileno()}")
+                return load(stream.read())
+
+        return BoundaryAdapter(directory, lambda name: read_json(io.BytesIO(config[name])), weights)
+
     @staticmethod
-    def read_verified(store, model, name):
+    @contextmanager
+    def verified_stream(store, model, name):
         entry = model["files"][name]
         directory = store.models / model["id"]
         try:
             if directory.is_symlink():
                 raise EngineError("An installed model directory is unsafe.", "invalid_model")
             with open_local(directory, name) as stream:
-                data = stream.read(entry["size"] + 1)
+                if os.fstat(stream.fileno()).st_size != entry["size"] or hashlib.file_digest(
+                        stream, "sha256").hexdigest() != entry["sha256"]:
+                    raise EngineError("An installed model file has changed. Repair or reinstall the model.",
+                                      "invalid_model")
+                stream.seek(0)
+                yield stream
         except EngineError as error:
-            if error.code == "invalid_model" or (directory / name).exists():
+            if error.code == "invalid_model":
+                raise
+            if (directory / name).exists():
                 raise EngineError("An installed model file is unsafe. Repair or reinstall the model.",
                                   "invalid_model") from None
             raise EngineError("An installed model file is missing. Repair or reinstall the model.",
@@ -407,7 +448,8 @@ class ModelSessions:
         except OSError:
             raise EngineError("An installed model file is missing. Repair or reinstall the model.",
                               "model_unavailable") from None
-        if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
-            raise EngineError("An installed model file has changed. Repair or reinstall the model.",
-                              "invalid_model")
-        return data
+
+    @classmethod
+    def read_verified(cls, store, model, name):
+        with cls.verified_stream(store, model, name) as stream:
+            return stream.read()

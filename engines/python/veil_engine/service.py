@@ -1,5 +1,6 @@
 """Private line-delimited IPC for the desktop. Only the download entry point has network access."""
 import json
+from importlib.util import find_spec
 from pathlib import Path
 import sys
 
@@ -10,10 +11,12 @@ from veil_engine.model_configuration import (can_reset_mapping, candidates_for, 
                                               describe_configuration, preview_mapping_reset, reset_mapping)
 from veil_engine.model_import import install_local, read_json
 from veil_engine.model_library import library_entries
+from veil_engine.model_specs import boundary_package, ADAPTER_TASKS
 from veil_engine.model_store import Store
 from veil_engine.pipeline import CORE, CORE_NAME, run_detection
 from veil_engine.profiles import DEFAULT_STEPS, Profiles, custom_categories
 from veil_engine.runtime import ModelSessions
+from veil_engine.semantic_runtime import runtime_available
 
 MAX_REQUEST = 5_000_000
 MAX_RESPONSE = 16_000_000
@@ -45,8 +48,21 @@ class Engine:
                 models = []
                 for model in self.store.installed():
                     visible = {key: value for key, value in model.items() if key != "adapter_candidates"}
+                    configurable = any(spec["adapter"] in ADAPTER_TASKS for spec in candidates_for(model))
+                    boundary = boundary_package(model)
+                    missing_runtime = (not runtime_available() if boundary else
+                                       configurable and any(find_spec(name) is None
+                                                            for name in ("onnxruntime", "onnx", "tokenizers")))
+                    missing_artifacts = any(not (self.store.models / model["id"] / name).is_file()
+                                            for name in model["files"])
+                    adapters = any(spec["capability"] for spec in model["adapters"])
                     models.append({**visible, "loaded": self.sessions.is_loaded(model),
-                                   "configurable": any("labels" in spec for spec in candidates_for(model))})
+                                   "configurable": configurable,
+                                   "execution_status": "missing_artifacts" if missing_artifacts else
+                                   "missing_runtime" if missing_runtime and adapters else
+                                   "compatible" if adapters else "needs_configuration" if configurable else "incompatible",
+                                   "runtime": "Optional GLiNER CPU runtime" if boundary else
+                                   "ONNX CPU" if configurable else None})
                 catalog = list(library_entries(models))
                 profiles = self.profiles.listing()
                 recommended, required = recommended_profile(catalog, DEFAULT_STEPS)
@@ -62,7 +78,8 @@ class Engine:
             case "detect":
                 profile_id = self.profiles.active_id()
                 metrics = []
-                self.last_run = {"profile_id": profile_id, "complete": False, "status": "running",
+                self.last_run = {"profile_id": profile_id, "language": request.get("language", "en"),
+                                 "complete": False, "status": "running",
                                  "metrics": metrics}
                 try:
                     profile = self.profiles.validate(self.profiles.get(profile_id)) if profile_id else None
@@ -75,6 +92,8 @@ class Engine:
                     self.last_run["status"] = error.code
                     raise
                 self.last_run.update(complete=True, status="complete")
+                if "adjudication" in result:
+                    self.last_run["adjudication"] = result["adjudication"]
                 return result
             case "model_import":
                 return install_local(self.store, request["path"])

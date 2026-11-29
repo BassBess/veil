@@ -4,6 +4,7 @@ mod database;
 mod documents;
 mod docx;
 mod engine;
+mod identity_links;
 #[cfg(test)]
 mod identity_tests;
 mod os_auth;
@@ -129,6 +130,7 @@ pub fn run() {
             protection::delete_saved_identity,
             protection::find_saved_identity,
             protection::process_reviewed_text,
+            identity_links::propose_identity_links,
             protection::list_vault_records,
             protection::restore_vault_record,
             protection::clear_vault_records,

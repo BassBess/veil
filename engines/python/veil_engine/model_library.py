@@ -3,8 +3,11 @@ import json
 from pathlib import Path
 
 from veil_engine.model_specs import package_spec
+from veil_engine import semantic_specs
 
 VERIFIED_MODELS = json.loads(Path(__file__).with_name("verified-models.json").read_text(encoding="utf-8"))
+VERIFIED_MODELS[semantic_specs.ADAPTER] = {"repository": semantic_specs.REPOSITORY,
+                                         "manifest": semantic_specs.MANIFEST, "sizes": semantic_specs.SIZES}
 
 
 def source_url(entry):
@@ -38,4 +41,7 @@ def library_entries(installed):
         yield {"id": ident, "name": manifest["name"], "revision": manifest["version"],
                "license": manifest["license"], "size": sum(entry["sizes"].values()),
                "languages": manifest["adapters"][0]["languages"], "source": source_url(entry),
-               "installed_id": model["id"] if model else None}
+               "installed_id": model["id"] if model else None,
+               "capability": "span_detection",
+               "runtime": "Optional GLiNER CPU runtime" if ident == semantic_specs.ADAPTER else "ONNX CPU",
+               "experimental": ident == semantic_specs.ADAPTER}

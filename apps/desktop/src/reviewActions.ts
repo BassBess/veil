@@ -2,9 +2,11 @@ import { foldedCategories } from "./taxonomy.ts";
 
 export type ReviewItem = {
   id: string; entity_type: string; text: string; start: number; end: number;
-  status: "pending" | "accepted" | "rejected"; confidence: number | null; needsCorrection?: boolean;
+  status: "pending" | "accepted" | "rejected"; confidence: number | null;
+  needsCorrection?: boolean; requires_review?: boolean;
 };
 type Decision = ReviewItem["status"];
+const MAX_REPEAT_SUGGESTIONS = 200;
 export function groupDetections<T extends ReviewItem>(items: T[]): T[][] {
   const groups = new Map<string, T[]>();
   for (const item of items) {
@@ -45,21 +47,14 @@ function conflictIds(items: ReviewItem[]): Set<string> {
   return conflicts;
 }
 
-// Single-item decisions link pending repeats only. Explicit bulk decisions act
-// on the requested IDs. Neither path silently revives a rejected repeat.
+// Review changes only the requested occurrences. Discovery adds pending suggestions.
 export function applyReviewDecision(
   source: string, items: ReviewItem[], ids: string[], status: Decision,
-  linkRepeated = false, addMissing = false,
+  addMissing = false, excluded: Pick<ReviewItem, "start" | "end">[] = [],
 ): { items: ReviewItem[]; changed: number; added: number; skipped: number } {
   const chars = Array.from(source);
   const selected = new Set(ids);
   const targets = items.filter(item => selected.has(item.id));
-  const keys = new Set(targets.filter(item => currentRange(chars, item)).map(matchKey));
-  if (linkRepeated && status !== "pending") {
-    for (const item of items) {
-      if (item.status === "pending" && keys.has(matchKey(item))) selected.add(item.id);
-    }
-  }
   const invalid = new Set(items.filter(item => selected.has(item.id) && !currentRange(chars, item)).map(item => item.id));
   const active = items.filter(item => currentRange(chars, item)
     && (item.status !== "rejected" || selected.has(item.id)));
@@ -73,11 +68,11 @@ export function applyReviewDecision(
     if (item.status !== status) changed++;
     return { ...item, status };
   });
-  if (status !== "accepted" || !linkRepeated || !addMissing) return { items: next, changed, added, skipped };
+  if (status !== "accepted" || !addMissing) return { items: next, changed, added, skipped };
 
   // Index original ranges, including explicit rejections, so inferred mentions
   // cannot overwrite another category or a per-occurrence exception.
-  const occupied = items.filter(item => item.end > item.start).sort((a, b) => a.start - b.start);
+  const occupied = [...items, ...excluded].filter(item => item.end > item.start).sort((a, b) => a.start - b.start);
   const starts = occupied.map(item => item.start);
   let furthest = -1;
   const maxEnds = occupied.map(item => (furthest = Math.max(furthest, item.end)));
@@ -88,14 +83,14 @@ export function applyReviewDecision(
   offsets.set(0, 0);
   for (const char of source) { units += char.length; points++; offsets.set(units, points); }
   const seen = new Set<string>();
-  for (const target of targets) {
+  discovery: for (const target of targets) {
     const key = matchKey(target);
-    if (seen.has(key) || !next.some(item => item.id === target.id && item.status === "accepted")) continue;
+    if (seen.has(key) || invalid.has(target.id) || conflicts.has(target.id)) continue;
     seen.add(key);
     const escape = (value: string) => value.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
     const folded = foldedCategories.has(target.entity_type);
     const pattern = folded ? target.text.trim().split(/\s+/u).map(escape).join("\\s+") : escape(target.text.trim());
-    if (!pattern) continue;
+    if (!pattern || pattern.length > 2048) continue;
     const expression = new RegExp(pattern, folded ? "giu" : "gu");
     const word = (char: string | undefined) => !!char && /[\p{L}\p{N}\p{M}_]/u.test(char);
     for (const match of source.matchAll(expression)) {
@@ -109,10 +104,11 @@ export function applyReviewDecision(
         || (position < additions.length && additions[position].start < end)) continue;
       const item: ReviewItem = {
         id: crypto.randomUUID(), entity_type: target.entity_type,
-        text: match[0], start, end, status: "accepted", confidence: null,
+        text: match[0], start, end, status: "pending", confidence: null, requires_review: true,
       };
       additions.splice(position, 0, item); additionStarts.splice(position, 0, start);
-      added++; changed++;
+      added++;
+      if (added === MAX_REPEAT_SUGGESTIONS) break discovery;
     }
   }
   return { items: [...next, ...additions].sort((a, b) => a.start - b.start), changed, added, skipped };
@@ -120,7 +116,8 @@ export function applyReviewDecision(
 
 export function prepareProcessing(source: string, items: ReviewItem[], includePending: boolean): ReviewItem[] {
   const chars = Array.from(source);
-  const selected = items.filter(item => item.status === "accepted" || (includePending && item.status === "pending"));
+  const selected = items.filter(item => item.status === "accepted"
+    || (includePending && item.status === "pending" && !item.requires_review));
   if (!selected.length) throw new Error("No detections are available for this action.");
   if (selected.some(item => !currentRange(chars, item))) {
     throw new Error("Some detections need correction. Edit or reject those items before processing.");

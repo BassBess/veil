@@ -1,4 +1,5 @@
 use super::{DbResult, Result, read_integer, write_integer};
+use crate::identity_links::LinkedMentions;
 use crate::protection::{self, DetectionRule, ProcessedRecord, ProjectSummary, SavedIdentity};
 use crate::review::ReviewedEntity;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -151,12 +152,24 @@ impl Repository {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn process(
         &mut self,
         project: &str,
         text: String,
         approved: Vec<ReviewedEntity>,
         operation_id: Option<uuid::Uuid>,
+    ) -> Result<ProcessedRecord> {
+        self.process_linked(project, text, approved, operation_id, LinkedMentions::default())
+    }
+
+    pub(crate) fn process_linked(
+        &mut self,
+        project: &str,
+        text: String,
+        approved: Vec<ReviewedEntity>,
+        operation_id: Option<uuid::Uuid>,
+        links: LinkedMentions,
     ) -> Result<ProcessedRecord> {
         let tx = self
             .0
@@ -189,9 +202,24 @@ impl Repository {
         {
             return Err("Document history is full. Clear history in the Vault; saved identities will be kept.".into());
         }
+        for (alias, representative) in links.aliases(&approved) {
+            let current = existing_mapping(&tx, project, &representative.entity_type, &representative.text)?;
+            if current.as_ref().is_some_and(|identity| text.contains(&identity.pseudonym)) {
+                return Err("A linked Vault token already appears in the source. Remove the link or edit the source.".into());
+            }
+            if let Some(previous) = existing_mapping(&tx, project, &alias.entity_type, &alias.text)?
+                && current.as_ref().is_none_or(|identity| identity.id != previous.id)
+            {
+                return Err("A linked occurrence already has a separate Vault identity. Remove the link to preserve its saved token.".into());
+            }
+        }
         let mut record =
             protection::render_processed(&text, &approved, "pseudonymize", |entity| {
-                save_mapping(&tx, project, &entity.entity_type, &entity.text, &text)
+                if links.separate(entity) {
+                    return allocate_token(&tx, &entity.entity_type, &text);
+                }
+                let mapping = links.representative(entity, &approved);
+                save_mapping(&tx, project, &mapping.entity_type, &mapping.text, &text)
                     .map(|identity| identity.pseudonym)
             })?;
         if let Some(id) = operation_id {
@@ -371,18 +399,38 @@ fn save_mapping(
 ) -> Result<SavedIdentity> {
     let category = protection::canonical_category(category);
     let (original, normalized) = protection::mapping_value(category, value)?;
-    if let Some(identity) = conn
-        .query_row(
-            "SELECT mapping_id,category_code,original_value,pseudonym
-        FROM pseudonym_mappings WHERE project_id=?1 AND category_code=?2 AND normalized_value=?3",
-            params![project, category, normalized],
-            mapping_row,
-        )
-        .optional()
-        .vault()?
-    {
+    if let Some(identity) = mapping_by_key(conn, project, category, &normalized)? {
         return Ok(identity);
     }
+    let pseudonym = allocate_token(conn, category, source)?;
+    let identity = SavedIdentity {
+        id: uuid::Uuid::new_v4().to_string(),
+        entity_type: category.into(),
+        original: original.into(),
+        pseudonym,
+    };
+    let position = next_position(
+        conn,
+        "SELECT max(position) FROM pseudonym_mappings WHERE project_id=?1",
+        project,
+    )?;
+    conn.execute(
+        "INSERT INTO pseudonym_mappings VALUES (?1,?2,?3,?4,?5,?6,?7)",
+        params![
+            identity.id,
+            project,
+            category,
+            original,
+            normalized,
+            identity.pseudonym,
+            position
+        ],
+    )
+    .vault()?;
+    Ok(identity)
+}
+
+fn allocate_token(conn: &Connection, category: &str, source: &str) -> Result<String> {
     ensure_category(conn, category)?;
     let prefix: String = conn
         .query_row(
@@ -401,35 +449,27 @@ fn save_mapping(
         .vault()?
         .unwrap_or_default();
     let (counter, pseudonym) = protection::next_token(counter, &prefix, source)?;
-    let identity = SavedIdentity {
-        id: uuid::Uuid::new_v4().to_string(),
-        entity_type: category.into(),
-        original: original.into(),
-        pseudonym,
-    };
-    let position = next_position(
-        conn,
-        "SELECT max(position) FROM pseudonym_mappings WHERE project_id=?1",
-        project,
-    )?;
     conn.execute(
         "INSERT INTO pseudonym_counters VALUES (?1,?2)
         ON CONFLICT(category_code) DO UPDATE SET high_water=excluded.high_water",
         params![category, counter],
     )
     .vault()?;
-    conn.execute(
-        "INSERT INTO pseudonym_mappings VALUES (?1,?2,?3,?4,?5,?6,?7)",
-        params![
-            identity.id,
-            project,
-            category,
-            original,
-            normalized,
-            identity.pseudonym,
-            position
-        ],
-    )
-    .vault()?;
-    Ok(identity)
+    Ok(pseudonym)
+}
+
+fn existing_mapping(conn: &Connection, project: &str, category: &str, value: &str)
+    -> Result<Option<SavedIdentity>> {
+    let category = protection::canonical_category(category);
+    let (_, normalized) = protection::mapping_value(category, value)?;
+    mapping_by_key(conn, project, category, &normalized)
+}
+
+fn mapping_by_key(conn: &Connection, project: &str, category: &str, normalized: &str)
+    -> Result<Option<SavedIdentity>> {
+    conn.query_row(
+        "SELECT mapping_id,category_code,original_value,pseudonym
+         FROM pseudonym_mappings WHERE project_id=?1 AND category_code=?2 AND normalized_value=?3",
+        params![project, category, normalized], mapping_row,
+    ).optional().vault()
 }

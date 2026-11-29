@@ -62,6 +62,15 @@ STREET_PATTERNS = {
     for language, street in STREETS.items()
 }
 
+# Explicit role and affiliation. The cue establishes a reviewable identifying
+# description in the document, while actual uniqueness remains a human judgment.
+SOLE_ROLE = re.compile(
+    r"(?<!\w)(the (?:sole|only) (?:[a-z'-]+ ){0,3}"
+    r"(?:surgeon|physician|nurse|engineer|director|resident|witness|officer|operator|employee)"
+    r" (?:in|on|at|of|from) (?:the )?[a-z'-]+(?: [a-z'-]+){0,2})(?=[ \t]*[,.;!?\n]|$)",
+    re.I | re.ASCII,
+)
+
 
 def street_spans(text, language):
     for match in STREET_PATTERNS[language].finditer(text):
@@ -100,6 +109,10 @@ def suggestions(text, enabled, rules, doc=None, language="en"):
     if "STREET_ADDRESS" in enabled:
         for start, end, evidence in street_spans(text, language):
             add("STREET_ADDRESS", start, end, .8, evidence=evidence)
+
+    if language == "en" and "INDIRECT_IDENTIFIER" in enabled:
+        for match in SOLE_ROLE.finditer(text):
+            add("INDIRECT_IDENTIFIER", *match.span(1), .6, source="explicit unique role")
 
     if doc is not None:
         if "ORGANIZATION" in enabled:

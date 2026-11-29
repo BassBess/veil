@@ -142,6 +142,22 @@ def trace_metrics(events, row, predicted):
             "candidate_chars": covered_length(observed), "exact_typed_mentions": len(matching & exact),
             "gold_chars_stage_can_add_to_final": covered_length(recovered) - covered_length(intersect(recovered, mask)),
         }
+    before = ("pipeline", "before_adjudication")
+    after = ("pipeline", "after_adjudication")
+    if before in stage_ranges:
+        left, right = union(stage_ranges[before]), union(stage_ranges[after])
+        lost = covered_length(left) - covered_length(intersect(left, right))
+        gold_before = union(intersect(left, gc))
+        gold_after = union(intersect(right, gc))
+        common_gold = covered_length(intersect(gold_before, gold_after))
+        lost_gold = covered_length(gold_before) - common_gold
+        result["adjudication_coverage"] = {
+            "gold_chars_removed": lost_gold,
+            "gold_chars_added": covered_length(gold_after) - common_gold,
+            "out_of_annotation_chars_removed": lost - lost_gold,
+            "exact_typed_gold_lost": len((stage_types[before] - stage_types[after])
+                                         & {(a, b, gold_map.get(k, k)) for a, b, k in gold}),
+        }
     for comp, by_reason in component_tokens.items():
         result["diagnostic"][comp] = {}
         by_label = defaultdict(list)

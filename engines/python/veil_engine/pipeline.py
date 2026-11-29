@@ -2,6 +2,7 @@
 from dataclasses import replace
 import gc
 
+from veil_engine.adjudication import apply_decisions, candidates as prepare_adjudication, key as span_key, locked
 from veil_engine.catalog import LANGUAGES, SUPPORTED_ENTITIES, canonical_entity
 from veil_engine.components import (Capability, EngineError, Request, Step, algorithms, select_nonoverlapping)
 from veil_engine.controller import Budget, Controller
@@ -11,6 +12,7 @@ from veil_engine.profiles import DEFAULT_STEPS, custom_categories, steps_from
 from veil_engine.reconciliation import reconcile, respect_anchors
 from veil_engine.research_trace import ACTIVE, component as trace_component, spans as trace_spans
 from veil_engine.token_decoding import TokenDecoding
+from veil_engine.structured import Exclusions
 
 CORE = Step("shared-core", Capability.DETECT)
 CORE_NAME = "Shared detection"
@@ -52,9 +54,12 @@ class ModelComponent:
             for spec in model["adapters"] if spec["capability"]
         }
 
-    def applicable(self, request, capability):
+    def skip_reason(self, request, capability):
         languages, categories = self.outputs[capability]
-        return request.language in languages and bool(request.entities & categories)
+        if request.language not in languages:
+            return "skipped_language"
+        if not request.entities & categories:
+            return "skipped_categories"
 
     def detect(self, request, decoding=None):
         model = self.sessions.load(self.store, self.model_id)
@@ -69,7 +74,11 @@ class ModelComponent:
 
 def run_detection(text, entities, language, rules=None, options=None, *, profile=None, store=None,
                   sessions=None, metrics=None, cancelled=lambda: False, registry=None, core=None):
-    if not isinstance(text, str) or len(text.encode("utf-8")) > 500_000:
+    try:
+        size = len(text.encode("utf-8")) if isinstance(text, str) else -1
+    except UnicodeError:
+        size = -1
+    if not 0 <= size <= 500_000:
         raise EngineError("Text exceeds the 500,000-byte limit or is invalid.", "unsupported_input")
     if not isinstance(language, str) or language not in LANGUAGES:
         raise EngineError("Choose English, French, Spanish, or Arabic.", "unsupported_input")
@@ -131,9 +140,25 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
         regions = {}
         additions = []
         candidates = baseline
+        adjudicated = False
+        adjudication = {}
+        blocked = set()
+        eligible_before_fusion = set()
+
+        def collect():
+            invoke(VERIFY, request, additions)
+            guarded = respect_anchors(additions, *shared.guard) if isinstance(shared, SharedCore) else additions
+            trace_spans("after_anchors", guarded)
+            return filter_candidates(text, guarded, options)
+
         for step in steps or DEFAULT_STEPS:
             model = models.get(step.component)
-            if model is not None and not model.applicable(request, step.capability):
+            component = registry.components[step.component]
+            reason = model.skip_reason(request, step.capability) if model is not None else (
+                "skipped_language" if component.languages and language not in component.languages else
+                "skipped_categories" if component.categories and not enabled & component.categories else None)
+            if reason:
+                controller.skip(step, reason)
                 continue
             match step.capability:
                 case Capability.DETECT:
@@ -151,30 +176,63 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
                             regions[start, end] = region
                 case Capability.CLASSIFY:
                     additions.extend(invoke(step, request, list(regions.values())))
-                case Capability.FUSE:
-                    invoke(VERIFY, request, additions)
-                    if isinstance(shared, SharedCore):
-                        additions = respect_anchors(additions, *shared.guard)
-                    trace_spans("after_anchors", additions)
-                    additions, rejected = filter_candidates(text, additions, options)
-                    trace_spans("before_fusion", [*baseline, *additions] if ACTIVE.get() is not None else ())
+                case Capability.ADJUDICATE:
+                    accepted, rejected = collect()
                     suppressed = merge_suppressions(suppressed, rejected, baseline)
-                    candidates = invoke(step, [*baseline, *additions])
+                    prepared = prepare_adjudication([*baseline, *accepted], text, language)
+                    anchors = Exclusions((item.span["start"], item.span["end"])
+                                         for item in prepared if item.protected)
+
+                    def valid_proposal(item):
+                        invoke(VERIFY, request, [item])
+                        return (not anchors.overlaps(item)
+                                and (not isinstance(shared, SharedCore) or respect_anchors([item], *shared.guard))
+                                and bool(filter_candidates(text, [item], options)[0]))
+
+                    trace_spans("before_adjudication", (item.span for item in prepared))
+                    decisions = invoke(step, request, prepared)
+                    candidates, rejected, blocked, adjudication = apply_decisions(
+                        request, prepared, decisions, valid_proposal)
+                    suppressed = merge_suppressions(suppressed, rejected, candidates)
+                    eligible_before_fusion = {span_key(item) for item in candidates}
+                    reviewed_bounds = Exclusions((item["start"], item["end"])
+                                                 for item in candidates if item.get("requires_review"))
+                    blocked_bounds = Exclusions((start, end) for start, end, _ in blocked)
+                    invoke(VERIFY, request, candidates)
+                    trace_spans("after_adjudication", candidates)
+                    adjudicated = True
+                case Capability.FUSE:
+                    if not adjudicated:
+                        additions, rejected = collect()
+                        suppressed = merge_suppressions(suppressed, rejected, baseline)
+                        candidates = [*baseline, *additions]
+                    trace_spans("before_fusion", candidates)
+                    candidates = invoke(step, candidates)
                     invoke(VERIFY, request, candidates)
                 case Capability.RANK:
                     if additions:
                         candidates = controller.invoke(RECONCILE, reconcile, text, candidates, enabled,
                                                        mandatory=True)
                         trace_spans("reconciled", candidates)
+                    if adjudicated:
+                        candidates = [item for item in candidates if locked(item) or (
+                            span_key(item) not in blocked and (span_key(item) in eligible_before_fusion or (
+                                not blocked_bounds.overlaps(item) and not reviewed_bounds.overlaps(item))))]
                     candidates, rejected = filter_candidates(text, candidates, options)
                     suppressed = merge_suppressions(suppressed, rejected, [])
                     candidates = invoke(step, candidates)
-        result = select_nonoverlapping(candidates)
+        def indirect(item):
+            return item["entity_type"] == "INDIRECT_IDENTIFIER" and not locked(item)
+
+        # A review-only description cannot displace a directly protected span.
+        result = select_nonoverlapping([item for item in candidates if not indirect(item)]
+                                       + [{**item, "requires_review": True}
+                                          for item in candidates if indirect(item)])
         invoke(VERIFY, request, result)
         trace_spans("selected", result)
         return {"detections": [{key: value for key, value in span.items() if key != "fusion_score"}
                                if "fusion_score" in span else span for span in result],
-                "suppressed": suppressed}
+                "suppressed": suppressed, **({"adjudication": dict(adjudication)} if adjudicated else {})}
     except EngineError:
         raise
     except MemoryError:

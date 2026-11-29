@@ -13,6 +13,7 @@ from veil_engine.components import EngineError
 from veil_engine.labels import group_label
 from veil_engine.model_configuration import approved_targets
 from veil_engine.model_specs import HASH, adapter_metadata, artifact_path
+from veil_engine import semantic_specs
 
 MAX_FILE = 512 * 1024**2
 MAX_ONNX_FILE = 768 * 1024**2
@@ -20,7 +21,9 @@ MAX_BUNDLE = 1024**3
 BLOCK_SIZE = 1024**2
 
 
-def artifact_size_limit(name, *, packaged=False):
+def artifact_size_limit(name, *, packaged=False, boundary=False):
+    if boundary and name in semantic_specs.SIZES:
+        return semantic_specs.SIZES[name]
     return MAX_ONNX_FILE if packaged and name.endswith(".onnx") else MAX_FILE
 
 

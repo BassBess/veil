@@ -16,6 +16,7 @@ from time import monotonic
 from realworld import bind_checkpoint, checkpoint_rows, digest, private_directory, write_json
 from realworld_live import trace_metrics
 from phase4_probes import fixture_rows
+from phase5_probes import fixture_rows as phase5_rows
 from veil_engine.components import EngineError
 from veil_engine.model_store import Store
 from veil_engine.pipeline import run_detection
@@ -90,9 +91,16 @@ def replay(args, results, library):
     else:
         profile = engine.profiles.get(engine.profiles.active_id())
     profile = engine.profiles.validate(profile)
-    selected = list(fixture_rows()) if args.authored_only else list(
-        choose(cohort(args.phase4, args.study), roles=args.roles, calibration_cap=args.calibration_cap,
-               exposed_cap=args.exposed_cap, tab_only=args.tab_only, no_tab=args.no_tab))
+    if args.phase5_only:
+        selected = list(phase5_rows())
+    elif args.authored_only or args.all_authored:
+        selected = list(fixture_rows())
+        if args.all_authored:
+            selected.extend(phase5_rows())
+    else:
+        selected = list(choose(cohort(args.phase4, args.study), roles=args.roles,
+                               calibration_cap=args.calibration_cap, exposed_cap=args.exposed_cap,
+                               tab_only=args.tab_only, no_tab=args.no_tab))
     if args.only_language:
         selected = [row for row in selected if row["lang"] == args.only_language]
     entities = args.entities.split(",") if args.entities is not None and args.entities else (
@@ -103,7 +111,8 @@ def replay(args, results, library):
                    if p.is_file() and p.suffix in {".py", ".json"}},
         "data": {"phase4": digest(args.phase4), "study": digest(args.study)},
         "harness": {"replay": digest(Path(__file__)),
-                    "authored": digest(Path(__file__).with_name("phase4_probes.py"))},
+                    "authored": digest(Path(__file__).with_name("phase4_probes.py")),
+                    "phase5_authored": digest(Path(__file__).with_name("phase5_probes.py"))},
         "models": {key: store.model(key)["files"] for key in sorted(model_refs(profile))},
         "runtime": {name: version(name) for name in ("onnxruntime", "tokenizers", "numpy")},
         "settings": {"profile": profile, "entities": entities, "trace": args.trace},
@@ -124,16 +133,21 @@ def replay(args, results, library):
                 with capture() if args.trace else nullcontext() as observed:
                     output = run_detection(row["text"], entities, row["lang"], profile=profile,
                                            store=store, sessions=engine.sessions, metrics=metrics)
-                spans = [{k: item[k] for k in ("entity_type", "start", "end")} for item in output["detections"]]
+                spans = [{k: item[k] for k in ("entity_type", "start", "end", "requires_review") if k in item}
+                         for item in output["detections"]]
                 status = "complete"
             except EngineError as error:
-                status, spans = str(error), []
+                status, spans = error.code, []
             record = {"id": row["id"], "status": status, "spans": spans,
                       "calls": sum(item["model_calls"] for item in metrics),
                       "ms": round((monotonic() - start) * 1000, 3),
                       "peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
             if args.trace and status == "complete":
                 record["trace"] = trace_metrics(observed, row, spans)
+            if status == "complete" and "adjudication" in output:
+                record["adjudication"] = output["adjudication"]
+            record["skips"] = {item["component"]: item["decision"] for item in metrics
+                               if item["decision"].startswith("skipped_")}
             stream.write(json.dumps(record, allow_nan=False) + "\n")
             if index == 1 or index % 40 == 0:
                 print(index, len(plan), status, flush=True)
@@ -155,4 +169,6 @@ if __name__ == "__main__":
     subset.add_argument("--tab-only", action="store_true")
     subset.add_argument("--no-tab", action="store_true")
     subset.add_argument("--authored-only", action="store_true")
+    subset.add_argument("--all-authored", action="store_true")
+    subset.add_argument("--phase5-only", action="store_true")
     run(parser.parse_args())

@@ -181,6 +181,12 @@ def score(row, predictions, historical=None):
     text, suite = row["text"], row["suite"]
     benchmark = policy(suite)
     size = len(text)
+    unknown = row.get("ambiguous", ())
+    unknown_hits = sum(any(span["start"] < end and span["end"] > start for start, end in unknown)
+                       for span in predictions) if unknown else 0
+    if unknown:
+        predictions = [span for span in predictions
+                       if not any(start <= span["start"] < span["end"] <= end for start, end in unknown)]
     gold = key_spans(row["gold"], size, "type")
     pred = key_spans(predictions, size, "entity_type")
     gc, pc = union(gold), union(pred)
@@ -248,6 +254,17 @@ def score(row, predictions, historical=None):
 
     if benchmark == "ner":
         result["scores"]["outermost_projected_exact"] = counts(flat(hg), projected)
+    if suite == "phase5-manual":
+        result["unknown"] = {"mentions": len(unknown), "intersecting_predictions": unknown_hits}
+        coarse = PREDICTION_MAPS["ner"]
+        gold_ner = {(start, end, coarse[code]) for start, end, code in gold if code in coarse}
+        pred_ner = {(start, end, coarse[code]) for start, end, code in pred if code in coarse}
+        result["scores"]["coarse_ner_exact"] = counts(gold_ner, pred_ner)
+        for kind in ("DIRECT", "QUASI", "INDIRECT"):
+            marked = key_spans((g for g in row["gold"] if g["identifier"] == kind), size, "type")
+            hits, _, misses = char_counts(union(marked), pc)
+            result["mentions"][kind] = {**mention_counts(marked, pred, pc, text),
+                                        "gold_chars_covered": hits, "gold_chars_missed": misses}
     if "token_offsets" in row:
         # This compares corresponding original token indices, independent of layout.
         offsets = row["token_offsets"]

@@ -138,3 +138,6 @@ class Controller:
 
     def report(self):
         return [asdict(metric) for metric in self.metrics.values()]
+
+    def skip(self, step, reason):
+        self.metrics[step] = Metric(step.component, step.capability, decision=reason)

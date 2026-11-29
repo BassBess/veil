@@ -36,6 +36,7 @@ type Detection = {
   start: number;
   end: number;
   confidence: number;
+  requires_review?: boolean;
 };
 
 type ReviewStatus = "pending" | "accepted" | "rejected";
@@ -56,6 +57,9 @@ type ValidatedDetection = Pick<
   ReviewedDetection,
   "id" | "entity_type" | "text" | "start" | "end"
 >;
+type IdentityProposal = {
+  id: string; representative: string; members: string[]; category: string; reasons: string[]; separate: boolean;
+};
 
 type ParsedDocument = {
   text: string;
@@ -229,7 +233,6 @@ function App() {
   const [reviewQuery, setReviewQuery] = useState("");
   const [reviewFilter, setReviewFilter] = useState("all");
   const [reviewCategory, setReviewCategory] = useState("all");
-  const [linkRepeated, setLinkRepeated] = useState(true);
   const [reviewNotice, setReviewNotice] = useState("");
   const [activeOccurrences, setActiveOccurrences] = useState<Record<string, string>>({});
   const [reviewPage, setReviewPage] = useState(0);
@@ -248,6 +251,9 @@ function App() {
   );
 
   const [detections, setDetections] = useState<ReviewedDetection[]>([]);
+  const [identityReview, setIdentityReview] = useState<{
+    snapshot: string; rows: ReviewedDetection[]; proposals: IdentityProposal[]; confirmed: string[];
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [analyzed, setAnalyzed] = useState(false);
@@ -291,7 +297,11 @@ function App() {
 
   const activeProjectName = projects.find((project) => project.id === projectId)?.name ?? (projectId === "default" ? "General" : "Loading project…");
 
-  const reviewSnapshot = JSON.stringify([text, detections, workspaceView, projectId]);
+  const occurrenceSnapshot = JSON.stringify([text, detections, workspaceView, projectId, documentLanguage, activeProfile]);
+  const currentIdentityReview = identityReview?.rows === detections
+    && identityReview.snapshot === occurrenceSnapshot ? identityReview : null;
+  const confirmedIdentityLinks = currentIdentityReview?.confirmed ?? [];
+  const reviewSnapshot = JSON.stringify([occurrenceSnapshot, confirmedIdentityLinks]);
 
   const refreshVault = useCallback((scopeId = projectId) => {
     const request = ++vaultLoadRef.current;
@@ -862,20 +872,20 @@ function App() {
     );
   }
 
-  function applyDecision(ids: string[], status: ReviewStatus, repeated: boolean) {
+  function applyDecision(ids: string[], status: ReviewStatus, findRepeats = false) {
     if (loading || editingId !== null) return;
-    const result = applyReviewDecision(text, detections, ids, status, repeated, repeated && status === "accepted");
+    const result = applyReviewDecision(text, detections, ids, status, findRepeats, suppressed);
     setDetections(result.items);
     setReviewError(""); setManualError("");
     setReviewNotice(
       String(result.changed) + " item(s) " + (status === "pending" ? "reset for review" : status) + "."
-      + (result.added ? " Found and included " + result.added + " additional exact match(es)." : "")
+      + (result.added ? " Found " + result.added + " additional occurrence(s) for individual review." : "")
       + (result.skipped ? " " + result.skipped + " item(s) need correction or overlap another detection." : "")
     );
   }
 
   function updateReviewStatus(id: string, status: ReviewStatus) {
-    applyDecision([id], status, status !== "pending" && linkRepeated);
+    applyDecision([id], status);
   }
 
   async function detectPII() {
@@ -932,6 +942,19 @@ function App() {
     void invoke("cancel_detection").catch(error => { setError(String(error)); setCancellingDetection(false); });
   }
 
+  async function reviewIdentityLinks() {
+    setReviewError("");
+    try {
+      const approved = prepareProcessing(text, detections, false);
+      const proposals = await invoke<IdentityProposal[]>("propose_identity_links", {
+        text, detections: approved, projectId,
+      });
+      setIdentityReview({ snapshot: occurrenceSnapshot, rows: detections, proposals, confirmed: [] });
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   async function validateAcceptedDetections(includePending = false) {
     if (loading || processingInFlight.current || !analyzed || editingId !== null) return;
     if (workspaceView === "Pseudonymize" && !vaultStatus.unlocked) {
@@ -952,7 +975,8 @@ function App() {
       setValidation({snapshot: reviewSnapshot, success: false, message: error instanceof Error ? error.message : String(error)});
       return;
     }
-    const snapshot = JSON.stringify([text, nextDetections, workspaceView, projectId]);
+    const snapshot = JSON.stringify([JSON.stringify([text, nextDetections, workspaceView, projectId,
+      documentLanguage, activeProfile]), confirmedIdentityLinks]);
     setProcessed(null);
     setLoading(true);
     setValidation(null);
@@ -962,7 +986,7 @@ function App() {
     try {
       const mode = workspaceView === "Pseudonymize" ? "pseudonymize" : "anonymize";
       const result = await invoke<ProcessedRecord>("process_reviewed_text", {
-        text, detections: accepted, mode, projectId, operationId: crypto.randomUUID(),
+        text, detections: accepted, mode, projectId, operationId: crypto.randomUUID(), confirmedIdentityLinks,
       });
       if (mode === "pseudonymize" && epoch !== vaultActionEpoch.current) return;
       setProcessed({record: result, snapshot, mode: workspaceView});
@@ -1302,12 +1326,11 @@ function App() {
           </div>
           {detections.length > 0 && <div className="bulk-review">
             <div className="bulk-review-actions">
-              <button className="secondary-button" disabled={loading || editingId !== null || !filteredDetections.length} onClick={() => applyDecision(filteredDetections.map(item => item.id), "accepted", false)}>Accept all ({filteredDetections.length})</button>
+              <button className="secondary-button" disabled={loading || editingId !== null || !filteredDetections.some(item => !item.requires_review && item.status === "pending")} onClick={() => applyDecision(filteredDetections.filter(item => !item.requires_review && item.status === "pending").map(item => item.id), "accepted")}>Accept pending ({filteredDetections.filter(item => !item.requires_review && item.status === "pending").length})</button>
               <button className="secondary-button" disabled={loading || editingId !== null || !filteredDetections.length} onClick={() => applyDecision(filteredDetections.map(item => item.id), "rejected", false)}>Reject all ({filteredDetections.length})</button>
-              <span>Applies to all results matching your filters, across every page.</span>
+              <span>Applies across all filtered pages. Items marked for individual confirmation need a separate decision.</span>
             </div>
-            <label className="repeat-choice"><input type="checkbox" checked={linkRepeated} disabled={loading || editingId !== null} onChange={event => setLinkRepeated(event.target.checked)} />Apply individual accept/reject decisions to repeated matches</label>
-            <p>Matches use the same text and category. Accepting a match also finds other exact occurrences; previously rejected occurrences and overlapping detections stay unchanged. Turn this off to decide one occurrence at a time.</p>
+
           </div>}
           {suppressed.length > 0 && <details className="suppressed-results"><summary>{suppressed.length} suggestions excluded during detection</summary><p>Excluded suggestions will stay unchanged. Select text in the document to add an item manually if needed.</p><ul>{suppressed.map((item, index) => <li key={index}><bdi>{item.text}</bdi> · {documentCategories.find(category => category.value === item.entity_type)?.label} · {item.reason}</li>)}</ul></details>}
           {reviewNotice && <p className="review-notice" role="status">{reviewNotice}</p>}
@@ -1322,15 +1345,16 @@ function App() {
                   <div className="entity-text"><button className="detected-text-link" disabled={loading || !!item.needsCorrection} onClick={() => revealDetection(item)} title="Show in document"><strong><bdi>{item.text}</bdi></strong></button>{(() => {
                     const group = reviewGroups.find(group => matchKey(group[0]) === matchKey(item))!;
                     return group.length > 1 && <button className="repeat-count occurrence-button" disabled={loading || editingId !== null} onClick={() => nextOccurrence(item)} title="Show next occurrence in document">{group.length} matches · {group.findIndex(hit => hit.id === item.id) + 1}/{group.length} ↗</button>;
-                  })()}<span className="review-status">{item.needsCorrection && item.status !== "rejected" ? "Text removed — edit or reject" : item.status === "pending" ? "Pending review" : item.status === "rejected" ? "Rejected" : "Accepted"}</span></div>
+                  })()}<span className="review-status">{item.needsCorrection && item.status !== "rejected" ? "Text removed — edit or reject" : item.status === "pending" ? item.requires_review ? "Confirm individually" : "Pending review" : item.status === "rejected" ? "Rejected" : "Accepted"}</span></div>
                   <select aria-label={`Category for ${item.text}`} value={item.entity_type} disabled={loading || editingId !== null} onChange={(event) => updateDetectionCategory(item.id, event.target.value)}>
                     {documentCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
                   </select>
-                  <span className="confidence">{item.confidence === null ? "Manual" : `${(item.confidence * 100).toFixed(0)}%`}</span>
+                  <span className="confidence">{item.confidence === null ? (item.requires_review ? "Suggestion" : "Manual") : `Score ${item.confidence.toFixed(2)}`}</span>
                   <div className="row-actions">
                     <button className="secondary-button edit-button" aria-label={`Edit ${item.text}`} disabled={loading || editingId !== null} onClick={() => startEdit(item)}><Icon name="edit" />Edit</button>
                     <button className={`review-button accept-button ${item.status === "accepted" ? "selected" : ""}`} aria-pressed={item.status === "accepted"} aria-label={`Accept ${item.text}`} disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "accepted")}>Accept</button>
                     <button className={`review-button reject-button ${item.status === "rejected" ? "selected" : ""}`} aria-pressed={item.status === "rejected"} aria-label={`Reject ${item.text}`} disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "rejected")}>Reject</button>
+                    {item.status === "accepted" && <button className="reset-button" disabled={loading || editingId !== null} onClick={() => applyDecision([item.id], "accepted", true)}>Find repeated text</button>}
                     {item.status !== "pending" && <button className="reset-button" disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "pending")} aria-label={`Reset review for ${item.text}`}>Reset</button>}
                   </div>
                 </div>
@@ -1353,12 +1377,34 @@ function App() {
             </div>
           )}
           <div className="continue-actions">
-            {analyzed && detections.some(item => item.status === "pending") && <p>You can process all pending detections now, or process only the items you accepted. Rejected items stay unchanged. Processing uses the whole document; filters only scope accept/reject.</p>}
+            {detections.filter(item => item.status === "accepted").length >= 2 && <div className="bulk-review">
+              <button className="secondary-button" disabled={loading || editingId !== null}
+                onClick={() => void reviewIdentityLinks()}>Find identity links</button>
+              {currentIdentityReview && (currentIdentityReview.proposals.length === 0
+                ? <p>No unambiguous aliases among accepted occurrences.</p>
+                : <><p>Confirm aliases that should share a token. If identical names refer to different identities, choose separate tokens.</p>
+                  {currentIdentityReview.proposals.map(proposal => <label className="engine-option" key={proposal.id}>
+                    <input type="checkbox" checked={currentIdentityReview.confirmed.includes(proposal.id)}
+                      disabled={loading || editingId !== null || currentIdentityReview.proposals.some(other =>
+                        other.id !== proposal.id && currentIdentityReview.confirmed.includes(other.id)
+                        && other.members.some(id => proposal.members.includes(id)))} onChange={event => {
+                        const confirmed = event.target.checked
+                          ? [...currentIdentityReview.confirmed, proposal.id]
+                          : currentIdentityReview.confirmed.filter(id => id !== proposal.id);
+                        setIdentityReview({ ...currentIdentityReview, confirmed });
+                      }} />
+                    <span>{proposal.separate ? "Use separate tokens for " : "Use one token for "}
+                    {proposal.members.map((id, index) => <span key={id}>
+                      {index > 0 && " · "}<bdi>{detections.find(item => item.id === id)?.text}</bdi>
+                    </span>)}</span>
+                  </label>)}</>)}
+            </div>}
+            {analyzed && detections.some(item => item.status === "pending") && <p>Processing all detections includes accepted items and pending detections eligible for bulk review. Suggestions marked for individual confirmation require acceptance first.</p>}
             <div className="processing-options">
               <button className="secondary-button" title="Process only accepted detections; pending and rejected items remain unchanged" onClick={() => void validateAcceptedDetections(false)} disabled={loading || editingId !== null || !detections.some(item => item.status === "accepted")}>
                 {workspaceView === "Pseudonymize" ? "Pseudonymize accepted" : "Anonymize accepted"}<Icon name="arrow" />
               </button>
-              <button className="primary continue-button" title="Process accepted and pending detections; explicitly rejected items remain unchanged" onClick={() => void validateAcceptedDetections(true)} disabled={loading || !analyzed || editingId !== null || !detections.some(item => item.status !== "rejected")}>
+              <button className="primary continue-button" title={confirmedIdentityLinks.length ? "Process accepted items to use confirmed identity links" : "Process accepted and eligible pending detections"} onClick={() => void validateAcceptedDetections(true)} disabled={loading || !analyzed || editingId !== null || !!confirmedIdentityLinks.length || !detections.some(item => item.status === "accepted" || (item.status === "pending" && !item.requires_review))}>
                 {!importing && loading && analyzed ? "Processing..." : workspaceView === "Pseudonymize" ? "Pseudonymize all detections" : "Anonymize all detections"}<Icon name="arrow" />
               </button>
             </div>

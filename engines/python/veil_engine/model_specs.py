@@ -5,6 +5,7 @@ import re
 from veil_engine.catalog import LANGUAGES
 from veil_engine.components import Capability, EngineError
 from veil_engine.labels import resolve_labels
+from veil_engine import semantic_specs
 
 MANIFEST = "veil-model.json"
 HASH = re.compile(r"[0-9a-f]{64}")
@@ -43,6 +44,10 @@ def adapter_spec(spec, files, *, allow_unresolved=False, approved=None, defaults
     adapter = spec.get("adapter")
     if not isinstance(adapter, str):
         raise EngineError("Invalid adapter identifier.")
+    if adapter == semantic_specs.ADAPTER:
+        if spec != semantic_specs.DESCRIPTOR or set(files) != semantic_specs.HASHES.keys():
+            raise EngineError("Use the exact pinned GLiNER boundary model descriptor and file set.")
+        return {**spec, "capability": Capability.DETECT}
     if adapter not in ADAPTER_TASKS:
         # Future adapters remain inspectable and cannot be selected by a profile.
         return {"adapter": bounded_string(adapter, "adapter identifier"), "capability": None}
@@ -115,6 +120,9 @@ def package_spec(manifest):
     if not isinstance(specs, list) or len(specs) > 8:
         raise EngineError("Invalid model adapter list.")
     adapters = [adapter_spec(adapter, files, allow_unresolved=True) for adapter in specs]
+    if any(adapter["adapter"] == semantic_specs.ADAPTER for adapter in adapters):
+        if manifest != semantic_specs.MANIFEST:
+            raise EngineError("The GLiNER boundary adapter requires the pinned signed-off artifact hashes.")
     tasks = [adapter["capability"] for adapter in adapters if adapter["capability"]]
     if len(set(tasks)) != len(tasks):
         raise EngineError("A model can provide at most one adapter for each capability.")
@@ -142,4 +150,8 @@ def adapter_metadata(candidates, files, *, approved=None, defaults=None):
 
 def tokenizer_files(metadata):
     return {candidate["tokenizer"] for candidate in metadata.get("adapter_candidates", [])
-            if candidate["adapter"] in ADAPTER_TASKS}
+            if candidate["adapter"] in ADAPTER_TASKS or candidate["adapter"] == semantic_specs.ADAPTER}
+
+
+def boundary_package(metadata):
+    return any(spec["adapter"] == semantic_specs.ADAPTER for spec in metadata.get("adapters", ()))
