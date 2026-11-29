@@ -187,6 +187,25 @@ class ContextualIntelligence(unittest.TestCase):
 
 
 class MentionConsistency(unittest.TestCase):
+    def test_only_explicit_unique_organization_acronyms_propagate(self):
+        source = ("CTS referred to a technical metric. Cedar Technology Services (CTS) replied. "
+                  "CTS followed up. CTSA remained public.")
+        items = [proposal(source, "Cedar Technology Services", "ORGANIZATION", model)
+                 for model in ("first", "second")]
+        detections = reconcile(source, items, {"ORGANIZATION"})
+        aliases = [s for s in detections if s.get("source") == "document acronym"]
+        self.assertEqual([s["start"] for s in aliases],
+                         [source.index("(CTS)") + 1, source.index("CTS followed")])
+        self.assertEqual(len(reconcile(source, items[:1], {"ORGANIZATION"})), 1)
+
+    def test_model_order_cannot_change_equally_supported_arbitration(self):
+        source = "Nova Guild"
+        items = [proposal(source, source, "ORGANIZATION", "first"),
+                 proposal(source, source, "PERSON", "second")]
+        before = select_nonoverlapping(VeilRanking().rank(TaxonomyFusion().fuse(items)))
+        after = select_nonoverlapping(VeilRanking().rank(TaxonomyFusion().fuse(reversed(items))))
+        self.assertEqual(before, after)
+
     def test_exact_parent_child_support_favors_full_name_over_supported_fragment(self):
         source = "🧭 Zora Quinn"
         items = [proposal(source, value, kind, model) for value, kind, model in (

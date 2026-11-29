@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from veil_engine.components import Capability, EngineError
 from veil_engine.model_import import install_local
@@ -112,6 +113,62 @@ class OnnxTests(unittest.TestCase):
         with self.assertRaisesRegex(EngineError, "input names"):
             self.engine.dispatch({"action": "model_load", "id": model["id"]})
         self.assertFalse(self.engine.dispatch({"action": "status"})["models"][0]["loaded"])
+
+    def test_category_selection_skips_inference_and_preserves_custom_rules(self):
+        self.fixture()
+        model = install_local(self.store, self.bundle)
+        profile = {
+            "schema": 1, "name": "Category gating", "policy": "static", "legacy_nlp": False,
+            "languages": ["en"], "budget": {},
+            "steps": [{"component": "model:" + model["id"], "capability": Capability.DETECT,
+                       "decoder": {"mode": "constrained", "min_confidence": .3}},
+                      {"component": "exact-span", "capability": Capability.FUSE},
+                      {"component": "veil-ranking", "capability": Capability.RANK}],
+        }
+        stored = self.engine.profiles.save(profile)
+        self.engine.profiles.activate(stored["id"])
+        self.engine.sessions.unload(model["id"])
+        source = "🙂 " + "x " * 7 + "Mira Vale sent mira@example.com. Project Cedar."
+        fields = {"action": "detect", "text": source, "language": "en"}
+        self.assertEqual(self.engine.dispatch({**fields, "entities": []}),
+                         {"detections": [], "suppressed": []})
+        self.assertFalse(self.engine.last_run["metrics"])
+        result = self.engine.dispatch({**fields, "entities": ["EMAIL_ADDRESS", "ORGANIZATION"],
+                                      "rules": [{"entity_type": "ORGANIZATION", "phrase": "Project Cedar"}]})
+        self.assertEqual([s["text"] for s in result["detections"]], ["mira@example.com", "Project Cedar"])
+        self.assertFalse(self.engine.sessions.is_loaded(model))
+        result = self.engine.dispatch({**fields, "entities": ["PERSON"]})
+        self.assertEqual([s["text"] for s in result["detections"]], ["Mira Vale"])
+        self.assertTrue(self.engine.sessions.is_loaded(model))
+        self.assertEqual(stored["steps"][0]["decoder"]["version"], 1)
+
+    def test_verified_recommendation_saves_once_and_requires_explicit_activation(self):
+        base = self.fixture()
+        required = {}
+        for key, revision in (("horizon-small", "1"), ("nym-small", "2")):
+            manifest = {**base, "version": revision, "name": key,
+                        "adapters": [{**base["adapters"][0], "languages": ["en", "fr", "es", "ar"]}],
+                        "files": {name: digest for name, digest in base["files"].items() if name != "context.onnx"}}
+            entry = {"repository": key, "manifest": manifest,
+                     "sizes": {name: (self.bundle / name).stat().st_size for name in manifest["files"]}}
+            required[key] = entry
+        with patch("veil_engine.model_library.VERIFIED_MODELS", required):
+            self.assertTrue(all(m["installed_id"] is None for m in
+                                self.engine.dispatch({"action": "status"})["catalog"]))
+            with self.assertRaisesRegex(EngineError, "Install the verified models"):
+                self.engine.dispatch({"action": "profile_save_recommended"})
+            for entry in required.values():
+                (self.bundle / "veil-model.json").write_text(json.dumps(entry["manifest"]))
+                install_local(self.store, self.bundle / "veil-model.json")
+            fresh = self.engine.dispatch({"action": "status"})
+            self.assertIsNone(fresh["active_profile"])
+            self.assertFalse(any(m["loaded"] for m in fresh["models"]))
+            profile = self.engine.dispatch({"action": "profile_save_recommended"})
+            self.assertEqual(self.engine.dispatch({"action": "profile_save_recommended"}), profile)
+            self.assertIsNone(self.engine.profiles.active_id())
+            self.engine.profiles.activate(profile["id"])
+            self.assertEqual(self.engine.profiles.active_id(), profile["id"])
+            self.assertEqual(self.engine.profiles.get(profile["id"])["recipe"], {"id": "veil.default", "version": 1})
 
     def test_native_runtime_rejects_external_data_and_custom_ops(self):
         from veil_engine.runtime import OnnxRuntime

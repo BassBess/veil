@@ -86,19 +86,19 @@ class Controller:
 
     def checkpoint(self):
         if self.cancelled():
-            raise EngineError("Detection was cancelled.")
+            raise EngineError("Detection was cancelled.", "cancelled")
         if (monotonic() - self.start) * 1000 > self.budget.max_latency_ms:
-            raise EngineError("Detection exceeded the profile latency budget.")
+            raise EngineError("Detection exceeded the profile latency budget.", "timeout")
         if self.budget.max_memory_mb:
             memory = memory_bytes()
             if memory is None:
                 raise EngineError("Memory measurement is unavailable for the profile budget.")
             if memory > self.budget.max_memory_mb * 1024**2:
-                raise EngineError("Detection exceeded the profile memory budget.")
+                raise EngineError("Detection exceeded the profile memory budget.", "memory_budget")
 
     def count_invocation(self):
         if self.invocations >= self.budget.max_invocations:
-            raise EngineError("Detection exceeded the profile invocation budget.")
+            raise EngineError("Detection exceeded the profile invocation budget.", "invocation_budget")
         self.invocations += 1
 
     def infer(self, operation, *args):
@@ -117,7 +117,7 @@ class Controller:
             if not mandatory and not self.route(step):
                 metric.decision = "declined"
                 # Only static, complete runs may publish results in Phase 1.
-                raise EngineError("The selected routing policy did not complete detection.")
+                raise EngineError("The selected routing policy did not complete detection.", "incomplete")
             self.count_invocation()
             metric.invocations += 1
             self.current = metric

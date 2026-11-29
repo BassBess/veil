@@ -6,7 +6,10 @@ from typing import Protocol
 from unicodedata import category as unicode_category
 
 from veil_engine.components import Capability, EngineError
-from veil_engine.model_import import validate_tokenizer
+from veil_engine.labels import group_label
+from veil_engine.model_import import open_local, validate_tokenizer
+from veil_engine.research_trace import ACTIVE, spans as trace_spans
+from veil_engine.token_decoding import NativeSequence, arabic_source_view, sequence_spans
 
 ONNX_HELP = "Install the optional ONNX dependencies from requirements-onnx.txt."
 
@@ -24,7 +27,7 @@ class OnnxRuntime:
             import onnxruntime as ort
             ort.disable_telemetry_events()
         except (ImportError, OSError):
-            raise EngineError(ONNX_HELP) from None
+            raise EngineError(ONNX_HELP, "model_unavailable") from None
 
         def validate(message):
             if isinstance(message, onnx.TensorProto) and (message.external_data or message.data_location):
@@ -50,8 +53,10 @@ class OnnxRuntime:
             return ort.InferenceSession(graph, sess_options=options, providers=["CPUExecutionProvider"])
         except EngineError:
             raise
+        except MemoryError:
+            raise
         except Exception:
-            raise EngineError("The local ONNX runtime could not open this graph.") from None
+            raise EngineError("The local ONNX runtime could not open this graph.", "invalid_model") from None
 
 
 class LogitAdapter:
@@ -93,7 +98,7 @@ class LogitAdapter:
                 or (isinstance(output.shape[-1], int) and output.shape[-1] != len(self.labels))):
             raise EngineError("ONNX logits do not match this adapter task and label map.")
 
-    def predict(self, encoding):
+    def predict(self, encoding, observe=None):
         np = self.np
         values = {"input_ids": encoding.ids, "attention_mask": encoding.attention_mask,
                   "token_type_ids": encoding.type_ids}
@@ -103,6 +108,8 @@ class LogitAdapter:
             feed = {name: np.asarray([values[key]], dtype=self.dtypes[key])
                     for key, name in self.spec["inputs"].items()}
             logits, = self.session.run([self.spec["output"]], feed)
+        except MemoryError:
+            raise
         except Exception:
             raise EngineError("A local ONNX model failed during inference.") from None
         expected = ((1, len(encoding.ids), len(self.labels)) if self.spec["capability"] == Capability.DETECT
@@ -111,7 +118,10 @@ class LogitAdapter:
             raise EngineError("The model returned invalid ONNX logits.")
         scores = np.exp(logits[0].astype(np.float64) - logits[0].max(axis=-1, keepdims=True))
         scores /= scores.sum(axis=-1, keepdims=True)
-        return scores.argmax(axis=-1), scores.max(axis=-1)
+        labels, confidence = scores.argmax(axis=-1), scores.max(axis=-1)
+        if observe is not None:
+            observe(labels, confidence, scores)
+        return labels, confidence
 
 
 class TokenAdapter(LogitAdapter):
@@ -126,18 +136,125 @@ class TokenAdapter(LogitAdapter):
             raise EngineError("The tokenizer did not produce usable offsets.")
         self.predict(probe)
 
-    def detect(self, request):
+    def detect(self, request, decoding=None):
         if not request.text.strip():
             return []
-        encoded = self.tokenizer.encode(request.text)
+        if decoding and decoding.normalize_arabic and request.language == "ar":
+            model_text, source_map = arabic_source_view(request.text)
+        else:
+            model_text, source_map = request.text, None
+        request.checkpoint()
+        encoded = self.tokenizer.encode(model_text)
+        sequence = NativeSequence(self.np, self.native_labels or self.labels) if decoding else None
         spans = []
-        for window in (encoded, *encoded.overflowing):
-            labels, scores = request.infer(self.predict, window)
-            for candidate in self._decode(request, window, labels, scores):
+        trace = ACTIVE.get()
+        for index, window in enumerate((encoded, *encoded.overflowing)):
+            offsets = window.offsets
+            if source_map is not None:
+                if any(not 0 <= a <= b <= len(source_map) for a, b in offsets):
+                    raise EngineError("The tokenizer returned invalid normalized-text offsets.")
+                offsets = [(source_map[a][0], source_map[b - 1][1]) if a < b else (0, 0)
+                           for a, b in offsets]
+            if sequence is None and trace is None:
+                labels, confidence = request.infer(self.predict, window)
+                candidates = self._decode(request, window, labels, confidence)
+            else:
+                observed = []
+
+                def observe(labels, confidence, probabilities):
+                    if trace is not None:
+                        self._trace_window(trace, request, window, index, labels, confidence,
+                                           probabilities, offsets=offsets)
+                    if sequence is not None:
+                        observed.extend(self._decode_sequence(request, window, offsets,
+                                                              probabilities, sequence, decoding))
+
+                labels, confidence = request.infer(self.predict, window, observe)
+                candidates = observed if sequence is not None else self._decode(request, window, labels, confidence)
+            for candidate in candidates:
                 trimmed = trim_token_span(request.text, candidate)
+                if trace is not None:
+                    trace_spans("mapped_decoded", [candidate])
                 if trimmed is not None:
                     spans.append(trimmed)
+                elif trace is not None:
+                    trace.add("adapter_rejected", candidate["start"], candidate["end"],
+                              category=candidate["entity_type"], reason="trimmed_empty", window=index)
+        if trace is not None:
+            trace_spans("adapter_retained", spans)
         return spans
+
+    def _trace_window(self, trace, request, window, index, labels, confidence, distribution, *, offsets=None):
+        # Use native groups before mapping. Build the best non-O alternative
+        # without copying or retaining the probability matrix past this call.
+        native = [group_label(label, True) for label in (self.native_labels or self.labels)]
+        sensitive = [i for i, (_, group) in enumerate(native) if group != "O"]
+        best_alternative = distribution[:, sensitive].argmax(axis=-1) if sensitive else None
+        active = None
+
+        def emit_native(span):
+            start, end, group, label, score, reason = span
+            trace.add("native_decoded", start, end, category=self.labels[label].partition("-")[2] or None,
+                      native=label, score=score, reason=reason, window=index)
+
+        for pos, ((start, end), special, word, label, score) in enumerate(zip(
+                window.offsets if offsets is None else offsets, window.special_tokens_mask,
+                window.word_ids, labels, confidence, strict=True)):
+            label, score = int(label), float(score)
+            marker, group = native[label]
+            category = self.labels[label].partition("-")[2] or None
+            alternative = sensitive[best_alternative[pos]] if best_alternative is not None else None
+            invalid = not 0 <= start < end <= len(request.text)
+            reason = ("special" if special else "empty" if start == end else "invalid_offset" if invalid
+                      else "native_O" if group == "O" else "ignored_mapping" if category is None
+                      else "disabled_category" if category not in request.entities
+                      else "below_threshold" if score < self.spec["min_confidence"] else "accepted")
+            trace.add("token", start, end, category=category, native=label, score=score, reason=reason,
+                      position=pos, word=word, window=index, alternative=alternative,
+                      alternative_score=float(distribution[pos, alternative]) if alternative is not None else None,
+                      alternative_category=self.labels[alternative].partition("-")[2] or None
+                      if alternative is not None else None)
+            if special or invalid or group == "O":
+                if active:
+                    emit_native(active)
+                    active = None
+                continue
+            if (active and marker in {"I", "L"} and active[2] == group
+                    and (start <= active[1] or request.text[active[1]:start].isspace())):
+                active = (active[0], max(active[1], end), group, active[3], min(score, active[4]), active[5])
+            else:
+                if active:
+                    emit_native(active)
+                orphan = marker in {"I", "L"} and (self.native_labels or self.labels)[label].upper().startswith(
+                    ("I-", "L-", "E-", "I_", "L_", "E_"))
+                active = (start, end, group, label, score, "orphan_start" if orphan else None)
+            if marker in {"L", "U"}:
+                emit_native(active)
+                active = None
+        if active:
+            emit_native(active)
+
+    def _decode_sequence(self, request, window, offsets, probabilities, sequence, options):
+        indices = [i for i, ((start, end), special) in
+                   enumerate(zip(offsets, window.special_tokens_mask, strict=True))
+                   if not special and start != end]
+        if not indices:
+            return
+        positions = [offsets[i] for i in indices]
+        if any(not 0 <= start < end <= len(request.text) for start, end in positions):
+            raise EngineError("The tokenizer returned invalid original-text offsets.")
+        probabilities = probabilities[indices]
+        labels = sequence.select(probabilities, options)
+        confidence = probabilities[self.np.arange(len(indices)), labels]
+        for region in sequence_spans(request.text, positions, labels, confidence, sequence.tags):
+            start, _, label, _ = region[0]
+            _, _, category = self.labels[label].partition("-")
+            score = min(token[3] for token in region)
+            if category in request.entities and score >= options.min_confidence:
+                item = span(request.text, start, max(token[1] for token in region), category, score)
+                if self.native_labels:
+                    item["native_labels"] = list(dict.fromkeys(self.native_labels[token[2]] for token in region))
+                yield item
 
     def _decode(self, request, window, labels, scores):
         active = None
@@ -229,8 +346,8 @@ FACTORIES = {"onnx-token-v1": TokenAdapter, "onnx-context-v1": ContextAdapter}
 class LoadedModel:
     adapters: dict
 
-    def detect(self, request):
-        return self.adapters[Capability.DETECT].detect(request)
+    def detect(self, request, decoding=None):
+        return self.adapters[Capability.DETECT].detect(request, decoding)
 
     def classify(self, request, regions):
         return self.adapters[Capability.CLASSIFY].classify(request, regions)
@@ -275,11 +392,22 @@ class ModelSessions:
     @staticmethod
     def read_verified(store, model, name):
         entry = model["files"][name]
+        directory = store.models / model["id"]
         try:
-            with (store.models / model["id"] / name).open("rb") as stream:
+            if directory.is_symlink():
+                raise EngineError("An installed model directory is unsafe.", "invalid_model")
+            with open_local(directory, name) as stream:
                 data = stream.read(entry["size"] + 1)
+        except EngineError as error:
+            if error.code == "invalid_model" or (directory / name).exists():
+                raise EngineError("An installed model file is unsafe. Repair or reinstall the model.",
+                                  "invalid_model") from None
+            raise EngineError("An installed model file is missing. Repair or reinstall the model.",
+                              "model_unavailable") from None
         except OSError:
-            raise EngineError("An installed model file is missing. Repair or reinstall the model.") from None
+            raise EngineError("An installed model file is missing. Repair or reinstall the model.",
+                              "model_unavailable") from None
         if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
-            raise EngineError("An installed model file has changed. Repair or reinstall the model.")
+            raise EngineError("An installed model file has changed. Repair or reinstall the model.",
+                              "invalid_model")
         return data

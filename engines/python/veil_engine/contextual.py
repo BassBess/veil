@@ -97,7 +97,8 @@ class ContextualCandidates:
             words = list(WORD.finditer(value))
             if words and words[0].start() == 0 and words[-1].end() == len(value) and len(words) <= 8:
                 add(start, start + len(value), code, "field")
-        for index, span in enumerate(request.observations):
+        observations = sorted(request.observations, key=lambda span: (span["start"], span["end"], span["entity_type"]))
+        for index, span in enumerate(observations):
             if index % 128 == 0:
                 request.checkpoint()
             if span["entity_type"] not in COMPLETABLE or not span.get("provenance"):

@@ -90,6 +90,10 @@ METHODS = {
 class EngineError(ValueError):
     """A controlled message suitable for display without document content."""
 
+    def __init__(self, message, code="failed"):
+        super().__init__(message)
+        self.code = code
+
 
 @dataclass(frozen=True)
 class Step:
@@ -146,22 +150,22 @@ class Registry:
 
 class ExactFusion:
     def fuse(self, spans):
-        unique = {}
+        groups = {}
         for item in spans:
             key = (item["entity_type"], item["start"], item["end"])
-            previous = unique.get(key)
-            if previous is None:
-                unique[key] = item
-                continue
-            support = sorted(set(previous.get("provenance", ())) | set(item.get("provenance", ())))
-            strongest = max((previous, item), key=signal_priority)
-            if support:
-                labels = sorted(set(previous.get("native_labels", ())) | set(item.get("native_labels", ())))
+            groups.setdefault(key, []).append(item)
+        result = []
+        for key in sorted(groups, key=lambda key: (key[1], key[2], key[0])):
+            group = groups[key]
+            strongest = max(group, key=lambda item: (signal_priority(item), tuple(item.get("provenance", ()))))
+            support = sorted({model for item in group for model in item.get("provenance", ())})
+            if len(group) > 1 and support:
+                labels = sorted({label for item in group for label in item.get("native_labels", ())})
                 strongest = {**strongest, "provenance": support}
                 if labels:
                     strongest["native_labels"] = labels
-            unique[key] = strongest
-        return list(unique.values())
+            result.append(strongest)
+        return result
 
 
 EVIDENCE_PRIORITY = {"field": 4, "validated": 5, "context": 3,
@@ -184,7 +188,7 @@ class VeilRanking:
         ranked = sorted(spans, key=lambda item: (
             signal_priority(item)[:-1],
             item["entity_type"] in {"STREET_ADDRESS", "POSTAL_CODE", "INDIRECT_IDENTIFIER"},
-            signal_priority(item)[-1], item["end"] - item["start"],
+            signal_priority(item)[-1], item["end"] - item["start"], -item["start"], item["entity_type"],
         ), reverse=True)
         return rank_exact_conflicts(ranked)
 
@@ -192,7 +196,7 @@ class VeilRanking:
 class ConfidenceRanking:
     def rank(self, spans):
         ranked = sorted(spans, key=lambda item: (
-            signal_priority(item), item["end"] - item["start"],
+            signal_priority(item), item["end"] - item["start"], -item["start"], item["entity_type"],
         ), reverse=True)
         return rank_exact_conflicts(ranked)
 
@@ -293,7 +297,11 @@ def algorithms():
     from veil_engine.contextual import ContextualCandidates, ContextualLinear
     from veil_engine.learned_fusion import LearnedFusion
     from veil_engine.reconciliation import TaxonomyFusion
+    from veil_engine.traditional_ner import TRADITIONAL_NER, TraditionalNER
 
+    registry.register(TRADITIONAL_NER, "Traditional entity recognition", TraditionalNER(), Capability.DETECT,
+                      languages=("en", "fr", "es", "ar"),
+                      description="Uses installed spaCy or Stanza models for people, places, and organizations.")
     registry.register("exact-span", "Exact span fusion", ExactFusion(), Capability.FUSE)
     registry.register("taxonomy-aware", "Taxonomy-aware fusion", TaxonomyFusion(), Capability.FUSE,
                       description="Uses compatible categories at the same verified source range to resolve disagreements.")

@@ -1,13 +1,18 @@
 """Versioned detection recipes. The shared core always runs outside user steps."""
 import json
+from dataclasses import asdict
 from uuid import uuid4
 
 from veil_engine.catalog import LANGUAGES
 from veil_engine.components import Capability, EngineError, Step
 from veil_engine.controller import Budget
+from veil_engine.default_recipe import recommended_profile
 from veil_engine.labels import group_label, is_custom
 from veil_engine.model_specs import bounded_string
+from veil_engine.model_library import library_entries
 from veil_engine.model_store import canonical
+from veil_engine.token_decoding import TokenDecoding, native_tag
+from veil_engine.traditional_ner import TRADITIONAL_NER
 
 ORDER = (Capability.DETECT, Capability.GENERATE, Capability.CLASSIFY, Capability.FUSE, Capability.RANK)
 DEFAULT_STEPS = (Step("exact-span", Capability.FUSE), Step("veil-ranking", Capability.RANK))
@@ -41,7 +46,7 @@ def custom_categories(profile, store):
 
 def validate_profile(document, store, registry):
     fields = {"name", "schema", "policy", "budget", "legacy_nlp", "languages", "steps"}
-    if (not isinstance(document, dict) or set(document) != fields or type(document["schema"]) is not int
+    if (not isinstance(document, dict) or set(document) - {"recipe"} != fields or type(document["schema"]) is not int
             or document["schema"] != 1 or document["policy"] != "static"):
         raise EngineError("Use a schema 1 Veil profile with the static execution policy.")
     name = bounded_string(document["name"], "profile name", 80)
@@ -54,10 +59,10 @@ def validate_profile(document, store, registry):
         raise EngineError("Choose whether to use the legacy language models.")
     if not isinstance(document["steps"], list) or not 2 <= len(document["steps"]) <= 32:
         raise EngineError("A profile needs 2–32 steps.")
-    steps, stages = set(), []
+    steps, stages, normalized = set(), [], []
     for raw in document["steps"]:
         if (not isinstance(raw, dict) or not {"component", "capability"} <= set(raw)
-                or set(raw) - {"component", "capability", "max_candidates"}
+                or set(raw) - {"component", "capability", "max_candidates", "decoder"}
                 or not isinstance(raw["component"], str) or not isinstance(raw["capability"], str)
                 or raw["capability"] not in ORDER):
             raise EngineError("The profile has an invalid step or unsupported task.")
@@ -78,11 +83,24 @@ def validate_profile(document, store, registry):
                 raise EngineError("A selected model has no supported adapter for the requested task.")
             if not set(languages).issubset(specs[0]["languages"]):
                 raise EngineError("A selected model does not support every profile language.")
+            if "decoder" in raw:
+                spec = specs[0]
+                native = next((candidate["labels"] for candidate in model.get("adapter_candidates", ())
+                               if candidate.get("adapter") == spec["adapter"]), spec["labels"])
+                if (spec["adapter"] != "onnx-token-v1"
+                        or not any(native_tag(label)[0] == "O" for label in native)):
+                    raise EngineError("The selected model does not support token decoding options.")
+                raw = {**raw, "decoder": asdict(TokenDecoding.parse(raw["decoder"]))}
         else:
+            if "decoder" in raw:
+                raise EngineError("Token decoding options require a local token model.")
+            if step.component == TRADITIONAL_NER and document["legacy_nlp"]:
+                raise EngineError("Choose either traditional entity recognition or the full legacy pipeline.")
             registry.resolve(step)
             supported = registry.components[step.component].languages
             if supported and not set(languages).issubset(supported):
                 raise EngineError("A selected algorithm does not support every profile language.")
+        normalized.append(raw)
     if (stages != sorted(stages, key=ORDER.index) or stages.count(Capability.FUSE) != 1
             or stages.count(Capability.RANK) != 1):
         raise EngineError("Order steps as detection, candidate generation, classification, fusion, and ranking.")
@@ -91,7 +109,13 @@ def validate_profile(document, store, registry):
     if (Step("contextual-linear", Capability.CLASSIFY) in steps
             and Step("contextual-regions", Capability.GENERATE) not in steps):
         raise EngineError("The contextual classifier requires Context and boundary candidates.")
-    return {**document, "name": name, "budget": vars(Budget.parse(document["budget"]))}
+    validated = {**document, "name": name, "budget": vars(Budget.parse(document["budget"])), "steps": normalized}
+    if "recipe" in validated:
+        expected, _ = recommended_profile(list(library_entries(store.installed())), DEFAULT_STEPS)
+        if validated != expected:
+            raise EngineError("Install the matching verified models to use this recommended recipe. "
+                              "Save changes as a custom profile.")
+    return validated
 
 
 class Profiles:
@@ -124,7 +148,7 @@ class Profiles:
             component = self.registry.components.get(step.component)
             if component and component.ensure_available is not None:
                 component.ensure_available()
-        if document["legacy_nlp"]:
+        if document["legacy_nlp"] or any(step.component == TRADITIONAL_NER for step in steps_from(document)):
             from veil_engine.languages import ModelUnavailable, require_legacy_language
             try:
                 for language in document["languages"]:

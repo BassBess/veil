@@ -15,8 +15,13 @@ from veil_engine.model_configuration import approved_targets
 from veil_engine.model_specs import HASH, adapter_metadata, artifact_path
 
 MAX_FILE = 512 * 1024**2
+MAX_ONNX_FILE = 768 * 1024**2
 MAX_BUNDLE = 1024**3
 BLOCK_SIZE = 1024**2
+
+
+def artifact_size_limit(name, *, packaged=False):
+    return MAX_ONNX_FILE if packaged and name.endswith(".onnx") else MAX_FILE
 
 
 def canonical(value):

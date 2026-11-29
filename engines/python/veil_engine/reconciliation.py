@@ -5,13 +5,17 @@ from unicodedata import category as unicode_category, normalize as unicode_norma
 
 from veil_engine.catalog import PARENTS
 from veil_engine.components import EVIDENCE_PRIORITY, ExactFusion, signal_priority
+from veil_engine.document_references import REFERENCE_SOURCE
 from veil_engine.phones import has_phone_boundary, phone_shape
-from veil_engine.structured import Exclusions, agrees_with_structure, normalize
+from veil_engine.structured import OBFUSCATED_EMAIL_SOURCE, Exclusions, agrees_with_structure, normalize
 
 NAME_PARTS = frozenset({"GIVEN_NAME", "FAMILY_NAME"})
 ADDRESS_PARTS = frozenset({"STREET_NAME", "BUILDING_NUMBER", "SECONDARY_ADDRESS"})
+ADDRESS_CATEGORIES = ADDRESS_PARTS | {"STREET_ADDRESS", "POSTAL_CODE"}
 HORIZONTAL = " \t\u00a0\u202f\u2007"
 NAME_TOKEN = re.compile(r"[^\W\d_](?:[^\W\d_]|[\u0300-\u036f\u064b-\u065f\u0670]|[-'’](?=[^\W\d_]))*")
+ACRONYM_INTRO = re.compile(r"[ \t]{0,4}\([ \t]{0,2}([A-Z]{3,8})[ \t]{0,2}\)")
+ACRONYM = re.compile(r"(?<![\w-])[A-Z]{3,8}(?![\w-])")
 
 
 def evidence(item):
@@ -164,7 +168,35 @@ def reconcile(text, spans, enabled):
     candidates = ExactFusion().fuse(candidates)
     candidates = merge_names(text, candidates, enabled)
     shared_bounds(candidates)
+    if "ORGANIZATION" in enabled:
+        candidates = complete_organization_acronyms(text, candidates)
     return complete_repeated_names(text, candidates) if "PERSON" in enabled else candidates
+
+
+def complete_organization_acronyms(text, candidates):
+    definitions = {}
+    for item in candidates:
+        if item["entity_type"] != "ORGANIZATION" or len(item.get("provenance", ())) < 2:
+            continue
+        end = item["end"]
+        declared = ACRONYM_INTRO.match(text, end)
+        if declared and len(item["text"]) <= 128:
+            initials = "".join(word[0].upper() for word in NAME_TOKEN.findall(item["text"]))
+            if initials == declared[1]:
+                name = unicode_normalize("NFC", item["text"]).casefold()
+                expansions = definitions.setdefault(declared[1], {})
+                expansions[name] = min(expansions.get(name, declared.start(1)), declared.start(1))
+    if not definitions:
+        return candidates
+    occupied = Exclusions((item["start"], item["end"]) for item in candidates)
+    appended = []
+    for hit in ACRONYM.finditer(text):
+        known = definitions.get(hit[0], {})
+        item = {"start": hit.start(), "end": hit.end()}
+        if len(known) == 1 and hit.start() >= next(iter(known.values())) and not occupied.overlaps(item):
+            appended.append({**item, "entity_type": "ORGANIZATION", "text": hit[0], "confidence": .75,
+                             "source": "document acronym", "evidence": "context"})
+    return [*candidates, *appended]
 
 
 def complete_repeated_names(text, candidates):
@@ -225,7 +257,7 @@ def complete_repeated_names(text, candidates):
     return [*candidates, *additions]
 
 
-def respect_anchors(candidates, anchors, extra_phone_ranges=(), normalized="", technical=None):
+def respect_anchors(candidates, anchors, extra_phone_ranges=(), normalized="", technical=None, memory_values=None):
     by_type = {}
     for anchor in anchors:
         by_type.setdefault(anchor["entity_type"], []).append((anchor["start"], anchor["end"]))
@@ -239,11 +271,17 @@ def respect_anchors(candidates, anchors, extra_phone_ranges=(), normalized="", t
         if anchor.get("evidence") == "field":
             fields.setdefault(anchor["entity_type"], []).append((anchor["start"], anchor["end"]))
     field_indexes = {code: Exclusions(ranges) for code, ranges in fields.items()}
+    references = Exclusions((item["start"], item["end"]) for item in anchors
+                            if item.get("source") == REFERENCE_SOURCE)
+    obfuscated = Exclusions((item["start"], item["end"]) for item in anchors
+                            if item.get("source") == OBFUSCATED_EMAIL_SOURCE)
 
     def accepted(item):
         code = item["entity_type"]
         if item.get("evidence") == "field" or item.get("source") == "custom phrase":
             return True
+        if code == "EMAIL_ADDRESS" and item.get("source") != OBFUSCATED_EMAIL_SOURCE and obfuscated.contains(item):
+            return False
         if technical is not None and technical.contains(item):
             return False
         if code == "NATIONAL_ID" and (numeric_exclusions.contains(item)
@@ -258,6 +296,10 @@ def respect_anchors(candidates, anchors, extra_phone_ranges=(), normalized="", t
                 return False
         if item.get("evidence") == "validated":
             return True
+        if memory_values is not None and code in ADDRESS_CATEGORIES and memory_values.contains(item):
+            return False
+        if references.contains(item):
+            return False
         return (all(field == code or field == compatible_parent(code) or compatible_parent(field) == code
                     or (field == "DATE_OF_BIRTH" and code == "DATE_TIME")
                     or not index.contains(item) for field, index in field_indexes.items())

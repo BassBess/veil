@@ -12,7 +12,7 @@ from veil_engine.catalog import LANGUAGES
 from veil_engine.components import EngineError
 from veil_engine.model_specs import (MANIFEST, MAX_JSON, MODEL_SUFFIXES, adapter_metadata, adapter_spec,
                                      artifact_path, bounded_string, package_spec, tokenizer_files)
-from veil_engine.model_store import BLOCK_SIZE, MAX_BUNDLE, MAX_FILE
+from veil_engine.model_store import BLOCK_SIZE, MAX_BUNDLE, artifact_size_limit
 
 TOKENIZER_LIMITS = {"BPE": 64 * 1024**2, "Unigram": 64 * 1024**2,
                     "WordPiece": 32 * 1024**2, "WordLevel": 32 * 1024**2}
@@ -110,12 +110,14 @@ def raw_metadata(name, version, license_name, directory, files, model_name, lang
 
 
 def copy_artifacts(directory, paths, opener, checkpoint, progress, expected_hashes=None, sizes=None,
-                   *, tokenizers=()):
+                   *, tokenizers=(), packaged=False):
     total_bytes = 0
     files = {}
     if not 1 <= len(paths) <= 32 or len({name.casefold() for name in paths}) != len(paths):
         raise EngineError("Choose 1–32 distinct model files.")
     reported_total = sum(sizes[name] for name in paths) if sizes and all(sizes.get(name) is not None for name in paths) else None
+    if reported_total is not None and reported_total > MAX_BUNDLE:
+        raise EngineError("The model exceeds the installation size limit.")
     for name in paths:
         artifact_path(name)
         checkpoint()
@@ -125,7 +127,7 @@ def copy_artifacts(directory, paths, opener, checkpoint, progress, expected_hash
         elif name.endswith(".json"):
             limit, limit_error = MAX_JSON, "Model JSON metadata exceeds the size limit."
         else:
-            limit, limit_error = MAX_FILE, "A model file exceeds the installation size limit."
+            limit, limit_error = artifact_size_limit(name, packaged=packaged), "A model file exceeds the installation size limit."
         expected_size = sizes.get(name) if sizes else None
         if expected_size is not None:
             if expected_size <= 0:
@@ -183,7 +185,7 @@ def install_local(store, path):
                         name = artifact_path(entry.filename)
                         mode = stat.S_IFMT(entry.external_attr >> 16)
                         if (name.casefold() in seen or mode not in (0, stat.S_IFREG)
-                                or entry.flag_bits & 1 or not 0 < entry.file_size <= MAX_FILE):
+                                or entry.flag_bits & 1 or not 0 < entry.file_size <= artifact_size_limit(name, packaged=True)):
                             raise EngineError("The Veil model archive contains an unsafe or duplicate entry.")
                         seen[name.casefold()] = entry
                     if MANIFEST not in archive.namelist():
@@ -194,7 +196,7 @@ def install_local(store, path):
                         raise EngineError("Veil package contents must match the manifest.")
                     files = copy_artifacts(directory, hashes, archive.open, checkpoint, progress,
                                            hashes, {entry.filename: entry.file_size for entry in entries},
-                                           tokenizers=tokenizer_files(metadata))
+                                           tokenizers=tokenizer_files(metadata), packaged=True)
             else:
                 root = path if path.is_dir() else path.parent
                 descriptor = path.name == MANIFEST and path.is_file() or path.is_dir() and (root / MANIFEST).exists()
@@ -202,7 +204,8 @@ def install_local(store, path):
                     with open_local(root, MANIFEST) as stream:
                         metadata, hashes = package_spec(read_json(stream))
                     files = copy_artifacts(directory, hashes, lambda name: open_local(root, name),
-                                           checkpoint, progress, hashes, tokenizers=tokenizer_files(metadata))
+                                           checkpoint, progress, hashes, tokenizers=tokenizer_files(metadata),
+                                           packaged=True)
                 else:
                     if path.is_dir():
                         weights = sorted(filter(lambda name: (root / name).is_file(),

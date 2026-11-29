@@ -40,6 +40,10 @@ function mock() {
       return {
         models: [{ id: "fixture", name: "Fictional model", size: 10, version: "1",
           configurable: true, adapters: [], files: {} }],
+        profile_template: { name: "", schema: 1, policy: "static", legacy_nlp: false,
+          languages: ["en"], budget: { max_latency_ms: 1750, max_memory_mb: 0, max_invocations: 50 }, steps: [] },
+        recommended_profile: { name: "Veil Default", id: "veil.default", version: 1, saved_id: null,
+          models: [{ id: "fixture", name: "Verified variant", size: 500, installed_id: null }] },
         profiles: [], active_profile: null, custom_categories: ["CUSTOM_CASE_TAG"], algorithms: [], last_run: null,
       };
     }
@@ -116,6 +120,8 @@ try {
   await command("input.performActions", { context, actions: [{ type:"key", id:"keyboard",
     actions:[{type:"keyDown",value:"\uE014"},{type:"keyUp",value:"\uE014"}]}] });
   await until("document.activeElement.id === 'settings-tab-inference' && visible(document.querySelector('#inference-panel-profiles'))");
+  assert.ok(await evaluate("document.querySelector('#inference-panel-profiles').textContent.includes('Install the missing variants')"));
+  assert.ok(await evaluate("!window.veilTest.calls.some(call => call[0] === 'start_model_download')"));
   await evaluate(`findButton('#inference-panel-profiles button','Create profile').click()`);
   await until(`!!document.querySelector('#inference-panel-profiles input[maxlength="80"]')`);
   await evaluate(`setValue('#inference-panel-profiles input[maxlength="80"]','Draft stays')`);

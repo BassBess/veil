@@ -4,13 +4,15 @@ from pathlib import Path
 import sys
 
 from veil_engine.components import EngineError, algorithms
+from veil_engine.default_recipe import NAME, RECIPE, profile_template, recommended_profile
 from veil_engine.entity_taxonomy import CATEGORIES
 from veil_engine.model_configuration import (can_reset_mapping, candidates_for, configure,
                                               describe_configuration, preview_mapping_reset, reset_mapping)
 from veil_engine.model_import import install_local, read_json
+from veil_engine.model_library import library_entries
 from veil_engine.model_store import Store
 from veil_engine.pipeline import CORE, CORE_NAME, run_detection
-from veil_engine.profiles import Profiles, custom_categories
+from veil_engine.profiles import DEFAULT_STEPS, Profiles, custom_categories
 from veil_engine.runtime import ModelSessions
 
 MAX_REQUEST = 5_000_000
@@ -45,21 +47,34 @@ class Engine:
                     visible = {key: value for key, value in model.items() if key != "adapter_candidates"}
                     models.append({**visible, "loaded": self.sessions.is_loaded(model),
                                    "configurable": any("labels" in spec for spec in candidates_for(model))})
-                return {"models": models, "profiles": self.profiles.listing(), "active_profile": active,
+                catalog = list(library_entries(models))
+                profiles = self.profiles.listing()
+                recommended, required = recommended_profile(catalog, DEFAULT_STEPS)
+                saved = next((doc["id"] for doc in profiles
+                              if {k: v for k, v in doc.items() if k != "id"} == recommended), None)
+                return {"models": models, "catalog": catalog,
+                        "profile_template": profile_template(DEFAULT_STEPS),
+                        "recommended_profile": {**RECIPE, "name": NAME, "saved_id": saved, "models": required},
+                        "profiles": profiles, "active_profile": active,
                         "custom_categories": sorted(custom_categories(profile, self.store)),
                         "algorithms": [core, *(item.describe() for item in self.registry.components.values())],
                         "last_run": self.last_run}
             case "detect":
                 profile_id = self.profiles.active_id()
                 metrics = []
-                self.last_run = {"profile_id": profile_id, "complete": False, "metrics": metrics}
-                profile = self.profiles.validate(self.profiles.get(profile_id)) if profile_id else None
-                cancel = Path(request["cancel_path"]).exists if request.get("cancel_path") else lambda: False
-                result = run_detection(request["text"], request.get("entities"), request.get("language", "en"),
-                                       request.get("rules"), request.get("options"),
-                                       profile=profile, store=self.store, sessions=self.sessions,
-                                       metrics=metrics, cancelled=cancel, registry=self.registry)
-                self.last_run["complete"] = True
+                self.last_run = {"profile_id": profile_id, "complete": False, "status": "running",
+                                 "metrics": metrics}
+                try:
+                    profile = self.profiles.validate(self.profiles.get(profile_id)) if profile_id else None
+                    cancel = Path(request["cancel_path"]).exists if request.get("cancel_path") else lambda: False
+                    result = run_detection(request["text"], request.get("entities"), request.get("language", "en"),
+                                           request.get("rules"), request.get("options"),
+                                           profile=profile, store=self.store, sessions=self.sessions,
+                                           metrics=metrics, cancelled=cancel, registry=self.registry)
+                except EngineError as error:
+                    self.last_run["status"] = error.code
+                    raise
+                self.last_run.update(complete=True, status="complete")
                 return result
             case "model_import":
                 return install_local(self.store, request["path"])
@@ -92,6 +107,13 @@ class Engine:
                         self.sessions.unload(model_id)
             case "profile_save":
                 return self.profiles.save(request["profile"], request.get("id"))
+            case "profile_save_recommended":
+                profile, _ = recommended_profile(list(library_entries(self.store.installed())), DEFAULT_STEPS)
+                if profile is None:
+                    raise EngineError("Install the verified models listed for Veil Default first.", "model_unavailable")
+                existing = next((doc for doc in self.profiles.listing()
+                                 if {k: v for k, v in doc.items() if k != "id"} == profile), None)
+                return existing if existing is not None else self.profiles.save(profile)
             case "profile_activate":
                 return self.profiles.activate(request["id"])
             case "profile_delete":
@@ -147,7 +169,7 @@ def serve(root):
         try:
             respond({"result": engine.dispatch(request)})
         except EngineError as error:
-            respond({"error": str(error)})
+            respond({"error": str(error), "code": error.code})
         except Exception:
             respond({"error": "The local engine could not complete the requested action."})
         finally:

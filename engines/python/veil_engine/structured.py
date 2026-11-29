@@ -8,9 +8,12 @@ import unicodedata
 
 from veil_engine.catalog import PARENTS
 
+OBFUSCATED_EMAIL_SOURCE = "obfuscated email"
+
 PUNCTUATION = str.maketrans({
     "＠": "@", "．": ".", "。": ".", "：": ":", "＝": "=", "／": "/", "＋": "+",
     "（": "(", "）": ")", "－": "-", "‐": "-", "‑": "-", "–": "-", "−": "-",
+    "［": "[", "］": "]",
     " ": " ", " ": " ", " ": " ",
 })
 
@@ -45,9 +48,24 @@ ARITHMETIC = re.compile(
     r"(?:[ \t]*(?:[+=×÷*/]|[ \t]-)[ \t]*[0-9]{1,16}(?:\.[0-9]{1,8})?){1,6}"
     r"(?!\w|\.[0-9])",
 )
+MEMORY_VALUE = re.compile(
+    r"(?<![\w.])[0-9]{1,12}(?:[.,][0-9]{1,6})?[ \t]{0,4}"
+    r"(?:[KMGT]iB|كيبيبايت|ميبيبايت|جيبيبايت|تيبيبايت)(?!\w)", re.I,
+)
 EMAIL = re.compile(
     r"(?<![\w.!#\x24%&'*+/=?^_\x60{|}~@-])[\w!#\x24%&'*+/=?^_\x60{|}~.-]{1,64}"
     r"@[^\W_](?:[^\W_]|[.-]){1,251}[^\W_](?![\w@-]|\.[\w.-])")
+EMAIL_SPACE = r"[ \t]{0,8}"
+EMAIL_AT = rf"(?:\[{EMAIL_SPACE}at{EMAIL_SPACE}\]|\({EMAIL_SPACE}at{EMAIL_SPACE}\))"
+EMAIL_DOT = rf"{EMAIL_SPACE}(?:\[{EMAIL_SPACE}dot{EMAIL_SPACE}\]|\({EMAIL_SPACE}dot{EMAIL_SPACE}\)){EMAIL_SPACE}"
+DOMAIN_LABEL = r"[^\W_](?:(?:[^\W_]|-){0,61}[^\W_])?"
+OBFUSCATED_EMAIL = re.compile(
+    rf"(?<![\w.!#\x24%&'*+/=?^_\x60{{|}}~@-])(?P<local>[\w!#\x24%&'*+/=?^_\x60{{|}}~.-]{{1,64}})"
+    rf"(?:(?P<explicit_at>{EMAIL_SPACE}{EMAIL_AT}{EMAIL_SPACE})|@)"
+    rf"(?P<host>{DOMAIN_LABEL}(?:(?:\.|{EMAIL_DOT}){DOMAIN_LABEL}){{1,6}})"
+    rf"(?![\w@-]|{EMAIL_DOT}|[./][\w./])", re.I,
+)
+OBFUSCATED_DOT = re.compile(EMAIL_DOT, re.I)
 URL = re.compile(r'(?<![\w@])(?:https?://|www\.)[^\s<>"“”]{1,2048}(?![^\s<>"“”])', re.I)
 FIELD_LABELS = {
     "DATE_OF_BIRTH": r"dob|date[ \t]+of[ \t]+birth|date[ \t]+de[ \t]+naissance|fecha[ \t]+de[ \t]+nacimiento|تاريخ[ \t]+الميلاد",
@@ -211,9 +229,9 @@ def scan(text, normalized, email_valid):
     """Return positively identified spans and numeric shapes to exclude from phones."""
     spans, phone_exclusions = [], []
 
-    def add(code, start, end, evidence="validated"):
+    def add(code, start, end, evidence="validated", source="structured rule"):
         spans.append({"entity_type": code, "start": start, "end": end, "text": text[start:end],
-                      "source": "structured rule", "confidence": .99, "evidence": evidence})
+                      "source": source, "confidence": .99, "evidence": evidence})
 
     last_value_end = 0
     for match in FIELD.finditer(normalized):
@@ -284,7 +302,25 @@ def scan(text, normalized, email_valid):
     for match in ISO_DATE.finditer(normalized):
         if not impossible_date(match[0]):
             add("DATE_TIME", *match.span())
+    obfuscated = []
+    if "[" in normalized or "(" in normalized:
+        for match in OBFUSCATED_EMAIL.finditer(normalized):
+            local, raw_host = match["local"], match["host"]
+            host = OBFUSCATED_DOT.sub(".", raw_host)
+            if (not match["explicit_at"] and host == raw_host
+                    or local.startswith(".") or local.endswith(".") or ".." in local
+                    or len(host) > 253):
+                continue
+            start, end = match.span()
+            if fields is not None and fields.overlaps({"start": start, "end": end}):
+                continue
+            if host.lower().endswith(".invalid") or email_valid(local + "@" + host):
+                obfuscated.append((start, end))
+                add("EMAIL_ADDRESS", start, end, source=OBFUSCATED_EMAIL_SOURCE)
+    obfuscated_ranges = Exclusions(obfuscated)
     for match in EMAIL.finditer(normalized):
+        if obfuscated and obfuscated_ranges.overlaps({"start": match.start(), "end": match.end()}):
+            continue
         local, host = match[0].rsplit("@", 1)
         if (local.startswith(".") or local.endswith(".") or ".." in local
                 or any(not part or part.startswith("-") or part.endswith("-") for part in host.split("."))):
@@ -314,12 +350,13 @@ def scan(text, normalized, email_valid):
 
 def non_identifier_ranges(normalized):
     """Identify numbers inside technical values, with punctuation left in the source."""
-    return Exclusions([
+    other = Exclusions([
         *(match.span(match.lastindex) for match in TECHNICAL_VALUES.finditer(normalized)),
         # A lone slash can be a date. A lone plus can precede an international phone.
         *(match.span() for match in ARITHMETIC.finditer(normalized)
           if "=" in match[0] or "×" in match[0] or "÷" in match[0]),
     ])
+    return other, Exclusions(match.span() for match in MEMORY_VALUE.finditer(normalized))
 
 
 class Exclusions:

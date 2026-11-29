@@ -64,16 +64,39 @@ impl Worker {
     }
 
     fn receive(&self, timeout: Duration) -> Result<Value, String> {
-        let frame = self
-            .frames
-            .recv_timeout(timeout)
-            .map_err(|error| match error {
-                mpsc::RecvTimeoutError::Timeout => "The local engine operation timed out",
-                mpsc::RecvTimeoutError::Disconnected => {
-                    "The local engine stopped or returned an oversized response"
+        self.receive_with_cancel(timeout, None)
+    }
+
+    fn receive_with_cancel(
+        &self,
+        timeout: Duration,
+        cancellation: Option<&Path>,
+    ) -> Result<Value, String> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if cancellation.is_some_and(Path::exists) {
+                return Err("Detection was cancelled.".into());
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err("The local engine operation timed out.".into());
+            }
+            let wait = if cancellation.is_some() {
+                remaining.min(Duration::from_millis(100))
+            } else {
+                remaining
+            };
+            match self.frames.recv_timeout(wait) {
+                Ok(frame) => {
+                    return serde_json::from_slice(&frame)
+                        .map_err(|_| "Invalid response from the local engine".into());
                 }
-            })?;
-        serde_json::from_slice(&frame).map_err(|_| "Invalid response from the local engine".into())
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err("The local engine stopped before it completed the request.".into());
+                }
+            }
+        }
     }
 }
 
@@ -111,6 +134,15 @@ fn payload(mut frame: Value) -> Result<Value, String> {
 
 impl EngineState {
     fn request(&self, root: &Path, request: Value) -> Result<Value, String> {
+        self.request_with_cancel(root, request, None)
+    }
+
+    fn request_with_cancel(
+        &self,
+        root: &Path,
+        request: Value,
+        cancellation: Option<&Path>,
+    ) -> Result<Value, String> {
         let mut entry = self
             .worker
             .lock()
@@ -121,7 +153,7 @@ impl EngineState {
         };
         let result = worker
             .send(&request)
-            .and_then(|_| worker.receive(ENGINE_TIMEOUT));
+            .and_then(|_| worker.receive_with_cancel(ENGINE_TIMEOUT, cancellation));
         if result.is_err() {
             *entry = None;
         }
@@ -151,10 +183,14 @@ impl EngineState {
             }
             *detection = Some(cancel_path.clone());
         }
-        let result = self.request(root, json!({
-            "action": "detect", "text": text, "entities": entities,
-            "rules": rules, "language": options.language, "options": options, "cancel_path": cancel_path,
-        }));
+        let result = self.request_with_cancel(
+            root,
+            json!({
+                "action": "detect", "text": text, "entities": entities,
+                "rules": rules, "language": options.language, "options": options, "cancel_path": cancel_path,
+            }),
+            Some(&cancel_path),
+        );
         let mut detection = self
             .detection
             .lock()
@@ -217,6 +253,7 @@ pub async fn engine_configuration(
             | "model_label_reset_preview"
             | "model_label_reset"
             | "profile_save"
+            | "profile_save_recommended"
             | "profile_activate"
             | "profile_delete"
     ) {

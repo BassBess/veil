@@ -110,9 +110,14 @@ class RegistryAndPipelineTests(unittest.TestCase):
             def detect(self, request):
                 return [span("wrong text", 0, 5, "PERSON", 1)]
 
+        class OutOfMemory:
+            def detect(self, request):
+                raise MemoryError
+
         for component, budget, cancelled, error in [
             (BadClassifier(), {}, False, "did not complete"),
             (BadOffsets(), {}, False, "invalid sensitivity span"),
+            (OutOfMemory(), {}, False, "ran out of memory"),
             (FictionalClassifier(), {"max_invocations": 1}, False, "invocation budget"),
             (FictionalClassifier(), {}, True, "cancelled"),
         ]:
@@ -128,6 +133,8 @@ class RegistryAndPipelineTests(unittest.TestCase):
                                   cancelled=lambda: cancelled)
                 self.assertTrue(any(item["failures"] for item in metrics))
                 self.assertNotIn(document, str(caught.exception) + json.dumps(metrics))
+                if isinstance(component, OutOfMemory):
+                    self.assertEqual(caught.exception.code, "out_of_memory")
 
     def test_shared_checksums_and_literal_rules_run_without_legacy_models(self):
         result = run_detection("🙂 عنوان: حي السرو؛ 4111 1111 1111 1111؛ كاتبة مجهولة",

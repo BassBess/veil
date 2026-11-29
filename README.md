@@ -58,6 +58,7 @@ Windows also needs Microsoft Edge WebView2 Runtime, which is normally already in
 ## Status
 
 Early development. The [Phase 3 report](docs/detection-intelligence-phase-3.md) records the detection changes and benchmark comparisons.
+The [Phase 4 integration report](docs/phase4-model-integration.md) covers Veil Default, verified model variants, and matched regression results.
 
 ## Model Library and Profiles
 

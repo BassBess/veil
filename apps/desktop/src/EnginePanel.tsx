@@ -3,7 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { categoryLabels } from "./taxonomy.ts";
 import { ModelLabelEditor, type LabelResetPreview, type ModelConfiguration } from "./ModelLabelEditor";
 
-type Step = { component: string; capability: string; max_candidates?: number };
+type Step = {
+  component: string;
+  capability: string;
+  max_candidates?: number;
+  decoder?: {
+    version: 1;
+    mode: "argmax" | "constrained";
+    min_confidence: number;
+    outside_bias: number;
+    normalize_arabic: boolean;
+  };
+};
 type Budget = { max_latency_ms: number; max_memory_mb: number; max_invocations: number };
 type Profile = {
   id?: string;
@@ -14,6 +25,7 @@ type Profile = {
   languages: string[];
   budget: Budget;
   steps: Step[];
+  recipe?: { id: string; version: number };
 };
 type Adapter = { adapter: string; capability: string | null; languages?: string[]; labels?: string[] };
 type Model = {
@@ -28,6 +40,16 @@ type Model = {
   adapters: Adapter[];
   files: Record<string, { size: number; sha256: string }>;
   source?: { repository: string; revision: string };
+};
+type CatalogModel = {
+  id: string;
+  name: string;
+  revision: string;
+  license: string;
+  size: number;
+  languages: string[];
+  source: string;
+  installed_id: string | null;
 };
 type Metric = {
   component: string;
@@ -54,8 +76,11 @@ export type EngineStatus = {
   custom_categories: string[];
   profiles: Profile[];
   models: Model[];
+  catalog?: CatalogModel[];
+  profile_template?: Profile;
+  recommended_profile?: { id: string; version: number; name: string; saved_id: string | null; models: CatalogModel[] };
   algorithms: Algorithm[];
-  last_run: { complete: boolean; metrics: Metric[] } | null;
+  last_run: { complete: boolean; status?: string; metrics: Metric[] } | null;
 };
 type Download = {
   id: string;
@@ -73,6 +98,12 @@ const capabilities: Record<string, string> = {
   privacy_verification: "Privacy verification",
 };
 const languages: Record<string, string> = { en: "English", fr: "French", es: "Spanish", ar: "Arabic" };
+const outcomes: Record<string, string> = {
+  complete: "completed", timeout: "timed out", cancelled: "cancelled",
+  model_unavailable: "model unavailable", invalid_model: "invalid model",
+  out_of_memory: "out of memory", memory_budget: "memory limit reached",
+  invocation_budget: "invocation limit reached", unsupported_input: "unsupported input",
+};
 
 function config<T>(action: string, id?: string, profile?: Omit<Profile, "id">) {
   return invoke<T>("engine_configuration", { action, id, profile });
@@ -86,18 +117,6 @@ function readableSize(size: number) {
   if (size < 1024) return `${size} B`;
   if (size < 1024 ** 2) return `${(size / 1024).toFixed(1)} KiB`;
   return `${(size / 1024 ** 2).toFixed(1)} MiB`;
-}
-
-function newProfile(): Profile {
-  return {
-    name: "", schema: 1, policy: "static", legacy_nlp: false,
-    languages: ["en"],
-    budget: { max_latency_ms: 170000, max_memory_mb: 0, max_invocations: 50000 },
-    steps: [
-      { component: "exact-span", capability: "detection_fusion" },
-      { component: "veil-ranking", capability: "entity_ranking" },
-    ],
-  };
 }
 
 export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onStatus }: {
@@ -183,10 +202,9 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     });
   }
 
-  async function startDownload(event: React.FormEvent) {
-    event.preventDefault();
+  async function downloadModel(modelSource: string) {
     await perform(async () => {
-      const job = await invoke<Download>("start_model_download", { source: source.trim(), authorized: true });
+      const job = await invoke<Download>("start_model_download", { source: modelSource, authorized: true });
       setDownload(job);
     });
   }
@@ -200,6 +218,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
   }
 
   const active = status?.profiles.find(profile => profile.id === status.active_profile);
+  const recommended = status?.recommended_profile;
 
   const optionsFor = (capability: string): ProfileOption[] => [
     ...(status?.algorithms ?? []).filter(item => !item.mandatory && item.capabilities.includes(capability)),
@@ -221,6 +240,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     event.preventDefault();
     if (!draft) return;
     const { id, ...profile } = draft;
+    delete profile.recipe;
     await perform(async () => {
       await config("profile_save", id, profile);
       setDraft(null);
@@ -237,7 +257,10 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
         <button className="secondary-button" disabled={busy} onClick={() => void localImport("model_file")}>Import model file or package</button>
         <button className="secondary-button" disabled={busy} onClick={() => void localImport("model_directory")}>Import model folder</button>
       </div>
-      <form className="identity-form engine-download" onSubmit={startDownload}>
+      <form className="identity-form engine-download" onSubmit={event => {
+        event.preventDefault();
+        void downloadModel(source.trim());
+      }}>
         <label>Hugging Face URL or repository ID
           <input value={source} onChange={event => setSource(event.target.value)} placeholder="owner/repository" maxLength={640} disabled={busy || downloading} />
         </label>
@@ -254,6 +277,20 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
         </> : download.status === "finished" ? "Model download complete." : download.status === "cancelled"
           ? "Model download cancelled." : download.error}
       </div>}
+      {!!status?.catalog?.length && <>
+        <h2>Verified model variants</h2>
+        <p>These models run offline after installation. ONNX inference requires the optional Python runtime.</p>
+        {status.catalog.map(model => <details className="engine-item" key={model.id}>
+          <summary><strong>{model.name}</strong><span>{readableSize(model.size)} · {model.installed_id ? "Installed" : "Available"}</span></summary>
+          <dl className="model-metadata">
+            <dt>Revision</dt><dd><code>{model.revision}</code></dd>
+            <dt>License</dt><dd>{model.license}</dd>
+            <dt>Document languages</dt><dd>{model.languages.map(lang => languages[lang]).join(", ")}</dd>
+          </dl>
+          {!model.installed_id && <button className="secondary-button" disabled={busy || downloading}
+            onClick={() => void downloadModel(model.source)}>Download and install {readableSize(model.size)}</button>}
+        </details>)}
+      </>}
       <h2>Installed models</h2>
       {status && !status.models.length && <p>No models installed.</p>}
       {status?.models.map(model => {
@@ -324,8 +361,24 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     {error && <div className="error" role="alert">{error}</div>}
     {message && <p role="status">{message}</p>}
     <p className="active-engine-profile"><strong>Active detection</strong> {active?.name || "Veil’s existing detection"}</p>
+    {recommended && <div className="engine-item">
+      <h2>{recommended.name}</h2>
+      <p>Recommended for English, French, Spanish, and Arabic.</p>
+      <ul>
+        {recommended.models.map(model => <li key={model.id}>
+          {model.name} · {readableSize(model.size)} · {model.installed_id ? "Installed" : "Missing"}
+        </li>)}
+      </ul>
+      {recommended.models.some(model => !model.installed_id) ? <p>Install the missing variants in Model Library.</p>
+        : recommended.saved_id ? <p>{active?.id === recommended.saved_id ? "Active profile" : "Saved. Select Activate below when ready."}</p>
+          : <button className="secondary-button" disabled={busy} onClick={() => void perform(async () => {
+            await config("profile_save_recommended");
+            setMessage("Veil Default saved.");
+          })}>Save {recommended.name}</button>}
+    </div>}
     <div className="engine-actions">
-      <button className="primary" disabled={busy || !status} onClick={() => setDraft(newProfile())}>Create profile</button>
+      <button className="primary" disabled={busy || !status?.profile_template}
+        onClick={() => setDraft(status?.profile_template ?? null)}>Create profile</button>
       <button className="secondary-button" disabled={busy} onClick={() => void localImport("profile")}>Import profile</button>
       <button className="secondary-button" disabled={busy || !active}
         onClick={() => void perform(() => config("profile_activate"), true)}>Use existing detection</button>
@@ -417,7 +470,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
       </div>
     </article>)}
     {status?.last_run && <details className="engine-item run-metrics">
-      <summary>Last detection · {status.last_run.complete ? "completed" : "incomplete"}</summary>
+      <summary>Last detection · {outcomes[status.last_run.status ?? ""] ?? (status.last_run.complete ? "completed" : "incomplete")}</summary>
       {status.last_run.metrics.length ? <table>
         <thead><tr><th>Component</th><th>Task</th><th>Component calls</th><th>Model calls</th><th>Failures</th><th>Latency</th><th>Memory</th><th>Decision</th></tr></thead>
         <tbody>{status.last_run.metrics.map(item => <tr key={`${item.component}:${item.capability}`}>

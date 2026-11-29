@@ -104,6 +104,17 @@ class IntegrityTests(unittest.TestCase):
         self.assertEqual(self.store.installed(), [])
         self.assertFalse(list(self.store.models.iterdir()))
 
+    def test_explicit_revision_cannot_be_replaced_by_another_commit(self):
+        hub = FakeHub([], {})
+        requested = "a" * 40
+        path = f"/api/models/{REPO}/revision/{requested}?blobs=true"
+        hub.files[path] = hub.files[f"/api/models/{REPO}/revision/main?blobs=true"]
+        with self.assertRaisesRegex(EngineError, "valid model revision"):
+            download(self.store, f"https://huggingface.co/{REPO}/resolve/{requested}/{WEIGHTS}",
+                     True, lambda: None, lambda *_: None, hub)
+        self.assertEqual(hub.requested, [path])
+        self.assertEqual(self.store.installed(), [])
+
     def test_manifest_and_lfs_checksums_must_agree(self):
         manifest = {"schema": 1, "name": "Synthetic model", "version": "1", "license": "CC0-1.0",
                     "files": {WEIGHTS: "0" * 64}}

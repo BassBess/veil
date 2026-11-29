@@ -184,6 +184,53 @@ mod detection_review_flow_tests {
     use crate::review::{validate_reviewed_detections, ReviewedEntity};
 
     #[test]
+    #[ignore = "requires the local Python engine and Arabic model"]
+    fn document_references_round_trip_through_sidecar_and_vault() {
+        let first = "٠٠٣١٥\u{200f}/\u{200f}٢٤";
+        let second = "٠٠٣١٥/٢٥";
+        let email = "ada(at)example(dot)com";
+        let source = format!("🧪 أرقام القضايا {first} و{second}. ثم {first}. القسم {second}. بريد {email}.");
+        let response = run_detection_with_options(
+            source.clone(),
+            vec!["ID_NUMBER".into(), "EMAIL_ADDRESS".into()],
+            vec![],
+            protection::DetectionOptions {
+                language: "ar".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let reviewed: Vec<ReviewedEntity> = response["detections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let mut item = item.clone();
+                item["id"] = format!("reference-{index}").into();
+                serde_json::from_value(item).unwrap()
+            })
+            .collect();
+        assert_eq!(
+            reviewed
+                .iter()
+                .map(|span| span.text.as_str())
+                .collect::<Vec<_>>(),
+            vec![first, second, first, email]
+        );
+        let expected = format!("🧪 أرقام القضايا ID_001 وID_002. ثم ID_001. القسم {second}. بريد EMAIL_001.");
+        let mut vault = protection::SessionVault::default();
+        let anonymous = vault
+            .process(source.clone(), reviewed.clone(), "anonymize")
+            .unwrap();
+        assert_eq!(anonymous.text, expected);
+        let pseudo = vault.process(source.clone(), reviewed, "pseudonymize").unwrap();
+        assert_eq!(pseudo.text, expected);
+        assert_eq!(vault.pseudonyms.len(), 3);
+        assert_eq!(vault.restore(&pseudo.id).unwrap(), source);
+    }
+
+    #[test]
     #[ignore = "requires all four local language models"]
     fn multilingual_detection_rules_and_both_processing_modes() {
         for (language, source, name) in [

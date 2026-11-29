@@ -5,6 +5,7 @@ from pickle import UnpicklingError
 from importlib.metadata import PackageNotFoundError, version
 from packaging.version import Version
 from veil_engine.catalog import LANGUAGES
+from veil_engine.research_trace import ACTIVE
 import spacy
 from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
 from presidio_analyzer.nlp_engine import SpacyNlpEngine
@@ -16,6 +17,8 @@ from presidio_analyzer.predefined_recognizers import (
 SPACY_MODELS = {"en": "en_core_web_sm", "fr": "fr_core_news_sm", "es": "es_core_news_sm"}
 MODEL_DIR = Path(os.environ.get("VEIL_STANZA_DIR") or Path(__file__).resolve().parents[1] / "models" / "stanza")
 ARABIC_PROCESSORS = {"tokenize": "padt", "mwt": "padt", "ner": "aqmar_nocharlm"}
+NER_LABELS = {"PER": "PERSON", "PERSON": "PERSON", "LOC": "LOCATION",
+              "GPE": "LOCATION", "ORG": "ORGANIZATION"}
 CONTEXT = {
     "en": {"email": ["email", "mail"], "date": ["date", "birth", "born"]},
     "fr": {"email": ["courriel", "email", "mail"], "date": ["date", "naissance", "né"]},
@@ -71,17 +74,7 @@ def load_language(language, email_recognizer, *, legacy_nlp=True):
         engine = SpacyNlpEngine(models=[{"lang_code": language, "model_name": "local-tokenizer"}])
         engine.nlp = {language: spacy.blank(language)}
     elif language == "ar":
-        # Keep weights-only enforced throughout the local engine process.
-        os.environ["TORCH_FORCE_WEIGHTS_ONLY_LOAD"] = "1"
-        try:
-            import stanza
-        except ImportError:
-            raise ModelUnavailable("Arabic detection dependencies are missing. Run the multilingual model setup described in docs/multilingual-detection.md.") from None
-        try:
-            arabic = stanza.Pipeline("ar", dir=str(MODEL_DIR), processors=installed_arabic_processors(),
-                                     package=None, download_method=None, use_gpu=False, verbose=False)
-        except (OSError, ValueError, RuntimeError, UnpicklingError):
-            raise ModelUnavailable("The local Arabic model could not load. Run python -m veil_engine.setup_models --languages ar from engines/python.") from None
+        arabic = load_arabic_ner()
         engine = SpacyNlpEngine(models=[{"lang_code": "ar", "model_name": "local-ar-tokenizer"}])
         # Supply the tokenizer directly: SpacyNlpEngine.load() must never download.
         engine.nlp = {"ar": spacy.blank("ar")}
@@ -102,10 +95,35 @@ def load_language(language, email_recognizer, *, legacy_nlp=True):
     return AnalyzerEngine(nlp_engine=engine, registry=registry, supported_languages=[language]), arabic
 
 
-def arabic_entities(pipeline, text, enabled):
-    mapping = {"PER": "PERSON", "PERSON": "PERSON", "LOC": "LOCATION", "GPE": "LOCATION", "ORG": "ORGANIZATION"}
-    if pipeline is None or not enabled.intersection(mapping.values()):
+def load_arabic_ner():
+    # Keep weights-only enforced throughout the local engine process.
+    os.environ["TORCH_FORCE_WEIGHTS_ONLY_LOAD"] = "1"
+    try:
+        import stanza
+        return stanza.Pipeline("ar", dir=str(MODEL_DIR), processors=installed_arabic_processors(),
+                               package=None, download_method=None, use_gpu=False, verbose=False)
+    except (ImportError, OSError, ValueError, RuntimeError, UnpicklingError):
+        raise ModelUnavailable("The local Arabic model could not load. Run python -m veil_engine.setup_models --languages ar from engines/python.") from None
+
+
+def document_windows(text):
+    window_size, overlap = 20_000, 1_024
+    for start in range(0, len(text), window_size - overlap):
+        end = min(start + window_size, len(text))
+        yield start, end
+        if end == len(text):
+            break
+
+
+def arabic_entities(pipeline, text, enabled, *, source_offset=0):
+    if pipeline is None or not enabled.intersection(NER_LABELS.values()):
         return []
-    return [{"entity_type": mapping[entity.type], "text": text[entity.start_char:entity.end_char],
+    entities = pipeline(text).ents
+    trace = ACTIVE.get()
+    if trace is not None:
+        for entity in entities:
+            trace.add("core_native_stanza", source_offset + entity.start_char,
+                      source_offset + entity.end_char, category=NER_LABELS.get(entity.type, entity.type))
+    return [{"entity_type": NER_LABELS[entity.type], "text": text[entity.start_char:entity.end_char],
              "start": entity.start_char, "end": entity.end_char, "confidence": .75}
-            for entity in pipeline(text).ents if mapping.get(entity.type) in enabled]
+            for entity in entities if NER_LABELS.get(entity.type) in enabled]

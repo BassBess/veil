@@ -93,7 +93,9 @@ class TestLargeDocuments(unittest.TestCase):
                                    "confidence":rng.choice([.4,.6,.9])})
             detector.detect = lambda *args: candidates
             expected = []
-            for item in sorted(candidates, key=lambda x:(x["entity_type"] in {"STREET_ADDRESS","POSTAL_CODE","INDIRECT_IDENTIFIER"},x["confidence"],x["end"]-x["start"]), reverse=True):
+            for item in sorted(candidates, key=lambda x: (
+                    x["entity_type"] in {"STREET_ADDRESS", "POSTAL_CODE", "INDIRECT_IDENTIFIER"},
+                    x["confidence"], x["end"] - x["start"], -x["start"], x["entity_type"]), reverse=True):
                 if not any(item["start"] < old["end"] and item["end"] > old["start"] for old in expected):
                     expected.append(item)
             self.assertEqual(detector.suggest("x"*120), sorted(expected,key=lambda x:x["start"]))

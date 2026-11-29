@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import hashlib
 import re
+from shutil import disk_usage
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -10,6 +11,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 from veil_engine.components import EngineError
 from veil_engine.model_import import MAX_TOKENIZER, copy_artifacts, open_local, raw_metadata, read_json
 from veil_engine.model_configuration import resolved_metadata
+from veil_engine.model_library import matching_model, pinned_variant
 from veil_engine.model_store import MAX_BUNDLE
 from veil_engine.model_specs import HASH, MANIFEST, MODEL_SUFFIXES, artifact_path, bounded_string, package_spec, tokenizer_files
 
@@ -109,16 +111,24 @@ def download(store, source, authorized, checkpoint, progress, hub=None):
         raise EngineError("Enter a valid Hugging Face URL.") from None
     hub = hub if hub is not None else Hub()
     checkpoint()
+    pinned = pinned_variant(repo, revision, selected)
+    if pinned and (installed := matching_model(pinned, store.installed())) is not None:
+        return installed
     progress(0, None, "Resolving revision")
     with hub.open(f"/api/models/{repo}/revision/{quote(revision)}?blobs=true") as stream:
         info = read_json(stream)
     commit = info.get("sha") if isinstance(info, dict) else None
-    if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+    if (not isinstance(commit, str) or not COMMIT.fullmatch(commit)
+            or (COMMIT.fullmatch(revision) and commit != revision)):
         raise EngineError("Hugging Face did not provide a valid model revision.")
     source_key = f"{repo.casefold()}@{commit}:{selected or ''}"
+    if pinned:
+        source_key = "verified:" + source_key
     checkpoint()
     cached = store.receipt(source_key)
     if cached:
+        if pinned:
+            raise EngineError("The verified variant has local mapping changes. Review its installed label settings.")
         return cached
 
     def open_file(name):
@@ -132,7 +142,13 @@ def download(store, source, authorized, checkpoint, progress, hub=None):
     compatibility_note = None
     with store.stage() as stage:
         directory = Path(stage)
-        if MANIFEST in sizes and selected is None:
+        if pinned:
+            metadata, hashes = package_spec(pinned["manifest"])
+            names = list(hashes)
+            if (card.get("license") != metadata["license"]
+                    or any(sizes.get(name) != pinned["sizes"][name] for name in names)):
+                raise EngineError("The pinned model metadata no longer matches the verified variant.")
+        elif MANIFEST in sizes and selected is None:
             with open_file(MANIFEST) as stream:
                 metadata, hashes = package_spec(read_json(stream))
             if not hashes.keys() <= sizes.keys():
@@ -155,11 +171,14 @@ def download(store, source, authorized, checkpoint, progress, hub=None):
             hashes = None
         if not names:
             raise EngineError("The repository has no supported model artifacts or inspectable metadata.")
+        if sum(sizes[name] or 0 for name in names) > disk_usage(directory).free:
+            raise EngineError("There is not enough local space for this model download.")
         checkpoint()
         verified_hashes = hub_hashes(entries, names, hashes or {})
         files = copy_artifacts(directory, names, open_file, checkpoint, progress,
                                verified_hashes, {name: sizes[name] for name in names},
-                               tokenizers=tokenizer_files(metadata) if hashes is not None else ())
+                               tokenizers=tokenizer_files(metadata) if hashes is not None else (),
+                               packaged=hashes is not None)
         if hashes is None:
             license_name = card.get("license")
             try:
@@ -264,7 +283,8 @@ def repair(store, model_id, authorized, checkpoint, progress, hub=None):
     with store.stage() as stage:
         staged = Path(stage)
         restored = (copy_artifacts(staged, missing, open_file, checkpoint, progress, expected,
-                                   {name: sizes[name] for name in missing}, tokenizers=tokenizer_files(old))
+                                   {name: sizes[name] for name in missing}, tokenizers=tokenizer_files(old),
+                                   packaged=source.get("kind") == "package")
                     if missing else {})
         files = {**current, **restored}
         size = sum(entry["size"] for entry in files.values())
