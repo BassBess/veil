@@ -79,11 +79,10 @@ class ApprovalTests(unittest.TestCase):
         response = self.engine.dispatch({"action": "model_configuration", "id": model["id"]})
         return {group["label"]: group for item in response["adapters"] for group in item["groups"]}
 
-    def test_positive_approvals_reuse_synonyms_and_persist_without_model_or_network(self):
+    def test_positive_approvals_reuse_synonyms_while_origin_remains_installed(self):
         first = self.install("first", ["O", "B-CVV", "B-PrivateBadge", "B-GATE_CODE", "B-LABEL_0"])
         self.configure(first, {"CVV": "CUSTOM_PAYMENT_VERIFIER", "PRIVATEBADGE": "CUSTOM_STAFF_BADGE",
                                "GATE_CODE": "@ignore", "LABEL_0": "CUSTOM_GATE_CODE"})
-        self.store.remove(first["id"])
         reopened = Store(self.store.root)
         self.addCleanup(reopened.db.close)
         self.assertEqual(reopened.label_approvals(), {
@@ -99,6 +98,11 @@ class ApprovalTests(unittest.TestCase):
         self.assertIsNone(groups["GATE_CODE"]["target"])
         self.assertIsNone(groups["LABEL_0"]["target"])
         self.assertFalse(draft["adapters"])
+        self.store.remove(first["id"])
+        self.assertEqual(reopened.label_approvals(), {})
+        reinstalled = self.install("first", ["O", "B-CVV", "B-PrivateBadge", "B-GATE_CODE", "B-LABEL_0"])
+        self.assertEqual(reinstalled["id"], first["id"])
+        self.assertFalse(reinstalled["adapters"])
 
     def test_conflict_requires_a_local_choice_and_updates_keep_old_runtime_snapshot(self):
         first = self.install("first", ["O", "B-CASE_ID"])

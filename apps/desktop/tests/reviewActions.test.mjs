@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyReviewDecision, groupDetections, matchKey, prepareProcessing } from "../src/reviewActions.ts";
+import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "../src/reviewActions.ts";
 
 function item(source, value, id, category = "PERSON", status = "pending", from = 0) {
   const offset = source.indexOf(value, from);
@@ -129,4 +129,26 @@ test("discovery respects detector suppression and implicit processing preserves 
   const excluded = item(source, "Jordan", "excluded", "PERSON", "pending", 7);
   assert.equal(applyReviewDecision(source, [first], ["first"], "accepted", true, [excluded]).added, 0);
   assert.throws(() => prepareProcessing(source, [{...first, requires_review: true}], true), /No detections/);
+});
+
+test("partial processing can exclude an unresolved correction but never an accepted stale span", () => {
+  const source = "John Sarah Jordan";
+  const rows = [
+    item(source, "John", "1", "PERSON", "accepted"),
+    { ...item(source, "Sarah", "2"), needsCorrection: true },
+    { ...item(source, "Jordan", "3"), requires_review: true },
+  ];
+  assert.deepEqual(prepareProcessing(source, rows, true, true).map(hit => hit.id), ["1"]);
+  assert.throws(() => prepareProcessing(source, [{ ...rows[1], status: "accepted" }], true, true), /correction/);
+  assert.deepEqual(prepareProcessing(source, [rows[2]], false, true), []);
+});
+
+test("manual selection uses UTF-16 input, requires whole graphemes, and publishes scalar offsets", () => {
+  const value = "🧪e\u0301👩‍🔬مَ\u200f川";
+  assert.equal(manualScalarSelection(value, 1, 2), null);
+  assert.equal(manualScalarSelection(value, 2, 3), null);
+  assert.equal(manualScalarSelection(value, 4, 6), null);
+  assert.equal(manualScalarSelection(value, 9, 10), null);
+  assert.deepEqual(manualScalarSelection(value, 2, 9), { start: 1, end: 6, text: "e\u0301👩‍🔬" });
+  assert.deepEqual(manualScalarSelection(value, 9, 11), { start: 6, end: 8, text: "مَ" });
 });

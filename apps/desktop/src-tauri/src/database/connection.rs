@@ -175,3 +175,21 @@ pub(super) fn verify(conn: &Connection) -> Result<()> {
     }
     Ok(())
 }
+
+
+#[cfg(test)]
+pub(super) fn make_version_one_fixture(path: &Path, generation: Uuid, key: &[u8; 32]) -> Result<()> {
+    // The DDL and seed rows match the original SQLCipher release (698c6a5).
+    let conn = Connection::open(path).vault()?;
+    apply_key(&conn, key, Some(generation))?;
+    conn.execute_batch("PRAGMA cipher_compatibility=4; PRAGMA foreign_keys=ON;").vault()?;
+    conn.execute_batch(include_str!("migrations/001_initial.sql")).vault()?;
+    conn.pragma_update(None, "application_id", APPLICATION_ID).vault()?;
+    conn.pragma_update(None, "user_version", 1).vault()?;
+    conn.execute_batch(
+        "INSERT INTO pseudonym_counters VALUES ('PERSON',1);
+         INSERT INTO pseudonym_mappings VALUES ('fixture-mapping','default','PERSON','Mira Vale','mira vale','PERSON_001',0);
+         INSERT INTO processing_history VALUES ('fixture-record','default','pseudonymize','PERSON_001','Mira Vale',1,0);"
+    ).vault()?;
+    verify(&conn)
+}

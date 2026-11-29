@@ -107,6 +107,7 @@ const languages: Record<string, string> = { en: "English", fr: "French", es: "Sp
 const modelStatus: Record<string, string> = {
   compatible: "Compatible · installed",
   missing_artifacts: "Model files missing",
+  corrupt: "Installed artifact changed or is unsafe",
   missing_runtime: "Missing optional runtime",
   needs_configuration: "Needs configuration",
   incompatible: "Incompatible or research artifact",

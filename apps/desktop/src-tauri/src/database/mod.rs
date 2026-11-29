@@ -65,7 +65,17 @@ impl Snapshot {
 }
 
 pub fn inspect(path: &Path) -> Result<Snapshot> {
-    let mut file = match File::open(path) {
+    if fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.is_file()) {
+        return Err("The Vault bootstrap is not a regular file".into());
+    }
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let mut file = match options.open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             match fs::read_dir(generation_root(path)?) {
@@ -95,6 +105,7 @@ pub fn inspect(path: &Path) -> Result<Snapshot> {
             }
             let bootstrap: Bootstrap = serde_json::from_slice(&bytes)
                 .map_err(|_| "The Vault bootstrap is damaged or unsupported")?;
+            bootstrap.validate()?;
             Ok(Snapshot(Source::Database(bootstrap)))
         }
         Ok(()) | Err(_) => {
@@ -136,7 +147,7 @@ impl Vault {
             Source::Database(bootstrap) => {
                 let key = bootstrap.unwrap(password)?;
                 let repo = Repository(connection::open(
-                    &database_path(&path, bootstrap.generation)?,
+                    &verify_generation_path(&path, bootstrap.generation)?,
                     bootstrap.generation,
                     &key,
                     false,
@@ -156,12 +167,20 @@ impl Vault {
         self.bootstrap.mode()
     }
 
+    pub fn verify_integrity(&self) -> Result<()> {
+        if inspect(&self.path)? != Snapshot(Source::Database(self.bootstrap.clone())) {
+            return Err("The Vault bootstrap has changed. Close Veil before recovering data.".into());
+        }
+        verify_generation_path(&self.path, self.bootstrap.generation)?;
+        connection::verify(&self.repo.0)
+    }
+
     pub fn change_protection(&mut self, mode: Mode, password: &str) -> Result<()> {
         let generation = self.bootstrap.generation;
         let bootstrap = Bootstrap::wrap(generation, &self.key, mode, password)?;
         let verified = bootstrap.unwrap(password)?;
         let connection = connection::open(
-            &database_path(&self.path, generation)?,
+            &verify_generation_path(&self.path, generation)?,
             generation,
             &verified,
             false,
@@ -254,6 +273,19 @@ fn database_path(path: &Path, generation: Uuid) -> Result<PathBuf> {
         .join("vault.db"))
 }
 
+fn verify_generation_path(path: &Path, generation: Uuid) -> Result<PathBuf> {
+    let root = generation_root(path)?;
+    let directory = root.join(generation.to_string());
+    if [&root, &directory].iter().any(|path| !fs::symlink_metadata(path).is_ok_and(|entry| entry.is_dir())) {
+        return Err("The encrypted Vault generation is missing or unsafe.".into());
+    }
+    let db = database_path(path, generation)?;
+    if !fs::symlink_metadata(&db).is_ok_and(|entry| entry.is_file()) {
+        return Err("The encrypted Vault database is missing or unsafe.".into());
+    }
+    Ok(db)
+}
+
 fn create_private_directory(path: &Path, allow_existing: bool) -> Result<()> {
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
@@ -264,12 +296,18 @@ fn create_private_directory(path: &Path, allow_existing: bool) -> Result<()> {
     match builder.create(path) {
         Ok(()) => Ok(()),
         Err(error)
-            if allow_existing && error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() =>
+            if allow_existing && error.kind() == io::ErrorKind::AlreadyExists
+                && fs::symlink_metadata(path).is_ok_and(|entry| entry.is_dir()) =>
         {
             Ok(())
         }
         Err(_) => Err("Unable to create the encrypted Vault directory".into()),
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static FAIL_BOOTSTRAP_PUBLICATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn publish_bootstrap(path: &Path, bootstrap: &Bootstrap) -> Result<()> {
@@ -281,6 +319,10 @@ fn publish_bootstrap(path: &Path, bootstrap: &Bootstrap) -> Result<()> {
         .and_then(|_| pending.as_file().sync_all())
         .map_err(|_| "Unable to save the Vault bootstrap")?;
     sync_directory(folder)?;
+    #[cfg(test)]
+    if FAIL_BOOTSTRAP_PUBLICATION.replace(false) {
+        return Err("Injected Vault publication failure".into());
+    }
     pending
         .persist(path)
         .map_err(|_| "Unable to publish the Vault bootstrap")?;

@@ -4,13 +4,18 @@ mod database;
 mod documents;
 mod docx;
 mod engine;
+mod export_review;
+#[cfg(test)]
+mod foundation_tests;
 mod identity_links;
 #[cfg(test)]
 mod identity_tests;
 mod os_auth;
 mod protection;
+mod process;
 mod review;
 mod vault_storage;
+#[cfg(debug_assertions)]
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -23,8 +28,8 @@ fn validate_detection_request(text: &str, entities: &[String]) -> Result<(), Str
         return Err("Text exceeds the 500,000-byte limit".into());
     }
 
-    if entities.is_empty() {
-        return Err("Select at least one PII category".into());
+    if entities.is_empty() || entities.len() > 128 {
+        return Err("Select between 1 and 128 PII categories".into());
     }
 
     for entity in entities {
@@ -36,27 +41,48 @@ fn validate_detection_request(text: &str, entities: &[String]) -> Result<(), Str
     Ok(())
 }
 
-fn python_command(module: &str) -> Command {
+fn python_command(module: &str) -> Result<Command, String> {
+    #[cfg(debug_assertions)]
     let engine_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../engines/python");
+    #[cfg(not(debug_assertions))]
+    let engine_dir = std::env::current_exe()
+        .ok().and_then(|path| path.parent().map(|parent| parent.join("../lib/veil/engine")))
+        .and_then(|path| path.canonicalize().ok())
+        .ok_or("The installed Veil Python runtime is missing. Reinstall the Veil package.")?;
 
     #[cfg(windows)]
-    let python = engine_dir.join(".venv/Scripts/python.exe");
-
+    let relative_python = "Scripts/python.exe";
     #[cfg(not(windows))]
-    let python = engine_dir.join(".venv/bin/python");
+    let relative_python = "bin/python";
 
+    #[cfg(debug_assertions)]
+    let python = std::env::var_os("VEIL_DEV_PYTHON").map(PathBuf::from)
+        .filter(|path| path.is_absolute()).unwrap_or_else(|| engine_dir.join(".venv").join(relative_python));
+    #[cfg(not(debug_assertions))]
+    let python = engine_dir.join(relative_python);
+
+    if !python.is_file() {
+        return Err("The Veil Python runtime is missing. Check the engine setup or reinstall Veil.".into());
+    }
     let mut command = Command::new(python);
-    command
-        .env("PYTHONUTF8", "1")
-        .env("ORT_DISABLE_TELEMETRY", "1")
-        .env("PYTHONNOUSERSITE", "1")
+    command.env("ORT_DISABLE_TELEMETRY", "1")
+        .env("HF_HUB_OFFLINE", "1")
+        .env("HF_HUB_DISABLE_TELEMETRY", "1")
+        .env("TRANSFORMERS_OFFLINE", "1")
+        .env("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
+        .env_remove("HF_TOKEN")
+        .env_remove("HUGGING_FACE_HUB_TOKEN")
         .env_remove("PYTHONPATH")
-        .args(["-m", module])
-        .current_dir(engine_dir);
-    command
+        .env_remove("PYTHONHOME");
+    #[cfg(debug_assertions)]
+    command.args(["-E", "-s"]);
+    #[cfg(not(debug_assertions))]
+    command.args(["-I"]);
+    command.args(["-B", "-X", "utf8", "-m", module]).current_dir(engine_dir);
+    Ok(command)
 }
 
-fn engine_command() -> Command {
+fn engine_command() -> Result<Command, String> {
     python_command("veil_engine.bridge")
 }
 
@@ -89,7 +115,22 @@ fn run_detection_with_options(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let config = app.config().app.windows.first().ok_or("Missing main window configuration")?;
+            tauri::WebviewWindowBuilder::from_config(app, config)?
+                .on_navigation(|url| {
+                    let host = url.host_str();
+                    let local = (url.scheme() == "tauri" && host == Some("localhost"))
+                        || (matches!(url.scheme(), "http" | "https") && host == Some("tauri.localhost") && url.port().is_none());
+                    #[cfg(debug_assertions)]
+                    let local = local || (url.scheme() == "http" && host == Some("localhost") && url.port() == Some(5173));
+                    local
+                })
+                .build()?;
+            Ok(())
+        })
         .manage(protection::VaultState::default())
+        .manage(export_review::ReviewExports::default())
         .manage(documents::DroppedDocuments::default())
         .manage(docx::DocxState::default())
         .manage(engine::EngineState::default())
@@ -120,6 +161,7 @@ pub fn run() {
             protection::detect_with_rules,
             protection::reset_vault,
             protection::vault_status,
+            protection::verify_vault_integrity,
             protection::unlock_vault,
             protection::lock_vault,
             protection::list_projects,
@@ -130,6 +172,7 @@ pub fn run() {
             protection::delete_saved_identity,
             protection::find_saved_identity,
             protection::process_reviewed_text,
+            export_review::invalidate_review_export,
             identity_links::propose_identity_links,
             protection::list_vault_records,
             protection::restore_vault_record,

@@ -1,109 +1,56 @@
 //! Local engine IPC. Download workers never receive the detection request format.
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Stdio};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
-const MAX_FRAME: u64 = 16_000_000;
+use crate::process::{CANCELLED, Pipes};
+const MAX_FRAME: usize = 16_000_000;
+const MAX_REQUEST: usize = 5_000_000;
+const PROTOCOL: u64 = 1;
 const ENGINE_TIMEOUT: Duration = Duration::from_secs(180);
 
 struct Worker {
-    child: Child,
-    stdin: ChildStdin,
-    frames: mpsc::Receiver<Vec<u8>>,
+    pipes: Pipes,
+    sequence: u64,
 }
 
 impl Worker {
     fn start(mode: &str, root: &Path) -> Result<Self, String> {
-        let mut child = crate::python_command("veil_engine.service")
-            .args([mode.as_ref(), root.as_os_str()])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|_| "Unable to start the local Python engine")?;
-        let stdin = child.stdin.take().expect("piped engine stdin");
-        let stdout = child.stdout.take().expect("piped engine stdout");
-        let (send, frames) = mpsc::sync_channel(1);
-        std::thread::spawn(move || {
-            let mut reader = BufReader::new(stdout);
-            loop {
-                let mut frame = Vec::new();
-                match reader
-                    .by_ref()
-                    .take(MAX_FRAME)
-                    .read_until(b'\n', &mut frame)
-                {
-                    Ok(size) if size > 0 && frame.ends_with(b"\n") => {
-                        if send.send(frame).is_err() {
-                            break;
-                        }
-                    }
-                    _ => break,
-                }
-            }
-        });
-        Ok(Self {
-            child,
-            stdin,
-            frames,
-        })
+        let mut command = crate::python_command("veil_engine.service")?;
+        command.args([mode.as_ref(), root.as_os_str()]);
+        if mode == "download" {
+            command.env_remove("HF_HUB_OFFLINE");
+        }
+        Ok(Self { pipes: Pipes::spawn(command, MAX_FRAME, true)?, sequence: 0 })
     }
 
-    fn send(&mut self, request: &Value) -> Result<(), String> {
+    fn send(&self, request: &Value, deadline: Instant, cancellation: Option<&Path>) -> Result<(), String> {
         let mut frame = serde_json::to_vec(request).map_err(|_| "Invalid local engine request")?;
         frame.push(b'\n');
-        self.stdin
-            .write_all(&frame)
-            .map_err(|_| "Unable to send the local engine request".into())
-    }
-
-    fn receive(&self, timeout: Duration) -> Result<Value, String> {
-        self.receive_with_cancel(timeout, None)
-    }
-
-    fn receive_with_cancel(
-        &self,
-        timeout: Duration,
-        cancellation: Option<&Path>,
-    ) -> Result<Value, String> {
-        let deadline = Instant::now() + timeout;
-        loop {
-            if cancellation.is_some_and(Path::exists) {
-                return Err("Detection was cancelled.".into());
-            }
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                return Err("The local engine operation timed out.".into());
-            }
-            let wait = if cancellation.is_some() {
-                remaining.min(Duration::from_millis(100))
-            } else {
-                remaining
-            };
-            match self.frames.recv_timeout(wait) {
-                Ok(frame) => {
-                    return serde_json::from_slice(&frame)
-                        .map_err(|_| "Invalid response from the local engine".into());
-                }
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
-                Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    return Err("The local engine stopped before it completed the request.".into());
-                }
-            }
+        if frame.len() > MAX_REQUEST {
+            return Err("The local engine request exceeds the size limit.".into());
         }
+        self.pipes.send(frame, deadline, cancellation)
     }
-}
 
-impl Drop for Worker {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+    fn receive(&self, deadline: Instant, cancellation: Option<&Path>) -> Result<Value, String> {
+        let frame = self.pipes.receive(deadline, cancellation)?;
+        serde_json::from_slice(&frame).map_err(|_| "Invalid response from the local engine".into())
+    }
+
+    fn exchange(&mut self, mut request: Value, deadline: Instant, cancellation: Option<&Path>) -> Result<Value, String> {
+        self.sequence = self.sequence.checked_add(1).ok_or("Local engine sequence exhausted.")?;
+        request["request_id"] = self.sequence.into();
+        self.send(&request, deadline, cancellation)?;
+        let reply = self.receive(deadline, cancellation)?;
+        if reply["request_id"] != self.sequence || reply["protocol"] != PROTOCOL {
+            return Err("The local engine returned an incompatible or stale response.".into());
+        }
+        Ok(reply)
     }
 }
 
@@ -143,17 +90,17 @@ impl EngineState {
         request: Value,
         cancellation: Option<&Path>,
     ) -> Result<Value, String> {
-        let mut entry = self
-            .worker
-            .lock()
-            .map_err(|_| "The local engine is unavailable")?;
-        let worker = match entry.as_mut() {
-            Some(worker) => worker,
-            None => entry.insert(Worker::start("serve", root)?),
-        };
-        let result = worker
-            .send(&request)
-            .and_then(|_| worker.receive_with_cancel(ENGINE_TIMEOUT, cancellation));
+        let deadline = Instant::now() + ENGINE_TIMEOUT;
+        let mut entry = self.worker.try_lock().map_err(|_| "The local engine is busy. Try again when the current operation finishes.")?;
+        if entry.is_none() {
+            let mut worker = Worker::start("serve", root)?;
+            let hello = worker.exchange(json!({"action": "hello"}), deadline.min(Instant::now() + Duration::from_secs(20)), cancellation)?;
+            if payload(hello)?["protocol"] != PROTOCOL {
+                return Err("The installed Python engine uses an incompatible protocol.".into());
+            }
+            *entry = Some(worker);
+        }
+        let result = entry.as_mut().expect("initialized worker").exchange(request, deadline, cancellation);
         if result.is_err() {
             *entry = None;
         }
@@ -455,12 +402,17 @@ fn run_download(
     request: &Value,
     jobs: &Mutex<Option<Download>>,
 ) -> Result<Value, String> {
-    let mut worker = Worker::start("download", root)?;
-    worker.send(request)?;
+    let worker = Worker::start("download", root)?;
+    let cancel = request["cancel_path"].as_str().map(Path::new);
+    let normalize_cancel = |error: String| {
+        if error == CANCELLED { "Model download cancelled.".into() } else { error }
+    };
     let deadline = Instant::now() + Duration::from_secs(1800);
+    worker.send(request, deadline.min(Instant::now() + Duration::from_secs(20)), cancel)
+        .map_err(normalize_cancel)?;
     loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        let frame = worker.receive(remaining.min(Duration::from_secs(90)))?;
+        let frame = worker.receive(deadline.min(Instant::now() + Duration::from_secs(90)), cancel)
+            .map_err(normalize_cancel)?;
         if let Some(progress) = frame.get("progress") {
             if let Ok(mut entry) = jobs.lock() {
                 if let Some(job) = entry.as_mut() {

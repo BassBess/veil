@@ -1,10 +1,10 @@
 use base64::Engine;
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Write};
-use std::process::Stdio;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-use tauri_plugin_dialog::DialogExt;
+use std::time::Duration;
+use std::path::{Path, PathBuf};
+use tauri::Manager;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use zeroize::Zeroizing;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -19,18 +19,34 @@ pub(crate) struct Source {
     id: String,
     bytes: Zeroizing<Vec<u8>>,
     text: Zeroizing<String>,
+    original: Option<PathBuf>,
+    word: bool,
 }
 
 #[derive(Clone, Default)]
 pub struct DocxState(Arc<Mutex<Option<Arc<Source>>>>);
 
 impl DocxState {
-    pub(crate) fn remember(&self, bytes: Vec<u8>, text: String) -> Result<String, String> {
+    #[cfg(test)]
+    fn remember(&self, bytes: Vec<u8>, text: String) -> Result<String, String> {
+        self.store(None, bytes, text, true)
+    }
+
+    pub(crate) fn remember_import(&self, path: &Path, bytes: Vec<u8>, text: String, word: bool) -> Result<String, String> {
+        let name = path.file_name().ok_or("The imported document is unavailable")?;
+        let parent = path.parent().and_then(|parent| parent.canonicalize().ok())
+            .ok_or("The imported document folder is unavailable")?;
+        self.store(Some(parent.join(name)), bytes, text, word)
+    }
+
+    fn store(&self, original: Option<PathBuf>, bytes: Vec<u8>, text: String, word: bool) -> Result<String, String> {
         let id = uuid::Uuid::new_v4().to_string();
         let source = Source {
             id: id.clone(),
-            bytes: Zeroizing::new(bytes),
-            text: Zeroizing::new(text),
+            bytes: Zeroizing::new(if word { bytes } else { Vec::new() }),
+            text: Zeroizing::new(if word { text } else { String::new() }),
+            original,
+            word,
         };
         *self.0.lock().map_err(|_| "The imported document is unavailable")? = Some(Arc::new(source));
         Ok(id)
@@ -44,9 +60,29 @@ impl DocxState {
         Ok(())
     }
 
+    pub(crate) fn ensure_destination(&self, destination: &Path) -> Result<(), String> {
+        let current = self.0.lock().map_err(|_| "The imported document is unavailable")?;
+        if let Some(original) = current.as_ref().and_then(|source| source.original.as_ref()) {
+            let parent = destination.parent().and_then(|parent| parent.canonicalize().ok())
+                .ok_or("The output folder is unavailable")?;
+            let path = parent.join(destination.file_name().ok_or("Choose an output filename")?);
+            let same = &path == original || path.canonicalize().is_ok_and(|path| &path == original);
+            #[cfg(unix)]
+            let same = same || {
+                use std::os::unix::fs::MetadataExt;
+                std::fs::metadata(&path).ok().zip(std::fs::metadata(original).ok())
+                    .is_some_and(|(left, right)| left.dev() == right.dev() && left.ino() == right.ino())
+            };
+            if same {
+                return Err("Choose a different destination to preserve the original document.".into());
+            }
+        }
+        Ok(())
+    }
+
     fn source(&self, id: &str) -> Result<Arc<Source>, String> {
         self.0.lock().map_err(|_| "The imported document is unavailable")?
-            .as_ref().filter(|source| source.id == id).cloned()
+            .as_ref().filter(|source| source.id == id && source.word).cloned()
             .ok_or_else(|| "Import and process the Word document again before exporting.".into())
     }
 }
@@ -81,49 +117,33 @@ fn validate_output(original: &str, output: &str, replacements: &[Replacement]) -
     Ok(())
 }
 
-fn render_docx(source: &Source, replacements: Vec<Replacement>) -> Result<Vec<u8>, String> {
+#[derive(Deserialize)]
+struct PackageReview {
+    text: ZeroizingString,
+    limited: bool,
+    opaque: bool,
+}
+
+#[derive(Deserialize)]
+struct ZeroizingString(String);
+
+impl Drop for ZeroizingString {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.0.zeroize();
+    }
+}
+
+fn render_docx(source: &Source, replacements: &[Replacement]) -> Result<(Vec<u8>, PackageReview), String> {
     let request = serde_json::json!({
         "action": "export_docx",
         "source_docx": base64::engine::general_purpose::STANDARD.encode(&*source.bytes),
         "text": &*source.text,
         "replacements": replacements,
+        "inspect": true,
     });
-    let mut child = crate::engine_command()
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
-        .spawn().map_err(|_| "Unable to start the local Word exporter")?;
-    let stdout = child.stdout.take().ok_or("Unable to read Word export output")?;
-    let reader = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        stdout.take(180_000_001).read_to_end(&mut bytes).map(|_| bytes)
-    });
-    let sent = child.stdin.take().ok_or("Unable to communicate with the Word exporter")
-        .and_then(|mut stdin| stdin.write_all(request.to_string().as_bytes())
-            .map_err(|_| "Unable to send the Word export request"));
-    if let Err(error) = sent {
-        let _ = child.kill();
-        let _ = child.wait();
-        let _ = reader.join();
-        return Err(error.into());
-    }
-    let deadline = Instant::now() + Duration::from_secs(90);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Ok(status),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(25)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break Err("Word export stopped or exceeded its time limit. Try a smaller document.");
-            }
-        }
-    };
-    let bytes = reader.join().map_err(|_| "Unable to read Word export output")?
-        .map_err(|_| "Unable to read Word export output")?;
-    if !status?.success() || bytes.len() > 180_000_000 {
-        return Err("The Word document could not be exported.".into());
-    }
-    let response: serde_json::Value = serde_json::from_slice(&bytes)
-        .map_err(|_| "Invalid response from the Word exporter")?;
+    let response = crate::process::run(crate::engine_command()?, &request, 145_000_000,
+        180_000_000, Duration::from_secs(90))?;
     if let Some(error) = response.get("error") {
         return Err(error["message"].as_str().unwrap_or("Word export failed").into());
     }
@@ -133,35 +153,54 @@ fn render_docx(source: &Source, replacements: Vec<Replacement>) -> Result<Vec<u8
     if !docx.starts_with(b"PK\x03\x04") {
         return Err("The exporter did not return a Word document.".into());
     }
-    Ok(docx)
+    let review = serde_json::from_value(response["package"].clone())
+        .map_err(|_| "Unable to inspect the formatting-preserving output.")?;
+    Ok((docx, review))
 }
 
 #[tauri::command]
 pub async fn export_processed_docx(
     app: tauri::AppHandle,
     source_id: String,
-    original_text: String,
-    processed_text: String,
-    replacements: Vec<Replacement>,
+    record_id: String,
+    acknowledge_residual: Option<bool>,
     state: tauri::State<'_, DocxState>,
 ) -> Result<bool, String> {
+    let state = state.inner().clone();
     let source = state.source(&source_id)?;
-    if *source.text != original_text {
-        return Err("The edited text no longer matches the imported Word document. Import and process it again.".into());
+    let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
+    if preview.verification.needs_confirmation() && acknowledge_residual != Some(true) {
+        return Err("Acknowledge the verification findings before exporting.".into());
     }
-    validate_output(&source.text, &processed_text, &replacements)?;
+    validate_output(&source.text, &preview.record.text, &preview.record.export_replacements)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let (bytes, package) = render_docx(&source, &preview.record.export_replacements)?;
+        let known = crate::export_review::KnownValues::new(&preview.record.export_replacements)?;
+        let report = known.check(&package.text.0, &[]);
+        let scope = if package.opaque || package.limited || report.limited {
+            "Some package content is outside the check."
+        } else {
+            "The check covers decoded XML and ZIP names or comments."
+        };
+        let message = format!(
+            "This export can retain source content in properties, revisions, notes, media and links. Use text-derived DOCX for a fresh package.\n\nKnown-value matches in inspected parts: {}. Normalized match advisory: {}. {scope}\n\nContinue with formatting-preserving export?",
+            report.exact, if report.variant_advisory { "yes" } else { "no" }
+        );
+        if !app.dialog().message(message).title("Formatting-preserving Word export")
+            .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
+        {
+            return Ok(false);
+        }
         let Some(file) = app.dialog().file().add_filter("Word document", &["docx"])
-            .set_file_name("veil-processed.docx").blocking_save_file() else {
+            .set_file_name("veil-formatted.docx").blocking_save_file() else {
                 return Ok(false);
             };
-        let path = file.into_path().map_err(|_| "Choose a local output file")?.with_extension("docx");
-        let bytes = render_docx(&source, replacements)?;
-        let mut pending = tempfile::NamedTempFile::new_in(path.parent().ok_or("Invalid output folder")?)
-            .map_err(|_| "Unable to create the Word output file")?;
-        pending.write_all(&bytes).and_then(|_| pending.as_file().sync_all())
-            .map_err(|_| "Unable to save the Word document")?;
-        pending.persist(path).map_err(|_| "Unable to replace the Word output file")?;
+        let path = crate::protection::output_path(file, "docx")?;
+        let exports = app.state::<crate::export_review::ReviewExports>();
+        crate::protection::save_output(&path, &bytes, &state, |pending| {
+            state.source(&source_id)?;
+            exports.while_current(&record_id, || crate::protection::publish_output(pending, &path))
+        })?;
         Ok(true)
     }).await.map_err(|_| "The Word export task stopped unexpectedly".to_string())?
 }
@@ -206,7 +245,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let original_path = directory.path().join("original.docx");
         let output_path = directory.path().join("protected.docx");
-        let engine = crate::engine_command();
+        let engine = crate::engine_command().unwrap();
         let create = std::process::Command::new(engine.get_program())
             .env("PYTHONUTF8", "1")
             .args(["-c", r#"
@@ -238,7 +277,7 @@ document.save(sys.argv[1])
         // Replacement metadata is transient and does not change saved record format.
         assert!(serde_json::to_value(&record).unwrap().get("export_replacements").is_none());
         let source = state.source(imported.source_id.as_deref().unwrap()).unwrap();
-        std::fs::write(&output_path, render_docx(&source, record.export_replacements).unwrap()).unwrap();
+        std::fs::write(&output_path, render_docx(&source, &record.export_replacements).unwrap().0).unwrap();
         let check = std::process::Command::new(engine.get_program())
             .env("PYTHONUTF8", "1")
             .args(["-c", r#"

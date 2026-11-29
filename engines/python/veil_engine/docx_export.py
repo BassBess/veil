@@ -232,4 +232,55 @@ def export_docx(source, expected_text, replacements):
             if data is None:
                 data = part.blob if part is not None else original.read(entry)
             protected.writestr(entry, data)
-    return output.getvalue()
+    data = output.getvalue()
+    pieces = []
+    cursor = 0
+    for item in ordered:
+        pieces.extend((expected_text[cursor:item["start"]], item["replacement"]))
+        cursor = item["end"]
+    pieces.append(expected_text[cursor:])
+    if extract_docx(Document(BytesIO(data))).text != "".join(pieces):
+        raise DocumentError("verification_failed", "The exported Word document differs from the reviewed text. Use text-derived DOCX.")
+    return data
+
+
+def inspect_package(data):
+    """Extract bounded known-value search material from a Word package."""
+    from veil_engine.document_parser import xml_root
+
+    material = []
+    size = 0
+    limited = False
+    opaque = False
+
+    def add(value):
+        nonlocal size, limited
+        if not value or limited:
+            return
+        size += len(value.encode("utf-8")) + 1
+        if size > 1_500_000:
+            limited = True
+        else:
+            material.append(value)
+
+    with ZipFile(BytesIO(data)) as archive:
+        add(archive.comment.decode("utf-8", "replace"))
+        for entry in archive.infolist():
+            add(entry.filename)
+            add(entry.comment.decode("utf-8", "replace"))
+            if not entry.filename.lower().endswith((".xml", ".rels")):
+                opaque |= not entry.is_dir()
+                continue
+            root = xml_root(archive.read(entry))
+            for node in root.iter():
+                if limited:
+                    break
+                for value in node.attrib.values():
+                    add(value)
+                if node.tag == qn("w:p"):
+                    add("".join(node.itertext()))
+                if node.text:
+                    add(node.text)
+                if node.tail:
+                    add(node.tail)
+    return {"text": "\n".join(material), "limited": limited, "opaque": opaque}

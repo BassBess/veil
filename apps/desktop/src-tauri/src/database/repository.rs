@@ -257,17 +257,21 @@ impl Repository {
             )
             .vault()?;
         let rows = stmt
-            .query_map([project], |r| {
-                Ok(ProcessedRecord {
-                    id: r.get(0)?,
-                    mode: r.get(1)?,
-                    text: r.get(2)?,
-                    count: read_integer(r, 3)?,
-                    export_replacements: Vec::new(),
-                })
-            })
+            .query_map([project], history_row)
             .vault()?;
         rows.collect::<rusqlite::Result<_>>().vault()
+    }
+
+    pub fn require_project(&self, project: &str) -> Result<()> {
+        require_project(&self.0, project)
+    }
+
+    pub fn record(&self, project: &str, id: &str) -> Result<ProcessedRecord> {
+        self.0.query_row(
+            "SELECT record_id,mode,processed_text,replacement_count
+             FROM processing_history WHERE project_id=?1 AND record_id=?2",
+            [project, id], history_row,
+        ).optional().vault()?.ok_or_else(|| "The record is no longer in the Vault".into())
     }
 
     pub fn restore(&self, project: &str, id: &str) -> Result<String> {
@@ -372,6 +376,16 @@ fn next_position(conn: &Connection, sql: &str, project: &str) -> Result<i64> {
         .ok_or_else(|| "Vault ordering is exhausted".into())
 }
 
+fn history_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProcessedRecord> {
+    Ok(ProcessedRecord {
+        id: row.get(0)?,
+        mode: row.get(1)?,
+        text: row.get(2)?,
+        count: read_integer(row, 3)?,
+        export_replacements: Vec::new(),
+    })
+}
+
 fn mapping_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<SavedIdentity> {
     Ok(SavedIdentity {
         id: r.get(0)?,
@@ -400,6 +414,9 @@ fn save_mapping(
     let category = protection::canonical_category(category);
     let (original, normalized) = protection::mapping_value(category, value)?;
     if let Some(identity) = mapping_by_key(conn, project, category, &normalized)? {
+        if source.contains(&identity.pseudonym) {
+            return Err("A saved Vault token already appears in the source. Edit the source or explicitly separate the occurrence.".into());
+        }
         return Ok(identity);
     }
     let pseudonym = allocate_token(conn, category, source)?;

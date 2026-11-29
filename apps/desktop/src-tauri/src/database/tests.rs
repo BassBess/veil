@@ -654,21 +654,18 @@ fn future_schema_and_temporary_materialization_are_checked() {
 fn version_one_vault_migrates_without_changing_existing_tokens_or_history() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("phase-one.vault");
-    let mut vault = fresh(&path);
-    let first = "Mira Vale";
-    let old_record = process(&mut vault, "default", first, vec![entity("first", first, 0, "PERSON")]).unwrap();
-    let saved = vault.repo.mappings("default").unwrap();
-    assert_eq!(saved[0].pseudonym, "PERSON_001");
-
-    // Reproduce the previous schema's rows and version using the real encrypted repository.
-    vault.repo.0.execute("DELETE FROM pii_categories WHERE code NOT IN ('PERSON','EMAIL_ADDRESS','PHONE_NUMBER','LOCATION','ORGANIZATION','STREET_ADDRESS','POSTAL_CODE','DATE_TIME','CREDIT_CARD','IBAN_CODE','IP_ADDRESS','URL','ID_NUMBER','INDIRECT_IDENTIFIER')", []).unwrap();
-    vault.repo.0.pragma_update(None, "user_version", 1).unwrap();
-    drop(vault);
+    let generation = Uuid::new_v4();
+    let key = Zeroizing::new([0x61; 32]);
+    let location = database_path(&path, generation).unwrap();
+    fs::create_dir_all(location.parent().unwrap()).unwrap();
+    connection::make_version_one_fixture(&location, generation, &key).unwrap();
+    let bootstrap = Bootstrap::wrap(generation, &key, Mode::Passphrase, PASSPHRASE).unwrap();
+    publish_bootstrap(&path, &bootstrap).unwrap();
 
     let mut vault = reopen(&path, PASSPHRASE).unwrap();
-    assert_eq!(vault.repo.restore("default", &old_record.id).unwrap(), first);
-    assert_eq!(vault.repo.mappings("default").unwrap()[0].id, saved[0].id);
-    assert_eq!(vault.repo.mappings("default").unwrap()[0].pseudonym, saved[0].pseudonym);
+    assert_eq!(vault.repo.restore("default", "fixture-record").unwrap(), "Mira Vale");
+    assert_eq!(vault.repo.mappings("default").unwrap()[0].id, "fixture-mapping");
+    assert_eq!(vault.repo.mappings("default").unwrap()[0].pseudonym, "PERSON_001");
     let source = "🧭 AB1234567 badge:X7 X7";
     let record = process(&mut vault, "default", source, vec![
         entity("passport", "AB1234567", 2, "CUSTOM_PASSPORT"),
@@ -691,7 +688,7 @@ fn version_one_vault_migrates_without_changing_existing_tokens_or_history() {
     assert_eq!(vault.repo.restore("default", &repeated.id).unwrap(), "X7");
     assert_eq!(vault.repo.restore(&second_project, &separate.id).unwrap(), "X7");
     assert_eq!(vault.repo.rules("default").unwrap()[0].entity_type, "CUSTOM_PROJECT_BADGE");
-    assert_eq!(vault.repo.restore("default", &old_record.id).unwrap(), first);
+    assert_eq!(vault.repo.restore("default", "fixture-record").unwrap(), "Mira Vale");
 }
 
 #[test]
@@ -756,4 +753,54 @@ fn a_confirmed_same_spelling_exception_reserves_distinct_tokens_without_saved_ma
     assert_eq!(vault.repo.restore("default", &record.id).unwrap(), text);
     assert!(vault.repo.mappings("default").unwrap().is_empty());
     assert_eq!(vault.repo.save_mapping("default", "PERSON", "Alex Martin").unwrap().pseudonym, "PERSON_003");
+}
+
+
+#[test]
+fn a_literal_saved_token_rolls_back_new_mappings_history_and_counters() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("collision.vault");
+    let mut vault = fresh(&path);
+    let existing = vault.repo.save_mapping("default", "PERSON", "Morgan Example").unwrap();
+    let source = "Avery, Morgan Example and PERSON_001.";
+    let spans = vec![entity("new", "Avery", 0, "PERSON"), entity("old", "Morgan Example", 7, "PERSON")];
+    assert!(matches!(process(&mut vault, "default", source, spans), Err(error) if error.contains("already appears")));
+    assert!(vault.repo.records("default").unwrap().is_empty());
+    assert_eq!(vault.repo.mappings("default").unwrap().len(), 1);
+    assert_eq!(existing.pseudonym, "PERSON_001");
+    assert_eq!(vault.repo.save_mapping("default", "PERSON", "Avery").unwrap().pseudonym, "PERSON_002");
+}
+
+#[test]
+fn publication_fault_preserves_old_credential_and_quiescent_backup_restores() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("source").join("identities.vault");
+    let other = directory.path().join("backup").join("identities.vault");
+    let snapshot = inspect(&path).unwrap();
+    FAIL_BOOTSTRAP_PUBLICATION.set(true);
+    assert!(Vault::open(path.clone(), snapshot, PASSPHRASE, true, Mode::Passphrase).is_err());
+    assert!(!path.exists());
+    let mut vault = fresh(&path);
+    let source = "🧪 مَرْحَبًا Morgan Example e\u{301}";
+    let offset = source[..source.find("Morgan").unwrap()].chars().count();
+    let record = process(&mut vault, "default", source, vec![entity("m", "Morgan Example", offset, "PERSON")]).unwrap();
+    let generation = vault.bootstrap.generation;
+    let bootstrap_before = fs::read(&path).unwrap();
+    FAIL_BOOTSTRAP_PUBLICATION.set(true);
+    assert!(vault.change_protection(Mode::Passphrase, CHANGED_PASSPHRASE).is_err());
+    assert_eq!(fs::read(&path).unwrap(), bootstrap_before);
+    vault.verify_integrity().unwrap();
+    drop(vault);
+
+    // Hold Veil's OS lock during the copy of the closed encrypted files.
+    let _guard = vault_storage::acquire_lock(&path).unwrap();
+    let db = database_path(&other, generation).unwrap();
+    fs::create_dir_all(db.parent().unwrap()).unwrap();
+    fs::copy(&path, &other).unwrap();
+    fs::copy(database_path(&path, generation).unwrap(), &db).unwrap();
+    assert!(!fs::read(&db).unwrap().windows(source.len()).any(|candidate| candidate == source.as_bytes()));
+    assert!(reopen(&other, CHANGED_PASSPHRASE).is_err());
+    let backup = reopen(&other, PASSPHRASE).unwrap();
+    backup.verify_integrity().unwrap();
+    assert_eq!(backup.repo.restore("default", &record.id).unwrap(), source);
 }

@@ -136,7 +136,7 @@ class TestDocumentParser(unittest.TestCase):
 
     def test_unreadable(self):
         path = self.write('locked.txt', b'hello')
-        with patch.object(Path, 'read_bytes', side_effect=PermissionError):
+        with patch.object(Path, 'open', side_effect=PermissionError):
             self.assert_error(path, 'unreadable_file')
 
     def test_malformed_formats(self):

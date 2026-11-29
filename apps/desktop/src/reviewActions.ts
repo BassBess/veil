@@ -114,11 +114,11 @@ export function applyReviewDecision(
   return { items: [...next, ...additions].sort((a, b) => a.start - b.start), changed, added, skipped };
 }
 
-export function prepareProcessing(source: string, items: ReviewItem[], includePending: boolean): ReviewItem[] {
+export function prepareProcessing(source: string, items: ReviewItem[], includePending: boolean, allowPartial = false): ReviewItem[] {
   const chars = Array.from(source);
   const selected = items.filter(item => item.status === "accepted"
-    || (includePending && item.status === "pending" && !item.requires_review));
-  if (!selected.length) throw new Error("No detections are available for this action.");
+    || (includePending && item.status === "pending" && !item.requires_review && (!item.needsCorrection || !allowPartial)));
+  if (!selected.length && !allowPartial) throw new Error("No detections are available for this action.");
   if (selected.some(item => !currentRange(chars, item))) {
     throw new Error("Some detections need correction. Edit or reject those items before processing.");
   }
@@ -126,4 +126,16 @@ export function prepareProcessing(source: string, items: ReviewItem[], includePe
     throw new Error("Some selected detections overlap. Correct or reject the conflicting items.");
   }
   return selected.map(item => ({ ...item, status: "accepted" }));
+}
+
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+export function manualScalarSelection(value: string, start: number, end: number) {
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= end || end > value.length) return null;
+  const segments = graphemes.segment(value);
+  if (segments.containing(start)?.index !== start ||
+    (end < value.length && segments.containing(end)?.index !== end)) return null;
+  return { text: value.slice(start, end), start: Array.from(value.slice(0, start)).length,
+    end: Array.from(value.slice(0, end)).length };
 }

@@ -1,10 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::File,
-    io::{Read, Write},
+    fs::{File, OpenOptions},
+    io::Read,
     path::Path,
-    process::Stdio,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tauri_plugin_dialog::DialogExt;
 
@@ -48,10 +47,10 @@ fn requested_file_limit(max_file_mb: Option<u64>) -> Result<u64, DocumentError> 
 
 #[cfg(test)]
 fn validate_file(path: &Path) -> Result<(), DocumentError> {
-    validate_file_with_limit(path, MAX_FILE_BYTES)
+    open_document(path, MAX_FILE_BYTES).map(drop)
 }
 
-fn validate_file_with_limit(path: &Path, max_file_bytes: u64) -> Result<(), DocumentError> {
+fn open_document(path: &Path, max_file_bytes: u64) -> Result<File, DocumentError> {
     let extension = path
         .extension()
         .and_then(|value| value.to_str())
@@ -63,7 +62,22 @@ fn validate_file_with_limit(path: &Path, max_file_bytes: u64) -> Result<(), Docu
             "Choose a TXT, DOCX, PDF, CSV, or XLSX document.",
         ));
     }
-    let file = File::open(path).map_err(|error| match error.kind() {
+    if std::fs::symlink_metadata(path).is_ok_and(|m| !m.is_file()) {
+        return Err(DocumentError::new("invalid_file", "Select a regular document file. Symbolic links are unsupported."));
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    let file = options.open(path).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => DocumentError::new(
             "missing_file",
             "The selected file no longer exists. Select it again.",
@@ -97,102 +111,35 @@ fn validate_file_with_limit(path: &Path, max_file_bytes: u64) -> Result<(), Docu
             "The selected file is empty.",
         ));
     }
-    Ok(())
+    Ok(file)
 }
 
 #[cfg(test)]
 fn parse_path(path: &Path) -> Result<ParsedDocument, DocumentError> {
-    parse_path_with_limit(path, MAX_FILE_BYTES)
+    import_path_with_limit(path, MAX_FILE_BYTES, &crate::docx::DocxState::default())
 }
 
-fn parse_path_with_limit(
-    path: &Path,
+fn parse_snapshot(
+    file_name: &str,
+    data: &[u8],
     max_file_bytes: u64,
 ) -> Result<ParsedDocument, DocumentError> {
-    validate_file_with_limit(path, max_file_bytes)?;
-    let file_path = path.to_str().ok_or_else(|| {
-        DocumentError::new(
-            "invalid_path",
-            "The document path is not valid Unicode. Rename the file and try again.",
-        )
-    })?;
-    let mut command = super::engine_command();
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| {
-            DocumentError::new(
-                "engine_unavailable",
-                "Unable to start the local Python parser. Check the engine environment.",
-            )
-        })?;
-    let request = serde_json::json!({"action": "parse_document", "file_path": file_path, "max_file_bytes": max_file_bytes});
-    let write_result = child
-        .stdin
-        .take()
-        .ok_or_else(|| {
-            DocumentError::new(
-                "communication",
-                "Unable to communicate with the local parser.",
-            )
-        })
-        .and_then(|mut stdin| {
-            stdin
-                .write_all(request.to_string().as_bytes())
-                .map_err(|_| {
-                    DocumentError::new("communication", "Unable to send the local parsing request.")
-                })
-        });
-    if let Err(error) = write_result {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(error);
-    }
-    let stdout = child.stdout.take().expect("piped stdout");
-    // Drain output concurrently so a large successful response cannot fill the pipe.
-    let reader = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        stdout
-            .take(4_000_001)
-            .read_to_end(&mut bytes)
-            .map(|_| bytes)
-    });
-    let deadline = Instant::now() + Duration::from_secs(90);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Ok(status),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(25)),
-            result => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break Err(if result.is_err() {
-                    DocumentError::new("engine_failed", "The local parser stopped unexpectedly.")
-                } else {
-                    DocumentError::new(
-                        "timeout",
-                        "Parsing took too long. Try a smaller or simpler document.",
-                    )
-                });
-            }
+    let request = serde_json::json!({"action": "parse_snapshot", "file_name": file_name,
+        "size": data.len(), "max_file_bytes": max_file_bytes});
+    let mut bytes = serde_json::to_vec(&request)
+        .map_err(|_| DocumentError::new("invalid_request", "Unable to prepare the parsing request."))?;
+    bytes.reserve(data.len() + 1);
+    bytes.push(b'\n');
+    bytes.extend_from_slice(data);
+    let command = crate::engine_command()
+        .map_err(|message| DocumentError::new("engine_unavailable", &message))?;
+    let response = crate::process::run_bytes(command, bytes, MAX_FILE_BYTES as usize + 8192,
+        4_000_000, Duration::from_secs(90)).map_err(|message| {
+        if message == crate::process::TIMEOUT {
+            DocumentError::new("timeout", "Parsing took too long. Try a smaller or simpler document.")
+        } else {
+            DocumentError::new("engine_failed", &message)
         }
-    };
-    let output = reader
-        .join()
-        .map_err(|_| DocumentError::new("engine_failed", "Unable to read the parser response."))?
-        .map_err(|_| DocumentError::new("engine_failed", "Unable to read the parser response."))?;
-    if !status?.success() {
-        return Err(DocumentError::new(
-            "engine_failed",
-            "The local parser failed. Check Python dependencies or try another document.",
-        ));
-    }
-    let response: serde_json::Value = serde_json::from_slice(&output).map_err(|_| {
-        DocumentError::new(
-            "invalid_response",
-            "The local parser returned an invalid response.",
-        )
     })?;
     if let Some(error) = response.get("error") {
         return Err(DocumentError::new(
@@ -224,25 +171,23 @@ pub(crate) fn import_path_with_limit(
     max_file_bytes: u64,
     source_state: &crate::docx::DocxState,
 ) -> Result<ParsedDocument, DocumentError> {
-    validate_file_with_limit(path, max_file_bytes)?;
-    if !path.extension().and_then(|value| value.to_str()).is_some_and(|value| value.eq_ignore_ascii_case("docx")) {
-        let document = parse_path_with_limit(path, max_file_bytes)?;
-        source_state.clear(None).map_err(|message| DocumentError::new("source_unavailable", &message))?;
-        return Ok(document);
-    }
+    let file = open_document(path, max_file_bytes)?;
+    let name = path.file_name().and_then(|name| name.to_str()).ok_or_else(||
+        DocumentError::new("invalid_path", "The document name is not valid Unicode. Rename the file and try again.")
+    )?;
+    let before = file.metadata().map_err(|_| DocumentError::new("unreadable_file", "Unable to read document information."))?;
     let mut bytes = Vec::new();
-    File::open(path).and_then(|file| file.take(max_file_bytes + 1).read_to_end(&mut bytes))
-        .map_err(|_| DocumentError::new("unreadable_file", "Unable to read the original Word document."))?;
+    (&file).take(max_file_bytes + 1).read_to_end(&mut bytes)
+        .map_err(|_| DocumentError::new("unreadable_file", "Unable to read the selected document."))?;
     if bytes.len() as u64 > max_file_bytes {
         return Err(DocumentError::new("file_too_large", "The document exceeds the selected import limit."));
     }
-    let mut snapshot = tempfile::Builder::new().suffix(".docx").tempfile()
-        .map_err(|_| DocumentError::new("unreadable_file", "Unable to prepare the Word document for import."))?;
-    snapshot.write_all(&bytes).and_then(|_| snapshot.as_file().sync_all())
-        .map_err(|_| DocumentError::new("unreadable_file", "Unable to prepare the Word document for import."))?;
-    let mut document = parse_path_with_limit(snapshot.path(), max_file_bytes)?;
-    document.file_name = path.file_name().and_then(|name| name.to_str()).unwrap_or("document.docx").into();
-    document.source_id = Some(source_state.remember(bytes, document.text.clone())
+    let after = file.metadata().map_err(|_| DocumentError::new("unreadable_file", "Unable to read document information."))?;
+    if before.len() != bytes.len() as u64 || before.modified().ok() != after.modified().ok() {
+        return Err(DocumentError::new("stale_file", "The file changed during import. Select it again."));
+    }
+    let mut document = parse_snapshot(name, &bytes, max_file_bytes)?;
+    document.source_id = Some(source_state.remember_import(path, bytes, document.text.clone(), document.file_type == "docx")
         .map_err(|message| DocumentError::new("source_unavailable", &message))?);
     Ok(document)
 }
@@ -268,7 +213,11 @@ pub async fn parse_document(
         let path = selected
             .into_path()
             .map_err(|_| DocumentError::new("invalid_path", "Select a local document file."))?;
-        import_path_with_limit(&path, max_file_bytes, &source_state).map(Some)
+        let document = import_path_with_limit(&path, max_file_bytes, &source_state)?;
+        use tauri::Manager;
+        app.state::<crate::export_review::ReviewExports>().invalidate(None)
+            .map_err(|message| DocumentError::new("source_unavailable", &message))?;
+        Ok(Some(document))
     })
     .await
     .map_err(|_| {
@@ -282,6 +231,7 @@ pub async fn parse_document(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
     #[test]
     fn rejects_unsupported_extension() {
         assert_eq!(
@@ -369,12 +319,16 @@ mod tests {
 }
 
 #[derive(Default)]
-pub struct DroppedDocuments(pub std::sync::Mutex<std::collections::HashSet<std::path::PathBuf>>);
+pub struct DroppedDocuments(std::sync::Mutex<Option<(std::path::PathBuf, std::time::Instant)>>);
 
 impl DroppedDocuments {
     pub fn authorize(&self, paths: Vec<std::path::PathBuf>) {
         if let Ok(mut allowed) = self.0.lock() {
-            *allowed = paths.into_iter().collect();
+            *allowed = if paths.len() == 1 {
+                paths.into_iter().next().map(|path| (path, std::time::Instant::now()))
+            } else {
+                None
+            };
         }
     }
 
@@ -383,19 +337,19 @@ impl DroppedDocuments {
             .0
             .lock()
             .map_err(|_| DocumentError::new("drop_unavailable", "Unable to read dropped files"))?;
-        if !allowed.remove(path) {
+        if !allowed.take().is_some_and(|(authorized, time)| authorized == path && time.elapsed() < Duration::from_secs(30)) {
             return Err(DocumentError::new(
                 "invalid_drop",
                 "Drop the document into Veil again.",
             ));
         }
-        allowed.clear();
         Ok(())
     }
 }
 
 #[tauri::command]
 pub async fn parse_dropped_document(
+    app: tauri::AppHandle,
     path: String,
     max_file_mb: Option<u64>,
     dropped: tauri::State<'_, DroppedDocuments>,
@@ -405,8 +359,13 @@ pub async fn parse_dropped_document(
     dropped.consume(&path)?;
     let source_state = source_state.inner().clone();
     let max_file_bytes = requested_file_limit(max_file_mb)?;
-    tauri::async_runtime::spawn_blocking(move || import_path_with_limit(&path, max_file_bytes, &source_state))
-        .await
+    tauri::async_runtime::spawn_blocking(move || {
+        let document = import_path_with_limit(&path, max_file_bytes, &source_state)?;
+        use tauri::Manager;
+        app.state::<crate::export_review::ReviewExports>().invalidate(None)
+            .map_err(|message| DocumentError::new("source_unavailable", &message))?;
+        Ok(document)
+    }).await
         .map_err(|_| {
             DocumentError::new(
                 "engine_failed",
@@ -449,11 +408,11 @@ mod import_limit_tests {
             .set_len(21 * 1024 * 1024)
             .unwrap();
         assert_eq!(
-            validate_file_with_limit(&path, requested_file_limit(Some(20)).unwrap())
+            open_document(&path, requested_file_limit(Some(20)).unwrap())
                 .unwrap_err()
                 .code,
             "file_too_large"
         );
-        assert!(validate_file_with_limit(&path, requested_file_limit(Some(50)).unwrap()).is_ok());
+        assert!(open_document(&path, requested_file_limit(Some(50)).unwrap()).is_ok());
     }
 }

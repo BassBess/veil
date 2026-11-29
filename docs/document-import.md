@@ -7,10 +7,10 @@ are never modified.
 
 ## Setup and run
 
-Use the project's existing Python virtual environment (Python 3.12+) and install
-the updated requirements. These dependencies and the spaCy model must be installed
-before running offline. Dependency installation itself needs package access or
-an offline wheel cache.
+For development, use the project's Python 3.12 environment and install the requirements.
+PDF export also needs WeasyPrint's system font libraries. The NixOS x86_64 release includes
+its own Python and needs the pinned Nix store closure. See the [Phase 6 packaging guide](phase6-packaging-and-recovery.md).
+Dependency installation needs package access or an offline wheel cache.
 
 macOS, from the repository root:
 
@@ -28,22 +28,19 @@ cd apps/desktop
 npx tauri dev
 ```
 
-The Rust dialog plugin is installed through Cargo. No JavaScript dialog or
-filesystem dependency is needed: the frontend invokes `parse_document`, and Rust
-owns file selection and passes the selected path directly to Python. The command
-accepts no path from JavaScript. No broad filesystem capability is added.
-
-The existing engine setup resolves `engines/python/.venv` relative to the source
-tree. Standalone distribution still needs the project's Python/model packaging
-solution; this feature does not bundle a Python runtime.
+The frontend invokes the Rust-owned native picker. A single-file drag and drop
+gets one short-lived path authorization. Rust reads one bounded snapshot from a
+regular file and sends bytes to Python. The picker path is never reopened by the
+desktop parser. Veil retains the bytes of an imported DOCX for the optional
+formatting-preserving export.
 
 ## Behavior
 
 1. Choose **Upload document** and select a supported local file.
 2. Veil shows a loading state, then the file name, type, PDF page count when
    applicable, extracted text, and any warnings.
-3. Select categories and use the existing Detect / review / correction / Continue
-   flow. No detection runs automatically during import.
+3. Select categories and choose **Detect**, or choose **Review manually** and
+   select spans directly. No detection runs automatically during import.
 4. **Replace file** opens the picker again. Cancellation and parsing failures keep
    the current document and review intact. Successful replacement starts a new
    review with the imported text.
@@ -60,21 +57,27 @@ solution; this feature does not bundle a Python runtime.
 - TXT and CSV require UTF-8, with an optional BOM. Encoding errors are reported
   rather than silently replacing characters. Binary/NUL-containing input is rejected.
 - DOCX extracts body paragraphs and tables in their document order, including
-  nested table contents. Headers, footers, comments and text inside images are
-  not extracted.
+  nested table contents and supported headers and footers. Warnings describe
+  comments, notes, revisions, hidden content, images and objects when found.
 - PDF extracts page by page, separated by newlines. Pages with fewer than ten
-  alphanumeric characters trigger a possible scanned/image-based PDF warning.
-  Empty/scanned PDFs may return empty text plus that warning; **OCR is not
-  implemented**. Text layout, especially multiple columns, depends on the PDF's
-  underlying text ordering. Password-protected PDFs are rejected.
+  alphanumeric characters or with embedded images trigger an extraction warning.
+  Empty or scanned PDFs may return empty text. No OCR runs. Forms, annotations
+  and attachments are outside reviewed text. Text layout, especially multiple
+  columns, depends on underlying PDF ordering. Password-protected PDFs are rejected.
 - CSV uses comma-separated rows and ` | ` between cells, preserving the first
-  row, leading zeros stored as text, and literal `NA` values.
+  row, leading zeros stored as text, and literal `NA` values. Malformed quoting
+  and oversized individual fields are rejected.
 - XLSX includes sheet names and rows in workbook order. Formulas use cached
   values; formulas are never executed or recalculated. Numeric display formatting,
-  charts and images are not preserved. Password-encrypted workbooks are unsupported.
+  charts and images are outside extraction. Hidden sheets and cells may contribute
+  values, and absent formula caches can be blank. Password-encrypted workbooks are unsupported.
 - Files: configurable in Settings (20, 50 or 100 MiB; default 100 MiB). Extracted text: maximum 500,000 UTF-8 bytes. Oversized extraction fails without truncating text.
-- DOCX/XLSX archives: maximum 100 MiB declared uncompressed size. PDFs: maximum
-  500 pages. Python parsing is terminated by Rust after 90 seconds.
+- DOCX/XLSX archive preflight permits 4,096 entries, 32 MiB per member and 100 MiB
+  aggregate expansion. It rejects unsafe or duplicate canonical names, nested ZIPs,
+  macros, encrypted entries and XML document type declarations. Workbook complexity
+  and PDF stream sizes have separate limits. PDF supports up to 500 pages.
+- Rust supervises Python parsing for 90 seconds. Linux also applies an 85 CPU-second
+  limit and a 1.5 GiB address-space limit.
 - Review state remains in memory, matching the existing app; import adds no
   document storage, cloud service or external API.
 
@@ -122,7 +125,7 @@ Manual desktop smoke check (native dialogs require a running desktop window):
 ## Bulk review and large text
 
 - Filter results by category, search text, or review status, then use Accept all / Reject all. These actions include every matching result across the paginated list.
-- Individual decisions link pending matches by text and category by default. Explicit per-occurrence rejections are preserved. Accepting an item also includes non-overlapping exact occurrences missed by detection; turn off linking for a single-occurrence decision.
-- Process accepted items alone, or use Anonymize/Pseudonymize all detections to include pending items. Explicit rejections are always excluded. Stale or overlapping selections must still be corrected or rejected.
+- Individual decisions are occurrence-specific. **Find repeated text** makes pending suggestions for deliberate review. Explicit rejections remain.
+- Process accepted items alone or include pending detections eligible for bulk processing. The preview action reports unresolved, rejected and skipped items and asks for explicit acknowledgement when applicable. Stale or overlapping accepted selections still need correction.
 - Text extraction rejects oversized content without truncation. Detection processes long text in 20,000-character windows with 1,024-character overlap and globally resolves overlapping results.
 - File size and extracted-text limits are independent. A large image-heavy PDF can contain little extractable text; OCR and preservation of the original PDF layout remain separate features.

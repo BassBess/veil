@@ -1,9 +1,12 @@
 """Private line-delimited IPC for the desktop. Only the download entry point has network access."""
 import json
-from importlib.util import find_spec
+from functools import lru_cache
+from importlib import import_module
+import os
 from pathlib import Path
 import sys
 
+from veil_engine.local_only import offline
 from veil_engine.components import EngineError, algorithms
 from veil_engine.default_recipe import NAME, RECIPE, profile_template, recommended_profile
 from veil_engine.entity_taxonomy import CATEGORIES
@@ -20,15 +23,31 @@ from veil_engine.semantic_runtime import runtime_available
 
 MAX_REQUEST = 5_000_000
 MAX_RESPONSE = 16_000_000
+PROTOCOL = 1
 
 
-def offline():
-    def reject_network(event, args):
-        if event in {"socket.connect", "socket.getaddrinfo", "socket.gethostbyname",
-                     "socket.gethostbyaddr", "socket.getnameinfo", "socket.sendto"}:
-            raise EngineError("Network access is disabled during local inference.")
+@lru_cache(maxsize=1)
+def onnx_available():
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+    try:
+        for package in ("onnxruntime", "onnx", "tokenizers"):
+            import_module(package)
+        return True
+    except (ImportError, OSError, RuntimeError):
+        return False
 
-    sys.addaudithook(reject_network)
+
+def artifact_status(model, directory):
+    for name, expected in model["files"].items():
+        path = directory / name
+        try:
+            if not path.is_file():
+                return "missing_artifacts"
+            if path.is_symlink() or path.stat().st_size != expected["size"]:
+                return "corrupt"
+        except OSError:
+            return "missing_artifacts"
+    return None
 
 
 class Engine:
@@ -50,17 +69,13 @@ class Engine:
                     visible = {key: value for key, value in model.items() if key != "adapter_candidates"}
                     configurable = any(spec["adapter"] in ADAPTER_TASKS for spec in candidates_for(model))
                     boundary = boundary_package(model)
-                    missing_runtime = (not runtime_available() if boundary else
-                                       configurable and any(find_spec(name) is None
-                                                            for name in ("onnxruntime", "onnx", "tokenizers")))
-                    missing_artifacts = any(not (self.store.models / model["id"] / name).is_file()
-                                            for name in model["files"])
+                    missing_runtime = not runtime_available() if boundary else configurable and not onnx_available()
+                    artifacts = artifact_status(model, self.store.models / model["id"])
                     adapters = any(spec["capability"] for spec in model["adapters"])
                     models.append({**visible, "loaded": self.sessions.is_loaded(model),
                                    "configurable": configurable,
-                                   "execution_status": "missing_artifacts" if missing_artifacts else
-                                   "missing_runtime" if missing_runtime and adapters else
-                                   "compatible" if adapters else "needs_configuration" if configurable else "incompatible",
+                                   "execution_status": artifacts or ("missing_runtime" if missing_runtime and adapters else
+                                   "compatible" if adapters else "needs_configuration" if configurable else "incompatible"),
                                    "runtime": "Optional GLiNER CPU runtime" if boundary else
                                    "ONNX CPU" if configurable else None})
                 catalog = list(library_entries(models))
@@ -72,6 +87,7 @@ class Engine:
                         "profile_template": profile_template(DEFAULT_STEPS),
                         "recommended_profile": {**RECIPE, "name": NAME, "saved_id": saved, "models": required},
                         "profiles": profiles, "active_profile": active,
+                        "runtime_status": {"onnx": onnx_available(), "gliner": runtime_available()},
                         "custom_categories": sorted(custom_categories(profile, self.store)),
                         "algorithms": [core, *(item.describe() for item in self.registry.components.values())],
                         "last_run": self.last_run}
@@ -153,10 +169,13 @@ class Engine:
                 raise EngineError("Unsupported local engine action.")
 
 
-def respond(payload):
+def respond(payload, request_id=None):
+    if request_id is not None:
+        payload = {**payload, "request_id": request_id, "protocol": PROTOCOL}
     frame = json.dumps(payload, allow_nan=False, ensure_ascii=True, separators=(",", ":"))
     if len(frame) >= MAX_RESPONSE:
-        frame = '{"error":"The local engine response exceeded the size limit."}'
+        return respond({"error": "The local engine response exceeded the size limit.",
+                        "code": "response_too_large"}, request_id)
     print(frame, flush=True)
 
 
@@ -164,7 +183,14 @@ def request_from_stdin():
     line = sys.stdin.buffer.readline(MAX_REQUEST + 1)
     if len(line) > MAX_REQUEST:
         raise EngineError("The local engine request exceeded the size limit.")
-    return json.loads(line) if line else None
+    if not line:
+        return None
+    if not line.endswith(b"\n"):
+        raise EngineError("Incomplete local engine request.")
+    request = json.loads(line)
+    if not isinstance(request, dict):
+        raise EngineError("Invalid local engine request.")
+    return request
 
 
 def serve(root):
@@ -185,12 +211,23 @@ def serve(root):
             return
         if request is None:
             return
+        request_id = request.get("request_id")
+        if request_id is not None and (type(request_id) is not int or not 1 <= request_id < 2**64):
+            respond({"error": "Invalid local engine request.", "code": "invalid_request"})
+            return
         try:
-            respond({"result": engine.dispatch(request)})
+            if request.get("action") == "hello":
+                result = {"protocol": PROTOCOL}
+            else:
+                result = engine.dispatch(request)
+            respond({"result": result}, request_id)
         except EngineError as error:
-            respond({"error": str(error), "code": error.code})
+            respond({"error": str(error), "code": error.code}, request_id)
+        except (KeyError, TypeError):
+            respond({"error": "Invalid local engine request.", "code": "invalid_request"}, request_id)
         except Exception:
-            respond({"error": "The local engine could not complete the requested action."})
+            respond({"error": "The local engine could not complete the requested action.",
+                     "code": "operation_failed"}, request_id)
         finally:
             del request
 

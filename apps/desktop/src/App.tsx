@@ -9,7 +9,7 @@ import { categoryGroups, categoryStorage, enabledCategories, previousCategorySto
 import { EnginePanel, type EngineStatus } from "./EnginePanel";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections } from "./rebaseDetections";
-import { applyReviewDecision, groupDetections, matchKey, prepareProcessing } from "./reviewActions";
+import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
 
 const settingsTabs = [
   { id: "detection", label: "Detection Categories" },
@@ -28,8 +28,8 @@ type VaultStatus = { exists: boolean; unlocked: boolean; account_supported: bool
 type Project = { id: string; name: string; documents: number; identities: number };
 type DetectionRule = { phrase: string; entity_type: string };
 type SavedIdentity = { id: string; entity_type: string; original: string; pseudonym: string };
-type DocxReplacement = { start: number; end: number; text: string; replacement: string };
-type ProcessedRecord = { id: string; mode: string; text: string; count: number; replacements?: DocxReplacement[] };
+type Verification = { exact: number; token_matches: number; variant_advisory: boolean; limited: boolean; offsets_utf8: number[] };
+type ProcessedRecord = { id: string; mode: string; text: string; count: number; verification?: Verification };
 type Detection = {
   entity_type: string;
   text: string;
@@ -199,6 +199,7 @@ function App() {
   const vaultLoadRef = useRef(0);
   const vaultActionEpoch = useRef(0);
   const processingInFlight = useRef(false);
+  const outputEpoch = useRef(0);
   const [vaultBusy, setVaultBusy] = useState(false);
   const [savedIdentities, setSavedIdentities] = useState<SavedIdentity[]>([]);
   const [identityQuery, setIdentityQuery] = useState("");
@@ -220,6 +221,8 @@ function App() {
   const [detecting, setDetecting] = useState(false);
   const [cancellingDetection, setCancellingDetection] = useState(false);
   const [activeProfile, setActiveProfile] = useState("");
+  const [runtimeIssue, setRuntimeIssue] = useState("");
+  const [customManualCategory, setCustomManualCategory] = useState("");
   const [activeCustomCategories, setActiveCustomCategories] = useState<string[]>([]);
   const customCategories = activeCustomCategories.map(value => ({
     value, label: value.slice(7).split("_").map(word => word[0] + word.slice(1).toLowerCase()).join(" "),
@@ -229,7 +232,17 @@ function App() {
   const updateEngineStatus = useCallback((status: EngineStatus) => {
     setActiveProfile(status.profiles.find(profile => profile.id === status.active_profile)?.name ?? "");
     setActiveCustomCategories(status.custom_categories);
+    setRuntimeIssue("");
   }, []);
+  useEffect(() => {
+    let current = true;
+    invoke<EngineStatus>("engine_configuration", { action: "status" }).then(status => {
+      if (current) updateEngineStatus(status);
+    }).catch(error => {
+      if (current) setRuntimeIssue(String(error));
+    });
+    return () => { current = false; };
+  }, [updateEngineStatus]);
   const [reviewQuery, setReviewQuery] = useState("");
   const [reviewFilter, setReviewFilter] = useState("all");
   const [reviewCategory, setReviewCategory] = useState("all");
@@ -302,6 +315,21 @@ function App() {
     && identityReview.snapshot === occurrenceSnapshot ? identityReview : null;
   const confirmedIdentityLinks = currentIdentityReview?.confirmed ?? [];
   const reviewSnapshot = JSON.stringify([occurrenceSnapshot, confirmedIdentityLinks]);
+  const unresolvedCount = detections.filter(item => item.status === "pending").length;
+  const rejectedCount = detections.filter(item => item.status === "rejected").length;
+  const acceptedCount = detections.filter(item => item.status === "accepted").length;
+  useEffect(() => {
+    if (processed && reviewSnapshot !== processed.snapshot) {
+      void invoke("invalidate_review_export", { recordId: processed.record.id }).catch(() => undefined);
+    }
+  }, [processed, reviewSnapshot]);
+
+  function invalidateOutput() {
+    ++outputEpoch.current;
+    setProcessed(null);
+    setExportMessage("");
+    return invoke<number>("invalidate_review_export").catch(() => undefined);
+  }
 
   const refreshVault = useCallback((scopeId = projectId) => {
     const request = ++vaultLoadRef.current;
@@ -343,6 +371,7 @@ function App() {
 
   function selectProject(id: string) {
     if (id === projectId) return;
+    void invalidateOutput();
     ++vaultLoadRef.current;
     ++vaultActionEpoch.current;
     setProjectId(id);
@@ -398,7 +427,19 @@ function App() {
     }
   }
 
+  async function checkVaultIntegrity() {
+    setVaultBusy(true);
+    setVaultError("");
+    setSettingsMessage("");
+    try {
+      await invoke("verify_vault_integrity");
+      setSettingsMessage("Encrypted database, SQLCipher page authentication and foreign-key checks passed.");
+    } catch (error) { setVaultError(String(error)); }
+    finally { setVaultBusy(false); }
+  }
+
   async function lockVault() {
+    void invalidateOutput();
     ++vaultLoadRef.current;
     ++vaultActionEpoch.current;
     setVaultBusy(true);
@@ -565,28 +606,41 @@ function App() {
   }, []);
 
 
-  async function exportText(value: string, format = "txt") {
+  function acknowledgeOutput(record: ProcessedRecord) {
+    const report = record.verification;
+    if (!record.count) return window.confirm("No entities were selected. Save this unchanged text?");
+    if (report && (report.exact || report.token_matches || report.variant_advisory || report.limited)) {
+      return window.confirm("Review the known-value findings below the preview. Continue saving this output?");
+    }
+    return true;
+  }
+
+  async function exportText(record: ProcessedRecord, format = "txt", history = false) {
+    if (loading || (!history && !acknowledgeOutput(record))) return;
+    setLoading(true);
     setExportMessage("");
+    const epoch = outputEpoch.current;
     try {
-      const saved = await invoke<boolean>("export_processed_text", { text: value, format });
-      setExportMessage(saved ? "Text file saved." : "");
-    } catch (error) { setExportMessage(String(error)); }
+      const saved = await invoke<boolean>("export_processed_text", {
+        recordId: record.id, format, historyProject: history ? projectId : null, acknowledgeResidual: true,
+      });
+      if (epoch === outputEpoch.current) setExportMessage(saved ? `${format.toUpperCase()} file saved.` : "");
+    } catch (error) {
+      if (epoch === outputEpoch.current) setExportMessage(String(error));
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function exportDocx() {
-    if (!processed || !importedDocument?.source_id || loading) return;
-    const document = importedDocument;
-    const result = processed.record;
+    if (!processed || !importedDocument?.source_id || loading || !acknowledgeOutput(processed.record)) return;
     setLoading(true);
     setExportMessage("");
     try {
       const saved = await invoke<boolean>("export_processed_docx", {
-        sourceId: document.source_id,
-        originalText: document.text,
-        processedText: result.text,
-        replacements: result.replacements ?? [],
+        sourceId: importedDocument.source_id, recordId: processed.record.id, acknowledgeResidual: true,
       });
-      setExportMessage(saved ? "Word document saved." : "");
+      setExportMessage(saved ? "Formatting-preserving Word document saved." : "");
     } catch (error) {
       setExportMessage(String(error));
     } finally {
@@ -698,6 +752,7 @@ function App() {
 
   function updateText(value: string) {
     if (value === text) return;
+    void invalidateOutput();
     if (importedDocument) {
       setDetections([]);
       setAnalyzed(false);
@@ -718,6 +773,7 @@ function App() {
   }
 
   function replaceDocumentText(value: string) {
+    void invalidateOutput();
     setText(value);
     setSuppressed([]);
     setDetections([]);
@@ -766,6 +822,11 @@ function App() {
     if (!manualSelection || !analyzed || loading) {
       return;
     }
+    if (manualCategory === "custom"
+      && (!/^CUSTOM_[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/.test(customManualCategory) || customManualCategory.length > 39)) {
+      setManualError("Enter a custom code such as CUSTOM_TEAM_CODE, with up to 32 characters after CUSTOM_.");
+      return;
+    }
 
     const overlaps = detections.some(
       (item) =>
@@ -785,7 +846,7 @@ function App() {
       text: manualSelection.text,
       start: manualSelection.start,
       end: manualSelection.end,
-      entity_type: manualCategory,
+      entity_type: manualCategory === "custom" ? customManualCategory : manualCategory,
       confidence: null,
       status: "pending",
     };
@@ -893,6 +954,8 @@ function App() {
       return;
     }
 
+    void invalidateOutput();
+    const epoch = outputEpoch.current;
     setLoading(true);
     setDetecting(true);
     setCancellingDetection(false);
@@ -917,6 +980,7 @@ function App() {
         },
       });
 
+      if (epoch !== outputEpoch.current) return;
       setDetections(
         response.detections.map((item, index) => ({
           ...item,
@@ -929,15 +993,18 @@ function App() {
       setAnalyzed(true);
       setDocumentEdited(false);
     } catch (err) {
-      setError(String(err));
+      if (epoch === outputEpoch.current) setError(String(err));
+      else if (String(err).includes("cancelled")) setError("Detection cancelled.");
     } finally {
       setLoading(false);
       setDetecting(false);
+      setCancellingDetection(false);
     }
   }
 
 
   function cancelDetection() {
+    void invalidateOutput();
     setCancellingDetection(true);
     void invoke("cancel_detection").catch(error => { setError(String(error)); setCancellingDetection(false); });
   }
@@ -964,7 +1031,12 @@ function App() {
     let accepted: ValidatedDetection[];
     let nextDetections = detections;
     try {
-      const chosen = prepareProcessing(text, detections, includePending);
+      const chosen = prepareProcessing(text, detections, includePending, true);
+      const unresolved = detections.length - rejectedCount - chosen.length;
+      const skipped = unresolved + suppressed.length;
+      const summary = `${chosen.length} selected for replacement, ${unresolved} unresolved, ${rejectedCount} rejected, ${skipped} skipped (including excluded suggestions).`;
+      if ((!chosen.length || skipped || rejectedCount) &&
+          !window.confirm(summary + (chosen.length ? " Process the selected subset?" : " Keep all text unchanged?"))) return;
       accepted = chosen.map(({ id, entity_type, text, start, end }) => ({ id, entity_type, text, start, end }));
       if (includePending) {
         const ids = new Set(chosen.map(item => item.id));
@@ -977,18 +1049,24 @@ function App() {
     }
     const snapshot = JSON.stringify([JSON.stringify([text, nextDetections, workspaceView, projectId,
       documentLanguage, activeProfile]), confirmedIdentityLinks]);
-    setProcessed(null);
+    const ready = invalidateOutput();
     setLoading(true);
     setValidation(null);
-    const epoch = vaultActionEpoch.current;
+    const epoch = outputEpoch.current;
     processingInFlight.current = true;
 
     try {
+      const reviewRevision = await ready;
+      if (epoch !== outputEpoch.current) return;
+      if (reviewRevision === undefined) throw new Error("The review session is unavailable. Try again.");
       const mode = workspaceView === "Pseudonymize" ? "pseudonymize" : "anonymize";
       const result = await invoke<ProcessedRecord>("process_reviewed_text", {
-        text, detections: accepted, mode, projectId, operationId: crypto.randomUUID(), confirmedIdentityLinks,
+        text, detections: accepted, mode, projectId, operationId: crypto.randomUUID(), confirmedIdentityLinks, acknowledgePartial: true, reviewRevision,
       });
-      if (mode === "pseudonymize" && epoch !== vaultActionEpoch.current) return;
+      if (epoch !== outputEpoch.current) {
+        void invoke("invalidate_review_export", { recordId: result.id }).catch(() => undefined);
+        return;
+      }
       setProcessed({record: result, snapshot, mode: workspaceView});
       setExportMessage("");
 
@@ -998,6 +1076,7 @@ function App() {
         message: `${result.count} accepted item(s) processed.`,
       });
     } catch (err) {
+      if (epoch !== outputEpoch.current) return;
       setValidation({
         snapshot,
         success: false,
@@ -1033,7 +1112,7 @@ function App() {
           {([{ name: "Anonymize", icon: "home" }, { name: "Pseudonymize", icon: "database" },
             { name: "Vault", icon: "vault" }, { name: "Settings", icon: "settings" }] as const).map(({ name, icon }) => (
             <button key={name} type="button" className={`nav-item ${workspaceView === name ? "active" : ""}`}
-              aria-current={workspaceView === name ? "page" : undefined} onClick={() => setWorkspaceView(name)}>
+              aria-current={workspaceView === name ? "page" : undefined} onClick={() => { if (name !== workspaceView) void invalidateOutput(); setWorkspaceView(name); }}>
               <Icon name={icon} />{name}
             </button>
           ))}
@@ -1091,7 +1170,7 @@ function App() {
               <header className="vault-panel-header">
                 <div className="vault-panel-title"><div className="vault-mark is-open" aria-hidden="true"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div><h2>Vault</h2></div>
                 <label className="vault-project-select"><span className="sr-only">Selected project</span><select aria-label="Selected project" value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>{projects.map((project) => <option key={project.id} value={project.id}>Project: {project.name}</option>)}</select></label>
-                <button className="secondary-button vault-lock-button" disabled={vaultBusy || loading} onClick={lockVault}><Icon name="vault" />Lock Vault</button>
+                <button className="secondary-button vault-lock-button" disabled={vaultBusy} onClick={lockVault}><Icon name="vault" />Lock Vault</button>
               </header>
               <div className="vault-tabs" role="tablist" aria-label="Project contents" onKeyDown={(event) => {
                 if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -1129,8 +1208,9 @@ function App() {
               {vaultRecords.length === 0 ? <div className="vault-empty"><Icon name="document" /><h3>No documents saved yet</h3><p>Pseudonymize a document in this project to see it here.</p><button className="secondary-button" onClick={() => setWorkspaceView("Pseudonymize")}>Go to pseudonymization<Icon name="arrow" /></button></div> : vaultRecords.map((record, index) => <div className="vault-record" key={record.id}>
                 <strong>Document {vaultRecords.length - index}</strong>
                 <span>{record.mode === "pseudonymize" ? "Pseudonymized" : "Anonymized"} · {record.count} replacements</span>
-                <button className="secondary-button" disabled={vaultBusy} onClick={() => exportText(record.text)}><Icon name="document" />Export TXT</button>
-                <button className="secondary-button" disabled={vaultBusy} onClick={() => exportText(record.text, "pdf")}>Export PDF</button>
+                <button className="secondary-button" disabled={vaultBusy} onClick={() => exportText(record, "txt", true)}><Icon name="document" />Export TXT</button>
+                <button className="secondary-button" disabled={vaultBusy || loading} onClick={() => exportText(record, "pdf", true)}>Export PDF</button>
+                <button className="secondary-button" disabled={vaultBusy || loading} onClick={() => exportText(record, "docx", true)}>Export text-derived DOCX</button>
                 {record.mode === "pseudonymize" && <button className="secondary-button" disabled={vaultBusy} onClick={() => restoreRecord(record.id)}>Restore original</button>}
               </div>)}
               {restoredText !== null && <div className="processed-output"><h3>Restored original</h3><textarea readOnly dir="auto" aria-label="Restored original text" value={restoredText} /><button className="secondary-button" onClick={() => setRestoredText(null)}>Hide original</button></div>}
@@ -1190,6 +1270,10 @@ function App() {
               {!vaultStatus.exists && <p>Your choice will be used when you create the Vault.</p>}
               {vaultStatus.unlocked && <button className="primary" disabled={vaultBusy || loading}>Apply Vault setting</button>}
             </form>
+            <h3>Vault integrity and recovery</h3>
+            <button className="secondary-button" disabled={!vaultStatus.unlocked || vaultBusy || loading}
+              onClick={() => void checkVaultIntegrity()}>Verify Vault integrity</button>
+            <p>Close every Veil window before backing up the encrypted Vault. Keep the bootstrap file and its matching encrypted generation together. Keep any legacy recovery copy. See the Veil recovery guide for restoring into an isolated data folder.</p>
           </SettingsPanel>
           <SettingsPanel id="data" visible={settingsTab === "data"}>
             <h2>Data management</h2>
@@ -1210,7 +1294,7 @@ function App() {
         <div className={`mode-indicator ${workspaceView === "Pseudonymize" ? "pseudonymize-mode" : ""}`} role="status" aria-live="polite">
           <Icon name={workspaceView === "Pseudonymize" ? "database" : "home"} />
           <div><strong>{workspaceView === "Pseudonymize" ? "Pseudonymization" : "Anonymization"}</strong>
-          <p>{workspaceView === "Pseudonymize" ? "Reversible replacement using pseudonyms and a secure identity mapping." : "Irreversible removal or replacement of identifying information."}</p>
+          <p>{workspaceView === "Pseudonymize" ? "Reversible replacement using pseudonyms and a secure identity mapping." : "Replace selected occurrences using document-local tokens."}</p>
           <span>Accept or reject detections, then process the accepted information.</span></div>
         </div>
         {workspaceView === "Pseudonymize" && !vaultStatus.unlocked && <div className="vault-lock-note"><Icon name="vault" /><span>Unlock your Vault to pseudonymize documents and reuse saved identities.</span><button className="secondary-button" onClick={() => setWorkspaceView("Vault")}>Open Vault</button></div>}
@@ -1258,11 +1342,9 @@ function App() {
                 return;
               }
               setSelectionHint(false);
-              setManualSelection({
-                start: Array.from(input.value.slice(0, start)).length,
-                end: Array.from(input.value.slice(0, end)).length,
-                text: selectedText,
-              });
+              const selected = manualScalarSelection(input.value, start, end);
+              setManualSelection(selected);
+              if (!selected) setManualError("Select whole visible characters, including any combined marks.");
             }}
           />
           </div>
@@ -1282,6 +1364,8 @@ function App() {
           )}
           <p className="detection-help">Models run locally. Phone detection checks all supported regions automatically. Scores are recognizer signals, not probabilities. Automatic indirect-description suggestions currently cover English; use custom phrases for other languages.</p>
           {activeProfile && <p className="detection-help">Active profile · {activeProfile}</p>}
+          {runtimeIssue && <p role="status">{runtimeIssue} Manual review is available.</p>}
+          {manualError && !manualSelection && <p role="status">{manualError}</p>}
           <div className="detect-toolbar">
             <label className="document-language">Document language<select aria-label="Document language" disabled={loading} value={documentLanguage} onChange={event => { setDocumentLanguage(event.target.value); invalidateDetectionReview(); }}>
               <option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="ar">العربية</option>
@@ -1289,6 +1373,8 @@ function App() {
             <details className="category-picker"><summary>Data categories ({detectionEntities.length}/{documentCategories.length})</summary>
               {categoryPicker}
             </details>
+            <button className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
+              onClick={() => { setAnalyzed(true); inputRef.current?.focus(); }}>Review manually</button>
             <button className="primary detect-button" onClick={detectPII} disabled={loading || engineBusy || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
               {detecting ? "Detecting…" : "Detect"}<Icon name="arrow" />
             </button>
@@ -1371,7 +1457,8 @@ function App() {
           {analyzed && manualSelection && !editingId && (
             <div className="manual-detection">
               <p>Selected text: <strong>{manualSelection.text}</strong></p>
-              <label>Category <select value={manualCategory} disabled={loading} onChange={(event) => { setManualCategory(event.target.value); setManualError(""); }}>{documentCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}</select></label>
+              <label>Category <select value={manualCategory} disabled={loading} onChange={(event) => { setManualCategory(event.target.value); setManualError(""); }}>{documentCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}<option value="custom">Custom category code</option></select></label>
+              {manualCategory === "custom" && <label>Custom code <input value={customManualCategory} maxLength={39} onChange={event => setCustomManualCategory(event.target.value)} /></label>}
               <button className="primary" onClick={addManualDetection} disabled={loading}>Add information<Icon name="plus" /></button>
               {manualError && <div className="error" role="alert">{manualError}</div>}
             </div>
@@ -1399,13 +1486,13 @@ function App() {
                     </span>)}</span>
                   </label>)}</>)}
             </div>}
-            {analyzed && detections.some(item => item.status === "pending") && <p>Processing all detections includes accepted items and pending detections eligible for bulk review. Suggestions marked for individual confirmation require acceptance first.</p>}
+            {analyzed && <p role="status">{acceptedCount} accepted · {unresolvedCount} unresolved · {rejectedCount} rejected · {suppressed.length} excluded during detection. Unresolved and excluded suggestions skipped by processing stay unchanged.</p>}
             <div className="processing-options">
-              <button className="secondary-button" title="Process only accepted detections; pending and rejected items remain unchanged" onClick={() => void validateAcceptedDetections(false)} disabled={loading || editingId !== null || !detections.some(item => item.status === "accepted")}>
-                {workspaceView === "Pseudonymize" ? "Pseudonymize accepted" : "Anonymize accepted"}<Icon name="arrow" />
+              <button className="secondary-button" title="Process only accepted detections; pending and rejected items remain unchanged" onClick={() => void validateAcceptedDetections(false)} disabled={loading || !analyzed || editingId !== null || !text.trim()}>
+                {!acceptedCount ? "Preview unchanged text" : workspaceView === "Pseudonymize" ? "Pseudonymize accepted" : "Anonymize accepted"}<Icon name="arrow" />
               </button>
-              <button className="primary continue-button" title={confirmedIdentityLinks.length ? "Process accepted items to use confirmed identity links" : "Process accepted and eligible pending detections"} onClick={() => void validateAcceptedDetections(true)} disabled={loading || !analyzed || editingId !== null || !!confirmedIdentityLinks.length || !detections.some(item => item.status === "accepted" || (item.status === "pending" && !item.requires_review))}>
-                {!importing && loading && analyzed ? "Processing..." : workspaceView === "Pseudonymize" ? "Pseudonymize all detections" : "Anonymize all detections"}<Icon name="arrow" />
+              <button className="primary continue-button" title={confirmedIdentityLinks.length ? "Process accepted items to use confirmed identity links" : "Process accepted and eligible pending detections"} onClick={() => void validateAcceptedDetections(true)} disabled={loading || !analyzed || editingId !== null || !!confirmedIdentityLinks.length || !detections.some(item => item.status === "accepted" || (item.status === "pending" && !item.requires_review && !item.needsCorrection))}>
+                {!importing && loading && analyzed ? "Processing..." : workspaceView === "Pseudonymize" ? "Pseudonymize eligible detections" : "Anonymize eligible detections"}<Icon name="arrow" />
               </button>
             </div>
           </div>
@@ -1417,16 +1504,23 @@ function App() {
             <p>Review the output before sharing. Rejected and undetected information remains in the text.</p>
             {processed.record.mode === "anonymize" && <p>Anonymized text stays in this workspace and is not saved to the Vault. Export it before closing the app.</p>}
             <textarea readOnly dir="auto" aria-label="Processed text" value={processed.record.text} />
-            <button className="primary" onClick={() => exportText(processed.record.text)}><Icon name="document" />Export TXT</button>
-            <button className="secondary-button" onClick={() => exportText(processed.record.text, "pdf")}><Icon name="document" />Export PDF</button>
+            <p>Reviewed replacements verified for this source revision. Detector completeness is unknown.</p>
+            {processed.record.verification && <p role="status">
+              {processed.record.verification.exact} known-value matches in unchanged text.
+              {processed.record.verification.token_matches > 0 && " A generated token matches a reviewed value."}
+              {processed.record.verification.variant_advisory && " A case or whitespace variant may remain."}
+              {processed.record.verification.limited && " The known-value check reached its search limit."}
+            </p>}
+            {!!processed.record.verification?.offsets_utf8.length && <details><summary>Known-value locations in the preview</summary>
+              <p>UTF-8 byte offsets start at zero. {processed.record.verification.offsets_utf8.join(", ")}</p></details>}
+            <button className="primary" disabled={loading} onClick={() => exportText(processed.record)}><Icon name="document" />Export TXT</button>
+            <button className="secondary-button" disabled={loading} onClick={() => exportText(processed.record, "pdf")}><Icon name="document" />Export PDF</button>
+            <button className="secondary-button" disabled={loading} onClick={() => exportText(processed.record, "docx")}><Icon name="document" />Export text-derived DOCX</button>
+            <p>PDF and text-derived DOCX use this preview in a fresh layout. Source formatting and hidden document structures are omitted.</p>
             {importedDocument?.file_type === "docx" && <>
-              <button className="secondary-button" disabled={loading || !importedDocument.source_id || text !== importedDocument.text} onClick={() => void exportDocx()}><Icon name="document" />Export DOCX</button>
-              <p>{text !== importedDocument.text
-                ? "Import and process the original Word document again to export its formatting after text edits."
-                : "DOCX export preserves the original document formatting. Replacement length may change line breaks and page layout."}</p>
-              <p>DOCX export replaces reviewed text in paragraphs, tables, headers, and footers. Images, comments, tracked changes, text boxes, metadata, and embedded files are not inspected or sanitized. Links on replaced text are removed.</p>
+              <button className="secondary-button" disabled={loading || !importedDocument.source_id || text !== importedDocument.text || !processed.record.count} onClick={() => void exportDocx()}>Export formatting-preserving DOCX</button>
+              <p>This Word option can retain original metadata, comments, tracked changes, images and embedded files. Choose text-derived DOCX to export the preview alone.</p>
             </>}
-            <p>PDF export creates a new text-layout PDF from this processed preview.</p>
             {exportMessage && <p role="status">{exportMessage}</p>}
           </section>}
         </div>

@@ -76,7 +76,7 @@ fn proper_word(word: &str) -> bool {
 fn groups(source: &str, approved: &[ReviewedEntity]) -> Vec<Group> {
     let byte_boundaries: Vec<_> = source.char_indices().map(|(byte, _)| byte)
         .chain(std::iter::once(source.len())).collect();
-    let mut people = HashMap::<String, Vec<usize>>::new();
+    let mut people = HashMap::<String, BTreeMap<String, usize>>::new();
     let mut org_prefixes = HashMap::<String, Vec<usize>>::new();
     let mut org_initials = HashMap::<String, Vec<usize>>::new();
     let mut declared = HashSet::new();
@@ -94,7 +94,8 @@ fn groups(source: &str, approved: &[ReviewedEntity]) -> Vec<Group> {
         match item.entity_type.as_str() {
             "PERSON" if !title(words[0]) && person_initial(words[0]).is_none()
                 && proper_word(words[words.len() - 1]) => {
-                people.entry(words[words.len() - 1].to_lowercase()).or_default().push(index);
+                people.entry(words[words.len() - 1].to_lowercase()).or_default()
+                    .entry(crate::protection::identity_key("PERSON", &item.text)).or_insert(index);
             }
             "ORGANIZATION" => {
                 org_prefixes.entry(words[0].to_lowercase()).or_default().push(index);
@@ -114,6 +115,8 @@ fn groups(source: &str, approved: &[ReviewedEntity]) -> Vec<Group> {
             _ => {}
         }
     }
+    let unique_person = |surname: &str| people.get(&surname.to_lowercase())
+        .filter(|matches| matches.len() == 1).and_then(|matches| matches.values().next().copied());
     let unique = |indexes: Option<&Vec<usize>>| indexes.filter(|list| list.len() == 1).map(|list| list[0]);
     let mut collected = BTreeMap::<usize, Group>::new();
     for (index, item) in approved.iter().enumerate() {
@@ -121,9 +124,9 @@ fn groups(source: &str, approved: &[ReviewedEntity]) -> Vec<Group> {
         let last = words[words.len() - 1];
         let (representative, reason) = match (item.entity_type.as_str(), words.as_slice()) {
             ("PERSON" | "FAMILY_NAME", [_]) if proper_word(last) =>
-                (unique(people.get(&last.to_lowercase())), "unique_surname"),
+                (unique_person(last), "unique_surname"),
             ("PERSON", [first, last]) if title(first) || person_initial(first).is_some() => {
-                let found = unique(people.get(&last.to_lowercase())).filter(|&other| {
+                let found = unique_person(last).filter(|&other| {
                     person_initial(first).is_none_or(|initial| approved[other].text.starts_with(initial))
                 });
                 (found, if title(first) { "title_and_surname" } else { "initial_and_surname" })
@@ -208,8 +211,11 @@ pub(crate) fn confirmed_links(
     if confirmed.is_empty() {
         return Ok(links);
     }
+    if confirmed.len() > approved.len() {
+        return Err("Too many confirmed identity links".into());
+    }
     let mut requested: HashSet<_> = confirmed.iter().map(String::as_str).collect();
-    if requested.len() != confirmed.len() || confirmed.iter().any(|id| id.len() != 64) {
+    if requested.len() != confirmed.len() || confirmed.iter().any(|id| id.len() != 64 || !id.bytes().all(|byte| byte.is_ascii_hexdigit())) {
         return Err("Invalid or duplicate identity confirmation".into());
     }
     let hash = source_hash(text, project);
@@ -236,7 +242,7 @@ pub(crate) fn confirmed_links(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     pub(crate) fn occurrence(text: &str, value: &str, index: usize, entity_type: &str) -> ReviewedEntity {

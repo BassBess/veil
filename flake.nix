@@ -11,6 +11,18 @@
         pkgs.gtk3
         pkgs.gsettings-desktop-schemas
       ];
+      runtimeLibraries = with pkgs; [ stdenv.cc.cc.lib zlib pango glib harfbuzz fontconfig webkitgtk_4_1 ];
+      fonts = pkgs.makeFontsConf {
+        fontDirectories = with pkgs; [ dejavu_fonts noto-fonts noto-fonts-cjk-sans noto-fonts-color-emoji ];
+      };
+      desktopRuntime = pkgs.writeShellScriptBin "veil-run" ''
+        export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath runtimeLibraries}"
+        export XDG_DATA_DIRS="${schemaPath}:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+        export FONTCONFIG_FILE="${fonts}"
+        export PATH="${pkgs.lib.makeBinPath [ pkgs.coreutils ]}"
+        export VEIL_PACKAGED_PYTHON="${pkgs.python312}/bin/python3.12"
+        exec "$@"
+      '';
       devShell = x11Workaround: pkgs.mkShell {
         packages = with pkgs; [
           python312
@@ -33,7 +45,7 @@
         ];
 
         shellHook = ''
-          export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ]}:$LD_LIBRARY_PATH"
+          export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath runtimeLibraries}:$LD_LIBRARY_PATH"
           export XDG_DATA_DIRS="${schemaPath}:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
           ${pkgs.lib.optionalString x11Workaround ''
             export GDK_BACKEND=x11
@@ -52,6 +64,7 @@
       };
     in
     {
+      packages.${system}.desktop-runtime = desktopRuntime;
       devShells.${system} = {
         default = devShell false;
         nixos-x11 = devShell true;

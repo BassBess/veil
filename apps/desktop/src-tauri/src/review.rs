@@ -1,6 +1,11 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+pub(crate) const MAX_SOURCE_BYTES: usize = 500_000;
+pub(crate) const MAX_REVIEW_ITEMS: usize = 20_000;
+const MAX_ID_BYTES: usize = 128;
+const MAX_REVIEW_BYTES: usize = 4_000_000;
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ReviewedEntity {
     pub id: String,
@@ -11,7 +16,7 @@ pub struct ReviewedEntity {
 }
 
 pub(crate) fn supported_entity(entity_type: &str) -> bool {
-    crate::protection::category_prefix(entity_type).is_some()
+    crate::protection::category_prefix(crate::protection::canonical_category(entity_type)).is_some()
 }
 
 
@@ -39,45 +44,53 @@ pub(crate) fn validate_spans(
     text: &str,
     detections: Vec<ReviewedEntity>,
 ) -> Result<Vec<ReviewedEntity>, String> {
-    if text.len() > 500_000 {
-        return Err("Text exceeds the size limit".into());
+    if text.len() > MAX_SOURCE_BYTES || text.contains('\0') {
+        return Err("Text exceeds the size limit or contains a NUL character".into());
+    }
+    if detections.len() > MAX_REVIEW_ITEMS {
+        return Err("Too many reviewed detections".into());
     }
 
-    let chars: Vec<char> = text.chars().collect();
+    let mut offsets: Vec<usize> = text.char_indices().map(|(offset, _)| offset).collect();
+    offsets.push(text.len());
     let mut approved = detections;
     let mut ids = HashSet::new();
+    let mut review_bytes = 0usize;
 
     for entity in &mut approved {
-        if entity.id.trim().is_empty() || !ids.insert(entity.id.clone()) {
+        review_bytes = review_bytes.saturating_add(entity.id.len())
+            .saturating_add(entity.entity_type.len()).saturating_add(entity.text.len());
+        if review_bytes > MAX_REVIEW_BYTES {
+            return Err("Reviewed detections exceed the size limit".into());
+        }
+        if entity.id.len() > MAX_ID_BYTES || entity.id.trim().is_empty()
+            || entity.id.chars().any(char::is_control) || !ids.insert(entity.id.as_str())
+        {
             return Err("Invalid or duplicate detection ID".into());
         }
-
-        if !supported_entity(&entity.entity_type) && !custom_entity(&entity.entity_type) {
+        if entity.entity_type.len() > 64
+            || (!supported_entity(&entity.entity_type) && !custom_entity(&entity.entity_type))
+        {
             return Err("Unsupported entity category".into());
+        }
+        if entity.start >= entity.end || entity.end >= offsets.len() {
+            return Err("Invalid detection position".into());
+        }
+        if text[offsets[entity.start]..offsets[entity.end]] != entity.text {
+            return Err("Detection no longer matches the text".into());
         }
 
         let canonical = crate::protection::canonical_category(&entity.entity_type);
         if canonical != entity.entity_type {
             entity.entity_type = canonical.into();
         }
-
-        if entity.start >= entity.end || entity.end > chars.len() {
-            return Err("Invalid detection position".into());
-        }
-
-        let actual: String = chars[entity.start..entity.end].iter().collect();
-
-        if actual != entity.text {
-            return Err("Detection no longer matches the text".into());
-        }
     }
 
+    // Compatibility: review order is normalized to source order.
     approved.sort_by_key(|entity| entity.start);
 
-    for pair in approved.windows(2) {
-        if pair[0].end > pair[1].start {
-            return Err("Approved detections overlap".into());
-        }
+    if approved.windows(2).any(|pair| pair[0].end > pair[1].start) {
+        return Err("Approved detections overlap".into());
     }
 
     Ok(approved)

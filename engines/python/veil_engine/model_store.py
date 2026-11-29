@@ -37,44 +37,58 @@ class Store:
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.models = self.root / "models"
         self.models.mkdir(mode=0o700, exist_ok=True)
-        self.db = sqlite3.connect(self.root / "engine.sqlite3", isolation_level=None, timeout=10)
-        self.db.execute("PRAGMA foreign_keys = ON")
-        self.db.execute("PRAGMA trusted_schema = OFF")
-        version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2, 3):
-            raise EngineError("This model library uses a newer database schema.")
-        if version < 3:
-            self.db.executescript("""
-                BEGIN IMMEDIATE;
-                CREATE TABLE IF NOT EXISTS models (id TEXT PRIMARY KEY, data TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS sources (
-                    key TEXT PRIMARY KEY, model_id TEXT NOT NULL REFERENCES models ON DELETE CASCADE
-                );
-                CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, data TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS active (
-                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-                    profile_id TEXT NOT NULL REFERENCES profiles
-                );
-                CREATE TABLE IF NOT EXISTS label_approvals (
-                    model_id TEXT NOT NULL,
-                    label_key TEXT NOT NULL,
-                    target TEXT NOT NULL,
+        catalog = self.root / "engine.sqlite3"
+        if self.root.is_symlink() or catalog.is_symlink():
+            raise EngineError("The local model catalog path is unsafe.")
+        self.db = sqlite3.connect(catalog, isolation_level=None, timeout=10)
+        try:
+            self.db.execute("PRAGMA foreign_keys = ON")
+            self.db.execute("PRAGMA trusted_schema = OFF")
+            self.migrate()
+        except BaseException:
+            self.db.close()
+            raise
+
+    def migrate(self):
+        with self.write():
+            version = self.db.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, 1, 2, 3, 4):
+                raise EngineError("This model library uses an unsupported database schema.")
+            if version == 0:
+                for definition in (
+                    "models (id TEXT PRIMARY KEY, data TEXT NOT NULL)",
+                    "sources (key TEXT PRIMARY KEY, model_id TEXT NOT NULL REFERENCES models ON DELETE CASCADE)",
+                    "profiles (id TEXT PRIMARY KEY, data TEXT NOT NULL)",
+                    "active (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), profile_id TEXT NOT NULL REFERENCES profiles)",
+                ):
+                    self.db.execute("CREATE TABLE IF NOT EXISTS " + definition)
+            if version < 3:
+                self.db.execute("""CREATE TABLE IF NOT EXISTS label_approvals (
+                    model_id TEXT NOT NULL, label_key TEXT NOT NULL, target TEXT NOT NULL,
                     PRIMARY KEY (model_id, label_key, target)
-                );
-            """)
-            try:
-                if self.db.execute("PRAGMA user_version").fetchone()[0] < 2:
+                )""")
+                if version < 2:
                     for model in self.installed():
-                        # A pristine imported manifest contains publisher choices, not local approvals.
+                        # A pristine manifest contains publisher choices, rather than local approvals.
                         if model.get("generation", 0):
                             self.record_label_approvals(model["id"], approved_targets(model))
-                if self.db.execute("PRAGMA user_version").fetchone()[0] < 3:
-                    self.promote_categories()
-                    self.db.execute("PRAGMA user_version = 3")
-                self.db.commit()
-            except BaseException:
-                self.db.rollback()
-                raise
+                self.promote_categories()
+            if version < 4:
+                self.db.execute("""CREATE TABLE label_approvals_v4 (
+                    model_id TEXT NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+                    label_key TEXT NOT NULL, target TEXT NOT NULL,
+                    PRIMARY KEY (model_id, label_key, target)
+                )""")
+                self.db.execute("""INSERT INTO label_approvals_v4
+                    SELECT a.model_id, a.label_key, a.target FROM label_approvals a
+                    JOIN models m ON m.id = a.model_id""")
+                self.db.execute("DROP TABLE label_approvals")
+                self.db.execute("ALTER TABLE label_approvals_v4 RENAME TO label_approvals")
+                self.db.execute("PRAGMA user_version = 4")
+            tables = {"models", "sources", "profiles", "active", "label_approvals"}
+            actual = {row[0] for row in self.db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+            if tables - actual:
+                raise EngineError("The model catalog schema is incomplete. Recover a matching catalog or use a different app-data folder.")
 
     def promote_categories(self):
         for model in self.installed():
@@ -163,22 +177,57 @@ class Store:
             if row:
                 model = json.loads(row[0])
             else:
-                # A crash between rename and commit can only leave an unreferenced directory.
-                if target.exists():
-                    shutil.rmtree(target)
-                if os.name == "posix":
-                    for parent, _, _ in os.walk(directory, topdown=False):
-                        sync_directory(parent)
+                # Reuse a complete identical orphan after an interrupted publication.
+                # Keep unexpected files for a user-directed recovery.
+                if target.exists() or target.is_symlink():
+                    self.verify_orphan(target, files, checkpoint)
+                else:
+                    if os.name == "posix":
+                        for parent, _, _ in os.walk(directory, topdown=False):
+                            sync_directory(parent)
+                    checkpoint()
+                    directory.rename(target)
+                    if os.name == "posix":
+                        sync_directory(self.models)
                 checkpoint()
-                directory.rename(target)
-                if os.name == "posix":
-                    sync_directory(self.models)
                 if "adapter_candidates" in model:
                     model.update(adapter_metadata(model["adapter_candidates"], files, approved=self.label_approvals()))
                 self.db.execute("INSERT INTO models VALUES (?, ?)", (model_id, canonical(model)))
             if source_key:
                 self.db.execute("INSERT OR REPLACE INTO sources VALUES (?, ?)", (source_key, model_id))
         return model
+
+    def verify_orphan(self, target, files, checkpoint):
+        failure = "An unregistered model directory conflicts with installation. Preserve it and contact support."
+        if target.is_symlink() or not target.is_dir():
+            raise EngineError(failure)
+        actual = set()
+        for parent, directories, names in os.walk(target, followlinks=False):
+            for name in directories:
+                if (Path(parent) / name).is_symlink():
+                    raise EngineError(failure)
+            for name in names:
+                path = Path(parent) / name
+                relative = path.relative_to(target).as_posix()
+                expected = files.get(relative)
+                if path.is_symlink() or not path.is_file() or not expected:
+                    raise EngineError(failure)
+                digest = hashlib.sha256()
+                size = 0
+                with path.open("rb") as stream:
+                    while block := stream.read(BLOCK_SIZE):
+                        checkpoint()
+                        size += len(block)
+                        if size > expected["size"]:
+                            raise EngineError(failure)
+                        digest.update(block)
+                if size != expected["size"] or digest.hexdigest() != expected["sha256"]:
+                    raise EngineError(failure)
+                actual.add(relative)
+                if len(actual) > len(files):
+                    raise EngineError(failure)
+        if actual != files.keys():
+            raise EngineError(failure)
 
     def in_use(self, model_id):
         row = self.db.execute("""

@@ -1,18 +1,25 @@
 # Protected DOCX export
 
-FYP-17 adds Export DOCX to processed results from an imported Word document. Both anonymization and pseudonymization use the exact replacement tokens generated during processing. The export modifies a snapshot of the imported DOCX rather than rebuilding a document from plain text.
+**Export text-derived DOCX** is the default Word output from a processed preview or Vault history.
+It creates a fresh package, with paragraph, tab and Unicode text parity checked after reopening.
+It has simple formatting and carries no source package, author metadata, links, media or comments.
+A zero-selection preview requires explicit acknowledgement.
+
+**Export formatting-preserving DOCX** is available from a current review of an imported Word file.
+It modifies the authorized source snapshot and can retain original or hidden content.
+The save confirmation shows known-value matches in inspected package structures and describes the scope.
 
 ## Workflow
 
 1. Upload a DOCX in the Anonymize or Pseudonymize workspace.
-2. Detect and review the information. Add missed detections or correct categories and boundaries as needed.
-3. Process accepted detections, or use the existing all-detections action.
-4. Select Export DOCX and save the output.
+2. Detect or review manually. Add missed detections or correct categories and boundaries as needed.
+3. Process accepted detections or eligible pending detections and confirm any partial output.
+4. Choose the text-derived or formatting-preserving option, then save to a new destination.
 5. Open the output in Word and review it before sharing.
 
 Adding or editing a detection does not change the source text. Editing the imported text itself invalidates formatted export. Reimport and process the original document to enable it again. Cancelled or failed imports do not replace a successful source snapshot.
 
-The original DOCX snapshot and export mappings are available only in the current workspace session. Export DOCX is not available from saved Vault history. The source snapshot is not added to Vault storage. Closing the app releases it. The export also works if the original file is removed after importing it.
+The original DOCX snapshot and export mappings are available only in the current workspace session. Saved Vault history can export text-derived DOCX. The source snapshot is not added to Vault storage. Closing the app releases it. The export also works if the original file is removed after importing it.
 
 ## Preserved content
 
@@ -24,7 +31,7 @@ Links containing replaced text are converted to ordinary styled runs. The hyperl
 
 ## Scope and limitations
 
-This feature replaces reviewed text; it is not a full DOCX sanitization tool. Rejected and undetected information remains. Images, comments, tracked changes, text boxes, footnotes, endnotes, field instructions, metadata, custom XML, and embedded files are outside the reviewed text mapping and can retain sensitive information. Review or remove that content separately before sharing. Images are preserved rather than analyzed with OCR.
+Formatting-preserving output replaces reviewed text. Rejected and undetected information remains. Images, comments, tracked changes, text boxes, footnotes, endnotes, field instructions, metadata, custom XML, and embedded files are outside the reviewed text mapping and can retain sensitive information. Review or remove that content separately before sharing. Images are preserved rather than analyzed with OCR.
 
 Selections crossing paragraph boundaries, table-cell separators, tabs, or line breaks are rejected instead of changing document structure. Review smaller selections. A merged table cell can appear multiple times in the extracted text while referring to the same underlying XML; those appearances must receive consistent replacement decisions.
 
@@ -37,12 +44,13 @@ Unsupported or malformed Word structures can fail import or export. DOC, DOCM, a
 - Rust checks mappings, Unicode positions, overlap, source identity, and exact reconstruction of the processed preview.
 - Python checks source text, bounds, overlap, editable text-node coverage, and merged-cell consistency before modifying XML.
 - Python export runs locally without loading detection models or downloading resources.
-- Native output uses the save dialog, a temporary output file, and an atomic persist after a successful export. Python rendering has a 90-second execution timeout after sending the request.
+- Native output uses the save dialog, a temporary output file, and atomic publication after rechecking the review and destination. Python rendering has a shared 90-second wall-clock limit for request and response.
 - Existing configurable import limits and the 500,000 UTF-8-byte extracted-text limit remain applicable. Expanded DOCX archives are bounded separately.
 
 ## Tests
 
-Run from engines/python:
+For the full current suite and installed-package checks, see [Phase 6 testing](phase6-packaging-and-recovery.md).
+The existing formatting-specific tests can also run from engines/python:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_docx_export.py -v
@@ -61,6 +69,6 @@ npm run lint
 
 Native tests cover exact Unicode output reconstruction, invalid mappings, source-cache cleanup, transient processing mappings in both modes, and exporting from the original snapshot after deleting the source file. The snapshot integration test requires the local Python environment and python-docx dependency.
 
-Manual checks passed for basic font preservation, headers and footers, tables and images, both processing modes, selecting only the second repeated name, a name split across differently styled runs, edited-source export blocking, Arabic replacements including a manually added name, and three-page output with distinct local font settings and a retained table.
+Earlier formatting-mode manual checks passed for basic font preservation, headers and footers, tables and images, both processing modes, selecting only the second repeated name, a name split across differently styled runs, edited-source export blocking, Arabic replacements including a manually added name, and three-page output with distinct local font settings and a retained table.
 
 Detection observations for FYP-16: the Arabic example missed the name فاطمة and classified الجامعة الأمريكية as a location. The English sample also produced false positives for font names and the words Remain and Remains. These were corrected or rejected during review; detector changes are outside FYP-17.

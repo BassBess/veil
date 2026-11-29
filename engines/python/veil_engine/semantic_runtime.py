@@ -1,4 +1,5 @@
 """Offline CPU execution of the pinned, schema-conditioned boundary checkpoint."""
+from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, version
 from math import isfinite
 import os
@@ -12,11 +13,18 @@ OVERLAP_CHARS = 160
 ENCODER_TOKENS = 2048
 
 
+@lru_cache(maxsize=1)
 def runtime_available():
     try:
-        return all(version(name) == expected for name, expected in RUNTIME.items()) and (
-            version("torch").split("+", 1)[0] == "2.15.0")
-    except PackageNotFoundError:
+        if not all(version(name) == expected for name, expected in RUNTIME.items()) or (
+                version("torch").split("+", 1)[0] != "2.15.0"):
+            return False
+        os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1")
+        from gliner2 import BoundaryExtractor, ExtractorConfig
+        from transformers import AutoTokenizer, DebertaV2Config, DebertaV2Model
+        import torch
+        return all((torch, BoundaryExtractor, ExtractorConfig, AutoTokenizer, DebertaV2Config, DebertaV2Model))
+    except (PackageNotFoundError, ImportError, OSError, RuntimeError):
         return False
 
 

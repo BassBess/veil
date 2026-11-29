@@ -73,6 +73,8 @@ See the [engine guide](docs/modular-privacy-engine.md) for setup and adapter dev
 `nix develop` exposes the GTK and desktop GSettings schemas used by the native file dialogs.
 On machines with WebKit rendering issues, use `nix develop .#nixos-x11` to select GTK's X11 backend and disable WebKit's dma-buf renderer for the development shell.
 
+The NixOS x86_64 install tree runs from an installed runtime without the source checkout. See [Phase 6 packaging, isolated tests and recovery](docs/phase6-packaging-and-recovery.md) for installation, checksum verification, a manual smoke test and encrypted backup instructions.
+
 ## Multilingual detection
 
 Select English, French, Spanish, or Arabic in **Document language** before
@@ -85,9 +87,7 @@ for model installation on each computer and current language coverage.
 
 The persistent Vault uses SQLCipher. See the [database documentation](docs/database/ARCHITECTURE.md) for migration, recovery, and security details.
 
-Anonymization works without creating or unlocking a Vault. It replaces reviewed
-information with consistent document-local tokens such as `PERSON_001`, `EMAIL_001`, and `LOCATION_001`, keeps the result only in the current workspace,
-and supports TXT/PDF export without saving document history to the Vault.
+Anonymization works without a Vault or a model. Select **Review manually** to mark spans directly. Veil replaces reviewed occurrences with document-local tokens and keeps the result in the workspace until you export it. TXT, PDF and text-derived DOCX use the processed preview. For imported Word files, a separate formatting-preserving option can retain hidden source content. [Word export scope](docs/docx-export.md)
 Pseudonymization requires an unlocked Vault to save reusable identity mappings,
 processed document history, and originals for restoration. Existing history is
 kept until explicitly cleared.

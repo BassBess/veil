@@ -41,14 +41,14 @@ impl Mode {
     }
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Bootstrap {
     pub generation: Uuid,
     pub(super) protection: Protection,
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Protection {
     Passphrase {
@@ -120,6 +120,24 @@ impl Bootstrap {
             generation,
             protection,
         })
+    }
+
+    pub(super) fn validate(&self) -> Result<()> {
+        match &self.protection {
+            Protection::Passphrase { kdf_version, .. } if *kdf_version != 1 => {
+                Err("Unsupported Vault passphrase configuration".into())
+            }
+            Protection::Passphrase { wrapped, .. } if wrapped.len() != 48 => {
+                Err("The wrapped Vault key has an invalid size".into())
+            }
+            Protection::Account { platform, wrapped, .. }
+                if !matches!(platform.as_str(), "windows" | "macos") || wrapped.is_empty() =>
+            {
+                Err("The Vault account protection metadata is damaged".into())
+            }
+            _ if self.generation.is_nil() => Err("The Vault generation identifier is invalid".into()),
+            _ => Ok(()),
+        }
     }
 
     pub fn unwrap(&self, password: &str) -> Result<Zeroizing<[u8; 32]>> {

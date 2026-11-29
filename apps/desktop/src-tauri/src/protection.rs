@@ -26,14 +26,16 @@ pub struct ProcessedResponse {
     #[serde(flatten)]
     record: ProcessedRecord,
     replacements: Vec<crate::docx::Replacement>,
+    verification: crate::export_review::Verification,
 }
 
-impl From<ProcessedRecord> for ProcessedResponse {
-    fn from(mut record: ProcessedRecord) -> Self {
+impl ProcessedResponse {
+    fn new(mut record: ProcessedRecord, verification: crate::export_review::Verification) -> Self {
         let replacements = std::mem::take(&mut record.export_replacements);
         Self {
             record,
             replacements,
+            verification,
         }
     }
 }
@@ -223,6 +225,13 @@ impl VaultState {
 }
 
 #[tauri::command]
+pub async fn verify_vault_integrity(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<VaultState>().read(database::Vault::verify_integrity)
+    }).await.map_err(|_| "The Vault integrity check stopped unexpectedly".to_string())?
+}
+
+#[tauri::command]
 pub fn list_projects(vault: State<'_, VaultState>) -> Result<Vec<ProjectSummary>, String> {
     vault.read(|opened| opened.repo.projects())
 }
@@ -254,6 +263,7 @@ pub(crate) struct Category {
     pub code: String,
     pub prefix: String,
     pub fold_identity: bool,
+    aliases: Vec<String>,
 }
 
 pub(crate) static CATEGORIES: std::sync::LazyLock<Vec<Category>> = std::sync::LazyLock::new(|| {
@@ -266,7 +276,10 @@ pub(crate) fn category_prefix(category: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn canonical_category(category: &str) -> &str {
-    category.strip_prefix("CUSTOM_").filter(|code| category_prefix(code).is_some()).unwrap_or(category)
+    let code = category.strip_prefix("CUSTOM_").unwrap_or(category);
+    CATEGORIES.iter().find(|entry| entry.code == code
+        || (code == category && entry.aliases.iter().any(|alias| alias == code)))
+        .map_or(category, |entry| entry.code.as_str())
 }
 
 pub(crate) fn project_name_key(name: &str) -> Result<String, String> {
@@ -691,6 +704,7 @@ pub fn reset_vault(
     app: tauri::AppHandle,
     confirmation: String,
     vault: State<'_, VaultState>,
+    exports: State<'_, crate::export_review::ReviewExports>,
 ) -> Result<(), String> {
     check_reset_confirmation(&confirmation)?;
     let mut session = vault.enter()?;
@@ -701,16 +715,29 @@ pub fn reset_vault(
         session.opened = Some(database::Vault::reset_locked(vault_path(&app)?)?);
     }
     session.checked_auto_open = true;
-    Ok(())
+    exports.invalidate(None)
 }
 
 #[tauri::command]
-pub fn lock_vault(vault: State<'_, VaultState>) -> Result<(), String> {
+pub fn lock_vault(vault: State<'_, VaultState>, exports: State<'_, crate::export_review::ReviewExports>) -> Result<(), String> {
     let mut session = vault.enter()?;
     session.advance()?;
     session.checked_auto_open = true;
     session.opened = None;
-    Ok(())
+    exports.invalidate(None)
+}
+
+pub(crate) fn process_document(
+    text: &str, approved: &[ReviewedEntity], links: &crate::identity_links::LinkedMentions,
+) -> Result<ProcessedRecord, String> {
+    let mut identities = TemporaryMappings::default();
+    render_processed(text, approved, "anonymize", |entity| {
+        if links.separate(entity) {
+            identities.allocate(&entity.entity_type, text)
+        } else {
+            identities.token(links.representative(entity, approved), text)
+        }
+    })
 }
 
 #[tauri::command]
@@ -721,34 +748,44 @@ pub fn process_reviewed_text(
     mode: String,
     operation_id: Option<String>,
     confirmed_identity_links: Option<Vec<String>>,
+    acknowledge_partial: Option<bool>,
+    review_revision: Option<u64>,
     vault: State<'_, VaultState>,
+    exports: State<'_, crate::export_review::ReviewExports>,
 ) -> Result<ProcessedResponse, String> {
-    let approved = approved_detections(&text, detections, &mode)?;
+    let revision = review_revision.unwrap_or(exports.revision()?);
+    let approved = if detections.is_empty() && acknowledge_partial == Some(true) && !text.trim().is_empty() {
+        crate::review::validate_spans(&text, detections)?
+    } else {
+        approved_detections(&text, detections, &mode)?
+    };
     let project = scope(&project_id);
     let links = crate::identity_links::confirmed_links(
         &text, project, &approved, confirmed_identity_links.as_deref().unwrap_or_default(),
     )?;
-    let record = match MappingMode::resolve(&mode)? {
-        MappingMode::Document => {
-            let mut identities = TemporaryMappings::default();
-            render_processed(&text, &approved, &mode, |entity| {
-                if links.separate(entity) {
-                    identities.allocate(&entity.entity_type, &text)
-                } else {
-                    identities.token(links.representative(entity, &approved), &text)
-                }
-            })?
-        }
+    let make_preview = |record| {
+        let verification = crate::export_review::verify_preview(&text, &record)?;
+        Ok(crate::export_review::Preview { record, verification })
+    };
+    let preview = match MappingMode::resolve(&mode)? {
+        MappingMode::Document => exports.process(revision, || {
+            make_preview(process_document(&text, &approved, &links)?)
+        })?,
         MappingMode::Vault => {
-            let operation_id = operation_id
-                .as_deref()
-                .map(uuid::Uuid::parse_str)
-                .transpose()
-                .map_err(|_| "Invalid processing request identifier")?;
-            vault.write(|opened| opened.repo.process_linked(project, text, approved, operation_id, links))?
+            let operation_id = operation_id.as_deref().map(uuid::Uuid::parse_str)
+                .transpose().map_err(|_| "Invalid processing request identifier")?;
+            vault.write(|opened| exports.process(revision, || {
+                let record = if approved.is_empty() {
+                    opened.repo.require_project(project)?;
+                    render_processed(&text, &approved, &mode, |_| unreachable!())?
+                } else {
+                    opened.repo.process_linked(project, text.clone(), approved, operation_id, links)?
+                };
+                make_preview(record)
+            }))?
         }
     };
-    Ok(record.into())
+    Ok(ProcessedResponse::new(preview.record.clone(), preview.verification.clone()))
 }
 
 fn scope(project: &Option<String>) -> &str {
@@ -853,80 +890,120 @@ pub fn clear_vault_records(
     vault.write(|opened| opened.repo.clear_history(scope(&project_id)))
 }
 
-fn rendered_pdf(text: &str) -> Result<Vec<u8>, String> {
+fn render_fresh_document(text: &str, format: &str) -> Result<Vec<u8>, String> {
     use base64::Engine;
+    let action = if format == "pdf" { "export_pdf" } else { "export_fresh_docx" };
+    let request = serde_json::json!({"action": action, "text": text});
+    let response = crate::process::run(crate::engine_command()?, &request,
+        31_000_000, 96_000_000, std::time::Duration::from_secs(90))?;
+    if let Some(error) = response.get("error") {
+        return Err(error["message"].as_str().unwrap_or("The processed document could not be rendered.").into());
+    }
+    let output = base64::engine::general_purpose::STANDARD.decode(
+        response[format].as_str().ok_or("Missing document export output")?
+    ).map_err(|_| "Invalid document export output")?;
+    let magic: &[u8] = if format == "pdf" { b"%PDF-" } else { b"PK\x03\x04" };
+    if !output.starts_with(magic) {
+        return Err("The output format could not be verified.".into());
+    }
+    Ok(output)
+}
+
+pub(crate) fn save_output(
+    path: &std::path::Path, bytes: &[u8], source: &crate::docx::DocxState,
+    authorize: impl FnOnce(tempfile::NamedTempFile) -> Result<(), String>,
+) -> Result<(), String> {
     use std::io::Write;
-    use std::process::Stdio;
-    let mut child = crate::engine_command()
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Unable to start the local PDF exporter")?;
-    let request = serde_json::json!({"action": "export_pdf", "text": text});
-    let sent = child
-        .stdin
-        .take()
-        .ok_or("Unable to communicate with PDF exporter")
-        .and_then(|mut stdin| {
-            stdin
-                .write_all(request.to_string().as_bytes())
-                .map_err(|_| "Unable to send PDF export request")
-        });
-    if let Err(error) = sent {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(error.into());
+    source.ensure_destination(path)?;
+    let mut pending =
+        tempfile::NamedTempFile::new_in(path.parent().ok_or("Invalid output folder")?)
+            .map_err(|_| "Unable to create the output file")?;
+    pending.write_all(bytes).and_then(|_| pending.as_file().sync_all())
+        .map_err(|_| "Unable to save the output file")?;
+    source.ensure_destination(path)?;
+    authorize(pending)
+}
+
+pub(crate) fn publish_output(
+    pending: tempfile::NamedTempFile, path: &std::path::Path,
+) -> Result<(), String> {
+    pending.persist(path).map_err(|_| "Unable to replace the output file")?;
+    #[cfg(unix)]
+    if std::fs::File::open(path.parent().ok_or("Invalid output folder")?)
+        .and_then(|directory| directory.sync_all()).is_err()
+    {
+        return Err("The file was replaced, but the output folder could not be synced.".into());
     }
-    let output = child.wait_with_output().map_err(|_| "PDF export failed")?;
-    if !output.status.success() {
-        return Err("Unable to render the processed text as PDF".into());
+    Ok(())
+}
+
+pub(crate) fn output_path(file: tauri_plugin_dialog::FilePath, extension: &str) -> Result<std::path::PathBuf, String> {
+    let path = file.into_path().map_err(|_| "Choose a local output file")?;
+    if path.extension().and_then(std::ffi::OsStr::to_str)
+        .is_none_or(|value| !value.eq_ignore_ascii_case(extension))
+    {
+        return Err(format!("Choose a filename ending in .{extension}."));
     }
-    let response: serde_json::Value =
-        serde_json::from_slice(&output.stdout).map_err(|_| "Invalid PDF exporter response")?;
-    base64::engine::general_purpose::STANDARD
-        .decode(response["pdf"].as_str().ok_or("Missing PDF output")?)
-        .map_err(|_| "Invalid PDF output".into())
+    Ok(path)
 }
 
 #[tauri::command]
 pub async fn export_processed_text(
     app: tauri::AppHandle,
-    text: String,
+    record_id: String,
+    history_project: Option<String>,
     format: Option<String>,
+    acknowledge_residual: Option<bool>,
 ) -> Result<bool, String> {
-    use std::io::Write;
     let format = format.unwrap_or_else(|| "txt".into());
-    if text.len() > 5_000_000 || !matches!(format.as_str(), "txt" | "pdf") {
-        return Err("Choose TXT or PDF within the export size limit".into());
+    if record_id.len() > 128 || !matches!(format.as_str(), "txt" | "pdf" | "docx") {
+        return Err("Choose a processed record and TXT, PDF or DOCX export.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(file) = app
-            .dialog()
-            .file()
-            .add_filter(&format.to_uppercase(), &[format.as_str()])
-            .set_file_name(format!("veil-processed.{format}"))
-            .blocking_save_file()
+        let exports = app.state::<crate::export_review::ReviewExports>();
+        let vault = app.state::<VaultState>();
+        let source = app.state::<crate::docx::DocxState>();
+        let revision = exports.revision()?;
+        let (text, history_epoch) = if let Some(project) = &history_project {
+            let session = vault.enter()?;
+            let record = session.opened.as_ref().ok_or("Unlock the Vault first")?
+                .repo.record(project, &record_id)?;
+            (record.text, Some(session.epoch))
+        } else {
+            let preview = exports.preview(&record_id)?;
+            if (preview.record.count == 0 || preview.verification.needs_confirmation())
+                && acknowledge_residual != Some(true)
+            {
+                return Err("Acknowledge the verification findings before exporting.".into());
+            }
+            (preview.record.text.clone(), None)
+        };
+        if text.len() > 5_000_000 {
+            return Err("Processed text exceeds the export size limit.".into());
+        }
+        let bytes = if format == "txt" {
+            text.into_bytes()
+        } else {
+            render_fresh_document(&text, &format)?
+        };
+        let Some(file) = app.dialog().file().add_filter(&format.to_uppercase(), &[format.as_str()])
+            .set_file_name(format!("veil-processed.{format}")).blocking_save_file()
         else {
             return Ok(false);
         };
-        let path = file.into_path().map_err(|_| "Choose a local file")?;
-        let path = path.with_extension(&format);
-        let bytes = if format == "pdf" {
-            rendered_pdf(&text)?
-        } else {
-            text.into_bytes()
-        };
-        let mut pending =
-            tempfile::NamedTempFile::new_in(path.parent().ok_or("Invalid output folder")?)
-                .map_err(|_| "Unable to create the output file")?;
-        pending
-            .write_all(&bytes)
-            .and_then(|_| pending.as_file().sync_all())
-            .map_err(|_| "Unable to save the output file")?;
-        pending
-            .persist(path)
-            .map_err(|_| "Unable to replace the output file")?;
+        let path = output_path(file, &format)?;
+        save_output(&path, &bytes, &source, |pending| {
+            if let Some((epoch, project)) = history_epoch.zip(history_project.as_deref()) {
+                let session = vault.enter()?;
+                if session.epoch != epoch {
+                    return Err("The Vault session changed. Select the record again.".into());
+                }
+                session.opened.as_ref().ok_or("Unlock the Vault first")?.repo.record(project, &record_id)?;
+                exports.while_revision(revision, || publish_output(pending, &path))
+            } else {
+                exports.while_current(&record_id, || publish_output(pending, &path))
+            }
+        })?;
         Ok(true)
     })
     .await
@@ -954,7 +1031,8 @@ mod tests {
             let record = vault.process(
                 "😀 John met John".into(), vec![entity("second", "John", 11)], mode,
             ).unwrap();
-            let response = ProcessedResponse::from(record);
+            let verification = crate::export_review::verify_preview("😀 John met John", &record).unwrap();
+            let response = ProcessedResponse::new(record, verification);
             assert_eq!(response.replacements.len(), 1);
             assert_eq!(response.replacements[0].start, 11);
             assert_eq!(response.replacements[0].text, "John");
@@ -1465,7 +1543,7 @@ mod new_workflow_tests {
     #[test]
     #[ignore = "requires the local Python PDF export dependency"]
     fn native_export_bridge_returns_a_real_pdf() {
-        let pdf = super::rendered_pdf("PERSON_001\nEMAIL_001").unwrap();
+        let pdf = super::render_fresh_document("PERSON_001\nEMAIL_001", "pdf").unwrap();
         assert!(pdf.starts_with(b"%PDF"));
         assert!(pdf.len() > 500);
     }

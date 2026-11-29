@@ -54,13 +54,18 @@ pub struct UnlockedVault {
 pub(crate) fn acquire_lock(path: &std::path::Path) -> Result<File, String> {
     let parent = path.parent().ok_or("Invalid vault location")?;
     std::fs::create_dir_all(parent).map_err(|_| "Unable to access the vault folder")?;
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(path.with_extension("lock"))
-        .map_err(|_| "Unable to open the vault lock")?;
+    let lock_path = path.with_extension("lock");
+    if std::fs::symlink_metadata(&lock_path).is_ok_and(|entry| !entry.is_file()) {
+        return Err("The Vault lock is not a regular file".into());
+    }
+    let mut options = OpenOptions::new();
+    options.create(true).truncate(false).read(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let lock = options.open(lock_path).map_err(|_| "Unable to open the vault lock")?;
     lock.try_lock()
         .map_err(|_| "This Vault is open in another Veil window. Lock it there first.")?;
     Ok(lock)
