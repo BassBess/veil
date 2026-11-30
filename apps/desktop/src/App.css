@@ -725,7 +725,7 @@ textarea { min-height: 230px; padding: 20px; line-height: 1.8; border-radius: 5p
 .review-toolbar input { flex: 1; min-width: 180px; border: 1px solid #b9cad9; border-radius: 4px; padding: 10px 12px; font: inherit; color: #294560; background: white; }
 .review-toolbar select, .review-toolbar button { min-height: 42px; font-size: 13px; background-color: white; }
 .detection-list { border-radius: 5px; border-color: #d3dfe9; }
-.detection-item { padding: 18px; min-height: 84px; gap: 14px; grid-template-columns: minmax(130px,1fr) 180px 65px minmax(280px,auto); }
+.detection-item { padding: 18px; min-height: 84px; gap: 14px; grid-template-columns: minmax(130px,1fr) 180px max-content minmax(280px,auto); }
 .entity-text strong { font-size: 15px; }
 .review-status { font-size: 12px; margin-top: 6px; }
 .secondary-button, .review-button, .reset-button { min-height: 40px; padding: 9px 12px; border-radius: 4px; font-size: 13px; }
@@ -735,7 +735,7 @@ textarea { min-height: 230px; padding: 20px; line-height: 1.8; border-radius: 5p
 .empty-results { background: #f5f8fb; border: 1px dashed #bdcfdf; border-radius: 5px; padding: 34px; color: #60788e; }
 .continue-actions { border-top: 1px solid #e0e8ef; padding-top: 20px; margin-top: 20px; }
 .continue-actions p { font-size: 13px; color: #60778a; }
-@media(max-width:1150px) { .detection-item { grid-template-columns: minmax(130px,1fr) 180px 65px; } .row-actions { grid-column: 1/-1; } .workspace { padding: 28px; } }
+@media(max-width:1150px) { .detection-item { grid-template-columns: minmax(130px,1fr) 180px max-content; } .row-actions { grid-column: 1/-1; } .workspace { padding: 28px; } }
 @media(max-width:760px) { .app { height: 100dvh; min-height: 0; overflow: hidden; grid-template-rows: auto minmax(0,1fr); } .sidebar { padding: 16px 20px; gap: 18px; flex-wrap: wrap; } .sidebar nav { height: auto; margin-left: auto; } .sidebar .nav-item { padding: 10px; } .sidebar-bottom { display: none; } .workspace { height: 100%; overflow-y: auto; padding: 22px 16px; } .input-section, .results-panel { padding: 18px; } .upload-help { width: 100%; margin-left: 0; } .detection-item { grid-template-columns: minmax(0,1fr) auto; } .detection-item select { grid-column: 1; grid-row: 2; } .confidence { grid-column: 2; grid-row: 1; } .row-actions { grid-row: 3; grid-column: 1/-1; } }
 @media(prefers-reduced-motion:reduce) { .workspace { scroll-behavior: auto; } .app *, .app *::before, .app *::after { animation: none !important; transition: none !important; } }
 /* Workflow navigation and focused controls. */
@@ -752,14 +752,14 @@ textarea { min-height: 230px; padding: 20px; line-height: 1.8; border-radius: 5p
 .reset-button { min-width: 0; border: 0; padding: 8px 4px; font-size: 12px; background: transparent; }
 .row-actions { gap: 5px; }
 .secondary-button, .review-button { padding: 8px 10px; min-height: 36px; }
-.detection-item { grid-template-columns: minmax(120px,1fr) 170px 60px minmax(250px,auto); }
+.detection-item { grid-template-columns: minmax(120px,1fr) 170px max-content minmax(250px,auto); }
 .view-details { background: #fff; padding: 30px; border: 1px solid #d4dfe9; border-radius: 8px; margin-bottom: 24px; animation: reveal .25s ease-out; }
 .view-details h2 { font-size: 21px; font-weight: 600; color: #233f5b; }
 .view-details p { color: #647a8d; line-height: 1.7; max-width: 620px; margin: 10px 0 24px; font-size: 14px; }
 .vault-display { padding: 20px 0 34px 25px; }
 .vault-display .vault-mark { transform: scale(2.2); transform-origin: left center; }
 .workspace { animation: reveal .25s ease-out; }
-@media(max-width:1100px) { .sidebar { padding-inline: 22px; gap: 20px; } .sidebar .nav-item { padding: 12px 10px; } .sidebar-bottom { display: none; } .detection-item { grid-template-columns: minmax(120px,1fr) 170px 60px; } }
+@media(max-width:1100px) { .sidebar { padding-inline: 22px; gap: 20px; } .sidebar .nav-item { padding: 12px 10px; } .sidebar-bottom { display: none; } .detection-item { grid-template-columns: minmax(120px,1fr) 170px max-content; } }
 @media(max-width:760px) { .sidebar nav { margin: 0; width: 100%; flex-wrap: wrap; gap: 3px; } .sidebar .nav-item { font-size: 12px; padding: 9px; } .sidebar .nav-item svg { width: 16px; } .intro { padding: 22px; } .detection-item { grid-template-columns: minmax(0,1fr) auto; } }
 @media(prefers-reduced-motion:reduce) { .workspace, .view-details { animation: none; } }
 /* Open the vault on entry and on pointer interaction. */
