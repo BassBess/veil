@@ -26,7 +26,7 @@ printf 'Synthetic unsupported data artifact\n' > "$stage/fixtures/fixture.gguf"
 cat > "$stage/fixtures/profile.json" <<'JSON'
 {"schema":1,"name":"Fictional imported profile","policy":"static","legacy_nlp":false,"languages":["en"],"steps":[{"component":"exact-span","capability":"detection_fusion"},{"component":"veil-ranking","capability":"entity_ranking"}],"budget":{}}
 JSON
-scenario=manual
+scenario=${VEIL_SMOKE_SCENARIO:-manual}
 if [[ $# == 2 ]]; then
   catalog=$(realpath -- "$2")
   mkdir -p -- "$stage/data/com.tauri.dev"
@@ -36,6 +36,7 @@ fi
 
 cat > "$stage/launch" <<LAUNCHER
 #!/bin/sh
+printf '%s\n' "\$\$" >"$stage/app-launcher.pid"
 exec "$(command -v bwrap)" --unshare-pid --die-with-parent \
   --ro-bind /nix/store /nix/store --ro-bind /run/current-system /run/current-system \
   --ro-bind /bin /bin --ro-bind /etc /etc --ro-bind "$prefix" "$prefix" \
@@ -62,6 +63,8 @@ env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY -u XAUTHORITY \
   WEBKIT_DISABLE_DMABUF_RENDERER=1 VEIL_WEBDRIVER="http://127.0.0.1:$driver_port" \
   VEIL_SMOKE_DRIVER_PORT="$driver_port" VEIL_SMOKE_NATIVE_PORT="$native_port" \
   VEIL_SMOKE_TEST_PRODUCTION_WORKERS="${VEIL_SMOKE_TEST_PRODUCTION_WORKERS:-0}" \
+  VEIL_SMOKE_RUNTIME_PROFILE="${VEIL_SMOKE_RUNTIME_PROFILE:-default}" \
+  VEIL_SMOKE_BINARY="$prefix/bin/veil-bin" VEIL_SMOKE_STAGE="$stage" \
   VEIL_XDOTOOL="$(command -v xdotool || true)" \
   "${network[@]}" bash -euc '
     if [[ $VEIL_SMOKE_TEST_PRODUCTION_WORKERS != 1 ]]; then

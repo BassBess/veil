@@ -14,3 +14,5 @@ The private NixOS install tree includes the native Veil binary, bundled frontend
 | Legacy language assets and research data | Outside the release package. Terms differ by source. Some previously used research materials carry noncommercial conditions. Preserve source-specific notices and resolve any missing terms before sharing. |
 
 Veil has no owner-selected distribution license in this checkout. A private working install and verified hashes do not grant redistribution rights. The owner must decide the application license, distribution scope, notices and source obligations before any public release.
+
+Phase 6.2 updates the desktop tooling lock to MIT-licensed cross-spawn 7.1.2 through ESLint's existing semver range. The separate hashed test overlay keeps PyMuPDF and the legacy NLP fixtures out of the packaged environment. Consult the Phase 6.2 dependency inventory and release gates for current advisory coverage. [Corrective maintenance](phase6-2-corrective-maintenance.md)

@@ -23,6 +23,10 @@ Wrong credentials and corruption leave source data in place. Validation or ordin
 
 ## Recovery and compatibility
 
+Schema 3 adds the replacement occurrence ledger to SQLCipher schemas 1 and 2 on first unlock. The schema change and version update share a transaction. Legacy envelope imports use schema 3. Imported and older history retain full restoration and show occurrence details as unavailable. Existing rows supply no trustworthy per-occurrence alias evidence.
+
+Keep an offline encrypted backup of the bootstrap and its matching SQLCipher generation before upgrading. To reopen with an older binary, use its matching pre-upgrade backup in a separate data directory. Changes made after that backup remain with the new copy. Schema 3 has no supported in-place downgrade.
+
 Keep the encrypted recovery file until the team adopts a retention policy. Successful migration leaves it unchanged. Complete Vault reset changes active logical data without deleting separate backups. Account recovery files retain the legacy native dependency. A DPAPI blob or macOS reference needs the original account and accessible OS key material. No recovery password or cloud account exists.
 
 Treat rollback as an offline, explicit operation. Close all versions of Veil, preserve the new marker and its database generation, and only restore the exact legacy recovery file to an isolated data directory with the matching older build for recovery. The older build has no model for the new database or subsequent writes. Never use old reset with the active path and never run two writable histories. No automatic downgrade, recovery assistant or merge tool is shipped.

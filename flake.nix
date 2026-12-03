@@ -34,6 +34,8 @@
           nodejs_22
           rustc
           cargo
+          rustfmt
+          clippy
           pkg-config
           git
           gh

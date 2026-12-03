@@ -3,6 +3,7 @@ use crate::identity_links::LinkedMentions;
 use crate::protection::{self, DetectionRule, ProcessedRecord, ProjectSummary, SavedIdentity};
 use crate::review::ReviewedEntity;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::collections::{HashMap, hash_map::Entry};
 
 pub struct Repository(pub(super) Connection);
 
@@ -213,14 +214,27 @@ impl Repository {
                 return Err("A linked occurrence already has a separate Vault identity. Remove the link to preserve its saved token.".into());
             }
         }
+        let mut allocation = Vec::with_capacity(approved.len());
+        let mut mapped = HashMap::new();
         let mut record =
             protection::render_processed(&text, &approved, "pseudonymize", |entity| {
                 if links.separate(entity) {
-                    return allocate_token(&tx, &entity.entity_type, &text);
+                    let token = allocate_token(&tx, &entity.entity_type, &text)?;
+                    allocation.push((None, None));
+                    return Ok(token);
                 }
                 let mapping = links.representative(entity, &approved);
-                save_mapping(&tx, project, &mapping.entity_type, &mapping.text, &text)
-                    .map(|identity| identity.pseudonym)
+                let category = protection::canonical_category(&mapping.entity_type);
+                let (original, normalized) = protection::mapping_value(category, &mapping.text)?;
+                let identity = match mapped.entry((category.to_owned(), normalized)) {
+                    Entry::Occupied(entry) => entry.into_mut(),
+                    Entry::Vacant(entry) => {
+                        let identity = save_mapping_for_key(&tx, project, category, original, &entry.key().1, &text)?;
+                        entry.insert(identity)
+                    }
+                };
+                allocation.push((Some(identity.id.clone()), links.group_ordinal(entity)));
+                Ok(identity.pseudonym.clone())
             })?;
         if let Some(id) = operation_id {
             record.id = id;
@@ -231,7 +245,9 @@ impl Repository {
             project,
         )?;
         tx.execute(
-            "INSERT INTO processing_history VALUES (?1,?2,?3,?4,?5,?6,?7)",
+            "INSERT INTO processing_history
+                (record_id,project_id,mode,processed_text,original_text,replacement_count,position,ledger_complete)
+                VALUES (?1,?2,?3,?4,?5,?6,?7,1)",
             params![
                 record.id,
                 project,
@@ -243,6 +259,7 @@ impl Repository {
             ],
         )
         .vault()?;
+        super::occurrences::insert(&tx, &text, &record, &approved, allocation)?;
         #[cfg(all(test, target_os = "linux"))]
         crate::foundation_tests::crash_checkpoint("history-before-commit");
         tx.commit().vault()?;
@@ -397,7 +414,7 @@ fn mapping_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<SavedIdentity> {
     })
 }
 
-fn ensure_category<'a>(conn: &Connection, category: &'a str) -> Result<&'a str> {
+pub(super) fn ensure_category<'a>(conn: &Connection, category: &'a str) -> Result<&'a str> {
     let category = protection::canonical_category(category);
     if crate::review::custom_entity(category) {
         conn.execute("INSERT INTO pii_categories VALUES (?1, ?1) ON CONFLICT(code) DO NOTHING",
@@ -415,7 +432,18 @@ fn save_mapping(
 ) -> Result<SavedIdentity> {
     let category = protection::canonical_category(category);
     let (original, normalized) = protection::mapping_value(category, value)?;
-    if let Some(identity) = mapping_by_key(conn, project, category, &normalized)? {
+    save_mapping_for_key(conn, project, category, original, &normalized, source)
+}
+
+fn save_mapping_for_key(
+    conn: &Connection,
+    project: &str,
+    category: &str,
+    original: &str,
+    normalized: &str,
+    source: &str,
+) -> Result<SavedIdentity> {
+    if let Some(identity) = mapping_by_key(conn, project, category, normalized)? {
         if source.contains(&identity.pseudonym) {
             return Err("A saved Vault token already appears in the source. Edit the source or explicitly separate the occurrence.".into());
         }

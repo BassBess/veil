@@ -28,6 +28,10 @@ pub(crate) struct LinkedMentions {
 }
 
 impl LinkedMentions {
+    pub(crate) fn group_ordinal(&self, mention: &ReviewedEntity) -> Option<usize> {
+        self.representatives.get(&mention.id).copied()
+    }
+
     pub(crate) fn representative<'a>(
         &self, mention: &'a ReviewedEntity, approved: &'a [ReviewedEntity],
     ) -> &'a ReviewedEntity {
@@ -77,8 +81,9 @@ fn groups(source: &str, approved: &[ReviewedEntity]) -> Vec<Group> {
     let byte_boundaries: Vec<_> = source.char_indices().map(|(byte, _)| byte)
         .chain(std::iter::once(source.len())).collect();
     let mut people = HashMap::<String, BTreeMap<String, usize>>::new();
-    let mut org_prefixes = HashMap::<String, Vec<usize>>::new();
-    let mut org_initials = HashMap::<String, Vec<usize>>::new();
+    let mut given_names = HashMap::<String, BTreeMap<String, usize>>::new();
+    let mut org_prefixes = HashMap::<String, BTreeMap<String, usize>>::new();
+    let mut org_initials = HashMap::<String, BTreeMap<String, usize>>::new();
     let mut declared = HashSet::new();
     let mut repeated = BTreeMap::<(&str, String), Vec<usize>>::new();
 
@@ -96,9 +101,13 @@ fn groups(source: &str, approved: &[ReviewedEntity]) -> Vec<Group> {
                 && proper_word(words[words.len() - 1]) => {
                 people.entry(words[words.len() - 1].to_lowercase()).or_default()
                     .entry(crate::protection::identity_key("PERSON", &item.text)).or_insert(index);
+                given_names.entry(words[0].to_lowercase()).or_default()
+                    .entry(crate::protection::identity_key("PERSON", &item.text)).or_insert(index);
             }
             "ORGANIZATION" => {
-                org_prefixes.entry(words[0].to_lowercase()).or_default().push(index);
+                let identity = crate::protection::identity_key("ORGANIZATION", &item.text);
+                org_prefixes.entry(words[0].to_lowercase()).or_default()
+                    .entry(identity.clone()).or_insert(index);
                 let acronym: String = words.iter().filter_map(|word| word.chars().next())
                     .map(|c| c.to_ascii_uppercase()).collect();
                 if (2..=8).contains(&acronym.len()) && acronym.bytes().all(|b| b.is_ascii_uppercase()) {
@@ -107,33 +116,44 @@ fn groups(source: &str, approved: &[ReviewedEntity]) -> Vec<Group> {
                         .strip_prefix('(').and_then(|suffix| suffix.strip_prefix(&acronym))
                         .is_some_and(|suffix| suffix.starts_with(')'))
                     {
-                        declared.insert(index);
+                        declared.insert(identity.clone());
                     }
-                    org_initials.entry(acronym).or_default().push(index);
+                    org_initials.entry(acronym).or_default().entry(identity).or_insert(index);
                 }
             }
             _ => {}
         }
     }
-    let unique_person = |surname: &str| people.get(&surname.to_lowercase())
-        .filter(|matches| matches.len() == 1).and_then(|matches| matches.values().next().copied());
-    let unique = |indexes: Option<&Vec<usize>>| indexes.filter(|list| list.len() == 1).map(|list| list[0]);
+    let unique = |indexes: Option<&BTreeMap<String, usize>>| {
+        indexes.filter(|map| map.len() == 1).and_then(|map| map.values().next().copied())
+    };
     let mut collected = BTreeMap::<usize, Group>::new();
     for (index, item) in approved.iter().enumerate() {
         let Some(words) = name_words(&item.text) else { continue };
         let last = words[words.len() - 1];
+        let surname = || unique(people.get(&last.to_lowercase()));
         let (representative, reason) = match (item.entity_type.as_str(), words.as_slice()) {
             ("PERSON" | "FAMILY_NAME", [_]) if proper_word(last) =>
-                (unique_person(last), "unique_surname"),
+                (surname(), "unique_surname"),
+            ("GIVEN_NAME", [first]) if proper_word(first) => {
+                let found = unique(given_names.get(&first.to_lowercase())).filter(|&other| {
+                    item.start.checked_sub(approved[other].end).is_some_and(|gap| gap <= 512)
+                });
+                (found, "nearby_unique_given_name")
+            }
             ("PERSON", [first, last]) if title(first) || person_initial(first).is_some() => {
-                let found = unique_person(last).filter(|&other| {
+                let found = surname().filter(|&other| {
                     person_initial(first).is_none_or(|initial| approved[other].text.starts_with(initial))
                 });
                 (found, if title(first) { "title_and_surname" } else { "initial_and_surname" })
             }
             ("ORGANIZATION", [word]) if proper_word(word) => {
                 if word.len() >= 2 && word.bytes().all(|c| c.is_ascii_uppercase()) {
-                    (unique(org_initials.get(*word)).filter(|other| declared.contains(other)), "declared_acronym")
+                    let found = org_initials.get(*word).filter(|map| map.len() == 1)
+                        .and_then(|map| map.iter().next())
+                        .filter(|(identity, _)| declared.contains(*identity))
+                        .map(|(_, &index)| index);
+                    (found, "declared_acronym")
                 } else {
                     (unique(org_prefixes.get(&word.to_lowercase())), "unique_organization_short_name")
                 }
@@ -301,6 +321,26 @@ pub(crate) mod tests {
         let links = confirmed_links(text, "default", &approved, &[proposals[1].id.clone()]).unwrap();
         assert!(links.separate(&approved[2]) && links.separate(&approved[3]));
         assert!(!links.separate(&approved[4]));
+    }
+
+    #[test]
+    fn equivalent_organizations_and_typed_given_names_keep_local_evidence() {
+        let text = "Harbor Health Network spoke. Harbor Health Network (HHN). Harbor called. Nadia Vale spoke. Nadia answered.";
+        let spans = vec![
+            occurrence(text, "Harbor Health Network", 0, "ORGANIZATION"),
+            occurrence(text, "Harbor Health Network", 1, "ORGANIZATION"),
+            occurrence(text, "HHN", 0, "ORGANIZATION"),
+            occurrence(text, "Harbor", 2, "ORGANIZATION"),
+            occurrence(text, "Nadia Vale", 0, "PERSON"),
+            occurrence(text, "Nadia", 1, "GIVEN_NAME"),
+        ];
+        let proposals = propose_identity_links(text.into(), spans.clone(), None).unwrap();
+        assert!(proposals.iter().any(|p| p.members == [spans[0].id.clone(), spans[2].id.clone(), spans[3].id.clone()]));
+        assert!(proposals.iter().any(|p| p.reasons == ["nearby_unique_given_name"]));
+        let other = "Nadia Vale met Nadia Reed. Nadia replied.";
+        let ambiguous = vec![occurrence(other, "Nadia Vale", 0, "PERSON"),
+            occurrence(other, "Nadia Reed", 0, "PERSON"), occurrence(other, "Nadia", 2, "GIVEN_NAME")];
+        assert!(propose_identity_links(other.into(), ambiguous, None).unwrap().is_empty());
     }
 
     #[test]

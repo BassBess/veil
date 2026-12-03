@@ -1095,3 +1095,10 @@ textarea:focus { background: white; }
   .settings-view { padding: 18px; }
   .settings-tabs button { padding-inline: 8px; }
 }
+
+/* Keep the document project selector in the normal page flow. */
+.project-toolbar.document-project-toolbar {
+  position: static;
+  z-index: auto;
+  margin-bottom: 16px;
+}

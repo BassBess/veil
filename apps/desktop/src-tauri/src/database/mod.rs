@@ -3,6 +3,7 @@ mod benchmark;
 mod bootstrap;
 mod connection;
 mod legacy_migration;
+pub(crate) mod occurrences;
 mod repository;
 #[cfg(test)]
 mod tests;

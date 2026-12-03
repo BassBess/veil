@@ -8,6 +8,18 @@ REFERENCE_SOURCE = "document reference"
 GAP = r"[ \t]{0,8}(?:\r?\n[ \t]{0,8})?"
 BIDI = r"[\u061c\u200e\u200f\u2066-\u2069]"
 MARKER = r"(?:nos?\.?|n\.?[°º]\.?|numbers?|numéros?|números?|#)"
+ADMIN_CUES = {
+    "en": rf"(?:documents?{GAP}(?:registered{GAP}under{GAP})?reference|"
+          rf"contracts?{GAP}(?:reference|ref\.?|numbers?|nos?\.?)|administrative{GAP}reference)",
+    "fr": rf"(?:documents?{GAP}(?:enregistrés?{GAP}sous{GAP})?(?:la{GAP})?référence|"
+          rf"(?:référence|numéro){GAP}(?:du{GAP}|de{GAP})contrat|"
+          rf"contrats?{GAP}(?:référence|réf\.?|numéros?|n\.?[°º])|référence{GAP}administrative)",
+    "es": rf"(?:documentos?{GAP}(?:registrados?{GAP}con{GAP})?referencia|"
+          rf"(?:referencia|número){GAP}(?:del{GAP}|de{GAP})contrato|"
+          rf"contratos?{GAP}(?:referencia|números?|n\.?[°º]\.?)|referencia{GAP}administrativa)",
+    "ar": rf"(?:المستند{GAP}المسجل{GAP}(?:تحت|برقم){GAP}(?:المرجع|مرجع)|"
+          rf"(?:رقم|مرجع){GAP}(?:العقد|الوثيقة|المستند)|المرجع{GAP}الإداري)",
+}
 CUES = {
     "en": (r"(?:case|application|docket|file|claim|petition|appeal)(?:s)?"
            r"(?:[ \t]+(?:reference|ref\.?))?"),
@@ -22,8 +34,9 @@ CUES = {
 # fractions fall outside this shape even after an introduction.
 SERIAL = r"(?:[A-Za-z]{1,4}-?)?[0-9]{3,9}"
 SLASH = rf"{BIDI}{{0,2}}{GAP}{BIDI}{{0,2}}/{BIDI}{{0,2}}{GAP}{BIDI}{{0,2}}"
+HYPHENATED = r"(?!(?:ISO|IEC|RFC|DIN|ANSI|IEEE)-)(?:[A-Z]{2,5}|[ء-ي]{2,5})-(?:19|20)[0-9]{2}-[0-9]{3,8}"
 VALUE = re.compile(
-    rf"{SERIAL}{SLASH}(?:[0-9]{{4}}|[0-9]{{2}})"
+    rf"(?:(?P<hyphen>{HYPHENATED})|{SERIAL}{SLASH}(?:[0-9]{{4}}|[0-9]{{2}}))"
     rf"(?![\w/@-]|[.:][\w./]|{SLASH}[0-9]|[ \t]{{0,8}}[+×÷*=]|[ \t]{{1,8}}-[ \t]{{0,8}}[0-9])"
 )
 # Arabic coordinates may attach و directly to the following number.
@@ -38,7 +51,7 @@ LIST_LINK = {lang: re.compile(
 }.items()}
 MAX_LIST_ITEMS = 16
 INTRO = {
-    lang: re.compile(rf"(?<!\w){cue}(?!\w|\Z)"
+    lang: re.compile(rf"(?<!\w)(?:{cue}|{ADMIN_CUES[lang]})(?!\w|\Z)"
                      rf"{GAP}(?:\({GAP})?(?:{MARKER}{GAP})?(?:[:#]{GAP})?{BIDI}{{0,2}}\Z",
                      re.IGNORECASE)
     for lang, cue in CUES.items()
@@ -48,7 +61,9 @@ OTHER_CUE = re.compile(
     rf"(?<!\w)(?:articles?|art\.|artículos?|المادة|statutes?|lois?|ley(?:es)?|قانون"
     rf"|sections?|pages?|secciones?|sección|páginas?|chapters?|chapitres?|capítulos?|"
     rf"القسم|قسم|الصفحة|صفحة|الفصل|dates?|fechas?|تاريخ|standards?|normes?|normas?|iso|iec"
-    rf"|ratios?|fractions?|fracciones?|proportion|نسبة|كسر)"
+    rf"|ratios?|fractions?|fracciones?|proportion|نسبة|كسر"
+    rf"|versi[oó]n(?:es|s)?|إصدار|coordinates?|coordonnées?|coordenadas?|إحداثيات"
+    rf"|measurements?|mesures?|mediciones?|قياس|rfc|din|ansi|ieee)"
     rf"{GAP}(?:(?:of|de|del)[ \t]+)?(?:\({GAP})?(?:{MARKER}{GAP})?(?:[:=]{GAP})?{BIDI}{{0,2}}\Z",
     re.IGNORECASE,
 )
@@ -73,7 +88,7 @@ def reference_bounds(normalized, language, anchors, checkpoint):
         direct = intro.search(before)
         linked = (0 < members < MAX_LIST_ITEMS and start - previous_end <= 64
                   and LIST_LINK[language].fullmatch(normalized[previous_end:start]))
-        if not (direct or linked) and TOKEN_PREFIX.search(before):
+        if TOKEN_PREFIX.search(before) and (match["hyphen"] or not (direct or linked)):
             continue
         if OTHER_CUE.search(before) or CALCULATION_PREFIX.search(before):
             members = 0

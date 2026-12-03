@@ -64,6 +64,8 @@ formatting-preserving export.
   Empty or scanned PDFs may return empty text. No OCR runs. Forms, annotations
   and attachments are outside reviewed text. Text layout, especially multiple
   columns, depends on underlying PDF ordering. Password-protected PDFs are rejected.
+  A warning indicates when the PDF library recovered malformed or unsupported
+  structures. Review the extracted text for omissions before protecting it.
 - CSV uses comma-separated rows and ` | ` between cells, preserving the first
   row, leading zeros stored as text, and literal `NA` values. Malformed quoting
   and oversized individual fields are rejected.
@@ -75,7 +77,11 @@ formatting-preserving export.
 - DOCX/XLSX archive preflight permits 4,096 entries, 32 MiB per member and 100 MiB
   aggregate expansion. It rejects unsafe or duplicate canonical names, nested ZIPs,
   macros, encrypted entries and XML document type declarations. Workbook complexity
-  and PDF stream sizes have separate limits. PDF supports up to 500 pages.
+  and PDF stream sizes have separate limits. PDF supports up to 500 pages. Veil
+  configures pypdf's stream limits before reading, scans invoked Form XObjects with
+  depth and work bounds, and checks for images without decoding their pixels.
+  These library limits bound selected stages. Total process memory also depends
+  on PDF objects, font parsing, decoding overhead, and native libraries. [pypdf 6.21.4 security limits](https://pypdf.readthedocs.io/en/6.21.4/user/security.html)
 - Rust supervises Python parsing for 90 seconds. Linux also applies an 85 CPU-second
   limit and a 1.5 GiB address-space limit.
 - Review state remains in memory, matching the existing app; import adds no

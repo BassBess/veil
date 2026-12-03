@@ -8,7 +8,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 const APPLICATION_ID: i64 = 0x5645494c;
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 pub(super) fn open(
     path: &Path,
@@ -130,34 +130,47 @@ fn migrate(conn: &mut Connection, create: bool) -> Result<()> {
         .pragma_query_value(None, "application_id", |r| r.get(0))
         .vault()?;
     match (create, version, application) {
-        (true, 0, 0) | (false, 1, APPLICATION_ID) => {
+        (true, 0, 0) | (false, 1 | 2, APPLICATION_ID) => {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).vault()?;
             if create {
                 tx.execute_batch(include_str!("migrations/001_initial.sql")).vault()?;
                 tx.pragma_update(None, "application_id", APPLICATION_ID).vault()?;
             }
-            for category in crate::protection::CATEGORIES.iter() {
-                tx.execute(
-                    "INSERT INTO pii_categories VALUES (?1, ?2) ON CONFLICT(code) DO NOTHING",
-                    [&category.code, &category.prefix],
-                ).vault()?;
+            if version < 2 {
+                for category in crate::protection::CATEGORIES.iter() {
+                    tx.execute(
+                        "INSERT INTO pii_categories VALUES (?1, ?2) ON CONFLICT(code) DO NOTHING",
+                        [&category.code, &category.prefix],
+                    ).vault()?;
+                }
             }
+            tx.execute_batch(include_str!("migrations/002_occurrence_ledger.sql")).vault()?;
+            validate_schema(&tx)?;
             tx.pragma_update(None, "user_version", SCHEMA_VERSION).vault()?;
             tx.commit().vault()?;
         }
         (false, SCHEMA_VERSION, APPLICATION_ID) => {}
         _ => return Err("The Vault database schema is damaged or unsupported".into()),
     }
+    validate_schema(conn)
+}
+
+fn validate_schema(conn: &Connection) -> Result<()> {
     let tables: i64 = conn.query_row(
         "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN
-          ('projects','pii_categories','pseudonym_mappings','processing_history','detection_rules','pseudonym_counters')",
+          ('projects','pii_categories','pseudonym_mappings','processing_history','detection_rules',
+           'pseudonym_counters','replacement_occurrences')",
         [], |r| r.get(0)).vault()?;
     let general: i64 = conn.query_row(
         "SELECT count(*) FROM projects WHERE project_id='default' AND position=0 AND name='General' AND name_key='general'",
         [], |r| r.get(0)).vault()?;
-    if tables != 6 || general != 1 {
+    if tables != 7 || general != 1 {
         return Err("The Vault database schema is incomplete".into());
     }
+    conn.prepare("SELECT ledger_complete FROM processing_history LIMIT 0").vault()?;
+    conn.prepare("SELECT ordinal, original_value, source_start, source_end, output_start, output_end,
+        category_code, token, historical_mapping_id, group_ordinal
+        FROM replacement_occurrences WHERE record_id=?1 LIMIT 0").vault()?;
     Ok(())
 }
 
@@ -192,4 +205,28 @@ pub(super) fn make_version_one_fixture(path: &Path, generation: Uuid, key: &[u8;
          INSERT INTO processing_history VALUES ('fixture-record','default','pseudonymize','PERSON_001','Mira Vale',1,0);"
     ).vault()?;
     verify(&conn)
+}
+
+#[cfg(test)]
+#[test]
+fn occurrence_migration_failure_rolls_back_and_can_retry() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("fixture.db");
+    let generation = Uuid::new_v4();
+    let key = [7; 32];
+    make_version_one_fixture(&path, generation, &key).unwrap();
+    let mut conn = Connection::open(&path).unwrap();
+    apply_key(&conn, &key, None).unwrap();
+    conn.execute("CREATE TABLE replacement_occurrences (conflict INTEGER)", []).unwrap();
+    assert!(migrate(&mut conn, false).is_err());
+    assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), 1);
+    assert!(conn.prepare("SELECT ledger_complete FROM processing_history").is_err());
+    conn.execute("DROP TABLE replacement_occurrences", []).unwrap();
+    conn.pragma_update(None, "user_version", 2).unwrap();
+    drop(conn);
+    let conn = open(&path, generation, &key, false).unwrap();
+    assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), 3);
+    let original: String = conn.query_row("SELECT original_text FROM processing_history", [], |r| r.get(0)).unwrap();
+    assert_eq!(original, "Mira Vale");
+    verify(&conn).unwrap();
 }

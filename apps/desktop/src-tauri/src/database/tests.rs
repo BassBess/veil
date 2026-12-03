@@ -96,12 +96,14 @@ fn cipher_only_round_trip_and_private_journal() {
         .repo
         .save_mapping("default", "PERSON", CANARY)
         .unwrap();
+    let record = process(&mut vault, "default", CANARY, vec![entity("canary", CANARY, 0, "PERSON")]).unwrap();
     let generation = vault.bootstrap.generation;
     let db = database_path(&path, generation).unwrap();
     let journal = db.with_extension("db-journal");
     {
         let tx = vault.repo.0.transaction().unwrap();
         tx.execute("DELETE FROM pseudonym_mappings", []).unwrap();
+        tx.execute("DELETE FROM processing_history", []).unwrap();
         assert!(!has_canary(&fs::read(&journal).unwrap()));
         tx.rollback().unwrap();
     }
@@ -123,6 +125,7 @@ fn cipher_only_round_trip_and_private_journal() {
     drop(vault);
     assert!(reopen(&path, "incorrect synthetic password").is_err());
     let vault = reopen(&path, PASSPHRASE).unwrap();
+    assert_eq!(vault.repo.preview_restoration("default", &record.id, vec![0]).unwrap(), CANARY);
     assert_eq!(
         vault
             .repo
@@ -604,7 +607,7 @@ fn request_id_retries_and_history_capacity_leave_counters_unchanged() {
     assert_eq!(submit(&mut vault).unwrap().id, request.to_string());
     assert!(matches!(submit(&mut vault), Err(error) if error.contains("already saved")));
     vault.repo.0.execute_batch("WITH RECURSIVE slots(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM slots WHERE i<99)
-        INSERT INTO processing_history SELECT 'synthetic-'||i,'default','pseudonymize','synthetic',NULL,1,i FROM slots;").unwrap();
+        INSERT INTO processing_history SELECT 'synthetic-'||i,'default','pseudonymize','synthetic',NULL,1,i,0 FROM slots;").unwrap();
     assert!(
         process(
             &mut vault,
@@ -664,6 +667,9 @@ fn version_one_vault_migrates_without_changing_existing_tokens_or_history() {
 
     let mut vault = reopen(&path, PASSPHRASE).unwrap();
     assert_eq!(vault.repo.restore("default", "fixture-record").unwrap(), "Mira Vale");
+    assert!(matches!(vault.repo.occurrences("default", "fixture-record", 0).unwrap(),
+        occurrences::OccurrencePage::Unavailable));
+    assert!(vault.repo.preview_restoration("default", "fixture-record", vec![0]).is_err());
     assert_eq!(vault.repo.mappings("default").unwrap()[0].id, "fixture-mapping");
     assert_eq!(vault.repo.mappings("default").unwrap()[0].pseudonym, "PERSON_001");
     let source = "🧭 AB1234567 badge:X7 X7";
@@ -854,8 +860,138 @@ fn publication_and_history_survive_abrupt_process_death() {
         assert!(vault.repo.records("default").unwrap().is_empty());
         assert!(vault.repo.mappings("default").unwrap().is_empty());
         assert_eq!(vault.repo.restore(&project, &record.id).unwrap(), ORIGINAL);
+        assert_eq!(vault.repo.preview_restoration(&project, &record.id, vec![0]).unwrap(), ORIGINAL);
+        let entries: i64 = vault.repo.0.query_row("SELECT count(*) FROM replacement_occurrences", [], |r| r.get(0)).unwrap();
+        assert_eq!(entries, 1);
     }
     assert_eq!(fs::read_dir(generation_root(&path).unwrap()).unwrap().count(), 1);
+}
+
+#[test]
+fn occurrence_history_reopens_and_restores_independent_aliases_and_literal_tokens() {
+    use crate::identity_links::{confirmed_links, propose_identity_links, tests::occurrence};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("fixture.vault");
+    let mut vault = fresh(&path);
+    let project = vault.repo.create_project("Fictional".into()).unwrap();
+    let source = "🧪 Éva Vale\r\nDr. Vale; E. Vale; Vale; PERSON_001; س🧭X";
+    let approved = vec![
+        occurrence(source, "Éva Vale", 0, "PERSON"),
+        occurrence(source, "Dr. Vale", 0, "PERSON"),
+        occurrence(source, "E. Vale", 0, "PERSON"),
+        occurrence(source, "Vale", 3, "FAMILY_NAME"),
+        occurrence(source, "س🧭", 0, "CUSTOM_SYNTHETIC"),
+        occurrence(source, "X", 0, "CUSTOM_RECORD"),
+    ];
+    let proposals = propose_identity_links(source.into(), approved.clone(), Some(project.clone())).unwrap();
+    let links = confirmed_links(source, &project, &approved, &[proposals[0].id.clone()]).unwrap();
+    let record = vault.repo.process_linked(&project, source.into(), approved, None, links).unwrap();
+    assert_eq!(record.text, "🧪 PERSON_002\r\nPERSON_002; PERSON_002; PERSON_002; PERSON_001; CUSTOM_SYNTHETIC_001CUSTOM_RECORD_001");
+    assert!(vault.repo.occurrences("default", &record.id, 0).is_err());
+    assert!(vault.repo.preview_restoration("default", &record.id, vec![0]).is_err());
+    let mapping = vault.repo.mappings(&project).unwrap().into_iter().find(|row| row.entity_type == "PERSON").unwrap();
+    vault.repo.delete_mapping(&project, &mapping.id).unwrap();
+    drop(vault);
+    let mut vault = reopen(&path, PASSPHRASE).unwrap();
+    let page = serde_json::to_value(vault.repo.occurrences(&project, &record.id, 0).unwrap()).unwrap();
+    let items = page["items"].as_array().unwrap();
+    assert_eq!(items.len(), 6);
+    assert_eq!(items[3]["category"], "FAMILY_NAME");
+    for item in &items[..4] {
+        assert_eq!(item["group_ordinal"], 0);
+        assert_eq!(item["historical_mapping_id"], mapping.id);
+        assert_eq!(item["live_mapping"], false);
+    }
+    assert_eq!(items[0]["source_start"], 2);
+    assert_eq!(items[0]["source_end"], 11);
+    assert_eq!(items[0]["output_start"], 2);
+    assert_eq!(items[0]["output_end"], 12);
+    for (ordinal, expected) in [
+        (0, "🧪 Éva Vale\r\nPERSON_002; PERSON_002; PERSON_002; PERSON_001; CUSTOM_SYNTHETIC_001CUSTOM_RECORD_001"),
+        (2, "🧪 PERSON_002\r\nPERSON_002; E. Vale; PERSON_002; PERSON_001; CUSTOM_SYNTHETIC_001CUSTOM_RECORD_001"),
+        (5, "🧪 PERSON_002\r\nPERSON_002; PERSON_002; PERSON_002; PERSON_001; CUSTOM_SYNTHETIC_001X"),
+    ] {
+        assert_eq!(vault.repo.preview_restoration(&project, &record.id, vec![ordinal]).unwrap(), expected);
+    }
+    for bad in [vec![], vec![0, 0], vec![6], vec![usize::MAX]] {
+        assert!(vault.repo.preview_restoration(&project, &record.id, bad).is_err());
+    }
+    assert_eq!(vault.repo.preview_restoration(&project, &record.id, vec![5, 1, 2, 3, 4, 0]).unwrap(), source);
+    assert_eq!(vault.repo.record(&project, &record.id).unwrap().text, record.text);
+    assert_eq!(vault.repo.restore(&project, &record.id).unwrap(), source);
+    vault.repo.0.execute("UPDATE replacement_occurrences SET output_start=3 WHERE record_id=?1 AND ordinal=0", [&record.id]).unwrap();
+    assert!(vault.repo.preview_restoration(&project, &record.id, vec![2]).is_err());
+    vault.repo.delete_project(&project, "Fictional").unwrap();
+    let entries: i64 = vault.repo.0.query_row("SELECT count(*) FROM replacement_occurrences", [], |r| r.get(0)).unwrap();
+    assert_eq!(entries, 0);
+    vault.verify_integrity().unwrap();
+}
+
+#[test]
+fn occurrence_pages_cover_the_review_and_source_limits() {
+    use crate::review::{MAX_REVIEW_ITEMS, MAX_SOURCE_BYTES};
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = fresh(&temp.path().join("fixture.vault"));
+    let source = format!("{}{}", "X".repeat(MAX_REVIEW_ITEMS), " ".repeat(MAX_SOURCE_BYTES - MAX_REVIEW_ITEMS));
+    let approved = (0..MAX_REVIEW_ITEMS).map(|i| entity(&format!("span-{i}"), "X", i, "CUSTOM_FIXTURE")).collect();
+    let record = process(&mut vault, "default", &source, approved).unwrap();
+    let page = serde_json::to_value(vault.repo.occurrences("default", &record.id, MAX_REVIEW_ITEMS - 1).unwrap()).unwrap();
+    assert_eq!(page["count"], MAX_REVIEW_ITEMS);
+    assert_eq!(page["items"].as_array().unwrap().len(), 1);
+    assert!(page["next"].is_null());
+    let all = (0..MAX_REVIEW_ITEMS).collect();
+    assert_eq!(vault.repo.preview_restoration("default", &record.id, all).unwrap(), source);
+    vault.repo.clear_history("default").unwrap();
+    assert!(vault.repo.preview_restoration("default", &record.id, vec![0]).is_err());
+    assert_eq!(vault.repo.mappings("default").unwrap().len(), 1);
+}
+
+#[test]
+fn repeated_names_can_pool_or_keep_explicitly_distinct_occurrence_tokens() {
+    use crate::identity_links::{confirmed_links, propose_identity_links, tests::occurrence};
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = fresh(&temp.path().join("fixture.vault"));
+    let source = "Alex Vale met Alex Vale.";
+    let approved = (0..2).map(|i| occurrence(source, "Alex Vale", i, "PERSON")).collect::<Vec<_>>();
+    let pooled = process(&mut vault, "default", source, approved.clone()).unwrap();
+    assert_eq!(pooled.text, "PERSON_001 met PERSON_001.");
+    assert_eq!(vault.repo.preview_restoration("default", &pooled.id, vec![1]).unwrap(), "PERSON_001 met Alex Vale.");
+    let split = propose_identity_links(source.into(), approved.clone(), None).unwrap();
+    let links = confirmed_links(source, "default", &approved, &[split[0].id.clone()]).unwrap();
+    let record = vault.repo.process_linked("default", source.into(), approved, None, links).unwrap();
+    assert_eq!(record.text, "PERSON_002 met PERSON_003.");
+    let page = serde_json::to_value(vault.repo.occurrences("default", &record.id, 0).unwrap()).unwrap();
+    for entry in page["items"].as_array().unwrap() {
+        assert!(entry["historical_mapping_id"].is_null());
+        assert!(entry["group_ordinal"].is_null());
+    }
+    assert_eq!(vault.repo.preview_restoration("default", &record.id, vec![0]).unwrap(), "Alex Vale met PERSON_003.");
+}
+
+#[test]
+fn occurrence_commit_failure_and_reset_leave_no_partial_history() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = fresh(&temp.path().join("fixture.vault"));
+    vault.repo.0.execute_batch("CREATE TEMP TRIGGER bad_ledger_commit AFTER INSERT ON replacement_occurrences
+        BEGIN UPDATE replacement_occurrences SET group_ordinal=99 WHERE record_id=NEW.record_id; END;").unwrap();
+    let source = "Fictional Fixture";
+    let rows = vec![entity("full", source, 0, "PERSON")];
+    assert!(process(&mut vault, "default", source, rows.clone()).is_err());
+    assert!(vault.repo.records("default").unwrap().is_empty());
+    assert!(vault.repo.mappings("default").unwrap().is_empty());
+    vault.repo.0.execute("DROP TRIGGER bad_ledger_commit", []).unwrap();
+    let pages: i64 = vault.repo.0.pragma_query_value(None, "page_count", |row| row.get(0)).unwrap();
+    vault.repo.0.pragma_update(None, "max_page_count", pages).unwrap();
+    let large_source = format!("{source}{}", " ".repeat(300_000));
+    assert!(process(&mut vault, "default", &large_source, rows.clone()).is_err());
+    assert!(vault.repo.records("default").unwrap().is_empty());
+    assert!(vault.repo.mappings("default").unwrap().is_empty());
+    vault.repo.0.pragma_update(None, "max_page_count", 1_000_000).unwrap();
+    let record = process(&mut vault, "default", source, rows).unwrap();
+    assert_eq!(record.text, "PERSON_001");
+    vault.repo.reset().unwrap();
+    assert!(vault.repo.occurrences("default", &record.id, 0).is_err());
+    vault.verify_integrity().unwrap();
 }
 
 #[cfg(target_os = "linux")]

@@ -87,7 +87,9 @@ fn insert_scope(
             .map_err(|_| INVALID)?;
     }
     let mut history = connection
-        .prepare("INSERT INTO processing_history VALUES (?1,?2,?3,?4,?5,?6,?7)")
+        .prepare("INSERT INTO processing_history
+            (record_id,project_id,mode,processed_text,original_text,replacement_count,position)
+            VALUES (?1,?2,?3,?4,?5,?6,?7)")
         .vault()?;
     for (position, stored) in scope.records.iter().enumerate() {
         let record = &stored.public;

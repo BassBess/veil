@@ -47,8 +47,17 @@ def compare(engine, rows, archive, phase4, study):
     def ranges(spans):
         return [(span["start"], span["end"], span["entity_type"]) for span in spans]
 
+    def coverage(spans):
+        result = {}
+        for start, end, category in spans:
+            result.setdefault(category, set()).update(range(start, end))
+        return result
+
     started = monotonic()
     counts = Counter()
+    changes = []
+    by_language = {}
+    confidence_comparisons = confidence_changes = 0
     for index, row_id in enumerate(plan, 1):
         row = rows[row_id]
         previous = expected[row_id]
@@ -61,10 +70,38 @@ def compare(engine, rows, archive, phase4, study):
             state, actual = error.code, []
         counts["requests"] += 1
         counts["matched_status"] += state == previous["status"]
-        counts["matched_spans"] += ranges(actual) == ranges(previous["spans"])
+        after, before = ranges(actual), ranges(previous["spans"])
+        counts["matched_spans"] += after == before
+        lang_counts = by_language.setdefault(row["lang"], Counter())
+        lang_counts["requests"] += 1
+        lang_counts["matched_status"] += state == previous["status"]
+        lang_counts["matched_spans"] += after == before
+        old_scores = {span: item.get("confidence") for span, item in zip(before, previous["spans"])}
+        for span, item in zip(after, actual):
+            old_score, score = old_scores.get(span), item.get("confidence")
+            if old_score is not None and score is not None:
+                confidence_comparisons += 1
+                confidence_changes += abs(old_score - score) > 1e-6
+        if after != before or state != previous["status"]:
+            old_coverage, new_coverage = coverage(before), coverage(after)
+            categories = sorted(old_coverage.keys() | new_coverage.keys())
+            additions, removals = set(after) - set(before), set(before) - set(after)
+            evidence = []
+            for category in categories:
+                old, new = old_coverage.get(category, set()), new_coverage.get(category, set())
+                added = sum(span[2] == category for span in additions)
+                removed = sum(span[2] == category for span in removals)
+                if added or removed:
+                    evidence.append({"category": category, "added_spans": added, "removed_spans": removed,
+                                     "added_scalars": len(new - old), "removed_scalars": len(old - new)})
+            changes.append({"plan_position": index, "language": row["lang"],
+                            "status_changed": state != previous["status"], "categories": evidence})
         if index % 100 == 0:
             print(json.dumps(counts), flush=True)
-    print(json.dumps({**counts, "elapsed_seconds": round(monotonic() - started, 2),
+    print(json.dumps({**counts, "cohort": archive.name, "language_counts": by_language,
+                      "changes": changes, "comparable_confidence_scores": confidence_comparisons,
+                      "confidence_changes_at_1e_6": confidence_changes,
+                      "elapsed_seconds": round(monotonic() - started, 2),
                       "peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}), flush=True)
     return counts["requests"] == counts["matched_status"] == counts["matched_spans"]
 

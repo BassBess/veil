@@ -1,8 +1,8 @@
-# SQLCipher schema version 2
+# SQLCipher schema version 3
 
-The executable migration is [001_initial.sql](../../apps/desktop/src-tauri/src/database/migrations/001_initial.sql). A fresh keyed connection creates and seeds all six STRICT tables in one transaction. It writes `application_id=0x5645494c` and `user_version=2` in that transaction. Opening schema 1 inserts the additional taxonomy rows transactionally and retains historical rows, counters and tokens. Opening requires the current application ID, supported version, known tables and the General row. A future upgrade must register a version transition with its own tested transaction. An existing unsupported or unidentifiable database is rejected. The SQL schema version is independent of the bootstrap and cipher compatibility formats.
+A fresh keyed connection applies the [initial schema](../../apps/desktop/src-tauri/src/database/migrations/001_initial.sql), taxonomy additions and [occurrence migration](../../apps/desktop/src-tauri/src/database/migrations/002_occurrence_ledger.sql) in one immediate transaction. It writes `application_id=0x5645494c` and `user_version=3` there. Opening schema 1 applies the taxonomy additions and then the occurrence migration. Opening schema 2 adds the occurrence ledger. Both retain historical rows, counters and tokens. The new schema is checked before committing a migration. Opening requires the application ID, a supported version, the known tables and the General row. The SQL schema version is independent of the bootstrap and cipher compatibility formats.
 
-All columns are non-null, except `processing_history.original_text`. Uniqueness is case-sensitive on stored SQL strings. Rust computes the normalized keys for comparison.
+Nullable columns are marked in the table. Uniqueness is case-sensitive on stored SQL strings. Rust computes the normalized keys for comparison.
 
 | Table | Column | SQLite type and constraint |
 | --- | --- | --- |
@@ -26,6 +26,14 @@ All columns are non-null, except `processing_history.original_text`. Uniqueness 
 | | original_text | Nullable TEXT. Non-null is limited to pseudonymize and at most 500,000 UTF-8 bytes. |
 | | replacement_count | INTEGER, 1–500,000. Counts approved spans. |
 | | position | INTEGER nonnegative, unique with project_id. Lists return descending positions. |
+| | ledger_complete | INTEGER 0 or 1. Complete is restricted to restorable pseudonymized records with at most 20,000 occurrences. Old history defaults to unavailable. |
+| replacement_occurrences | record_id, ordinal | Composite PK. History FK cascades on deletion. Ordinal is zero-based and less than 20,000. |
+| | original_value | Exact source spelling. |
+| | source_start, source_end | Half-open Unicode scalar range in `original_text`. |
+| | output_start, output_end | Half-open Unicode scalar range in `processed_text`. |
+| | category_code, token | Actual approved category (including custom categories) and rendered token. A linked alias's category can differ from the representative's category. |
+| | historical_mapping_id | Nullable immutable identifier of the mapping used when saved. The live mapping can be deleted independently. Explicit separation leaves this field empty. |
+| | group_ordinal | Nullable representative ordinal in the same record, set for explicitly confirmed linked groups. The composite self-reference is deferred. A separate index supports reference checks. |
 | detection_rules | project_id | TEXT FK → projects, ON DELETE CASCADE. Part of composite PK. |
 | | position | INTEGER 0–199. Part of composite PK. |
 | | phrase | TEXT 1–500 UTF-8 bytes. Rust rejects whitespace-only phrases. |
@@ -33,7 +41,9 @@ All columns are non-null, except `processing_history.original_text`. Uniqueness 
 | pseudonym_counters | category_code | TEXT PK and FK → pii_categories. |
 | | high_water | INTEGER nonnegative. Preserves assigned and skipped numbers even after deletes. |
 
-Triggers protect General and cap the Vault at 100 named projects and 100 history rows per project. Every connection enables foreign keys. Unique keys and PKs already provide indexes for scoped positions, category/value lookup, record IDs and token uniqueness. No separate index duplicates those access paths. Categories form a tiny reference catalog and current operations do not search rules by category alone. The catalog and Rust, TypeScript and Python category contracts are compared by a regression test.
+Triggers protect General and cap the Vault at 100 named projects and 100 history rows per project. Every connection enables foreign keys. Unique keys and PKs provide indexes for scoped positions, category/value lookup, record IDs and token uniqueness. The catalog and Rust, TypeScript and Python category contracts are compared by a regression test.
+
+One transaction saves mappings, counters, canonical source, rendered output, and all occurrences. Rust validates the full source and output against the ledger. History list operations omit originals and occurrences. The details endpoint returns at most 25 occurrences at a time and checks live mapping status within the record's project. Selective preview resolves ordinals on the backend using both saved texts. History deletion and project deletion cascade to occurrences. Deleting a mapping keeps that occurrence's historical identifier, token and spelling.
 
 `(project_id, category_code, normalized_value)` is unique. PERSON, LOCATION and ORGANIZATION fold Unicode whitespace to single spaces and use Rust lowercase. Other categories trim outer whitespace and keep internal whitespace/case. Unicode canonical normalization and email-specific rules would change existing behavior. Global counter increment is checked. A fresh candidate is skipped if its exact token occurs in source text. A previously saved token appearing literally in the source is a reviewed-processing error and rolls back the transaction.
 

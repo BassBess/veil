@@ -883,6 +883,26 @@ pub fn restore_vault_record(
 }
 
 #[tauri::command]
+pub(crate) fn list_vault_occurrences(
+    project_id: Option<String>,
+    id: String,
+    start: usize,
+    vault: State<'_, VaultState>,
+) -> Result<database::occurrences::OccurrencePage, String> {
+    vault.read(|opened| opened.repo.occurrences(scope(&project_id), &id, start))
+}
+
+#[tauri::command]
+pub(crate) fn preview_vault_restoration(
+    project_id: Option<String>,
+    id: String,
+    occurrences: Vec<usize>,
+    vault: State<'_, VaultState>,
+) -> Result<String, String> {
+    vault.read(|opened| opened.repo.preview_restoration(scope(&project_id), &id, occurrences))
+}
+
+#[tauri::command]
 pub fn clear_vault_records(
     project_id: Option<String>,
     vault: State<'_, VaultState>,

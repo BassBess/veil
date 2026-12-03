@@ -1,6 +1,7 @@
 """Local-only document extraction. No detector or network dependencies are loaded here."""
 import csv
 import io
+import logging
 from pathlib import Path, PurePosixPath
 import stat
 import unicodedata
@@ -79,39 +80,116 @@ def _docx(source):
     return extract_docx(Document(source)).text, None, warnings
 
 
+class _PdfDiagnostics(logging.Handler):
+    warning = False
+
+    def emit(self, record):
+        self.warning |= record.levelno >= logging.WARNING
+
+
 def _pdf(path):
-    from pypdf import PdfReader
-    reader = PdfReader(path)
-    if reader.is_encrypted:
-        raise DocumentError("encrypted", "Password-protected PDFs are not supported. Choose an unlocked copy.")
-    if len(reader.pages) > 500:
-        raise DocumentError("too_many_pages", "This PDF exceeds the 500-page limit. Use a smaller document.")
-    sparse = False
-    images = False
-    decoded_bytes = 0
+    from pypdf import PdfReader, apply_configuration
+    from pypdf.errors import LimitReachedError
+    from pypdf.generic import ContentStream
+
+    logger = logging.getLogger("pypdf")
+    diagnostics = _PdfDiagnostics()
+    propagate = logger.propagate
+    logger.propagate = False
+    logger.addHandler(diagnostics)
+    try:
+        with apply_configuration(
+            maximum_declared_stream_length=MAX_MEMBER_BYTES,
+            array_based_stream_maximum_output_length=MAX_MEMBER_BYTES,
+            zlib_maximum_output_length=MAX_MEMBER_BYTES,
+            lzw_maximum_output_length=MAX_MEMBER_BYTES,
+            run_length_maximum_output_length=MAX_MEMBER_BYTES,
+            brotli_maximum_output_length=MAX_MEMBER_BYTES,
+            stream_decoding_work_maximum_length=MAX_ARCHIVE_BYTES,
+            stream_parsing_work_maximum_count=200_000,
+            page_tree_maximum_page_entries=501,
+            page_tree_maximum_depth=32,
+            xform_maximum_invocations_per_extraction=1000,
+            jbig2dec_binary=None,
+        ):
+            reader = PdfReader(path, root_object_recovery_limit=1000)
+            if reader.is_encrypted:
+                raise DocumentError("encrypted", "Password-protected PDFs are not supported. Choose an unlocked copy.")
+            page_count = len(reader.pages)
+            if page_count > 500:
+                raise DocumentError("too_many_pages", "This PDF exceeds the 500-page limit. Use a smaller document.")
+            text, warnings = _pdf_pages(reader, ContentStream)
+        if diagnostics.warning:
+            warnings.append("The PDF structure required recovery or contained unsupported content. Review the extracted text for omissions.")
+        return text, page_count, warnings
+    except (LimitReachedError, RecursionError):
+        raise DocumentError("pdf_complexity", "PDF structure or content streams exceed the parsing limit.") from None
+    finally:
+        logger.removeHandler(diagnostics)
+        logger.propagate = propagate
+
+
+def _pdf_pages(reader, content_stream):
+    sparse = images = False
+    root = reader.root_object
+    names = root.get("/Names")
+    embedded = bool(root.get("/AcroForm") or root.get("/AF")
+                    or (names is not None and names.get_object().get("/EmbeddedFiles")))
+    decoded_bytes = operations = forms = 0
+
+    def scan(stream, resources, ancestors):
+        nonlocal decoded_bytes, operations, forms, images
+        if stream is None:
+            return
+        decoded_bytes += len(stream.get_data())
+        if decoded_bytes > MAX_ARCHIVE_BYTES:
+            raise DocumentError("pdf_complexity", "PDF content streams exceed the parsing limit.")
+        commands = stream.operations
+        operations += len(commands)
+        if operations > 500_000:
+            raise DocumentError("pdf_complexity", "PDF content streams contain too many operations.")
+        for operands, operator in commands:
+            if operator == b"INLINE IMAGE":
+                images = True
+            elif operator == b"Do" and resources:
+                xobjects = resources.get("/XObject")
+                if xobjects is None:
+                    continue  # The extractor reports missing resource references.
+                reference = xobjects.get_object().get(operands[0])
+                if reference is None:
+                    continue
+                obj = reference.get_object()
+                subtype = obj.get("/Subtype")
+                if subtype == "/Image":
+                    images = True
+                elif subtype == "/Form":
+                    forms += 1
+                    key = id(obj)
+                    if forms > 5000 or len(ancestors) >= 16 or key in ancestors:
+                        raise DocumentError("pdf_complexity", "PDF forms repeat recursively or exceed the parsing limit.")
+                    form_resources = obj.get("/Resources", resources)
+                    scan(content_stream(obj, reader), form_resources.get_object(), (*ancestors, key))
+
     def pages():
-        nonlocal sparse, images, decoded_bytes
+        nonlocal sparse, embedded
         for page in reader.pages:
-            streams = page.get_contents()
-            if streams is not None:
-                data = streams.get_data()
-                decoded_bytes += len(data)
-                if len(data) > MAX_MEMBER_BYTES or decoded_bytes > MAX_ARCHIVE_BYTES:
-                    raise DocumentError("pdf_complexity", "PDF content streams exceed the parsing limit.")
-                images |= b" BI " in data or b"\nBI" in data or data.startswith(b"BI ")
-            # The image list also includes image XObjects inside nested Forms.
-            images |= bool(page.images)
+            resources = page.get("/Resources")
+            forms_before = forms
+            scan(page.get_contents(), resources.get_object() if resources is not None else None, ())
+            if forms - forms_before > 1000:
+                raise DocumentError("pdf_complexity", "This PDF page contains too many form invocations.")
+            embedded |= bool(page.get("/Annots") or page.get("/AF"))
             content = page.extract_text() or ""
-            if sum(char.isalnum() for char in content) < 10:
-                sparse = True
+            sparse |= sum(char.isalnum() for char in content) < 10
             yield content
+
     text = _join(pages())
     warnings = [PDF_WARNING] if sparse or images or not text.strip() else []
     if images:
         warnings.append("PDF pages contain images. Text inside images was omitted.")
-    if any(page.get("/Annots") for page in reader.pages) or reader.attachments:
+    if embedded:
         warnings.append("PDF annotations, forms and attachments are outside text extraction.")
-    return text, len(reader.pages), warnings
+    return text, warnings
 
 
 def _frame_rows(frame):

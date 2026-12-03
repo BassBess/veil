@@ -2,7 +2,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, TryLockError};
 use std::time::{Duration, Instant};
 use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -76,6 +76,13 @@ pub struct EngineState {
     download: Arc<Mutex<Option<Download>>>,
 }
 
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum StatusRead {
+    Ready { snapshot: Value },
+    Busy,
+}
+
 fn engine_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
@@ -105,8 +112,17 @@ impl EngineState {
         request: Value,
         cancellation: Option<&Path>,
     ) -> Result<Value, String> {
-        let deadline = Instant::now() + ENGINE_TIMEOUT;
         let mut entry = self.worker.try_lock().map_err(|_| "The local engine is busy. Try again when the current operation finishes.")?;
+        Self::exchange(&mut entry, root, request, cancellation)
+    }
+
+    fn exchange(
+        entry: &mut Option<Worker>,
+        root: &Path,
+        request: Value,
+        cancellation: Option<&Path>,
+    ) -> Result<Value, String> {
+        let deadline = Instant::now() + ENGINE_TIMEOUT;
         if entry.is_none() {
             let mut worker = Worker::start("serve", root)?;
             let hello = worker.exchange(json!({"action": "hello"}), deadline.min(Instant::now() + Duration::from_secs(20)), cancellation)?;
@@ -120,6 +136,16 @@ impl EngineState {
             *entry = None;
         }
         payload(result?)
+    }
+
+    fn read_status(&self, root: &Path) -> Result<StatusRead, String> {
+        let mut entry = match self.worker.try_lock() {
+            Ok(entry) => entry,
+            Err(TryLockError::WouldBlock) => return Ok(StatusRead::Busy),
+            Err(TryLockError::Poisoned(_)) => return Err("The local engine is unavailable".into()),
+        };
+        let snapshot = Self::exchange(&mut entry, root, json!({"action": "status"}), None)?;
+        Ok(StatusRead::Ready { snapshot: include_mapping_components(snapshot)? })
     }
 
     pub(crate) fn detect(
@@ -163,6 +189,26 @@ impl EngineState {
         }
         result
     }
+}
+
+fn include_mapping_components(mut snapshot: Value) -> Result<Value, String> {
+    snapshot["algorithms"]
+        .as_array_mut()
+        .ok_or("Invalid component registry")?
+        .extend(crate::protection::MappingMode::components());
+    Ok(snapshot)
+}
+
+#[tauri::command]
+pub async fn engine_status(
+    app: tauri::AppHandle,
+    state: State<'_, EngineState>,
+) -> Result<StatusRead, String> {
+    let root = engine_root(&app)?;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.read_status(&root))
+        .await
+        .map_err(|_| "The engine status task stopped unexpectedly".to_owned())?
 }
 
 pub(crate) async fn detect_local(
@@ -224,16 +270,13 @@ pub async fn engine_configuration(
     let root = engine_root(&app)?;
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut data = state.request(
+        let data = state.request(
             &root,
             json!({"action": action, "id": id, "profile": profile, "mappings": mappings,
                 "reset_token": reset_token}),
         )?;
         if action == "status" {
-            data["algorithms"]
-                .as_array_mut()
-                .ok_or("Invalid component registry")?
-                .extend(crate::protection::MappingMode::components());
+            return include_mapping_components(data);
         }
         Ok(data)
     })
@@ -473,6 +516,18 @@ fn run_download(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_contention_is_typed_and_keeps_mutations_serialized() {
+        let directory = tempfile::tempdir().unwrap();
+        let state = EngineState::default();
+        let held = state.worker.lock().unwrap();
+        assert!(matches!(state.read_status(directory.path()), Ok(StatusRead::Busy)));
+        let mutation = state.request(directory.path(), json!({"action": "profile_activate", "id": null}));
+        assert!(mutation.unwrap_err().contains("engine is busy"));
+        drop(held);
+        assert!(matches!(state.read_status(directory.path()), Ok(StatusRead::Ready { .. })));
+    }
 
     #[test]
     #[ignore = "requires the local Python engine and its base dependencies"]

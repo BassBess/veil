@@ -38,7 +38,17 @@ On Windows and macOS, build and test on native runners. The source build uses `n
 
 ## Automated checks
 
-Install the repository development requirements and WeasyPrint's system libraries. Debug builds accept an absolute `VEIL_DEV_PYTHON` for a trusted isolated test environment. Provision the test venv with the default hash lock, the existing spaCy test model wheels, CPU Torch 2.15.0, Stanza 1.15.1 and PyMuPDF 1.26.7. Keep this venv and the copied Arabic fixtures outside the user runtime. Use `npm ci` under `apps/desktop` before the test run. The runner assigns private XDG roots, selects the pinned fonts, and makes Bubblewrap available to the process-tree test. The SQLCipher timing benchmark remains excluded.
+Use the pinned shell and a disposable checkout or source copy with `npm ci` under `apps/desktop`. Provision a new Python 3.12 venv from a verified offline wheelhouse containing both locks. The test overlay adds PyMuPDF for independent PDF inspection, the existing spaCy language bundles, and Stanza with CPU Torch. The release runtime uses the default lock. Keep the copied Arabic fixtures outside the installed model library.
+
+```sh
+python -m venv "$test_root/venv"
+"$test_root/venv/bin/python" -m pip install --no-index --require-hashes \
+  --find-links "$verified_wheelhouse" \
+  -r engines/python/requirements-linux-x86_64.lock \
+  -r engines/python/requirements-test-linux-x86_64.lock
+```
+
+Debug Rust uses the same absolute `VEIL_DEV_PYTHON`. The runner assigns private XDG and temporary roots, selects the pinned fonts, makes Bubblewrap available, and checks package imports and actual rendering. Each check prints its exit status and the other groups continue if one fails. Pass `--source-only` to skip Python and Rust integration tests. The timing benchmark is separate. An optional `CARGO_TARGET_DIR` can point to a reusable disposable directory.
 
 ```sh
 VEIL_DEV_PYTHON=/isolated/test-venv/bin/python \
@@ -74,6 +84,7 @@ Check native window sizing, Arabic direction and selection, the open and save di
 2. Save a new TXT, PDF and text-derived DOCX. Inspect the extracted output. Import a fictional Word fixture and verify that formatting-preserving export asks about the retained source package. Cancel a save and verify the destination stays unchanged. If you select the import as the destination, expect Veil to refuse it.
 3. Create a disposable passphrase Vault, pseudonymize fictional text, and verify integrity under **Vault & Security**. Lock, try the wrong passphrase, reopen, and compare the exact restored text. Check that a second project has separate mappings and history.
 4. After explicit verified model installation into isolated app data, choose Veil Default v1 and run it with the test network disconnected. Cancel a long request and retry a short one.
+5. In unlocked document history, select one of two occurrences with the same token and compare the preview with the original and processed texts. Navigate away or lock and verify the preview closes. Check the selector below the Pseudonymization introduction at different window widths.
 
 ## Quiescent encrypted backup and recovery
 
@@ -81,6 +92,8 @@ Check native window sizing, Arabic direction and selection, the open and save di
 2. Use a private destination with owner-only access. Keep the bootstrap and its UUID-matching encrypted `vault.db` together. A full generation-directory copy preserves orphan evidence. Save the current copy before trying another recovery. Keep passphrases and backups protected.
 3. Restore files under the existing app-data identifier in a new isolated directory. Unlock with the original credential, run **Verify Vault integrity**, and compare known history and project mappings. Account/system backups depend on the native account environment. A passphrase change replaces the bootstrap wrapping, so retain matched bootstrap and generation copies with the relevant credential.
 4. Preserve damaged and unknown files. Unlock fails closed on a missing or mismatched generation. Reset deliberately replaces saved data. Recovery requires the applicable passphrase or native key. [SQLite corruption guidance](https://sqlite.org/howtocorrupt.html) · [SQLCipher API](https://www.zetetic.net/sqlcipher/sqlcipher-api/)
+
+SQLCipher schema 3 migrates on unlock and adds occurrence history. Keep the matching pre-upgrade encrypted backup for an older binary. Opening the newer schema with the older binary and merging edits across generations are unsupported. Restoration returns canonical text after import normalization. Earlier records retain full restoration without occurrence details.
 
 ## Model library recovery
 

@@ -29,6 +29,8 @@ The application identifier remains `com.tauri.dev`. The app-data directory holds
 
 ## Document boundary outside the database
 
+- The encrypted occurrence ledger preserves exact original spellings and associations for new pseudonymized records. Reads require an unlocked Vault and a record scoped to the supplied project. The UI fetches one page on demand and discards the restoration view when it closes, locks, changes projects, or leaves history. Selective restoration produces a sensitive read-only preview with no export authorization. Mapping deletion keeps historical evidence. Clearing history, deleting its project, or resetting the Vault removes active ledger rows.
+
 - Document import passes one bounded file snapshot through local pipes. Source documents and live process memory remain outside SQLCipher. An interrupted reviewed save can leave an owner-only temporary processed file in the chosen destination directory.
 - A text-derived Word export creates a fresh package and rechecks exact text. Formatting-preserving Word can retain source metadata and unrelated content. Veil reports the observed known-value and opaque-part findings and requires explicit acknowledgement. [Word export scope](../docx-export.md)
 

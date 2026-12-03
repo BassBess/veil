@@ -59,6 +59,33 @@ class DocumentReferenceTests(unittest.TestCase):
             with self.subTest(language=language, source=source):
                 self.assertEqual(self.detect(source, language, ["ID_NUMBER"])["detections"], [])
 
+    def test_administrative_references_and_contracts_with_exact_source_coordinates(self):
+        for language, intro, contract, code, incompatible in (
+            ("en", "Document registered under reference no.", "Contract number", "CNT-2026-1198", "Version"),
+            ("fr", "Document enregistré sous la référence n°", "Numéro du contrat", "CTR-2026-1198", "Norme"),
+            ("es", "Documento registrado con referencia n.º", "Número del contrato", "CTR-2026-1198", "Versión"),
+            ("ar", "المستند المسجل تحت المرجع", "رقم العقد", "عقد-٢٠٢٦-١١٩٨", "إصدار"),
+        ):
+            value = "12345\u200f/\u061c08"
+            source = f"🧪 {intro}\r\n {value}. {contract}: {code}. Encore {code}. {incompatible} {code}."
+            with self.subTest(language=language):
+                rows = self.detect(source, language, ["ID_NUMBER"])["detections"]
+                starts = [source.index(value), source.index(code), source.index(code, source.index(code) + 1)]
+                self.assertEqual([(r["start"], r["end"], r["entity_type"], r["text"]) for r in rows],
+                                 [(i, i + len(v), "ID_NUMBER", v) for i, v in zip(starts, [value, code, code])])
+                self.assertEqual(self.detect(source, language, [])["detections"], [])
+
+    def test_hyphenated_shapes_require_an_explicit_compatible_introduction(self):
+        for language, text in (
+            ("en", "Ratio 12345/08. Contract number ISO-2026-1198. Contract number 2026-03-11. "
+                   "Contract number CNT-2026-1198 + 2. https://example.test/CNT-2026-1198."),
+            ("fr", "Proportion 12345/08. Numéro du contrat RFC-2026-1198. Version CTR-2026-1198."),
+            ("es", "Fracción 12345/08. Número del contrato 2026-11-1198. Coordenadas MEX-2026-1198."),
+            ("ar", "نسبة ١٢٣٤٥/٠٨. رقم العقد ٢٠٢٦-١١-١٩. إحداثيات عقد-٢٠٢٦-١١٩٨."),
+        ):
+            with self.subTest(language=language):
+                self.assertEqual(self.detect(text, language, ["ID_NUMBER"])["detections"], [])
+
     def test_coordinated_references_stop_at_prose_citations_and_dates(self):
         for language, source, expected in (
             ("en", "Case no.00123/08. Application nos. 12345/08,\n23456/09 and 34567/10. "

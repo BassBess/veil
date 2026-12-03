@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { performance } from "node:perf_hooks";
 
 const [application, scenario = "manual"] = process.argv.slice(2);
@@ -32,8 +33,8 @@ const action = (source, ...args) => request("POST", route + "/execute/async", {
   const check = (condition, reason) => { if (!condition) throw Error(reason); };
   const readyStatus = async () => {
     for (let attempt=0; attempt<200; attempt++) {
-      try { return await invoke("engine_configuration", {action:"status"}); }
-      catch (error) { if (!String(error).includes("busy")) throw error; }
+      const response = await invoke("engine_status");
+      if (response.state === "ready") return response.snapshot;
       await new Promise(resolve => setTimeout(resolve, 250));
     }
     throw Error("Initial engine status did not become ready.");
@@ -45,6 +46,115 @@ async function checked(source, ...args) {
   const result = await action(source, ...args);
   assert.ok(result.ok, result.error);
   return result.value;
+}
+
+function processInfo(pid) {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    return { start: fields[19], live: fields[0] !== "Z" };
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+function descendants(root, found = new Map()) {
+  if (found.has(root)) return found;
+  const info = processInfo(root);
+  if (!info) return found;
+  found.set(root, info);
+  const tasks = `/proc/${root}/task`;
+  try {
+    for (const task of readdirSync(tasks)) {
+      try {
+        const children = readFileSync(`${tasks}/${task}/children`, "utf8").trim();
+        if (children) children.split(/\s+/).forEach(pid => descendants(Number(pid), found));
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  return found;
+}
+
+async function crashProbe(stage) {
+  const variant = process.env.VEIL_SMOKE_RUNTIME_PROFILE ?? "default";
+  assert.ok(["default", "optional", "mixed"].includes(variant));
+  const root = process.env.VEIL_SMOKE_STAGE;
+  const binary = process.env.VEIL_SMOKE_BINARY;
+  assert.equal(dirname(application), root, "Crash probe needs the disposable smoke launcher");
+  const launcher = Number(readFileSync(join(root, "app-launcher.pid"), "utf8"));
+  assert.ok(Number.isSafeInteger(launcher) && launcher > 1);
+  const pid = [...descendants(launcher).keys()].find(candidate => {
+    try { return readlinkSync(`/proc/${candidate}/exe`) === binary; }
+    catch { return false; }
+  });
+  assert.ok(pid, "Could not identify the packaged app in the fixture process tree");
+  const loaded = await checked(`
+    const snapshot = await readyStatus();
+    if (args[0] === "idle") return 0;
+    let profile;
+    if (args[1] !== "optional") {
+      profile = await invoke("engine_configuration", {action:"profile_save_recommended"});
+    }
+    if (args[1] !== "default") {
+      const optional = snapshot.models.find(model => model.runtime === "Optional GLiNER CPU runtime");
+      check(!!optional, "The disposable catalog has no optional model");
+      const step = {component:"model:" + optional.id, capability:"span_detection"};
+      const steps = args[1] === "optional" ? [step,
+        {component:"exact-span", capability:"detection_fusion"},
+        {component:"veil-ranking", capability:"entity_ranking"}
+      ] : [...profile.steps];
+      if (args[1] === "mixed") {
+        steps.splice(steps.findIndex(item => item.capability !== "span_detection"), 0, step);
+      }
+      profile = await invoke("engine_configuration", {action:"profile_save", profile:{
+        schema:1, name:"Fictional crash profile", policy:"static", legacy_nlp:false,
+        languages:["en"], budget:{}, steps
+      }});
+    }
+    await invoke("engine_configuration", {action:"profile_activate", id:profile.id});
+    const loaded = (await readyStatus()).models.filter(model => model.loaded).length;
+    if (args[0] === "processing") {
+      let failure;
+      void invoke("detect_with_rules", {text:"Fictional Avery Example spoke to Blair Example. ".repeat(1250),
+        entities:["PERSON"], options:{language:"en"}}).catch(error => { failure = String(error); });
+      for (let attempts = 0; attempts < 30; attempts++) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        if (failure) throw Error(failure);
+        if ((await invoke("engine_status")).state === "busy") return loaded;
+      }
+      throw Error("Did not observe an in-flight detection");
+    }
+    return loaded;
+  `, stage, variant);
+  if (stage !== "idle") assert.ok(loaded >= { default: 2, optional: 1, mixed: 3 }[variant]);
+  const tree = descendants(pid);
+  assert.ok(tree.size >= 2, "No worker descendant was observed");
+  assert.equal(processInfo(pid)?.start, tree.get(pid).start, "App PID changed");
+  process.kill(pid, "SIGKILL");
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const live = [...tree].some(([child, before]) => {
+      const now = processInfo(child);
+      return now?.live && now.start === before.start;
+    });
+    if (!live) {
+      const locks = join(root, "data/com.tauri.dev/privacy-engine/.locks");
+      let checked = 0;
+      for (const name of readdirSync(locks).filter(name => /^[a-f0-9]{64}$/.test(name))) {
+        assert.equal(spawnSync("flock", ["-n", join(locks, name), "true"]).status, 0,
+          "A model lease remained held after parent death");
+        checked++;
+      }
+      if (loaded) assert.ok(checked >= loaded);
+      return { stage, variant, loaded, tracked: tree.size, leasesChecked: checked, cleanupMsAtMost: (attempt + 1) * 100 };
+    }
+    await delay(100);
+  }
+  throw Error("The terminated application's tracked processes were still alive");
 }
 
 function xdo(...args) {
@@ -96,7 +206,47 @@ try {
   }
   assert.ok(ready, "Native WebKit frontend did not mount.");
   const startupMs = Math.round(performance.now() - started);
-  if (scenario === "manual") {
+  for (let attempt = 0; attempt < 160; attempt++) {
+    assert.equal(await script("return document.body.innerText.includes('The local engine is busy.');"), false,
+      "Idle startup showed a worker contention error.");
+    if (await script("return document.querySelector('.detect-button')?.disabled === false;")) break;
+    if (attempt === 159) {
+      const status = await script(`return {
+        statuses: [...document.querySelectorAll('[role=status]')].filter(el => el.getClientRects().length).map(el => el.innerText),
+        alerts: [...document.querySelectorAll('[role=alert]')].filter(el => el.getClientRects().length).map(el => el.innerText),
+        detect: document.querySelector('.detect-button')?.outerHTML,
+        sourceLength: document.querySelector('[aria-label="Document input"]')?.value.length,
+      };`);
+      assert.fail("Engine status did not enable the Detect button. " + JSON.stringify(status));
+    }
+    await delay(250);
+  }
+  await script(`
+    const nav = label => [...document.querySelectorAll('nav button')].find(button => button.textContent.trim() === label);
+    nav('Settings').click();
+    setTimeout(() => {
+      document.querySelector('#settings-tab-inference').click();
+      document.querySelector('#inference-tab-models').click();
+      document.querySelector('#inference-tab-profiles').click();
+      nav('Anonymize').click();
+    }, 0);
+  `);
+  await delay(200);
+  assert.equal(await script("return document.body.innerText.includes('The local engine is busy.');"), false);
+  if (["crash-idle", "crash-loaded", "crash-processing"].includes(scenario)) {
+    console.log(JSON.stringify(await crashProbe(scenario.slice("crash-".length))));
+  } else if (scenario === "startup") {
+    const result = await checked(`
+      const status = await readyStatus();
+      check(Array.isArray(status.profiles), "Engine status did not return profiles");
+      const source = "Fictional fixture: reader@example.com";
+      const options = { language:"en" };
+      const detection = await invoke("detect_with_rules", {text:source, entities:["EMAIL_ADDRESS"], options});
+      check(detection.detections.some(item => item.text === "reader@example.com"), "Startup detection differs");
+      return { startupMs: args[0], detection: true };
+    `, startupMs);
+    console.log(JSON.stringify(result));
+  } else if (scenario === "manual") {
     const origin = await script("return location.href;");
     const csp = await script(`
       let evalBlocked = false;
@@ -161,8 +311,20 @@ try {
       check(wrongPass, "Wrong passphrase was accepted");
       await invoke("unlock_vault",{password:pass,create:false,useAccount:false,requireAuthentication:false});
       check(await invoke("restore_vault_record",{id:linked.id}) === linkedSource, "Exact reopened history differs");
+      const page = await invoke("list_vault_occurrences", {id:linked.id, start:0, projectId:"default"});
+      check(page.availability === "complete" && page.count === 2 && page.items[1].group_ordinal === 0,
+        "Saved occurrence group differs");
+      check(await invoke("preview_vault_restoration", {id:linked.id, occurrences:[1], projectId:"default"}) ===
+        "🧪 PERSON_001 spoke with Example. e\u0301", "Selective preview differs");
+      let wrongProject = false;
+      try { await invoke("list_vault_occurrences", {id:linked.id, start:0, projectId:"invalid-project"}); }
+      catch { wrongProject = true; }
+      check(wrongProject, "Occurrence details crossed project boundaries");
       await invoke("lock_vault");
-      return { manual: true, residuals: result.verification.exact, reopened: true };
+      let ledgerLocked = false;
+      try { await invoke("preview_vault_restoration",{id:linked.id, occurrences:[0]}); } catch { ledgerLocked = true; }
+      check(ledgerLocked, "Selective restoration allowed after lock");
+      return { manual: true, residuals: result.verification.exact, reopened: true, ledger: true };
     `);
     const gui = await checked(`
       const eventually = async (predicate, label) => {

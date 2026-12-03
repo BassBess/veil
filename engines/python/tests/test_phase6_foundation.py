@@ -145,6 +145,76 @@ class DocumentSafety(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fonts"):
             export_pdf("Fixture " + chr(0x10FFFD))
 
+    def test_pdf_visual_runs_and_same_characters_in_wrong_order(self):
+        from unittest.mock import patch
+        import pymupdf
+
+        original = "القيمة 123؛ الاسم PERSON_001.\nÉva العربية 1234 (TOKEN_001) هُنا."
+        swapped = "القيمة 321؛ الاسم PERSON_001.\nÉva العربية 1234 (TOKEN_001) هُنا."
+        data = export_pdf(original)
+        with pymupdf.open(stream=data, filetype="pdf") as rendered:
+            self.assertIn("123", rendered[0].get_text())
+            self.assertIn("TOKEN_001", rendered[0].get_text())
+            raster = rendered[0].get_pixmap()
+            self.assertLess(min(raster.samples), 100)
+        reordered_pdf = export_pdf(swapped)
+        self.assertCountEqual(original, swapped)
+        with patch("weasyprint.document.Document.write_pdf", return_value=reordered_pdf):
+            with self.assertRaisesRegex(ValueError, "text order"):
+                export_pdf(original)
+
+    def test_pdf_nested_image_metadata_and_attachment_warning(self):
+        from pypdf import PdfWriter
+        from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=300, height=300)
+        image = DecodedStreamObject()
+        image.update({NameObject("/Subtype"): NameObject("/Image"), NameObject("/Filter"): NameObject("/Unsupported")})
+        image.set_data(b"metadata fixture; image must not be decoded")
+        form = DecodedStreamObject()
+        form.set_data(b"/HiddenImage Do")
+        form.update({
+            NameObject("/Subtype"): NameObject("/Form"),
+            NameObject("/Resources"): DictionaryObject({
+                NameObject("/XObject"): DictionaryObject({NameObject("/HiddenImage"): writer._add_object(image)}),
+            }),
+        })
+        page[NameObject("/Resources")][NameObject("/XObject")] = DictionaryObject({
+            NameObject("/Picture"): writer._add_object(form),
+        })
+        contents = DecodedStreamObject()
+        contents.set_data(b"/Picture Do")
+        page[NameObject("/Contents")] = writer._add_object(contents)
+        writer.add_attachment("synthetic.txt", b"synthetic")
+        pdf = BytesIO()
+        writer.write(pdf)
+        warnings = parse_snapshot(pdf.getvalue(), "nested.pdf")["warnings"]
+        self.assertTrue(any("contain images" in warning for warning in warnings))
+        self.assertTrue(any("attachments" in warning for warning in warnings))
+        form["/Resources"]["/XObject"][NameObject("/HiddenImage")] = page["/Resources"]["/XObject"].raw_get("/Picture")
+        cyclic = BytesIO()
+        writer.write(cyclic)
+        with self.assertRaisesRegex(DocumentError, "forms repeat recursively"):
+            parse_snapshot(cyclic.getvalue(), "cyclic.pdf")
+
+    def test_pdf_declared_stream_limit_rejects_a_small_fixture(self):
+        from pypdf import PdfWriter
+        from pypdf.generic import DecodedStreamObject, NameObject
+
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=300, height=300)
+        contents = DecodedStreamObject()
+        contents.set_data(b" " * 123)
+        page[NameObject("/Contents")] = writer._add_object(contents)
+        pdf = BytesIO()
+        writer.write(pdf)
+        # Preserve object offsets and exceed the configured limit without a large stream.
+        fixture = pdf.getvalue().replace(b"/Length 123\n>>\nstream\n     ", b"/Length 99999999\n>>\nstream\n")
+        self.assertLess(len(fixture), 1_000)
+        with self.assertRaisesRegex(DocumentError, "parsing limit"):
+            parse_snapshot(fixture, "declared.pdf")
+
     def test_workbook_formula_policy_and_inflated_dimensions(self):
         workbook = Workbook()
         workbook.active["A1"] = "Fictional"

@@ -1,10 +1,12 @@
-# Initial relational model
+# Vault relational model
 
 ```mermaid
 erDiagram
     PROJECTS ||--o{ PSEUDONYM_MAPPINGS : scopes
     PROJECTS ||--o{ PROCESSING_HISTORY : scopes
     PROJECTS ||--o{ DETECTION_RULES : scopes
+    PROCESSING_HISTORY ||--o{ REPLACEMENT_OCCURRENCES : records
+    PII_CATEGORIES ||--o{ REPLACEMENT_OCCURRENCES : classifies
     PII_CATEGORIES ||--o{ PSEUDONYM_MAPPINGS : classifies
     PII_CATEGORIES ||--o{ DETECTION_RULES : classifies
     PII_CATEGORIES ||--o| PSEUDONYM_COUNTERS : reserves
@@ -27,6 +29,19 @@ erDiagram
         TEXT pseudonym UK "Vault-wide"
         INTEGER position "unique with project_id"
     }
+    REPLACEMENT_OCCURRENCES {
+        TEXT record_id PK,FK
+        INTEGER ordinal PK
+        TEXT original_value
+        INTEGER source_start
+        INTEGER source_end
+        INTEGER output_start
+        INTEGER output_end
+        TEXT category_code FK
+        TEXT token
+        TEXT historical_mapping_id "snapshot, nullable"
+        INTEGER group_ordinal "same-record reference, nullable"
+    }
     PROCESSING_HISTORY {
         TEXT record_id PK
         TEXT project_id FK "unique with position"
@@ -35,6 +50,7 @@ erDiagram
         TEXT original_text "nullable"
         INTEGER replacement_count
         INTEGER position "unique with project_id"
+        INTEGER ledger_complete
     }
     DETECTION_RULES {
         TEXT project_id PK,FK "composite PK with position"
@@ -48,4 +64,4 @@ erDiagram
     }
 ```
 
-Project foreign keys cascade on deletion. A scoped mapping can recur across many documents, but history has no recorded occurrence association with mappings. See [schema](SCHEMA.md) for composite constraints and validation.
+Project foreign keys cascade on deletion. Occurrences belong to one encrypted history record and can reference a representative occurrence in that record. Historical mapping identifiers are snapshots. Mapping deletion leaves them available for history. [Schema](SCHEMA.md)

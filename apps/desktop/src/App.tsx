@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useMemo, useEffect, useEffectEvent, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -6,7 +6,9 @@ import "./App.css";
 import { categoryGroups, categoryStorage, enabledCategories, previousCategoryStorage,
   privacyCategories as PRIVACY_CATEGORIES, restoreCategoryPreferences, setAllCategories,
   toggleCategorySelection } from "./taxonomy.ts";
-import { EnginePanel, type EngineStatus } from "./EnginePanel";
+import { EnginePanel } from "./EnginePanel";
+import { HistoryRestoration } from "./HistoryRestoration";
+import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections } from "./rebaseDetections";
 import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
@@ -59,6 +61,15 @@ type ValidatedDetection = Pick<
 >;
 type IdentityProposal = {
   id: string; representative: string; members: string[]; category: string; reasons: string[]; separate: boolean;
+};
+const linkReasons: Record<string, string> = {
+  unique_surname: "One matching surname among reviewed people",
+  nearby_unique_given_name: "One nearby matching given name among reviewed people",
+  title_and_surname: "Title and one matching surname",
+  initial_and_surname: "Matching initial and surname",
+  declared_acronym: "Acronym declared beside the full organization name",
+  unique_organization_short_name: "One organization begins with this short name",
+  same_spelling: "Identical spelling at different source positions",
 };
 
 type ParsedDocument = {
@@ -210,39 +221,31 @@ function App() {
   const [processed, setProcessed] = useState<{record: ProcessedRecord; snapshot: string; mode: string} | null>(null);
   const [vaultRecords, setVaultRecords] = useState<ProcessedRecord[]>([]);
   const [vaultError, setVaultError] = useState("");
-  const [restoredText, setRestoredText] = useState<string | null>(null);
+  const [historyRestoration, setHistoryRestoration] = useState<{ id: string; mode: "occurrences" | "original" } | null>(null);
   const [exportMessage, setExportMessage] = useState("");
 
 
-  const [workspaceView, setWorkspaceView] = useState("Anonymize");
+  const [workspaceView, updateWorkspaceView] = useState("Anonymize");
+  function setWorkspaceView(view: string) {
+    if (view !== workspaceView) setHistoryRestoration(null);
+    updateWorkspaceView(view);
+  }
   const [settingsTab, setSettingsTab] = useState<(typeof settingsTabs)[number]["id"]>("detection");
   const [inferenceTab, setInferenceTab] = useState<(typeof inferenceTabs)[number]["id"]>("profiles");
   const [engineBusy, setEngineBusy] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [cancellingDetection, setCancellingDetection] = useState(false);
-  const [activeProfile, setActiveProfile] = useState("");
-  const [runtimeIssue, setRuntimeIssue] = useState("");
+  const statusRead = useEngineStatus();
+  const engineSnapshot = statusRead.snapshot;
+  const activeProfile = engineSnapshot?.profiles.find(profile => profile.id === engineSnapshot.active_profile)?.name ?? "";
+  const engineReady = statusRead.phase === "ready";
   const [customManualCategory, setCustomManualCategory] = useState("");
-  const [activeCustomCategories, setActiveCustomCategories] = useState<string[]>([]);
+  const activeCustomCategories = engineSnapshot?.custom_categories ?? [];
   const customCategories = activeCustomCategories.map(value => ({
     value, label: value.slice(7).split("_").map(word => word[0] + word.slice(1).toLowerCase()).join(" "),
   }));
   const documentCategories = [...PRIVACY_CATEGORIES, ...customCategories];
   const documentView = workspaceView === "Anonymize" || workspaceView === "Pseudonymize";
-  const updateEngineStatus = useCallback((status: EngineStatus) => {
-    setActiveProfile(status.profiles.find(profile => profile.id === status.active_profile)?.name ?? "");
-    setActiveCustomCategories(status.custom_categories);
-    setRuntimeIssue("");
-  }, []);
-  useEffect(() => {
-    let current = true;
-    invoke<EngineStatus>("engine_configuration", { action: "status" }).then(status => {
-      if (current) updateEngineStatus(status);
-    }).catch(error => {
-      if (current) setRuntimeIssue(String(error));
-    });
-    return () => { current = false; };
-  }, [updateEngineStatus]);
   const [reviewQuery, setReviewQuery] = useState("");
   const [reviewFilter, setReviewFilter] = useState("all");
   const [reviewCategory, setReviewCategory] = useState("all");
@@ -331,7 +334,7 @@ function App() {
     return invoke<number>("invalidate_review_export").catch(() => undefined);
   }
 
-  const refreshVault = useCallback((scopeId = projectId) => {
+  function refreshVault(scopeId = projectId) {
     const request = ++vaultLoadRef.current;
     return invoke<VaultStatus>("vault_status").then(async (status) => {
       if (request !== vaultLoadRef.current) return;
@@ -351,7 +354,7 @@ function App() {
         setProjects([]); setSavedRules([]);
         setVaultRecords([]);
         setSavedIdentities([]);
-        setRestoredText(null);
+        setHistoryRestoration(null);
       }
       if (status.exists) setVaultProtection(status.code_required ? "passphrase" : status.authentication_required ? "system" : "account");
       else if (!status.account_supported) setVaultProtection("passphrase");
@@ -359,15 +362,16 @@ function App() {
     }).catch((error) => {
       if (request === vaultLoadRef.current) setVaultError(String(error));
     });
-  }, [projectId]);
+  }
 
+  const onVaultOpened = useEffectEvent(() => { void refreshVault(); });
   useEffect(() => {
     let active = true;
     invoke<VaultStatus>("vault_status").then((status) => {
-      if (active) { setVaultStatus(status); if (!status.account_supported) setVaultProtection("passphrase"); else if (status.exists) setVaultProtection(status.code_required ? "passphrase" : status.authentication_required ? "system" : "account"); if (status.unlocked) void refreshVault(); }
+      if (active) { setVaultStatus(status); if (!status.account_supported) setVaultProtection("passphrase"); else if (status.exists) setVaultProtection(status.code_required ? "passphrase" : status.authentication_required ? "system" : "account"); if (status.unlocked) onVaultOpened(); }
     }).catch((error) => { if (active) setVaultError(String(error)); });
     return () => { active = false; };
-  }, [refreshVault]);
+  }, [projectId]);
 
   function selectProject(id: string) {
     if (id === projectId) return;
@@ -376,7 +380,7 @@ function App() {
     ++vaultActionEpoch.current;
     setProjectId(id);
     setSavedIdentities([]); setVaultRecords([]); setSavedRules([]); setRulesDraft(null);
-    setRestoredText(null); setProcessed(null); setIdentityQuery(""); setSettingsMessage("");
+    setHistoryRestoration(null); setProcessed(null); setIdentityQuery(""); setSettingsMessage("");
     setDetections([]); setSuppressed([]); setAnalyzed(false);
     setEditingId(null); setManualSelection(null); setReviewError(""); setManualError(""); setReviewNotice("");
     setVaultError(""); setExportMessage(""); setValidation(null);
@@ -443,9 +447,9 @@ function App() {
     ++vaultLoadRef.current;
     ++vaultActionEpoch.current;
     setVaultBusy(true);
+    setHistoryRestoration(null);
     try {
       await invoke("lock_vault");
-      setRestoredText(null);
       setSavedIdentities([]);
       setVaultRecords([]);
       setSavedRules([]);
@@ -548,7 +552,7 @@ function App() {
   function clearWorkspace() {
     if (!window.confirm("Clear the current document, review decisions, and preview? Saved Vault data will be kept.")) return;
     replaceDocumentText("");
-    setImportedDocument(null); setProcessed(null); setRestoredText(null);
+    setImportedDocument(null); setProcessed(null); setHistoryRestoration(null);
     setExportMessage(""); setReviewQuery(""); setReviewFilter("all");
   }
 
@@ -565,7 +569,7 @@ function App() {
       setRulesDraft(null);
       if (identityNameRef.current) identityNameRef.current.value = "";
       setExportMessage("");
-      setProcessed(null); setRestoredText(null); setIdentityQuery("");
+      setProcessed(null); setHistoryRestoration(null); setIdentityQuery("");
       setSettingsMessage("Vault reset. Saved identities, mappings, rules, and history were cleared.");
       await refreshVault("default");
       resetDialogRef.current?.close();
@@ -573,38 +577,6 @@ function App() {
     } catch (error) { setResetError(String(error)); }
     finally { setVaultBusy(false); }
   }
-
-  const onNativeDrop = useEffectEvent((payload: { type: string; paths?: string[]; position?: { x: number; y: number } }, scale: number) => {
-    const area = dropRegionRef.current?.getBoundingClientRect();
-    const point = payload.position;
-    const inside = !!area && !!point && point.x / scale >= area.left && point.x / scale <= area.right
-      && point.y / scale >= area.top && point.y / scale <= area.bottom;
-    if (payload.type === "leave") { setDragging(false); return; }
-    if (payload.type === "enter" || payload.type === "over") {
-      setDragging(inside && !loading); return;
-    }
-    if (payload.type === "drop") {
-      setDragging(false);
-      if (!inside || loading || !documentView) return;
-      if (payload.paths?.length !== 1) { setImportError("Drop one document at a time."); return; }
-      void uploadDocument(payload.paths[0]);
-    }
-  });
-
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    const connect = async () => {
-      try {
-        const scale = await getCurrentWindow().scaleFactor();
-        const stop = await getCurrentWebview().onDragDropEvent((event) => onNativeDrop(event.payload, scale));
-        if (disposed) stop(); else unlisten = stop;
-      } catch { /* Browser previews use the native upload button in the desktop app. */ }
-    };
-    void connect();
-    return () => { disposed = true; unlisten?.(); };
-  }, []);
-
 
   function acknowledgeOutput(record: ProcessedRecord) {
     const report = record.verification;
@@ -648,26 +620,13 @@ function App() {
     }
   }
 
-  async function restoreRecord(id: string) {
-    const epoch = vaultActionEpoch.current;
-    setVaultBusy(true);
-    setVaultError("");
-    setRestoredText(null);
-    try {
-      const original = await invoke<string>("restore_vault_record", { id, projectId });
-      if (epoch === vaultActionEpoch.current) setRestoredText(original);
-    }
-    catch (error) { setVaultError(String(error)); }
-    finally { setVaultBusy(false); }
-  }
-
   async function clearVault() {
     if (!window.confirm("Clear document history for this project? Document restoration will no longer be available. Your saved identities and pseudonyms will be kept.")) return;
     setVaultBusy(true);
     try {
       await invoke("clear_vault_records", { projectId });
       setVaultRecords([]);
-      setRestoredText(null);
+      setHistoryRestoration(null);
       setProcessed(null);
       setVaultError("");
       await refreshVault();
@@ -811,6 +770,38 @@ function App() {
     }
   }
 
+  const onNativeDrop = useEffectEvent((payload: { type: string; paths?: string[]; position?: { x: number; y: number } }, scale: number) => {
+    const area = dropRegionRef.current?.getBoundingClientRect();
+    const point = payload.position;
+    const inside = !!area && !!point && point.x / scale >= area.left && point.x / scale <= area.right
+      && point.y / scale >= area.top && point.y / scale <= area.bottom;
+    if (payload.type === "leave") { setDragging(false); return; }
+    if (payload.type === "enter" || payload.type === "over") {
+      setDragging(inside && !loading); return;
+    }
+    if (payload.type === "drop") {
+      setDragging(false);
+      if (!inside || loading || !documentView) return;
+      if (payload.paths?.length !== 1) { setImportError("Drop one document at a time."); return; }
+      void uploadDocument(payload.paths[0]);
+    }
+  });
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    const connect = async () => {
+      try {
+        const scale = await getCurrentWindow().scaleFactor();
+        const stop = await getCurrentWebview().onDragDropEvent((event) => onNativeDrop(event.payload, scale));
+        if (disposed) stop(); else unlisten = stop;
+      } catch { /* Browser previews use the native upload button in the desktop app. */ }
+    };
+    void connect();
+    return () => { disposed = true; unlisten?.(); };
+  }, []);
+
+
   function removeDocument() {
     if (loading) return;
     setImportedDocument(null);
@@ -950,12 +941,13 @@ function App() {
   }
 
   async function detectPII() {
-    if (loading || engineBusy || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0) {
+    if (loading || engineBusy || !engineReady || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0) {
       return;
     }
 
     void invalidateOutput();
     const epoch = outputEpoch.current;
+    engineStatus.invalidate("detection");
     setLoading(true);
     setDetecting(true);
     setCancellingDetection(false);
@@ -999,6 +991,7 @@ function App() {
       setLoading(false);
       setDetecting(false);
       setCancellingDetection(false);
+      void engineStatus.refresh();
     }
   }
 
@@ -1127,7 +1120,7 @@ function App() {
           <p>{workspaceView === "Vault" ? "Your saved people, pseudonyms, and processed documents." : workspaceView === "Settings" ? "Configure detection, inference, and local data." : "Inspect your documents and review sensitive information before sharing."}</p>
         </header>
 
-        {vaultStatus.unlocked && (workspaceView === "Pseudonymize" || workspaceView === "Settings" && (settingsTab === "detection" || settingsTab === "data")) && <section className="project-toolbar" aria-label="Project">
+        {vaultStatus.unlocked && workspaceView === "Settings" && (settingsTab === "detection" || settingsTab === "data") && <section className="project-toolbar" aria-label="Project">
           <label>Project<select value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>
             {projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {project.documents} documents · {project.identities} identities</option>)}
           </select></label>
@@ -1180,7 +1173,7 @@ function App() {
                 const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
                 tabs[next]?.focus(); tabs[next]?.click();
               }}>
-                {([{ id: "identities", label: "Identities", icon: "users" }, { id: "history", label: "Document history", icon: "document" }, { id: "phrases", label: "Saved phrases", icon: "phrases" }] as const).map((tab) => <button type="button" key={tab.id} id={`vault-tab-${tab.id}`} role="tab" aria-selected={vaultTab === tab.id} aria-controls={`vault-panel-${tab.id}`} tabIndex={vaultTab === tab.id ? 0 : -1} onClick={() => { setVaultTab(tab.id); setExportMessage(""); }}><Icon name={tab.icon} />{tab.label}</button>)}
+                {([{ id: "identities", label: "Identities", icon: "users" }, { id: "history", label: "Document history", icon: "document" }, { id: "phrases", label: "Saved phrases", icon: "phrases" }] as const).map((tab) => <button type="button" key={tab.id} id={`vault-tab-${tab.id}`} role="tab" aria-selected={vaultTab === tab.id} aria-controls={`vault-panel-${tab.id}`} tabIndex={vaultTab === tab.id ? 0 : -1} onClick={() => { setVaultTab(tab.id); setHistoryRestoration(null); setExportMessage(""); }}><Icon name={tab.icon} />{tab.label}</button>)}
               </div>
               {vaultError && <div className="error" role="alert">{vaultError}</div>}
               {vaultTab === "identities" && <div role="tabpanel" id="vault-panel-identities" aria-labelledby="vault-tab-identities" className="vault-tab-content">
@@ -1211,9 +1204,14 @@ function App() {
                 <button className="secondary-button" disabled={vaultBusy} onClick={() => exportText(record, "txt", true)}><Icon name="document" />Export TXT</button>
                 <button className="secondary-button" disabled={vaultBusy || loading} onClick={() => exportText(record, "pdf", true)}>Export PDF</button>
                 <button className="secondary-button" disabled={vaultBusy || loading} onClick={() => exportText(record, "docx", true)}>Export text-derived DOCX</button>
-                {record.mode === "pseudonymize" && <button className="secondary-button" disabled={vaultBusy} onClick={() => restoreRecord(record.id)}>Restore original</button>}
+                {record.mode === "pseudonymize" && <>
+                  <button className="secondary-button" disabled={vaultBusy} onClick={() => setHistoryRestoration({ id: record.id, mode: "occurrences" })}>View occurrences</button>
+                  <button className="secondary-button" disabled={vaultBusy} onClick={() => setHistoryRestoration({ id: record.id, mode: "original" })}>Restore original</button>
+                </>}
               </div>)}
-              {restoredText !== null && <div className="processed-output"><h3>Restored original</h3><textarea readOnly dir="auto" aria-label="Restored original text" value={restoredText} /><button className="secondary-button" onClick={() => setRestoredText(null)}>Hide original</button></div>}
+              {historyRestoration && vaultRecords.some(record => record.id === historyRestoration.id) &&
+                <HistoryRestoration key={JSON.stringify([projectId, historyRestoration])} {...historyRestoration}
+                  projectId={projectId} close={() => setHistoryRestoration(null)} />}
               {exportMessage && <p role="status">{exportMessage}</p>}
               </div>}
               {vaultTab === "phrases" && <div role="tabpanel" id="vault-panel-phrases" aria-labelledby="vault-tab-phrases" className="vault-tab-content">
@@ -1242,8 +1240,8 @@ function App() {
             <SettingsTabs name="Inference" tabs={inferenceTabs} active={inferenceTab} onChange={setInferenceTab} nested />
             <EnginePanel view={inferenceTab === "models" ? "Model Library" : "Profiles"}
               visible={workspaceView === "Settings" && settingsTab === "inference"}
-              busy={engineBusy || loading} onBusy={setEngineBusy}
-              onProfileChanged={invalidateDetectionReview} onStatus={updateEngineStatus} />
+              busy={engineBusy || loading || !engineReady} onBusy={setEngineBusy}
+              onProfileChanged={invalidateDetectionReview} statusRead={statusRead} />
           </SettingsPanel>
           <SettingsPanel id="documents" visible={settingsTab === "documents"}>
             <h2>Document import</h2>
@@ -1297,6 +1295,12 @@ function App() {
           <p>{workspaceView === "Pseudonymize" ? "Reversible replacement using pseudonyms and a secure identity mapping." : "Replace selected occurrences using document-local tokens."}</p>
           <span>Accept or reject detections, then process the accepted information.</span></div>
         </div>
+        {vaultStatus.unlocked && workspaceView === "Pseudonymize" && <section className="project-toolbar document-project-toolbar" aria-label="Project">
+          <label>Project<select value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>
+            {projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {project.documents} documents · {project.identities} identities</option>)}
+          </select></label>
+          <p>Mappings and documents are shared within this project. Other projects keep separate identities.</p>
+        </section>}
         {workspaceView === "Pseudonymize" && !vaultStatus.unlocked && <div className="vault-lock-note"><Icon name="vault" /><span>Unlock your Vault to pseudonymize documents and reuse saved identities.</span><button className="secondary-button" onClick={() => setWorkspaceView("Vault")}>Open Vault</button></div>}
         <section ref={dropRegionRef} aria-label="Document and detection settings" className={`input-section ${dragging ? "drag-active" : ""}`} id="document">
           <div className="drop-instruction"><Icon name="upload" /><span>{dragging ? "Drop your document here" : "Drop a document here or choose Upload document"}</span></div>
@@ -1363,8 +1367,12 @@ function App() {
             </div>
           )}
           <p className="detection-help">Models run locally. Phone detection checks all supported regions automatically. Scores are recognizer signals, not probabilities. Automatic indirect-description suggestions currently cover English; use custom phrases for other languages.</p>
-          {activeProfile && <p className="detection-help">Active profile · {activeProfile}</p>}
-          {runtimeIssue && <p role="status">{runtimeIssue} Manual review is available.</p>}
+          {activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
+          {!engineReady && statusRead.phase !== "detection" && <div role="status">
+            <p>{statusRead.error || engineStatusText[statusRead.phase]} Manual review is available.</p>
+            {(statusRead.phase === "error" || statusRead.phase === "stale") && <button className="secondary-button"
+              onClick={() => void engineStatus.refresh()}>Retry engine status</button>}
+          </div>}
           {manualError && !manualSelection && <p role="status">{manualError}</p>}
           <div className="detect-toolbar">
             <label className="document-language">Document language<select aria-label="Document language" disabled={loading} value={documentLanguage} onChange={event => { setDocumentLanguage(event.target.value); invalidateDetectionReview(); }}>
@@ -1375,7 +1383,7 @@ function App() {
             </details>
             <button className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
               onClick={() => { setAnalyzed(true); inputRef.current?.focus(); }}>Review manually</button>
-            <button className="primary detect-button" onClick={detectPII} disabled={loading || engineBusy || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
+            <button className="primary detect-button" onClick={detectPII} disabled={loading || engineBusy || !engineReady || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
               {detecting ? "Detecting…" : "Detect"}<Icon name="arrow" />
             </button>
           </div>
@@ -1483,10 +1491,14 @@ function App() {
                     <span>{proposal.separate ? "Use separate tokens for " : "Use one token for "}
                     {proposal.members.map((id, index) => <span key={id}>
                       {index > 0 && " · "}<bdi>{detections.find(item => item.id === id)?.text}</bdi>
-                    </span>)}</span>
+                    </span>)}<small>{proposal.reasons.map(reason => linkReasons[reason]).filter(Boolean).join(" · ")}</small></span>
                   </label>)}</>)}
             </div>}
             {analyzed && <p role="status">{acceptedCount} accepted · {unresolvedCount} unresolved · {rejectedCount} rejected · {suppressed.length} excluded during detection. Unresolved and excluded suggestions skipped by processing stay unchanged.</p>}
+            {analyzed && detections.some(item => item.status === "pending" && (item.needsCorrection || item.requires_review)) &&
+              <p>Quick protection leaves suggestions that require individual review unchanged.</p>}
+            {currentIdentityReview?.proposals.some(proposal => !confirmedIdentityLinks.includes(proposal.id)) &&
+              <p>Confirm any suggested identity links you want applied before processing accepted occurrences.</p>}
             <div className="processing-options">
               <button className="secondary-button" title="Process only accepted detections; pending and rejected items remain unchanged" onClick={() => void validateAcceptedDetections(false)} disabled={loading || !analyzed || editingId !== null || !text.trim()}>
                 {!acceptedCount ? "Preview unchanged text" : workspaceView === "Pseudonymize" ? "Pseudonymize accepted" : "Anonymize accepted"}<Icon name="arrow" />

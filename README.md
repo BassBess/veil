@@ -92,6 +92,8 @@ Pseudonymization requires an unlocked Vault to save reusable identity mappings,
 processed document history, and originals for restoration. Existing history is
 kept until explicitly cleared.
 
+In **Vault → Document history**, open **View occurrences** to inspect the original spelling, category, token, and any confirmed document group for a newly saved document. Select occurrences to preview their restoration individually, including occurrences that share a token. The preview contains identifying text. **Restore original** returns the entire saved canonical text, including for older records. Restoration reproduces text as it entered Veil after import normalization. It cannot reconstruct the original file or recover aliases from an exported document alone. [Vault schema and recovery](docs/database/SCHEMA.md)
+
 In Settings > Vault sign-in, choose one of three modes:
 
 - **Windows Hello / macOS sign-in:** native identity verification each time the Vault is unlocked. Windows uses Hello PIN, fingerprint or face when configured. macOS uses Touch ID or the Mac login password. Cancelling or failing verification keeps the Vault locked.

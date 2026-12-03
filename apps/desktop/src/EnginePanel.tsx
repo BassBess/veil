@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { categoryLabels } from "./taxonomy.ts";
 import { ModelLabelEditor, type LabelResetPreview, type ModelConfiguration } from "./ModelLabelEditor";
+import type { StatusSnapshot } from "./engineStatus";
+import { engineStatus, engineStatusText } from "./useEngineStatus";
 
 type Step = {
   component: string;
@@ -124,25 +126,21 @@ function config<T>(action: string, id?: string, profile?: Omit<Profile, "id">) {
   return invoke<T>("engine_configuration", { action, id, profile });
 }
 
-function readEngineStatus() {
-  return config<EngineStatus>("status");
-}
-
 function readableSize(size: number) {
   if (size < 1024) return `${size} B`;
   if (size < 1024 ** 2) return `${(size / 1024).toFixed(1)} KiB`;
   return `${(size / 1024 ** 2).toFixed(1)} MiB`;
 }
 
-export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onStatus }: {
+export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, statusRead }: {
   view: "Model Library" | "Profiles";
   visible: boolean;
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onProfileChanged: () => void;
-  onStatus: (status: EngineStatus) => void;
+  statusRead: StatusSnapshot<EngineStatus>;
 }) {
-  const [status, setStatus] = useState<EngineStatus | null>(null);
+  const { snapshot: status, phase } = statusRead;
   const [download, setDownload] = useState<Download | null>(null);
   const [source, setSource] = useState("");
   const lastFinishedDownload = useRef("");
@@ -151,23 +149,10 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
   } | null>(null);
   const [draft, setDraft] = useState<Profile | null>(null);
   const [error, setError] = useState("");
+  const [pollError, setPollError] = useState("");
   const [message, setMessage] = useState("");
   const downloading = download?.status === "running" || download?.status === "cancelling";
   const libraryVisible = visible && view === "Model Library";
-
-  const refresh = useCallback(async () => {
-    const snapshot = await readEngineStatus();
-    setStatus(snapshot);
-    onStatus(snapshot);
-  }, [onStatus]);
-
-  useEffect(() => {
-    let alive = true;
-    void readEngineStatus().then(snapshot => {
-      if (alive) { setStatus(snapshot); onStatus(snapshot); }
-    }).catch(error => { if (alive) setError(String(error)); });
-    return () => { alive = false; };
-  }, [onStatus, view, visible]);
 
   useEffect(() => {
     if (!libraryVisible && !downloading) return;
@@ -177,36 +162,42 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
       try {
         const job = await invoke<Download | null>("model_download_status");
         if (!alive) return;
+        setPollError("");
         setDownload(job);
         if (job?.status === "finished" && job.id !== lastFinishedDownload.current) {
           lastFinishedDownload.current = job.id;
-          void refresh().catch(error => { if (alive) setError(String(error)); });
+          if (!["detection", "model_operation"].includes(engineStatus.getSnapshot().phase)) {
+            engineStatus.invalidate();
+            void engineStatus.refresh();
+          }
         }
         const running = job?.status === "running" || job?.status === "cancelling";
         if (running || libraryVisible) timer = window.setTimeout(() => void poll(), running ? 350 : 1000);
       } catch (error) {
         if (alive) {
-          setError(String(error));
+          setPollError(String(error));
           timer = window.setTimeout(() => void poll(), 1000);
         }
       }
     }
     void poll();
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [refresh, libraryVisible, downloading]);
+  }, [libraryVisible, downloading]);
 
   async function perform(action: () => Promise<unknown>, changed = false) {
+    if (busy) return;
+    engineStatus.invalidate("model_operation");
     onBusy(true);
     setError("");
     setMessage("");
     try {
       await action();
       if (changed) onProfileChanged();
-      await refresh();
     } catch (error) {
       setError(String(error));
     } finally {
       onBusy(false);
+      void engineStatus.refresh();
     }
   }
 
@@ -273,10 +264,18 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     }, !!id && id === active?.id);
   }
 
+  const statusNotice = phase !== "ready" && <div role="status">
+    <p>{statusRead.error || engineStatusText[phase]}</p>
+    {(phase === "error" || phase === "stale") && <button className="secondary-button"
+      onClick={() => void engineStatus.refresh()}>Retry engine status</button>}
+  </div>;
+
   return <>
     <section className="inference-panel engine-panel" role="tabpanel" id="inference-panel-models"
         aria-labelledby="inference-tab-models" hidden={view !== "Model Library"} tabIndex={0}>
       {error && <div className="error" role="alert">{error}</div>}
+      {pollError && <div className="error" role="alert">{pollError}</div>}
+      {statusNotice}
       {message && <p role="status">{message}</p>}
       <div className="engine-actions">
         <button className="secondary-button" disabled={busy} onClick={() => void localImport("model_file")}>Import model file or package</button>
@@ -390,8 +389,9 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     <section className="inference-panel engine-panel" role="tabpanel" id="inference-panel-profiles"
       aria-labelledby="inference-tab-profiles" hidden={view !== "Profiles"} tabIndex={0}>
     {error && <div className="error" role="alert">{error}</div>}
+    {statusNotice}
     {message && <p role="status">{message}</p>}
-    <p className="active-engine-profile"><strong>Active detection</strong> {active?.name || "Veil’s existing detection"}</p>
+    {status && <p className="active-engine-profile"><strong>Active detection</strong> {active?.name || "Veil’s existing detection"}</p>}
     {recommended && <div className="engine-item">
       <h2>{recommended.name}</h2>
       <p>Recommended for English, French, Spanish, and Arabic.</p>
