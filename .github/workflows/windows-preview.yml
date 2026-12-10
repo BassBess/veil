@@ -1,0 +1,181 @@
+name: Veil Windows Preview
+
+on:
+  push:
+    branches:
+      - preview/windows-portable
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Windows Desktop Build
+    runs-on: windows-2025
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check Rust environment
+        run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          rustc --version
+          cargo --version
+          perl --version
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Build frontend
+        working-directory: apps/desktop
+        run: npm run build
+
+      - name: Build native Windows executable
+        working-directory: apps/desktop/src-tauri
+        run: >
+          cargo build --locked --release
+          --features tauri/custom-protocol --bin app
+
+      - name: Verify executable
+        shell: pwsh
+        run: |
+          $exe = "apps/desktop/src-tauri/target/release/app.exe"
+          if (!(Test-Path $exe)) {
+            throw "Windows executable not found"
+          }
+          Get-Item $exe
+          Get-FileHash $exe -Algorithm SHA256
+
+  engine:
+    name: Windows Python Engine
+    runs-on: windows-2025
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download relocatable Python
+        shell: pwsh
+        run: |
+          $tag = "20261208"
+          $asset = "cpython-3.12.16+$tag-x86_64-pc-windows-msvc-install_only.tar.gz"
+          $url = "https://github.com/astral-sh/python-build-standalone/releases/download/$tag/$asset"
+
+          curl.exe -fL --retry 3 "$url" -o python.tar.gz
+          if ($LASTEXITCODE -ne 0) {
+            throw "Python download failed"
+          }
+
+          tar -xzf python.tar.gz
+          if ($LASTEXITCODE -ne 0) {
+            throw "Python extraction failed"
+          }
+
+          .\python\python.exe --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "Python startup failed"
+          }
+
+      - name: Prepare Windows dependency candidates
+        shell: pwsh
+        run: |
+          Get-Content engines/python/requirements-linux-x86_64.lock |
+            ForEach-Object {
+              $_ -replace '--hash=sha256:[a-fA-F0-9]{64}', ''
+            } |
+            Set-Content requirements-windows-candidate.txt
+
+          Get-Content requirements-windows-candidate.txt
+
+      - name: Resolve Windows wheels
+        shell: pwsh
+        run: |
+          .\python\python.exe -m pip --isolated download `
+            --index-url https://pypi.org/simple `
+            --only-binary=:all: `
+            --dest wheelhouse `
+            -r requirements-windows-candidate.txt
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows dependency resolution failed"
+          }
+
+          Get-ChildItem wheelhouse |
+            Get-FileHash -Algorithm SHA256 |
+            Format-Table -AutoSize
+
+      - name: Install Windows dependencies
+        shell: pwsh
+        run: |
+          .\python\python.exe -m pip --isolated install `
+            --no-index --find-links wheelhouse `
+            --only-binary=:all: --no-compile `
+            -r requirements-windows-candidate.txt
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Dependency installation failed"
+          }
+
+          .\python\python.exe -m pip check
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Dependency conflict"
+          }
+
+          Copy-Item -Recurse `
+            engines/python/veil_engine `
+            python/Lib/site-packages/veil_engine
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-pango
+
+      - name: Locate native PDF libraries
+        shell: msys2 {0}
+        run: |
+          printf 'WEASYPRINT_DLL_DIRECTORIES=%s\n' \
+            "$(cygpath -w /ucrt64/bin)" \
+            >> "$(cygpath -u "$GITHUB_ENV")"
+
+      - name: Verify Python engine
+        shell: pwsh
+        run: |
+          @'
+          import sys
+          import onnx
+          import onnxruntime
+          import tokenizers
+          import weasyprint
+          import lxml
+          import openpyxl
+          import pandas
+          import pypdf
+          import spacy
+
+          from veil_engine.fresh_docx import export_fresh_docx
+          from veil_engine.pdf_export import export_pdf
+
+          print("Python:", sys.version)
+          print("ONNX:", onnx.__version__)
+          print("Providers:", onnxruntime.get_available_providers())
+
+          assert "CPUExecutionProvider" in onnxruntime.get_available_providers()
+          assert export_fresh_docx("Veil Windows fixture").startswith(b"PK")
+          assert export_pdf("Veil Windows fixture").startswith(b"%PDF")
+
+          print("ALL WINDOWS ENGINE CHECKS PASSED")
+          '@ | Set-Content windows-smoke.py
+
+          .\python\python.exe -I -B windows-smoke.py
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows engine smoke test failed"
+          }
