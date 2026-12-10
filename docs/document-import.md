@@ -34,6 +34,35 @@ regular file and sends bytes to Python. The picker path is never reopened by the
 desktop parser. Veil retains the bytes of an imported DOCX for the optional
 formatting-preserving export.
 
+### PDF export on Windows (x64)
+
+1. Install MSYS2 at its default location, `C:\msys64`. Open **MSYS2 UCRT64** and run `pacman -Syu`. If the update closes the shell, reopen it and run `pacman -Syu` again. Then install Pango and its dependencies. [MSYS2 installation](https://www.msys2.org/)
+
+   ```sh
+   pacman -S --needed mingw-w64-ucrt-x86_64-pango
+   ```
+
+2. From the repository root in PowerShell, install the version pinned in `engines/python/requirements.txt` into the existing virtual environment and verify that it can load the DLLs.
+
+   ```powershell
+   $python = (Resolve-Path .\engines\python\.venv\Scripts\python.exe).Path
+   & $python -m pip install 'weasyprint==70.0'
+   $env:WEASYPRINT_DLL_DIRECTORIES = 'C:\msys64\ucrt64\bin'
+   & $python -m weasyprint --info
+   ```
+
+   If MSYS2 is installed elsewhere, use its `ucrt64\bin` directory. Launch `npm.cmd exec -- tauri dev` from `apps\desktop` in the same PowerShell session so Veil's bridge inherits the setting. Restart any running Veil instance after changing the setting. [WeasyPrint's Windows installation guide](https://doc.courtbouillon.org/weasyprint/v70.0/first_steps.html#windows)
+
+3. Create a one-page PDF with selectable text from this fictional sample.
+
+   ```text
+   Patient name: Maya Chen. Maya Chen signed. Maya Chen called. Email: maya.chen@example.com
+   ```
+
+   In **Anonymize**, import the PDF, choose English, and detect with **Person names** and **Email addresses** enabled. Accept each of the three name occurrences and the email. Choose **Anonymize accepted**, then **Export PDF**. Save to a new path and reopen the PDF. Search for `PERSON_001` (three occurrences) and `EMAIL_001` (one occurrence). Searches for `Maya Chen` and `maya.chen@example.com` should return no matches.
+
+If **Export PDF** reports missing renderer or font libraries before the save dialog opens, run `& $python -m weasyprint --info` again from the shell used to launch Veil. Check that the virtual environment contains WeasyPrint and that `WEASYPRINT_DLL_DIRECTORIES` points to the UCRT64 DLL directory.
+
 ## Behavior
 
 1. Choose **Upload document** and select a supported local file.
