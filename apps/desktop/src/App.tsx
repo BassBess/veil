@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useMemo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -15,6 +15,7 @@ import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, 
 
 const settingsTabs = [
   { id: "detection", label: "Detection Categories" },
+  { id: "phrases", label: "Saved phrases" },
   { id: "inference", label: "Inference" },
   { id: "documents", label: "Documents" },
   { id: "security", label: "Vault & Security" },
@@ -93,13 +94,14 @@ type ManualSelection = {
   text: string;
 };
 
-function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disabled }: {
+function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disabled, showTotal }: {
   selected: string[];
   custom?: { value: string; label: string }[];
   toggle: (value: string) => void;
   toggleGroup: (values: string[]) => void;
   setAll: (enabled: boolean) => void;
   disabled: boolean;
+  showTotal: boolean;
 }) {
   const total = PRIVACY_CATEGORIES.length + (custom?.length ?? 0);
   function checkbox(category: { value: string; label: string }, subtype = false) {
@@ -110,6 +112,10 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
     </label>;
   }
 
+  function count(codes: string[]) {
+    return `${codes.filter(code => selected.includes(code)).length} of ${codes.length} selected`;
+  }
+
   function controls(label: string, codes: string[]) {
     const all = codes.every(code => selected.includes(code));
     return <button type="button" className="secondary-button category-group-toggle" disabled={disabled}
@@ -118,9 +124,17 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
     </button>;
   }
 
+  function groupRow(label: string, codes: string[], choices: React.ReactNode) {
+    return <details className="taxonomy-group" key={label}>
+      <summary><strong>{label}</strong><span> · {count(codes)}</span></summary>
+      <header>{controls(label, codes)}</header>
+      <div className="taxonomy-choices">{choices}</div>
+    </details>;
+  }
+
   return <div className="taxonomy-groups">
     <div className="category-actions">
-      <span role="status">{selected.length} of {total} enabled</span>
+      <span role="status" className={showTotal ? undefined : "sr-only"}>{selected.length} of {total} enabled</span>
       <button type="button" className="secondary-button" disabled={disabled || selected.length === total}
         onClick={() => setAll(true)}>Select all</button>
       <button type="button" className="secondary-button" disabled={disabled || selected.length === 0}
@@ -128,27 +142,21 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
     </div>
     {categoryGroups.map(group => {
       const entries = PRIVACY_CATEGORIES.filter(category => category.group === group);
-      return <section className="taxonomy-group" key={group} aria-label={group}>
-        <header><strong>{group}</strong>{controls(group, entries.map(item => item.value))}</header>
-        <div className="taxonomy-choices">
-          {entries.filter(category => !category.parent || !entries.some(item => item.value === category.parent))
+      return groupRow(group, entries.map(item => item.value),
+          entries.filter(category => !category.parent || !entries.some(item => item.value === category.parent))
             .map(category => {
               const subtypes = entries.filter(item => item.parent === category.value);
               return <div key={category.value}>
                 {checkbox(category)}
                 {!!subtypes.length && <details className="taxonomy-subtypes">
-                  <summary>Subtypes</summary>
+                  <summary>Show {subtypes.length} subtypes</summary>
                   <div className="taxonomy-subtype-list">{subtypes.map(item => checkbox(item, true))}</div>
                 </details>}
               </div>;
-            })}
-        </div>
-      </section>;
+            }));
     })}
-    {!!custom?.length && <section className="taxonomy-group" aria-label="Custom categories">
-      <header><strong>Custom categories</strong>{controls("custom categories", custom.map(item => item.value))}</header>
-      <div className="taxonomy-choices">{custom.map(category => checkbox(category))}</div>
-    </section>}
+    {!!custom?.length && groupRow("Custom categories", custom.map(item => item.value),
+      custom.map(category => checkbox(category)))}
   </div>;
 }
 
@@ -207,6 +215,23 @@ function App() {
   const protectionConfirmRef = useRef<HTMLInputElement>(null);
   const dropRegionRef = useRef<HTMLElement>(null);
   const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ exists: false, unlocked: false, account_supported: false, authentication_required: false, code_required: false, needs_migration: false });
+  const lockedSafeRef = useRef<HTMLDivElement>(null);
+  const animateVaultLock = useRef(false);
+  useLayoutEffect(() => {
+    if (vaultStatus.unlocked || !animateVaultLock.current) return;
+    animateVaultLock.current = false;
+    const safe = lockedSafeRef.current;
+    if (!safe || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const easing = "cubic-bezier(.2,.7,.2,1)";
+    safe.querySelector(".vault-door")?.animate(
+      [{ transform: "rotateY(-55deg)" }, { transform: "rotateY(0)" }],
+      { duration: 650, easing },
+    );
+    safe.querySelector(".vault-wheel")?.animate(
+      [{ transform: "rotate(180deg)" }, { transform: "rotate(0)" }],
+      { duration: 350, delay: 250, fill: "backwards", easing },
+    );
+  }, [vaultStatus.unlocked]);
   const vaultLoadRef = useRef(0);
   const vaultActionEpoch = useRef(0);
   const processingInFlight = useRef(false);
@@ -293,7 +318,6 @@ function App() {
     }
   });
   const detectionEntities = enabledCategories(categoryPreferences, activeCustomCategories);
-  const excludedCategoryCount = documentCategories.length - detectionEntities.length;
 
   useEffect(() => {
     try { localStorage.setItem(categoryStorage, JSON.stringify(categoryPreferences)); }
@@ -450,6 +474,7 @@ function App() {
     setHistoryRestoration(null);
     try {
       await invoke("lock_vault");
+      animateVaultLock.current = true;
       setSavedIdentities([]);
       setVaultRecords([]);
       setSavedRules([]);
@@ -1081,7 +1106,7 @@ function App() {
     }
   }
 
-  const categoryPicker = <CategoryPicker selected={detectionEntities} custom={customCategories}
+  const categoryPicker = (showTotal = false) => <CategoryPicker selected={detectionEntities} custom={customCategories} showTotal={showTotal}
     toggle={code => toggleCategoryGroup([code])} toggleGroup={toggleCategoryGroup}
     setAll={changeAllCategories} disabled={loading} />;
   const phrasesEditor = <form className="settings-form vault-phrases-form" onSubmit={saveRules}>
@@ -1096,7 +1121,7 @@ function App() {
     <div className="app" aria-busy={loading}>
       <header className="sidebar">
         <div className="brand">
-          <div className={`vault-mark vault-reactive ${workspaceView === "Vault" ? "is-open" : ""}`} aria-hidden="true">
+          <div className={`vault-mark vault-reactive ${workspaceView === "Vault" && vaultStatus.unlocked ? "is-open" : ""}`} aria-hidden="true">
             <div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div>
           </div>
           <span>VEIL</span>
@@ -1116,20 +1141,20 @@ function App() {
 
       <main className={`workspace ${workspaceView === "Vault" && vaultStatus.unlocked ? "vault-workspace" : ""}`}>
         <header className="intro" hidden={workspaceView === "Vault" && vaultStatus.unlocked}>
-          <h1>{workspaceView === "Anonymize" ? "Anonymization workspace" : workspaceView === "Pseudonymize" ? "Pseudonymization workspace" : workspaceView}</h1>
+          <h1>{workspaceView}</h1>
           <p>{workspaceView === "Vault" ? "Your saved people, pseudonyms, and processed documents." : workspaceView === "Settings" ? "Configure detection, inference, and local data." : "Inspect your documents and review sensitive information before sharing."}</p>
         </header>
 
-        {vaultStatus.unlocked && workspaceView === "Settings" && (settingsTab === "detection" || settingsTab === "data") && <section className="project-toolbar" aria-label="Project">
+        {vaultStatus.unlocked && workspaceView === "Settings" && (settingsTab === "detection" || settingsTab === "phrases" || settingsTab === "data") && <section className="project-toolbar" aria-label="Project">
           <label>Project<select value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>
             {projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {project.documents} documents · {project.identities} identities</option>)}
           </select></label>
-          <p>Mappings and documents are shared within this project. Other projects keep separate identities.</p>
+          <p className="helper-note">Mappings and documents are shared within this project. Other projects keep separate identities.</p>
         </section>}
 
         {workspaceView === "Vault" && <section className={vaultStatus.unlocked ? "vault-view" : "view-details"}>
           {workspaceView === "Vault" && (!vaultStatus.unlocked ? <div className="vault-locked">
-            <div className="vault-display" aria-hidden="true"><div className="vault-mark"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div></div>
+            <div ref={lockedSafeRef} className="vault-display" aria-hidden="true"><div className="vault-mark"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div></div>
             <h2>Your Vault</h2><p>Your projects, identities, and documents, encrypted on this device.</p>
             {vaultError && <div className="error" role="alert">{vaultError}</div>}
             <form className="vault-unlock" onSubmit={unlockVault}>
@@ -1227,10 +1252,16 @@ function App() {
           <SettingsTabs name="Settings" tabs={settingsTabs} active={settingsTab} onChange={setSettingsTab} />
           <SettingsPanel id="detection" visible={settingsTab === "detection"}>
             <h2>Detection categories</h2>
-            <p>Detection runs only for enabled categories. Existing selections are kept when new categories are added. Enable them here when needed.</p>
-            {categoryPicker}
-            <p className="selection-hint">Indirect identifiers include distinctive descriptions such as a rare role combined with a place or nationality. Review their suggestions before applying replacements.</p>
-            <h3>Saved phrases</h3>
+            <p className="helper-note">Detection uses the categories you select. Indirect identifiers include distinctive descriptions, such as a rare job title.</p>
+            {categoryPicker(true)}
+            <a className="settings-text-link" href="#settings-panel-phrases" onClick={event => {
+              event.preventDefault();
+              setSettingsTab("phrases");
+              document.getElementById("settings-tab-phrases")?.focus();
+            }}>Manage saved phrases</a>
+          </SettingsPanel>
+          <SettingsPanel id="phrases" visible={settingsTab === "phrases"}>
+            <h2>Saved phrases</h2>
             {vaultStatus.unlocked ? <>
               <p>Enter one phrase per line for <strong>{activeProjectName}</strong>. Enable Indirect identifiers to use them during detection.</p>
               {phrasesEditor}
@@ -1290,16 +1321,19 @@ function App() {
         </section>
         <div hidden={!documentView}>
         <div className={`mode-indicator ${workspaceView === "Pseudonymize" ? "pseudonymize-mode" : ""}`} role="status" aria-live="polite">
-          <Icon name={workspaceView === "Pseudonymize" ? "database" : "home"} />
-          <div><strong>{workspaceView === "Pseudonymize" ? "Pseudonymization" : "Anonymization"}</strong>
-          <p>{workspaceView === "Pseudonymize" ? "Reversible replacement using pseudonyms and a secure identity mapping." : "Replace selected occurrences using document-local tokens."}</p>
-          <span>Accept or reject detections, then process the accepted information.</span></div>
+          <Icon name={workspaceView === "Pseudonymize" ? "vault" : "home"} />
+          <div>
+            <p>{workspaceView === "Pseudonymize"
+              ? "Replace selected personal information and save a mapping in your Vault so you can restore the original text later."
+              : "Replace selected personal information with placeholders."}</p>
+            <span className="helper-note">Replacements are based on your review.</span>
+          </div>
         </div>
         {vaultStatus.unlocked && workspaceView === "Pseudonymize" && <section className="project-toolbar document-project-toolbar" aria-label="Project">
           <label>Project<select value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>
             {projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {project.documents} documents · {project.identities} identities</option>)}
           </select></label>
-          <p>Mappings and documents are shared within this project. Other projects keep separate identities.</p>
+          <p className="helper-note">Mappings and documents are shared within this project. Other projects keep separate identities.</p>
         </section>}
         {workspaceView === "Pseudonymize" && !vaultStatus.unlocked && <div className="vault-lock-note"><Icon name="vault" /><span>Unlock your Vault to pseudonymize documents and reuse saved identities.</span><button className="secondary-button" onClick={() => setWorkspaceView("Vault")}>Open Vault</button></div>}
         <section ref={dropRegionRef} aria-label="Document and detection settings" className={`input-section ${dragging ? "drag-active" : ""}`} id="document">
@@ -1366,7 +1400,7 @@ function App() {
               {reviewError && <div className="error" role="alert">{reviewError}</div>}
             </div>
           )}
-          <p className="detection-help">Models run locally. Phone detection checks all supported regions automatically. Scores are recognizer signals, not probabilities. Automatic indirect-description suggestions currently cover English; use custom phrases for other languages.</p>
+          <p className="detection-help">Detection runs locally on selected categories. Phone checks cover supported regions automatically. Scores indicate recognizer strength.</p>
           {activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
           {!engineReady && statusRead.phase !== "detection" && <div role="status">
             <p>{statusRead.error || engineStatusText[statusRead.phase]} Manual review is available.</p>
@@ -1378,8 +1412,8 @@ function App() {
             <label className="document-language">Document language<select aria-label="Document language" disabled={loading} value={documentLanguage} onChange={event => { setDocumentLanguage(event.target.value); invalidateDetectionReview(); }}>
               <option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="ar">العربية</option>
             </select></label>
-            <details className="category-picker"><summary>Data categories ({detectionEntities.length}/{documentCategories.length})</summary>
-              {categoryPicker}
+            <details className="category-picker"><summary>Data categories · {detectionEntities.length} selected</summary>
+              {categoryPicker()}
             </details>
             <button className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
               onClick={() => { setAnalyzed(true); inputRef.current?.focus(); }}>Review manually</button>
@@ -1387,9 +1421,6 @@ function App() {
               {detecting ? "Detecting…" : "Detect"}<Icon name="arrow" />
             </button>
           </div>
-          {excludedCategoryCount > 0 && <p className="category-scope">
-            {excludedCategoryCount} {excludedCategoryCount === 1 ? "category is" : "categories are"} off. Results cover enabled categories only.
-          </p>}
           {detecting && <button className="secondary-button" disabled={cancellingDetection} onClick={cancelDetection}>
             {cancellingDetection ? "Cancelling…" : "Cancel detection"}
           </button>}
@@ -1514,7 +1545,7 @@ function App() {
             <h2>{processed.record.mode === "pseudonymize" ? "Pseudonymized text" : "Anonymized text"}</h2>
             {processed.record.mode === "pseudonymize" && <p className="output-project">Project: <strong>{activeProjectName}</strong></p>}
             <p>Review the output before sharing. Rejected and undetected information remains in the text.</p>
-            {processed.record.mode === "anonymize" && <p>Anonymized text stays in this workspace and is not saved to the Vault. Export it before closing the app.</p>}
+            {processed.record.mode === "anonymize" && <p className="helper-note">Export anonymized text before closing Veil. The Vault does not save it.</p>}
             <textarea readOnly dir="auto" aria-label="Processed text" value={processed.record.text} />
             <p>Reviewed replacements verified for this source revision. Detector completeness is unknown.</p>
             {processed.record.verification && <p role="status">

@@ -58,6 +58,28 @@ type CatalogModel = {
   runtime?: string;
   experimental?: boolean;
 };
+
+const glinerName = "GLiNER2.5 Multi";
+const glinerNote = "Requires the optional GLiNER CPU runtime. Review its suggestions before applying replacements.";
+const modelDescriptions: Record<string, string> = {
+  [glinerName]: "Suggests names of people, organizations, and places in Arabic, English, French, and Spanish.",
+  "Horizon-Labs/pii-redactor-small": "Finds names, contact details, account identifiers, and other personal information.",
+  "Horizon-Labs/pii-redactor-base": "Finds names, contact details, account identifiers, and other personal information.",
+  "Wismut/nym-pii-multilingual-small": "Finds names, addresses, contact details, and other personal identifiers across languages.",
+  "Wismut/nym-pii-multilingual": "Finds names, addresses, contact details, and other personal identifiers across languages.",
+};
+
+function displayModelName(name: string) {
+  return /^GLiNER2\.5 Multi(?: \(experimental\))?$/i.test(name) ? glinerName : name;
+}
+
+function modelSummary(name: string, size: number, status: string) {
+  const description = Object.hasOwn(modelDescriptions, name) ? modelDescriptions[name] : undefined;
+  return <summary className="model-summary">
+    <strong>{name}</strong><span>{readableSize(size)} · {status}</span>
+    {description && <small className="model-description">{description}</small>}
+  </summary>;
+}
 type Metric = {
   component: string;
   capability: string;
@@ -230,9 +252,10 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
   const optionsFor = (capability: string): ProfileOption[] => [
     ...(status?.algorithms ?? []).filter(item => !item.mandatory && item.capabilities.includes(capability)),
     ...(status?.models ?? []).filter(item => item.adapters.some(adapter => adapter.capability === capability))
-      .map(item => ({ id: `model:${item.id}`, name: item.name,
+      .map(item => ({ id: `model:${item.id}`, name: displayModelName(item.name),
         description: ["missing_runtime", "runtime_unusable"].includes(item.execution_status ?? "")
-          ? modelStatus[item.execution_status ?? ""] : item.runtime ?? undefined,
+          ? modelStatus[item.execution_status ?? ""] : displayModelName(item.name) === glinerName
+            ? glinerNote : item.runtime ?? undefined,
         languages: item.adapters.find(adapter => adapter.capability === capability)?.languages })),
   ];
   const series = Object.keys(capabilities).slice(0, 6);
@@ -264,33 +287,14 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
     }, !!id && id === active?.id);
   }
 
+  const availableModels = (status?.catalog ?? []).filter(model => !model.installed_id);
   const statusNotice = phase !== "ready" && <div role="status">
     <p>{statusRead.error || engineStatusText[phase]}</p>
     {(phase === "error" || phase === "stale") && <button className="secondary-button"
       onClick={() => void engineStatus.refresh()}>Retry engine status</button>}
   </div>;
 
-  return <>
-    <section className="inference-panel engine-panel" role="tabpanel" id="inference-panel-models"
-        aria-labelledby="inference-tab-models" hidden={view !== "Model Library"} tabIndex={0}>
-      {error && <div className="error" role="alert">{error}</div>}
-      {pollError && <div className="error" role="alert">{pollError}</div>}
-      {statusNotice}
-      {message && <p role="status">{message}</p>}
-      <div className="engine-actions">
-        <button className="secondary-button" disabled={busy} onClick={() => void localImport("model_file")}>Import model file or package</button>
-        <button className="secondary-button" disabled={busy} onClick={() => void localImport("model_directory")}>Import model folder</button>
-      </div>
-      <form className="identity-form engine-download" onSubmit={event => {
-        event.preventDefault();
-        void downloadModel(source.trim());
-      }}>
-        <label>Hugging Face URL or repository ID
-          <input value={source} onChange={event => setSource(event.target.value)} placeholder="owner/repository" maxLength={640} disabled={busy || downloading} />
-        </label>
-        <button className="primary" type="submit" disabled={busy || downloading || !source.trim()}>Download and install</button>
-      </form>
-      {download && <div className="engine-download-status" role="status">
+  const downloadNotice = download && <div className="engine-download-status" role="status">
         {downloading ? <>
           <span>{download.status === "cancelling" ? "Cancelling download…" : download.progress?.file || "Preparing download…"}</span>
           {download.progress && <span>{readableSize(download.progress.received)}{download.progress.total ? ` of ${readableSize(download.progress.total)}` : ""}</span>}
@@ -300,35 +304,29 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
             onClick={() => { void invoke("cancel_model_download").catch(error => setError(String(error))); }}>Cancel download</button>
         </> : download.status === "finished" ? "Model download complete." : download.status === "cancelled"
           ? "Model download cancelled." : download.error}
-      </div>}
-      {!!status?.catalog?.length && <>
-        <h2>Verified model variants</h2>
-        <p>These models run offline with their listed runtime. Experimental models are available for custom profiles.</p>
-        {status.catalog.map(model => <details className="engine-item" key={model.id}>
-          <summary><strong>{model.name}</strong><span>{readableSize(model.size)} · {model.installed_id ? "Installed" : "Available"}</span></summary>
-          <dl className="model-metadata">
-            <dt>Revision</dt><dd><code>{model.revision}</code></dd>
-            <dt>License</dt><dd>{model.license}</dd>
-            <dt>Document languages</dt><dd>{model.languages.map(lang => languages[lang]).join(", ")}</dd>
-            {model.runtime && <><dt>Runtime</dt><dd>{model.runtime}</dd></>}
-            {model.capability && <><dt>Role</dt><dd>{capabilities[model.capability]}</dd></>}
-          </dl>
-          {!model.installed_id && <button className="secondary-button" disabled={busy || downloading}
-            onClick={() => void downloadModel(model.source)}>Download and install {readableSize(model.size)}</button>}
-        </details>)}
-      </>}
+      </div>;
+
+  return <>
+    <section className="inference-panel engine-panel" role="tabpanel" id="inference-panel-models"
+        aria-labelledby="inference-tab-models" hidden={view !== "Model Library"} tabIndex={0}>
+      {error && <div className="error" role="alert">{error}</div>}
+      {pollError && <div className="error" role="alert">{pollError}</div>}
+      {statusNotice}
+      {message && <p role="status">{message}</p>}
+      {downloadNotice}
       <h2>Installed models</h2>
+      <p className="helper-note">Installing adds model files to this device. Select the model in an inference profile and activate that profile to use it for detection.</p>
       {status && !status.models.length && <p>No models installed.</p>}
       {status?.models.map(model => {
         const supported = model.adapters.some(adapter => adapter.capability);
         const required = active?.steps.some(step => step.component === `model:${model.id}`);
+        const name = displayModelName(model.name);
+        const availability = model.loaded && model.execution_status === "compatible" ? "Loaded and validated" :
+          modelStatus[model.execution_status ?? ""] ?? (supported ? "Installed" : "Needs configuration");
         const categories = [...new Set(model.adapters.flatMap(adapter => adapter.labels ?? [])
           .filter(label => label !== "O").map(label => label.replace(/^[BILU]-/, "")))].sort();
-        return <details key={model.id} className="engine-item">
-          <summary><strong>{model.name}</strong><span>{readableSize(model.size)} · {
-            model.loaded && model.execution_status === "compatible" ? "Loaded and validated" :
-              modelStatus[model.execution_status ?? ""] ?? (supported ? "Installed" : "Needs configuration")
-          }</span></summary>
+        return <details key={model.id} className={`engine-item${required ? " model-in-use" : ""}`}>
+          {modelSummary(name, model.size, required ? `Active profile · ${availability}` : availability)}
           <dl className="model-metadata">
             <dt>Library ID</dt><dd><code>{model.id}</code></dd>
             <dt>Version</dt><dd>{model.version}</dd>
@@ -340,6 +338,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
               : `${adapter.adapter} (unsupported)`).join(" · ") || "No compatible adapter"}</dd>
           </dl>
           {model.compatibility_note && <p>{model.compatibility_note}</p>}
+          {name === glinerName && <p className="helper-note">{glinerNote}</p>}
           {!!categories.length && <details className="engine-file-list">
             <summary>Mapped categories ({categories.length})</summary>
             <ul>{categories.map(code => <li key={code}>{categoryLabels.get(code) ?? code}</li>)}</ul>
@@ -380,24 +379,58 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
               {model.loaded ? "Unload" : "Load and validate"}
             </button>
             <button className="secondary-button" disabled={busy || required}
-              onClick={() => { if (window.confirm(`Remove ${model.name} from this device?`)) void perform(() => config("model_remove", model.id)); }}>Remove</button>
+              onClick={() => { if (window.confirm(`Remove ${name} from this device?`)) void perform(() => config("model_remove", model.id)); }}>Remove</button>
             {required && <span>Required by the active profile. Detection reloads it if unloaded.</span>}
           </div>
         </details>;
       })}
+      {availableModels.length > 0 && <details className="engine-disclosure">
+        <summary>Available models · {availableModels.length}</summary>
+        {availableModels.map(model => <details className="engine-item" key={model.id}>
+          {modelSummary(displayModelName(model.name), model.size, "Available")}
+          <dl className="model-metadata">
+            <dt>Revision</dt><dd><code>{model.revision}</code></dd>
+            <dt>License</dt><dd>{model.license || "Unknown"}</dd>
+            <dt>Document languages</dt><dd>{(model.languages ?? []).map(lang => languages[lang]).join(", ")}</dd>
+            {model.runtime && <><dt>Runtime</dt><dd>{model.runtime}</dd></>}
+            {model.capability && <><dt>Role</dt><dd>{capabilities[model.capability]}</dd></>}
+          </dl>
+          {displayModelName(model.name) === glinerName ? <p className="helper-note">{glinerNote}</p>
+            : model.experimental && <p className="helper-note">Optional runtime. Review suggestions before applying replacements.</p>}
+          {!model.installed_id && <button className="secondary-button" disabled={busy || downloading}
+            onClick={() => void downloadModel(model.source)}>Download and install {readableSize(model.size)}</button>}
+        </details>)}
+      </details>}
+      <details className="engine-disclosure">
+        <summary>Add a model</summary>
+      <div className="engine-actions">
+        <button className="secondary-button" disabled={busy} onClick={() => void localImport("model_file")}>Import model file or package</button>
+        <button className="secondary-button" disabled={busy} onClick={() => void localImport("model_directory")}>Import model folder</button>
+      </div>
+      <form className="identity-form engine-download" onSubmit={event => {
+        event.preventDefault();
+        void downloadModel(source.trim());
+      }}>
+        <label>Hugging Face URL or repository ID
+          <input value={source} onChange={event => setSource(event.target.value)} placeholder="owner/repository" maxLength={640} disabled={busy || downloading} />
+        </label>
+        <button className="primary" type="submit" disabled={busy || downloading || !source.trim()}>Download and install</button>
+      </form>
+      </details>
     </section>
     <section className="inference-panel engine-panel" role="tabpanel" id="inference-panel-profiles"
       aria-labelledby="inference-tab-profiles" hidden={view !== "Profiles"} tabIndex={0}>
     {error && <div className="error" role="alert">{error}</div>}
     {statusNotice}
     {message && <p role="status">{message}</p>}
-    {status && <p className="active-engine-profile"><strong>Active detection</strong> {active?.name || "Veil’s existing detection"}</p>}
-    {recommended && <div className="engine-item">
-      <h2>{recommended.name}</h2>
-      <p>Recommended for English, French, Spanish, and Arabic.</p>
+    {downloading && downloadNotice}
+    {status && <p className="active-engine-profile"><strong>Active profile</strong> {active?.name || "Veil’s existing detection"}</p>}
+    {recommended && <div className="recommended-profile">
+      <h2>{recommended.name} v{recommended.version} <span>Recommended</span></h2>
+      <p className="helper-note">Supports English, French, Spanish, and Arabic.</p>
       <ul>
         {recommended.models.map(model => <li key={model.id}>
-          {model.name} · {readableSize(model.size)} · {model.installed_id ? "Installed" : "Missing"}
+          {displayModelName(model.name)} · {readableSize(model.size)} · {model.installed_id ? "Installed" : "Missing"}
         </li>)}
       </ul>
       {recommended.models.some(model => !model.installed_id) ? <p>Install the missing variants in Model Library.</p>
@@ -414,43 +447,49 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
       <button className="secondary-button" disabled={busy || !active}
         onClick={() => void perform(() => config("profile_activate"), true)}>Use existing detection</button>
     </div>
-    {draft && <form className="settings-form profile-form" onSubmit={saveProfile}>
+    {draft && <form className="settings-form profile-form" onSubmit={saveProfile} onInvalidCapture={event => {
+      let section = (event.target as HTMLElement).closest("details");
+      while (section) { section.open = true; section = section.parentElement?.closest("details") ?? null; }
+    }}>
       <h2>{draft.id ? "Edit profile" : "New profile"}</h2>
       <fieldset disabled={busy}>
         <label>Profile name<input required maxLength={80} value={draft.name}
           onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
-        <fieldset><legend>Document languages</legend>
+        <details className="engine-disclosure"><summary>Document languages · {draft.languages.length} selected</summary>
           {Object.entries(languages).map(([value, name]) => <label key={value} className="engine-option">
             <input type="checkbox" checked={draft.languages.includes(value)} onChange={event => setDraft({ ...draft,
               languages: event.target.checked ? [...draft.languages, value] : draft.languages.filter(lang => lang !== value),
             })} />{name}</label>)}
-        </fieldset>
+        </details>
         <label className="engine-option"><input type="checkbox" checked={draft.legacy_nlp}
           onChange={event => setDraft({ ...draft, legacy_nlp: event.target.checked })} />Include Veil’s legacy language models</label>
-        <p>Shared rules and offset verification always run. Enable legacy NLP to use the local spaCy or Stanza language models alongside selected components.</p>
+        <p className="helper-note">Shared rules and offset checks always run. Legacy NLP adds local spaCy or Stanza models.</p>
         {series.map((capability, index) => {
           const options = optionsFor(capability);
           const selected = draft.steps.filter(step => step.capability === capability).map(step => step.component);
           const chosen = options.find(option => option.id === selected[0]);
-          if (index >= 4) return <label key={capability}>{capabilities[capability]}
+          if (index >= 4) return <details className="engine-disclosure" key={capability}>
+            <summary>{capabilities[capability]} · {selected.length} selected</summary>
+            <label>{capabilities[capability]}
             <select value={selected[0]} onChange={event => changeSteps(capability, [event.target.value])}>
               {options.map(option => <option key={option.id} value={option.id}>
-                {option.name}{option.experimental ? " (Experimental)" : ""}
+                {option.name}
               </option>)}
             </select>
             {chosen?.description && <small>{chosen.description}</small>}
-          </label>;
+          </label></details>;
           const missing: ProfileOption[] = selected.filter(component => !options.some(option => option.id === component))
             .map(id => ({ id, name: `Missing component ${id.slice(0, 18)}…` }));
           const generator = draft.steps.find(step => step.component === "contextual-regions");
-          return <fieldset key={capability}><legend>{capabilities[capability]}</legend>
+          return <details className="engine-disclosure" key={capability}>
+            <summary>{capabilities[capability]} · {selected.length} selected</summary>
             {!options.length && !missing.length && <span>No compatible components installed.</span>}
             {[...options, ...missing].map(option =>
               <label className="engine-option" key={option.id}><input type="checkbox" checked={selected.includes(option.id)}
                 onChange={event => changeSteps(capability, event.target.checked ? [...selected, option.id] : selected.filter(id => id !== option.id))} />
-                <span>{option.name}{option.experimental ? " (Experimental)" : ""}
-                  {(option.description || option.languages) && <small>
-                    {option.description}{option.languages
+                <span>{option.name}
+                  {(option.description || option.languages || option.id === "affiliated-roles-v1") && <small className="helper-note">
+                    {option.id === "affiliated-roles-v1" ? "Finds explicitly unique specialist roles. Confirm each suggestion." : option.description}{option.languages
                       ? ` Runs for ${option.languages.map(lang => languages[lang]).join(", ")}.` : ""}
                   </small>}
                 </span>
@@ -460,11 +499,12 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
                 onChange={event => setDraft({ ...draft, steps: draft.steps.map(step =>
                   step === generator ? { ...step, max_candidates: event.target.valueAsNumber } : step) })} />
             </label>}
-          </fieldset>;
+          </details>;
         })}
-        {sharedLanguages(draft).map(language =>
-          <p key={language}>{languages[language]} uses shared rules and applicable context steps. Select a detector for broader coverage.</p>)}
-        <fieldset><legend>Static execution limits</legend>
+        {!!sharedLanguages(draft).length && <p className="helper-note">
+          {sharedLanguages(draft).map(language => languages[language]).join(", ")}: add a detector for broader coverage.
+        </p>}
+        <details className="engine-disclosure"><summary>Advanced limits</summary>
           <div className="engine-budget">
             {([
               ["max_latency_ms", "Latency (ms)", 1, 170000],
@@ -475,7 +515,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
                 onChange={event => setDraft({ ...draft, budget: { ...draft.budget, [key]: event.target.valueAsNumber } })} />
             </label>)}
           </div>
-        </fieldset>
+        </details>
         <div className="engine-actions">
           <button className="primary" type="submit">Save profile</button>
           <button className="secondary-button" type="button" onClick={() => setDraft(null)}>Cancel</button>
@@ -509,7 +549,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
         <thead><tr><th>Component</th><th>Task</th><th>Component calls</th><th>Model calls</th><th>Failures</th><th>Latency</th><th>Memory</th><th>Decision</th></tr></thead>
         <tbody>{status.last_run.metrics.map(item => <tr key={`${item.component}:${item.capability}`}>
           <th scope="row">{status.algorithms.find(algorithm => algorithm.id === item.component)?.name
-            || status.models.find(model => `model:${model.id}` === item.component)?.name || item.component}</th>
+              || displayModelName(status.models.find(model => `model:${model.id}` === item.component)?.name ?? item.component)}</th>
           <td>{capabilities[item.capability] ?? item.capability}</td><td>{item.invocations}</td><td>{item.model_calls}</td><td>{item.failures}</td><td>{item.latency_ms.toFixed(1)} ms</td>
           <td>{item.memory_bytes === null ? "Unavailable" : readableSize(item.memory_bytes)}</td>
           <td>{{ skipped_language: "Skipped for language", skipped_categories: "Skipped for selected categories" }[item.decision] ?? item.decision}</td>
