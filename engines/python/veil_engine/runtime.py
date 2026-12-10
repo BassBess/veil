@@ -23,6 +23,9 @@ class ModelRuntime(Protocol):
 
 
 class OnnxRuntime:
+    def __init__(self, *, intra_op_threads=2):
+        self.intra_op_threads = intra_op_threads
+
     def open(self, graph):
         # Set the opt-out before importing ORT so its native uploader never initializes.
         os.environ["ORT_DISABLE_TELEMETRY"] = "1"
@@ -51,7 +54,7 @@ class OnnxRuntime:
             validate(model)
             del model
             options = ort.SessionOptions()
-            options.intra_op_num_threads = 2
+            options.intra_op_num_threads = self.intra_op_threads
             options.inter_op_num_threads = 1
             options.log_severity_level = 4
             return ort.InferenceSession(graph, sess_options=options, providers=["CPUExecutionProvider"])

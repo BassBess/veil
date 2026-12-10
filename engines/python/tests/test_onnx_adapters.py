@@ -32,8 +32,9 @@ class OnnxTests(unittest.TestCase):
         tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
         tokenizer.save(str(self.bundle / "tokenizer.json"))
         self.store = Store(self.root / "store")
-        self.addCleanup(self.store.db.close)
+        self.addCleanup(self.store.close)
         self.engine = Engine(self.store)
+        self.addCleanup(self.engine.sessions.close)
 
     def make_graph(self, nodes, inputs, outputs, initializer=(), **settings):
         return self.helper.make_model(

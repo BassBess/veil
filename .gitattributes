@@ -1,0 +1,4 @@
+# These classifier parameters are checked against byte-for-byte SHA-256 pins.
+/engines/python/veil_engine/contextual-v1.json text eol=lf
+/engines/python/veil_engine/fusion-v1.json text eol=lf
+/engines/python/evaluation/phase7_fictional.json text eol=lf

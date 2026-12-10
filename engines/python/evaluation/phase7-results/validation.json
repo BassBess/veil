@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "base_revision": "881727fdcd4f6215570aee2d88c70ad1a8efd7d6",
+  "windows": {
+    "frontend_production_build": {"status": "pass", "command": "npm.cmd run build --prefix apps/desktop"},
+    "frontend_lint": {"status": "pass", "command": "npm.cmd run lint --prefix apps/desktop"},
+    "frontend_unit": {"status": "pass", "passed": 34},
+    "rust_native": {
+      "status": "pass",
+      "passed": 106,
+      "failed": 0,
+      "filtered": 3,
+      "filtered_reasons": ["Arabic legacy bridge model missing", "all-language legacy assets missing", "database timing benchmark excluded from this run"],
+      "covered": ["real v1 two-model IPC with an active profile in a disposable catalog", "experimental role IPC and Unicode offsets", "selected categories", "native document and PDF bridges", "DPAPI", "Vault and restoration"],
+      "sandbox_diagnosis": "Six DPAPI checks failed with the restricted process token and passed outside the sandbox."
+    },
+    "python_targeted": {
+      "status": "pass",
+      "passed": 94,
+      "modules": ["test_phase7", "test_phase4_decoding", "test_onnx_adapters", "test_detection_intelligence", "test_phase5_semantics", "test_realworld_evaluation", "test_phase6_foundation", "test_document_parser"]
+    },
+    "python_discovery": {
+      "status": "partial",
+      "scheduled": 217,
+      "passed": 203,
+      "failures": 0,
+      "errors": 7,
+      "skipped": 7,
+      "error_reason": "The legacy French and Spanish spaCy models and Arabic Stanza dependencies were unavailable. The verified ONNX v1 profile ran in all four languages separately."
+    },
+    "native_window_and_save_dialog": {"status": "unattempted"},
+    "git_diff_check": {"status": "pass"}
+  }
+}

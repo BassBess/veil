@@ -2,7 +2,6 @@
 """Replay the frozen Veil study, or run bounded offline regression experiments."""
 import argparse
 from collections import Counter, defaultdict
-import fcntl
 import importlib.util
 from hashlib import file_digest, sha256
 import json
@@ -481,6 +480,10 @@ def parse_args():
 
 
 def main(args):
+    if os.name != "posix":
+        raise SystemExit("The historical replay runner requires Linux. Use evaluation.phase7 on Windows.")
+    import fcntl
+
     os.umask(0o077)
     read_only_roots = [args.study, args.development_root, args.archive.parent / "veil-pii-research"]
     if any(args.output.resolve().is_relative_to(root.resolve()) for root in read_only_roots if root):

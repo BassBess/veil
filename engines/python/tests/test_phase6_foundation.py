@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import warnings
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from docx import Document
 from openpyxl import Workbook
@@ -26,7 +26,10 @@ def zip_bytes(entries):
     output = BytesIO()
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         for name, data in entries:
-            archive.writestr(name, data)
+            entry = ZipInfo(name)
+            # Preserve the intended malformed name on Windows as well.
+            entry.filename = name
+            archive.writestr(entry, data, compress_type=ZIP_DEFLATED)
     return output.getvalue()
 
 
@@ -296,9 +299,7 @@ class CatalogLifecycle(unittest.TestCase):
         data = b"fixture"
         files = {"weights.onnx": {"size": len(data), "sha256": sha256(data).hexdigest()}}
         meta = {"name": "Fictional", "adapters": []}
-        with tempfile.TemporaryDirectory() as directory:
-            catalog = Store(directory)
-            self.addCleanup(catalog.db.close)
+        with tempfile.TemporaryDirectory() as directory, Store(directory) as catalog:
 
             def publish(checkpoint):
                 with catalog.stage() as staging:

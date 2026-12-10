@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import resource
 import selectors
 import shutil
 import subprocess
@@ -243,6 +242,8 @@ def actual_profile(engine, name, budget):
 
 
 def peak_mib():
+    import resource
+
     scale = 1024**2 if sys.platform == "darwin" else 1024
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / scale
 

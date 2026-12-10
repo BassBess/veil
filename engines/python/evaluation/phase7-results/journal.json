@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "base_revision": "881727fdcd4f6215570aee2d88c70ad1a8efd7d6",
+  "fixture_sha256": "23e065abc23143b6ee558ec27e7717ba1f35ed52fa4fa5d2e3dde545146fa996",
+  "milestones": [
+    {"status": "complete", "work": "Fictional gold frozen before detector output; development, calibration and test roles declared."},
+    {"status": "failed", "work": "Initial Windows contextual profiles rejected the CRLF-converted pinned classifier.", "result": "development-windows-crlf.json"},
+    {"status": "complete", "work": "Restored original classifier bytes and added checkout attributes; screened structured, scope, memory and resource controls.", "results": ["development.json", "calibration.json"]},
+    {"status": "complete", "work": "Verified and ran the pinned model pair, individual models, lower threshold, constrained decoder, Arabic normalization and alternative alignment.", "results": ["neural-development.json", "neural-calibration.json"]},
+    {"status": "rejected", "work": "Broad unique-role cues added unnecessary masking. Joint alternative replay, surname and column heuristics gave no incremental coverage with the default pair on the screening cohorts."},
+    {"status": "complete", "work": "Evaluated four preselected configurations on the locked fictional split.", "result": "locked-fictional.json"},
+    {"status": "complete", "work": "Ran the publisher-verified MEDDOCAN clinical regression and separate untraced CPU timing.", "results": ["meddocan.json", "perf-1.json", "perf-2.json", "perf-4.json"]},
+    {"status": "deferred", "work": "Independent natural multilingual specialist evaluation, subject-level inference experiments, supervised retraining, and optional large-model deployment."},
+    {"status": "selected", "work": "Keep Default v1 and expose the scoped affiliated-role detector for explicit opt-in and individual review."}
+  ]
+}

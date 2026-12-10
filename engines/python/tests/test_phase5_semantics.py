@@ -163,9 +163,8 @@ class ScopedProfileTests(unittest.TestCase):
             def detect(self, req, decoding=None):
                 return req.infer(lambda: [entity(req.text, "هالة", "PERSON")])
 
-        with tempfile.TemporaryDirectory() as root:
+        with tempfile.TemporaryDirectory() as root, Store(Path(root) / "engine") as store:
             root = Path(root)
-            store = Store(root / "engine")
             bundle = root / "bundle"
             bundle.mkdir()
             files = {"fixture.onnx": b"fixture", "tokenizer.json": b"{}"}

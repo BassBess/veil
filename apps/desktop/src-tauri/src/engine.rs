@@ -518,6 +518,85 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "requires the local Python engine and its base dependencies"]
+    fn affiliated_role_profile_returns_review_only_spans_through_ipc() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let state = EngineState::default();
+        let profile = state.request(root, json!({"action": "profile_save", "profile": {
+            "schema": 1, "name": "Fictional affiliated role profile", "policy": "static",
+            "legacy_nlp": false, "languages": ["fr"], "budget": {},
+            "steps": [
+                {"component": "affiliated-roles-v1", "capability": "span_detection"},
+                {"component": "taxonomy-aware", "capability": "detection_fusion"},
+                {"component": "veil-ranking", "capability": "entity_ranking"}
+            ]
+        }})).unwrap();
+        state.request(root, json!({"action": "profile_activate", "id": profile["id"]})).unwrap();
+
+        let role = "la seule chercheuse de son institut spécialisée en mycologie";
+        let text = format!("🌱 {role}. Contact: fixture@example.org.");
+        let options = || crate::protection::DetectionOptions {
+            language: "fr".into(),
+            ..Default::default()
+        };
+        let reviewed = state.detect(
+            root, text.clone(), vec!["INDIRECT_IDENTIFIER".into(), "EMAIL_ADDRESS".into()],
+            vec![], options(),
+        ).unwrap();
+        assert_eq!(reviewed["detections"][0]["text"], role);
+        assert_eq!(reviewed["detections"][0]["start"], 2);
+        assert_eq!(reviewed["detections"][0]["end"], role.chars().count() + 2);
+        assert_eq!(reviewed["detections"][0]["requires_review"], true);
+        assert_eq!(reviewed["detections"][1]["text"], "fixture@example.org");
+
+        let email_only = state.detect(root, text, vec!["EMAIL_ADDRESS".into()], vec![], options()).unwrap();
+        assert_eq!(email_only["detections"].as_array().unwrap().len(), 1);
+        assert_eq!(email_only["detections"][0]["text"], "fixture@example.org");
+    }
+
+    #[test]
+    #[ignore = "requires VEIL_PHASE7_TEST_CATALOG pointing to a disposable verified v1 catalog"]
+    fn verified_v1_models_run_through_native_ipc() {
+        let root = PathBuf::from(std::env::var_os("VEIL_PHASE7_TEST_CATALOG").unwrap());
+        let state = EngineState::default();
+        let profile = state
+            .request(&root, json!({"action": "profile_save_recommended"}))
+            .unwrap();
+        assert_eq!(profile["recipe"], json!({"id": "veil.default", "version": 1}));
+        state
+            .request(&root, json!({"action": "profile_activate", "id": profile["id"]}))
+            .unwrap();
+
+        let text = "🌱 Patient name: Maya Chen. Email: maya.chen@example.com.";
+        let outcome = state
+            .detect(
+                &root,
+                text.into(),
+                vec!["PERSON".into(), "EMAIL_ADDRESS".into()],
+                vec![],
+                Default::default(),
+            )
+            .unwrap();
+        let hits = outcome["detections"].as_array().unwrap();
+        assert!(hits.iter().any(|hit| hit["entity_type"] == "PERSON" && hit["text"] == "Maya Chen"));
+        assert!(hits.iter().any(|hit| hit["entity_type"] == "EMAIL_ADDRESS"
+            && hit["text"] == "maya.chen@example.com"));
+        for hit in hits {
+            let start = hit["start"].as_u64().unwrap() as usize;
+            let end = hit["end"].as_u64().unwrap() as usize;
+            assert_eq!(text.chars().skip(start).take(end - start).collect::<String>(), hit["text"]);
+        }
+        let status = state.request(&root, json!({"action": "status"})).unwrap();
+        assert_eq!(status["active_profile"], profile["id"]);
+        assert_eq!(status["last_run"]["complete"], true);
+        assert_eq!(status["last_run"]["metrics"].as_array().unwrap().iter().filter(
+            |item| item["component"].as_str().is_some_and(|id| id.starts_with("model:"))
+                && item["model_calls"].as_u64().unwrap_or(0) > 0
+        ).count(), 2);
+    }
+
+    #[test]
     fn status_contention_is_typed_and_keeps_mutations_serialized() {
         let directory = tempfile::tempdir().unwrap();
         let state = EngineState::default();

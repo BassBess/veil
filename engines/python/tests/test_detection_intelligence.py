@@ -153,9 +153,7 @@ class ContextualIntelligence(unittest.TestCase):
                          ["test@example.com"])
 
     def test_profile_configuration_round_trips_and_runs_offline(self):
-        with TemporaryDirectory() as root:
-            store = Store(Path(root))
-            self.addCleanup(store.db.close)
+        with TemporaryDirectory() as root, Store(Path(root)) as store:
             profiles = Profiles(store, algorithms(), ModelSessions())
             profile = {"name": "Fictional local classifier", "schema": 1, "policy": "static",
                        "legacy_nlp": False, "languages": ["ar"], "budget": {}, "steps": [

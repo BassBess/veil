@@ -300,6 +300,7 @@ class CapitalizedPhrases:
 
 def algorithms():
     registry = Registry()
+    from veil_engine.affiliated_roles import AffiliatedRoles
     from veil_engine.contextual import ContextualCandidates, ContextualLinear
     from veil_engine.learned_fusion import LearnedFusion
     from veil_engine.reconciliation import TaxonomyFusion
@@ -310,6 +311,10 @@ def algorithms():
                       languages=("en", "fr", "es", "ar"),
                       categories=("PERSON", "ORGANIZATION", "LOCATION"),
                       description="Uses installed spaCy or Stanza models for people, places, and organizations.")
+    registry.register("affiliated-roles-v1", "Explicit affiliated roles", AffiliatedRoles(), Capability.DETECT,
+                      languages=("en", "fr", "es", "ar"), categories=("INDIRECT_IDENTIFIER",),
+                      experimental=True,
+                      description="Suggests explicitly unique specialist roles for individual review.")
     registry.register("exact-span", "Exact span fusion", ExactFusion(), Capability.FUSE)
     registry.register("taxonomy-aware", "Taxonomy-aware fusion", TaxonomyFusion(), Capability.FUSE,
                       description="Uses compatible categories at the same verified source range to resolve disagreements.")
