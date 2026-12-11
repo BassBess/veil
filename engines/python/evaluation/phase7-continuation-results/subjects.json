@@ -1,0 +1,68 @@
+{
+  "status": "complete",
+  "cohort": "SPIA PANORAMA family-grouped holdout",
+  "documents": 24,
+  "dataset_sha256": "27080fd6a075d646d37819dccfeb429302963f7194412f17cb63db3fdc98d656",
+  "subject_data_sha256": "5c3c95d752ef8bc3c85e8db9d491d4dd3eed50b87ffd4fd4676ef62d00b70177",
+  "method": "exact publisher keywords at certainty >=3 with unique owner per document",
+  "association": {
+    "known_quasi_occurrences": 15,
+    "correct_links": 5,
+    "wrong_links": 1
+  },
+  "association_max_character_distance": 160,
+  "policy_metrics": {
+    "unmasked": {
+      "subjects": 28,
+      "direct_occurrences": 27,
+      "fully_covered_subjects": 0,
+      "subjects_with_multiple_visible_quasi_types": 5,
+      "masked_characters": 0,
+      "quasi_occurrences": 15
+    },
+    "v1-displayed": {
+      "subjects": 28,
+      "direct_occurrences": 27,
+      "covered_direct": 27,
+      "fully_covered_subjects": 21,
+      "subjects_with_multiple_visible_quasi_types": 0,
+      "masked_characters": 772,
+      "quasi_occurrences": 15,
+      "covered_quasi": 8
+    },
+    "v1-quick": {
+      "subjects": 28,
+      "direct_occurrences": 27,
+      "covered_direct": 27,
+      "fully_covered_subjects": 21,
+      "subjects_with_multiple_visible_quasi_types": 0,
+      "masked_characters": 772,
+      "quasi_occurrences": 15,
+      "covered_quasi": 8
+    },
+    "oracle-all-visible": {
+      "subjects": 28,
+      "direct_occurrences": 27,
+      "covered_direct": 27,
+      "fully_covered_subjects": 28,
+      "subjects_with_multiple_visible_quasi_types": 0,
+      "masked_characters": 425,
+      "quasi_occurrences": 15,
+      "covered_quasi": 15
+    },
+    "oracle-limit-visible-quasi": {
+      "subjects": 28,
+      "direct_occurrences": 27,
+      "covered_direct": 27,
+      "fully_covered_subjects": 18,
+      "subjects_with_multiple_visible_quasi_types": 0,
+      "masked_characters": 301,
+      "quasi_occurrences": 15,
+      "covered_quasi": 5
+    }
+  },
+  "engine_status": {
+    "complete": 24
+  },
+  "limitation": "visible evidence proxy; oracle optimization uses gold, minimizes per subject independently, and cannot estimate protection against latent inference"
+}

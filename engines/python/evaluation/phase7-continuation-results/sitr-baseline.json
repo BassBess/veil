@@ -1,0 +1,1366 @@
+{
+  "schema": 1,
+  "cohort": "sitr",
+  "sampling_seed": "veil-phase7-semantic-20261211",
+  "threads": 2,
+  "revision": "bc857c59acd8595c18e8f52207938b63ec5e562d",
+  "sources": {
+    "semantic_bench.py": "70a065f25990711c4e337cdf9d503d957cb47cf41a6045f8cbb757ce5f19ec06",
+    "semantic_cohorts.py": "e07df18b23ff4662b1e268add2410bfd51292c719808b719a60562ce9ea29465",
+    "semantic_models.py": "c67f12fc7c9d2d9db525bae5d257c154b24deb4f9737061648e193145067b738",
+    "semantic_head.py": "8be2320fed4dde2fa7955edf0a50706343b37f191c2297abf59d7f29fc994245"
+  },
+  "environment": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.23.3",
+    "numpy": "2.4.6",
+    "presidio-analyzer": "2.2.364",
+    "openpyxl": "3.1.5",
+    "pandas": "3.1.1"
+  },
+  "profiles": [
+    "core",
+    "v1",
+    "v1-roles"
+  ],
+  "new_models": {},
+  "model_assets": {},
+  "metric_policy": "character union and exact spans, separate cohort policies; new model suggestions are review only",
+  "status": "complete",
+  "dataset_sha256": "50ccc1d9a99b475ad0a0169d080434c3d43ea4e3eae6c9a8ce4a5efec46ebc97",
+  "scheduled_documents": 96,
+  "model_verify_and_load_ms": {},
+  "veil_models": [
+    {
+      "id": "ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+      "name": "Wismut/nym-pii-multilingual-small",
+      "version": "4348999cd3c2e20c49615e9af7c6bbb45b64cd85",
+      "files": {
+        "README.md": {
+          "sha256": "74c55f42afcad1e5c1ea9b059f37d9d48e5641e04628642a12444721c57f3d9e",
+          "size": 6717
+        },
+        "config.json": {
+          "sha256": "3f07065571e22bb73eba28ddb1fae4509c0cf703762e3bfa7a6ab2111cf7cb88",
+          "size": 5688
+        },
+        "int8/model_int8.onnx": {
+          "sha256": "139006aea2cbd8e709d322f056232570de54661f624143be4893aaa387190286",
+          "size": 138730982
+        },
+        "tokenizer.json": {
+          "sha256": "c299144e68dfec1dc536204a7ae3712710c5c6cade9269a83f5042250d47d8de",
+          "size": 12389891
+        }
+      }
+    },
+    {
+      "id": "ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+      "name": "Horizon-Labs/pii-redactor-small",
+      "version": "a20835db9e671267b21a2951f5bf2c76e4901708",
+      "files": {
+        "LICENSE": {
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "size": 11358
+        },
+        "README.md": {
+          "sha256": "df8517b3145591dac44199cfaa70c5f1c1dd40e5d7e53a8e3ac683a597784bd1",
+          "size": 13642
+        },
+        "config.json": {
+          "sha256": "9dcc63e7feee779caf79932f9e400b22aab11dcbd4d173453071a139b2603a62",
+          "size": 4758
+        },
+        "onnx/model_quantized.onnx": {
+          "sha256": "0866ce86f352b1a1149049e87511aa68b1cb87958a3a4fa5ef5f63536d94ffa0",
+          "size": 268496006
+        },
+        "tokenizer.json": {
+          "sha256": "ac6fc8196d1db9ef82e68f6088e8d77d711b8c6f07589cec7d9d59c4adfc9a1e",
+          "size": 34363288
+        }
+      }
+    }
+  ],
+  "profile_configs": {
+    "core": {
+      "name": "core",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "exact-span",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ]
+    },
+    "v1": {
+      "name": "Veil Default",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+          "capability": "span_detection"
+        },
+        {
+          "component": "contextual-regions",
+          "capability": "candidate_generation"
+        },
+        {
+          "component": "contextual-linear",
+          "capability": "contextual_classification"
+        },
+        {
+          "component": "taxonomy-aware",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ],
+      "recipe": {
+        "id": "veil.default",
+        "version": 1
+      }
+    },
+    "v1-roles": {
+      "name": "v1-roles",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "affiliated-roles-v1",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+          "capability": "span_detection"
+        },
+        {
+          "component": "contextual-regions",
+          "capability": "candidate_generation"
+        },
+        {
+          "component": "contextual-linear",
+          "capability": "contextual_classification"
+        },
+        {
+          "component": "taxonomy-aware",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ]
+    }
+  },
+  "runs": {
+    "core": {
+      "character": {
+        "tp": 1171,
+        "fp": 309,
+        "fn": 1623,
+        "precision": 0.7912162162162162,
+        "recall": 0.4191123836793128,
+        "f1": 0.5479644361254095,
+        "f2": 0.4626264222503161
+      },
+      "exact": {
+        "tp": 86,
+        "fp": 34,
+        "fn": 102,
+        "precision": 0.7166666666666667,
+        "recall": 0.4574468085106383,
+        "f1": 0.5584415584415584,
+        "f2": 0.49311926605504586
+      },
+      "quick_character": {
+        "tp": 1171,
+        "fp": 309,
+        "fn": 1623,
+        "precision": 0.7912162162162162,
+        "recall": 0.4191123836793128,
+        "f1": 0.5479644361254095,
+        "f2": 0.4626264222503161
+      },
+      "coverage:iqama": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 30,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:medicine_name": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 28,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:national_id": {
+        "tp": 130,
+        "fp": 0,
+        "fn": 30,
+        "precision": 1.0,
+        "recall": 0.8125,
+        "f1": 0.896551724137931,
+        "f2": 0.8441558441558441
+      },
+      "coverage:postal_code": {
+        "tp": 25,
+        "fp": 0,
+        "fn": 15,
+        "precision": 1.0,
+        "recall": 0.625,
+        "f1": 0.7692307692307693,
+        "f2": 0.6756756756756757
+      },
+      "coverage:medical_record_number": {
+        "tp": 16,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:building_number": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 16,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:private_address": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 54,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:private_phone": {
+        "tp": 170,
+        "fp": 0,
+        "fn": 70,
+        "precision": 1.0,
+        "recall": 0.7083333333333334,
+        "f1": 0.8292682926829268,
+        "f2": 0.7522123893805309
+      },
+      "coverage:vehicle_plate": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 39,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:contract_number": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 168,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:credit_card": {
+        "tp": 223,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:private_date": {
+        "tp": 155,
+        "fp": 0,
+        "fn": 5,
+        "precision": 1.0,
+        "recall": 0.96875,
+        "f1": 0.9841269841269841,
+        "f2": 0.9748427672955975
+      },
+      "coverage:api_key": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 32,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:spoken_national_id": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 108,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:commercial_registration": {
+        "tp": 10,
+        "fp": 0,
+        "fn": 30,
+        "precision": 1.0,
+        "recall": 0.25,
+        "f1": 0.4,
+        "f2": 0.29411764705882354
+      },
+      "coverage:deed_number": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 48,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:employee_id": {
+        "tp": 35,
+        "fp": 0,
+        "fn": 35,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666,
+        "f2": 0.5555555555555556
+      },
+      "coverage:national_address": {
+        "tp": 30,
+        "fp": 0,
+        "fn": 271,
+        "precision": 1.0,
+        "recall": 0.09966777408637874,
+        "f1": 0.18126888217522658,
+        "f2": 0.12155591572123177
+      },
+      "coverage:qatar_qid": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 11,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:private_email": {
+        "tp": 256,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:gulf_iban": {
+        "tp": 22,
+        "fp": 0,
+        "fn": 23,
+        "precision": 1.0,
+        "recall": 0.4888888888888889,
+        "f1": 0.6567164179104478,
+        "f2": 0.5445544554455446
+      },
+      "coverage:otp_code": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 11,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:oman_civil_id": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 8,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:insurance_policy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 55,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:account_number": {
+        "tp": 72,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:emirates_id": {
+        "tp": 18,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:passport_number": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 18,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:short_address": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 32,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:syria_phone": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 28,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:spoken_otp": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 31,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:spoken_phone": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 148,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:access_token": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 141,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:spoken_iqama": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 101,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:boundary_number": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 10,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:syria_national_id": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 11,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:password": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 8,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:card_pin": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 8,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:bahrain_cpr": {
+        "tp": 9,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "documents": 96,
+      "errors": {},
+      "complete_positive": 14,
+      "negative_documents": 30,
+      "negative_masked": 4,
+      "review_suggestions": 0,
+      "first_ms": 2088.4499000094365,
+      "warm_median_ms": 65.92629999795463,
+      "warm_p95_ms": 145.57199999399018,
+      "cpu_seconds": 16.375,
+      "sampled_process_bytes": 1270009856,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.25948266290889604,
+        -0.057066249742920586
+      ]
+    },
+    "v1": {
+      "character": {
+        "tp": 2134,
+        "fp": 1183,
+        "fn": 660,
+        "precision": 0.6433524268917696,
+        "recall": 0.7637795275590551,
+        "f1": 0.6984126984126984,
+        "f2": 0.7362174843027669
+      },
+      "exact": {
+        "tp": 142,
+        "fp": 193,
+        "fn": 46,
+        "precision": 0.42388059701492536,
+        "recall": 0.7553191489361702,
+        "f1": 0.5430210325047801,
+        "f2": 0.6531738730450782
+      },
+      "quick_character": {
+        "tp": 2134,
+        "fp": 1183,
+        "fn": 660,
+        "precision": 0.6433524268917696,
+        "recall": 0.7637795275590551,
+        "f1": 0.6984126984126984,
+        "f2": 0.7362174843027669
+      },
+      "coverage:iqama": {
+        "tp": 30,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:medicine_name": {
+        "tp": 8,
+        "fp": 0,
+        "fn": 20,
+        "precision": 1.0,
+        "recall": 0.2857142857142857,
+        "f1": 0.4444444444444444,
+        "f2": 0.3333333333333333
+      },
+      "coverage:national_id": {
+        "tp": 160,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:postal_code": {
+        "tp": 40,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:medical_record_number": {
+        "tp": 16,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:building_number": {
+        "tp": 16,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:private_address": {
+        "tp": 10,
+        "fp": 0,
+        "fn": 44,
+        "precision": 1.0,
+        "recall": 0.18518518518518517,
+        "f1": 0.3125,
+        "f2": 0.22123893805309736
+      },
+      "coverage:private_phone": {
+        "tp": 184,
+        "fp": 0,
+        "fn": 56,
+        "precision": 1.0,
+        "recall": 0.7666666666666667,
+        "f1": 0.8679245283018868,
+        "f2": 0.8041958041958042
+      },
+      "coverage:vehicle_plate": {
+        "tp": 14,
+        "fp": 0,
+        "fn": 25,
+        "precision": 1.0,
+        "recall": 0.358974358974359,
+        "f1": 0.5283018867924528,
+        "f2": 0.4117647058823529
+      },
+      "coverage:contract_number": {
+        "tp": 156,
+        "fp": 0,
+        "fn": 12,
+        "precision": 1.0,
+        "recall": 0.9285714285714286,
+        "f1": 0.9629629629629629,
+        "f2": 0.9420289855072463
+      },
+      "coverage:credit_card": {
+        "tp": 223,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:private_date": {
+        "tp": 160,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:api_key": {
+        "tp": 31,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.96875,
+        "f1": 0.9841269841269841,
+        "f2": 0.9748427672955975
+      },
+      "coverage:spoken_national_id": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 108,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:commercial_registration": {
+        "tp": 40,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:deed_number": {
+        "tp": 31,
+        "fp": 0,
+        "fn": 17,
+        "precision": 1.0,
+        "recall": 0.6458333333333334,
+        "f1": 0.7848101265822784,
+        "f2": 0.695067264573991
+      },
+      "coverage:employee_id": {
+        "tp": 68,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.9714285714285714,
+        "f1": 0.9855072463768116,
+        "f2": 0.9770114942528736
+      },
+      "coverage:national_address": {
+        "tp": 225,
+        "fp": 0,
+        "fn": 76,
+        "precision": 1.0,
+        "recall": 0.7475083056478405,
+        "f1": 0.8555133079847909,
+        "f2": 0.7872638208537439
+      },
+      "coverage:qatar_qid": {
+        "tp": 11,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:private_email": {
+        "tp": 256,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:gulf_iban": {
+        "tp": 45,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:otp_code": {
+        "tp": 11,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:oman_civil_id": {
+        "tp": 8,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:insurance_policy": {
+        "tp": 55,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:account_number": {
+        "tp": 72,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:emirates_id": {
+        "tp": 18,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:passport_number": {
+        "tp": 18,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:short_address": {
+        "tp": 31,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.96875,
+        "f1": 0.9841269841269841,
+        "f2": 0.9748427672955975
+      },
+      "coverage:syria_phone": {
+        "tp": 14,
+        "fp": 0,
+        "fn": 14,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666,
+        "f2": 0.5555555555555556
+      },
+      "coverage:spoken_otp": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 31,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:spoken_phone": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 147,
+        "precision": 1.0,
+        "recall": 0.006756756756756757,
+        "f1": 0.013422818791946308,
+        "f2": 0.008431703204047217
+      },
+      "coverage:access_token": {
+        "tp": 141,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:spoken_iqama": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 101,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:boundary_number": {
+        "tp": 10,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:syria_national_id": {
+        "tp": 11,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:password": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 4,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666,
+        "f2": 0.5555555555555556
+      },
+      "coverage:card_pin": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.875,
+        "f1": 0.9333333333333333,
+        "f2": 0.8974358974358975
+      },
+      "coverage:bahrain_cpr": {
+        "tp": 9,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "documents": 96,
+      "errors": {},
+      "complete_positive": 38,
+      "negative_documents": 30,
+      "negative_masked": 14,
+      "review_suggestions": 0,
+      "first_ms": 6537.576100003207,
+      "warm_median_ms": 453.74480000464246,
+      "warm_p95_ms": 2227.0418999978574,
+      "cpu_seconds": 141.640625,
+      "sampled_process_bytes": 1270108160
+    },
+    "v1-roles": {
+      "character": {
+        "tp": 2134,
+        "fp": 1183,
+        "fn": 660,
+        "precision": 0.6433524268917696,
+        "recall": 0.7637795275590551,
+        "f1": 0.6984126984126984,
+        "f2": 0.7362174843027669
+      },
+      "exact": {
+        "tp": 142,
+        "fp": 193,
+        "fn": 46,
+        "precision": 0.42388059701492536,
+        "recall": 0.7553191489361702,
+        "f1": 0.5430210325047801,
+        "f2": 0.6531738730450782
+      },
+      "quick_character": {
+        "tp": 2134,
+        "fp": 1183,
+        "fn": 660,
+        "precision": 0.6433524268917696,
+        "recall": 0.7637795275590551,
+        "f1": 0.6984126984126984,
+        "f2": 0.7362174843027669
+      },
+      "coverage:iqama": {
+        "tp": 30,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:medicine_name": {
+        "tp": 8,
+        "fp": 0,
+        "fn": 20,
+        "precision": 1.0,
+        "recall": 0.2857142857142857,
+        "f1": 0.4444444444444444,
+        "f2": 0.3333333333333333
+      },
+      "coverage:national_id": {
+        "tp": 160,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:postal_code": {
+        "tp": 40,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:medical_record_number": {
+        "tp": 16,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:building_number": {
+        "tp": 16,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:private_address": {
+        "tp": 10,
+        "fp": 0,
+        "fn": 44,
+        "precision": 1.0,
+        "recall": 0.18518518518518517,
+        "f1": 0.3125,
+        "f2": 0.22123893805309736
+      },
+      "coverage:private_phone": {
+        "tp": 184,
+        "fp": 0,
+        "fn": 56,
+        "precision": 1.0,
+        "recall": 0.7666666666666667,
+        "f1": 0.8679245283018868,
+        "f2": 0.8041958041958042
+      },
+      "coverage:vehicle_plate": {
+        "tp": 14,
+        "fp": 0,
+        "fn": 25,
+        "precision": 1.0,
+        "recall": 0.358974358974359,
+        "f1": 0.5283018867924528,
+        "f2": 0.4117647058823529
+      },
+      "coverage:contract_number": {
+        "tp": 156,
+        "fp": 0,
+        "fn": 12,
+        "precision": 1.0,
+        "recall": 0.9285714285714286,
+        "f1": 0.9629629629629629,
+        "f2": 0.9420289855072463
+      },
+      "coverage:credit_card": {
+        "tp": 223,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:private_date": {
+        "tp": 160,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:api_key": {
+        "tp": 31,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.96875,
+        "f1": 0.9841269841269841,
+        "f2": 0.9748427672955975
+      },
+      "coverage:spoken_national_id": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 108,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:commercial_registration": {
+        "tp": 40,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:deed_number": {
+        "tp": 31,
+        "fp": 0,
+        "fn": 17,
+        "precision": 1.0,
+        "recall": 0.6458333333333334,
+        "f1": 0.7848101265822784,
+        "f2": 0.695067264573991
+      },
+      "coverage:employee_id": {
+        "tp": 68,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.9714285714285714,
+        "f1": 0.9855072463768116,
+        "f2": 0.9770114942528736
+      },
+      "coverage:national_address": {
+        "tp": 225,
+        "fp": 0,
+        "fn": 76,
+        "precision": 1.0,
+        "recall": 0.7475083056478405,
+        "f1": 0.8555133079847909,
+        "f2": 0.7872638208537439
+      },
+      "coverage:qatar_qid": {
+        "tp": 11,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:private_email": {
+        "tp": 256,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:gulf_iban": {
+        "tp": 45,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:otp_code": {
+        "tp": 11,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:oman_civil_id": {
+        "tp": 8,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:insurance_policy": {
+        "tp": 55,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:account_number": {
+        "tp": 72,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:emirates_id": {
+        "tp": 18,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:passport_number": {
+        "tp": 18,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:short_address": {
+        "tp": 31,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.96875,
+        "f1": 0.9841269841269841,
+        "f2": 0.9748427672955975
+      },
+      "coverage:syria_phone": {
+        "tp": 14,
+        "fp": 0,
+        "fn": 14,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666,
+        "f2": 0.5555555555555556
+      },
+      "coverage:spoken_otp": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 31,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:spoken_phone": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 147,
+        "precision": 1.0,
+        "recall": 0.006756756756756757,
+        "f1": 0.013422818791946308,
+        "f2": 0.008431703204047217
+      },
+      "coverage:access_token": {
+        "tp": 141,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:spoken_iqama": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 101,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:boundary_number": {
+        "tp": 10,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:syria_national_id": {
+        "tp": 11,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:password": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 4,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666,
+        "f2": 0.5555555555555556
+      },
+      "coverage:card_pin": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.875,
+        "f1": 0.9333333333333333,
+        "f2": 0.8974358974358975
+      },
+      "coverage:bahrain_cpr": {
+        "tp": 9,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "documents": 96,
+      "errors": {},
+      "complete_positive": 38,
+      "negative_documents": 30,
+      "negative_masked": 14,
+      "review_suggestions": 0,
+      "first_ms": 146.89580000413116,
+      "warm_median_ms": 427.17399999673944,
+      "warm_p95_ms": 2443.862899992382,
+      "cpu_seconds": 136.890625,
+      "sampled_process_bytes": 1270132736,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        0.0,
+        0.0
+      ]
+    }
+  }
+}

@@ -1,0 +1,907 @@
+{
+  "schema": 1,
+  "cohort": "meddocan",
+  "sampling_seed": "veil-phase7-semantic-20261211",
+  "threads": 2,
+  "revision": "bc857c59acd8595c18e8f52207938b63ec5e562d",
+  "sources": {
+    "semantic_bench.py": "70a065f25990711c4e337cdf9d503d957cb47cf41a6045f8cbb757ce5f19ec06",
+    "semantic_cohorts.py": "e07df18b23ff4662b1e268add2410bfd51292c719808b719a60562ce9ea29465",
+    "semantic_models.py": "c67f12fc7c9d2d9db525bae5d257c154b24deb4f9737061648e193145067b738",
+    "semantic_head.py": "8be2320fed4dde2fa7955edf0a50706343b37f191c2297abf59d7f29fc994245"
+  },
+  "environment": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.23.3",
+    "numpy": "2.4.6",
+    "presidio-analyzer": "2.2.364",
+    "openpyxl": "3.1.5",
+    "pandas": "3.1.1"
+  },
+  "profiles": [
+    "core",
+    "v1",
+    "v1-roles"
+  ],
+  "new_models": {},
+  "model_assets": {},
+  "metric_policy": "character union and exact spans, separate cohort policies; new model suggestions are review only",
+  "status": "complete",
+  "dataset_sha256": "d0e4708b58689bc1440ede6f89e017e58d667827d927827622d73810cd68eac3",
+  "scheduled_documents": 125,
+  "model_verify_and_load_ms": {},
+  "veil_models": [
+    {
+      "id": "ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+      "name": "Wismut/nym-pii-multilingual-small",
+      "version": "4348999cd3c2e20c49615e9af7c6bbb45b64cd85",
+      "files": {
+        "README.md": {
+          "sha256": "74c55f42afcad1e5c1ea9b059f37d9d48e5641e04628642a12444721c57f3d9e",
+          "size": 6717
+        },
+        "config.json": {
+          "sha256": "3f07065571e22bb73eba28ddb1fae4509c0cf703762e3bfa7a6ab2111cf7cb88",
+          "size": 5688
+        },
+        "int8/model_int8.onnx": {
+          "sha256": "139006aea2cbd8e709d322f056232570de54661f624143be4893aaa387190286",
+          "size": 138730982
+        },
+        "tokenizer.json": {
+          "sha256": "c299144e68dfec1dc536204a7ae3712710c5c6cade9269a83f5042250d47d8de",
+          "size": 12389891
+        }
+      }
+    },
+    {
+      "id": "ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+      "name": "Horizon-Labs/pii-redactor-small",
+      "version": "a20835db9e671267b21a2951f5bf2c76e4901708",
+      "files": {
+        "LICENSE": {
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "size": 11358
+        },
+        "README.md": {
+          "sha256": "df8517b3145591dac44199cfaa70c5f1c1dd40e5d7e53a8e3ac683a597784bd1",
+          "size": 13642
+        },
+        "config.json": {
+          "sha256": "9dcc63e7feee779caf79932f9e400b22aab11dcbd4d173453071a139b2603a62",
+          "size": 4758
+        },
+        "onnx/model_quantized.onnx": {
+          "sha256": "0866ce86f352b1a1149049e87511aa68b1cb87958a3a4fa5ef5f63536d94ffa0",
+          "size": 268496006
+        },
+        "tokenizer.json": {
+          "sha256": "ac6fc8196d1db9ef82e68f6088e8d77d711b8c6f07589cec7d9d59c4adfc9a1e",
+          "size": 34363288
+        }
+      }
+    }
+  ],
+  "profile_configs": {
+    "core": {
+      "name": "core",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "exact-span",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ]
+    },
+    "v1": {
+      "name": "Veil Default",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+          "capability": "span_detection"
+        },
+        {
+          "component": "contextual-regions",
+          "capability": "candidate_generation"
+        },
+        {
+          "component": "contextual-linear",
+          "capability": "contextual_classification"
+        },
+        {
+          "component": "taxonomy-aware",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ],
+      "recipe": {
+        "id": "veil.default",
+        "version": 1
+      }
+    },
+    "v1-roles": {
+      "name": "v1-roles",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "affiliated-roles-v1",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+          "capability": "span_detection"
+        },
+        {
+          "component": "contextual-regions",
+          "capability": "candidate_generation"
+        },
+        {
+          "component": "contextual-linear",
+          "capability": "contextual_classification"
+        },
+        {
+          "component": "taxonomy-aware",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ]
+    }
+  },
+  "runs": {
+    "core": {
+      "character": {
+        "tp": 6558,
+        "fp": 205,
+        "fn": 26072,
+        "precision": 0.969688008280349,
+        "recall": 0.20098069261415874,
+        "f1": 0.3329525550224659,
+        "f2": 0.23884967548786085
+      },
+      "exact": {
+        "tp": 415,
+        "fp": 100,
+        "fn": 2422,
+        "precision": 0.8058252427184466,
+        "recall": 0.14628128304547056,
+        "f1": 0.24761336515513127,
+        "f2": 0.17491359689791788
+      },
+      "quick_character": {
+        "tp": 6558,
+        "fp": 205,
+        "fn": 26072,
+        "precision": 0.969688008280349,
+        "recall": 0.20098069261415874,
+        "f1": 0.3329525550224659,
+        "f2": 0.23884967548786085
+      },
+      "coverage:CALLE": {
+        "tp": 600,
+        "fp": 0,
+        "fn": 4454,
+        "precision": 1.0,
+        "recall": 0.1187178472497032,
+        "f1": 0.21223912274495932,
+        "f2": 0.14411990776325903
+      },
+      "coverage:CORREO_ELECTRONICO": {
+        "tp": 2721,
+        "fp": 0,
+        "fn": 31,
+        "precision": 1.0,
+        "recall": 0.9887354651162791,
+        "f1": 0.9943358304403435,
+        "f2": 0.9909680238910336
+      },
+      "coverage:EDAD_SUJETO_ASISTENCIA": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 1748,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:FECHAS": {
+        "tp": 2571,
+        "fp": 0,
+        "fn": 576,
+        "precision": 1.0,
+        "recall": 0.8169685414680649,
+        "f1": 0.8992654774396642,
+        "f2": 0.8480110825252325
+      },
+      "coverage:ID_ASEGURAMIENTO": {
+        "tp": 265,
+        "fp": 0,
+        "fn": 1157,
+        "precision": 1.0,
+        "recall": 0.18635724331926865,
+        "f1": 0.3141671606401897,
+        "f2": 0.22257685200739122
+      },
+      "coverage:ID_SUJETO_ASISTENCIA": {
+        "tp": 49,
+        "fp": 0,
+        "fn": 938,
+        "precision": 1.0,
+        "recall": 0.04964539007092199,
+        "f1": 0.0945945945945946,
+        "f2": 0.06129597197898424
+      },
+      "coverage:ID_TITULACION_PERSONAL_SANITARIO": {
+        "tp": 144,
+        "fp": 0,
+        "fn": 1089,
+        "precision": 1.0,
+        "recall": 0.11678832116788321,
+        "f1": 0.20915032679738563,
+        "f2": 0.14184397163120568
+      },
+      "coverage:NOMBRE_PERSONAL_SANITARIO": {
+        "tp": 16,
+        "fp": 0,
+        "fn": 5455,
+        "precision": 1.0,
+        "recall": 0.002924511058307439,
+        "f1": 0.00583196646619282,
+        "f2": 0.0036529680365296802
+      },
+      "coverage:NOMBRE_SUJETO_ASISTENCIA": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 2549,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:PAIS": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 1172,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:SEXO_SUJETO_ASISTENCIA": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 696,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:TERRITORIO": {
+        "tp": 25,
+        "fp": 0,
+        "fn": 3230,
+        "precision": 1.0,
+        "recall": 0.007680491551459293,
+        "f1": 0.01524390243902439,
+        "f2": 0.009582215408202376
+      },
+      "coverage:FAMILIARES_SUJETO_ASISTENCIA": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 321,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:INSTITUCION": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 832,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:HOSPITAL": {
+        "tp": 16,
+        "fp": 0,
+        "fn": 1522,
+        "precision": 1.0,
+        "recall": 0.010403120936280884,
+        "f1": 0.02059202059202059,
+        "f2": 0.01297016861219196
+      },
+      "coverage:NUMERO_FAX": {
+        "tp": 41,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:NUMERO_TELEFONO": {
+        "tp": 81,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:ID_CONTACTO_ASISTENCIAL": {
+        "tp": 29,
+        "fp": 0,
+        "fn": 116,
+        "precision": 1.0,
+        "recall": 0.2,
+        "f1": 0.3333333333333333,
+        "f2": 0.23809523809523808
+      },
+      "coverage:PROFESION": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 65,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:CENTRO_SALUD": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 95,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:OTROS_SUJETO_ASISTENCIA": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 26,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "documents": 125,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 0,
+      "first_ms": 1843.6130000045523,
+      "warm_median_ms": 108.4077499981504,
+      "warm_p95_ms": 179.15759999596048,
+      "cpu_seconds": 27.1875,
+      "sampled_process_bytes": 1303945216,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.5934461567936015,
+        -0.5661627272431361
+      ]
+    },
+    "v1": {
+      "character": {
+        "tp": 28394,
+        "fp": 1179,
+        "fn": 4236,
+        "precision": 0.960132553342576,
+        "recall": 0.8701808152007355,
+        "f1": 0.9129463209169976,
+        "f2": 0.8867970492151437
+      },
+      "exact": {
+        "tp": 2032,
+        "fp": 970,
+        "fn": 805,
+        "precision": 0.6768820786142572,
+        "recall": 0.7162495593937258,
+        "f1": 0.6960095906833362,
+        "f2": 0.7080139372822299
+      },
+      "quick_character": {
+        "tp": 28394,
+        "fp": 1179,
+        "fn": 4236,
+        "precision": 0.960132553342576,
+        "recall": 0.8701808152007355,
+        "f1": 0.9129463209169976,
+        "f2": 0.8867970492151437
+      },
+      "coverage:CALLE": {
+        "tp": 4497,
+        "fp": 0,
+        "fn": 557,
+        "precision": 1.0,
+        "recall": 0.8897902651365255,
+        "f1": 0.941681499319443,
+        "f2": 0.9098450208392345
+      },
+      "coverage:CORREO_ELECTRONICO": {
+        "tp": 2748,
+        "fp": 0,
+        "fn": 4,
+        "precision": 1.0,
+        "recall": 0.998546511627907,
+        "f1": 0.9992727272727273,
+        "f2": 0.9988368711834835
+      },
+      "coverage:EDAD_SUJETO_ASISTENCIA": {
+        "tp": 478,
+        "fp": 0,
+        "fn": 1270,
+        "precision": 1.0,
+        "recall": 0.2734553775743707,
+        "f1": 0.42946990116801437,
+        "f2": 0.31994645247657294
+      },
+      "coverage:FECHAS": {
+        "tp": 2984,
+        "fp": 0,
+        "fn": 163,
+        "precision": 1.0,
+        "recall": 0.9482046393390531,
+        "f1": 0.9734137987277769,
+        "f2": 0.9581299768815823
+      },
+      "coverage:ID_ASEGURAMIENTO": {
+        "tp": 1422,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:ID_SUJETO_ASISTENCIA": {
+        "tp": 913,
+        "fp": 0,
+        "fn": 74,
+        "precision": 1.0,
+        "recall": 0.9250253292806484,
+        "f1": 0.9610526315789474,
+        "f2": 0.9391071795926764
+      },
+      "coverage:ID_TITULACION_PERSONAL_SANITARIO": {
+        "tp": 1159,
+        "fp": 0,
+        "fn": 74,
+        "precision": 1.0,
+        "recall": 0.9399837793998378,
+        "f1": 0.9690635451505016,
+        "f2": 0.9514037103923823
+      },
+      "coverage:NOMBRE_PERSONAL_SANITARIO": {
+        "tp": 5393,
+        "fp": 0,
+        "fn": 78,
+        "precision": 1.0,
+        "recall": 0.9857430085907513,
+        "f1": 0.992820324005891,
+        "f2": 0.9885617919859222
+      },
+      "coverage:NOMBRE_SUJETO_ASISTENCIA": {
+        "tp": 2549,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:PAIS": {
+        "tp": 1140,
+        "fp": 0,
+        "fn": 32,
+        "precision": 1.0,
+        "recall": 0.9726962457337884,
+        "f1": 0.986159169550173,
+        "f2": 0.9780370624571036
+      },
+      "coverage:SEXO_SUJETO_ASISTENCIA": {
+        "tp": 176,
+        "fp": 0,
+        "fn": 520,
+        "precision": 1.0,
+        "recall": 0.25287356321839083,
+        "f1": 0.4036697247706422,
+        "f2": 0.2972972972972973
+      },
+      "coverage:TERRITORIO": {
+        "tp": 3235,
+        "fp": 0,
+        "fn": 20,
+        "precision": 1.0,
+        "recall": 0.9938556067588326,
+        "f1": 0.9969183359013868,
+        "f2": 0.9950784374038757
+      },
+      "coverage:FAMILIARES_SUJETO_ASISTENCIA": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 315,
+        "precision": 1.0,
+        "recall": 0.018691588785046728,
+        "f1": 0.03669724770642202,
+        "f2": 0.023255813953488372
+      },
+      "coverage:INSTITUCION": {
+        "tp": 557,
+        "fp": 0,
+        "fn": 275,
+        "precision": 1.0,
+        "recall": 0.6694711538461539,
+        "f1": 0.8020158387329014,
+        "f2": 0.7168597168597168
+      },
+      "coverage:HOSPITAL": {
+        "tp": 801,
+        "fp": 0,
+        "fn": 737,
+        "precision": 1.0,
+        "recall": 0.5208062418725617,
+        "f1": 0.6849080803762292,
+        "f2": 0.5760103552423415
+      },
+      "coverage:NUMERO_FAX": {
+        "tp": 41,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:NUMERO_TELEFONO": {
+        "tp": 81,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:ID_CONTACTO_ASISTENCIAL": {
+        "tp": 143,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.9862068965517241,
+        "f1": 0.9930555555555556,
+        "f2": 0.9889349930843707
+      },
+      "coverage:PROFESION": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 65,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:CENTRO_SALUD": {
+        "tp": 71,
+        "fp": 0,
+        "fn": 24,
+        "precision": 1.0,
+        "recall": 0.7473684210526316,
+        "f1": 0.8554216867469879,
+        "f2": 0.7871396895787139
+      },
+      "coverage:OTROS_SUJETO_ASISTENCIA": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 26,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "documents": 125,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 0,
+      "first_ms": 8738.230099988868,
+      "warm_median_ms": 2904.2095499971765,
+      "warm_p95_ms": 5943.046000000322,
+      "cpu_seconds": 812.796875,
+      "sampled_process_bytes": 1304707072
+    },
+    "v1-roles": {
+      "character": {
+        "tp": 28394,
+        "fp": 1179,
+        "fn": 4236,
+        "precision": 0.960132553342576,
+        "recall": 0.8701808152007355,
+        "f1": 0.9129463209169976,
+        "f2": 0.8867970492151437
+      },
+      "exact": {
+        "tp": 2032,
+        "fp": 970,
+        "fn": 805,
+        "precision": 0.6768820786142572,
+        "recall": 0.7162495593937258,
+        "f1": 0.6960095906833362,
+        "f2": 0.7080139372822299
+      },
+      "quick_character": {
+        "tp": 28394,
+        "fp": 1179,
+        "fn": 4236,
+        "precision": 0.960132553342576,
+        "recall": 0.8701808152007355,
+        "f1": 0.9129463209169976,
+        "f2": 0.8867970492151437
+      },
+      "coverage:CALLE": {
+        "tp": 4497,
+        "fp": 0,
+        "fn": 557,
+        "precision": 1.0,
+        "recall": 0.8897902651365255,
+        "f1": 0.941681499319443,
+        "f2": 0.9098450208392345
+      },
+      "coverage:CORREO_ELECTRONICO": {
+        "tp": 2748,
+        "fp": 0,
+        "fn": 4,
+        "precision": 1.0,
+        "recall": 0.998546511627907,
+        "f1": 0.9992727272727273,
+        "f2": 0.9988368711834835
+      },
+      "coverage:EDAD_SUJETO_ASISTENCIA": {
+        "tp": 478,
+        "fp": 0,
+        "fn": 1270,
+        "precision": 1.0,
+        "recall": 0.2734553775743707,
+        "f1": 0.42946990116801437,
+        "f2": 0.31994645247657294
+      },
+      "coverage:FECHAS": {
+        "tp": 2984,
+        "fp": 0,
+        "fn": 163,
+        "precision": 1.0,
+        "recall": 0.9482046393390531,
+        "f1": 0.9734137987277769,
+        "f2": 0.9581299768815823
+      },
+      "coverage:ID_ASEGURAMIENTO": {
+        "tp": 1422,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:ID_SUJETO_ASISTENCIA": {
+        "tp": 913,
+        "fp": 0,
+        "fn": 74,
+        "precision": 1.0,
+        "recall": 0.9250253292806484,
+        "f1": 0.9610526315789474,
+        "f2": 0.9391071795926764
+      },
+      "coverage:ID_TITULACION_PERSONAL_SANITARIO": {
+        "tp": 1159,
+        "fp": 0,
+        "fn": 74,
+        "precision": 1.0,
+        "recall": 0.9399837793998378,
+        "f1": 0.9690635451505016,
+        "f2": 0.9514037103923823
+      },
+      "coverage:NOMBRE_PERSONAL_SANITARIO": {
+        "tp": 5393,
+        "fp": 0,
+        "fn": 78,
+        "precision": 1.0,
+        "recall": 0.9857430085907513,
+        "f1": 0.992820324005891,
+        "f2": 0.9885617919859222
+      },
+      "coverage:NOMBRE_SUJETO_ASISTENCIA": {
+        "tp": 2549,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:PAIS": {
+        "tp": 1140,
+        "fp": 0,
+        "fn": 32,
+        "precision": 1.0,
+        "recall": 0.9726962457337884,
+        "f1": 0.986159169550173,
+        "f2": 0.9780370624571036
+      },
+      "coverage:SEXO_SUJETO_ASISTENCIA": {
+        "tp": 176,
+        "fp": 0,
+        "fn": 520,
+        "precision": 1.0,
+        "recall": 0.25287356321839083,
+        "f1": 0.4036697247706422,
+        "f2": 0.2972972972972973
+      },
+      "coverage:TERRITORIO": {
+        "tp": 3235,
+        "fp": 0,
+        "fn": 20,
+        "precision": 1.0,
+        "recall": 0.9938556067588326,
+        "f1": 0.9969183359013868,
+        "f2": 0.9950784374038757
+      },
+      "coverage:FAMILIARES_SUJETO_ASISTENCIA": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 315,
+        "precision": 1.0,
+        "recall": 0.018691588785046728,
+        "f1": 0.03669724770642202,
+        "f2": 0.023255813953488372
+      },
+      "coverage:INSTITUCION": {
+        "tp": 557,
+        "fp": 0,
+        "fn": 275,
+        "precision": 1.0,
+        "recall": 0.6694711538461539,
+        "f1": 0.8020158387329014,
+        "f2": 0.7168597168597168
+      },
+      "coverage:HOSPITAL": {
+        "tp": 801,
+        "fp": 0,
+        "fn": 737,
+        "precision": 1.0,
+        "recall": 0.5208062418725617,
+        "f1": 0.6849080803762292,
+        "f2": 0.5760103552423415
+      },
+      "coverage:NUMERO_FAX": {
+        "tp": 41,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:NUMERO_TELEFONO": {
+        "tp": 81,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:ID_CONTACTO_ASISTENCIAL": {
+        "tp": 143,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.9862068965517241,
+        "f1": 0.9930555555555556,
+        "f2": 0.9889349930843707
+      },
+      "coverage:PROFESION": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 65,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:CENTRO_SALUD": {
+        "tp": 71,
+        "fp": 0,
+        "fn": 24,
+        "precision": 1.0,
+        "recall": 0.7473684210526316,
+        "f1": 0.8554216867469879,
+        "f2": 0.7871396895787139
+      },
+      "coverage:OTROS_SUJETO_ASISTENCIA": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 26,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "documents": 125,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 0,
+      "first_ms": 3777.680600003805,
+      "warm_median_ms": 2866.8051999993622,
+      "warm_p95_ms": 5542.63749999518,
+      "cpu_seconds": 828.671875,
+      "sampled_process_bytes": 1304739840,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        0.0,
+        0.0
+      ]
+    }
+  }
+}

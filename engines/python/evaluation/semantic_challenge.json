@@ -1,0 +1,18 @@
+[
+  {"id":"en1","language":"en","text":"The committee asked whether a visiting instructor could teach underwater robotics. In the department's entire history, [[QUASI:the same lecturer has taught every underwater robotics course]]. Her colleagues cover the other courses."},
+  {"id":"en2","language":"en","text":"The committee asked whether a visiting instructor could teach underwater robotics. In the proposed fictional timetable, the same lecturer would teach every underwater robotics course. No member has been chosen."},
+  {"id":"en3","language":"en","text":"Our interviewee runs the observatory. After the flood, [[QUASI:she spent eleven months repairing tidal clocks on a remote island]]. Her father, [[PERSON:Amir Holt]], narrated the recovery documentary."},
+  {"id":"en4","language":"en","text":"Our interviewee runs the observatory. After the flood, the equipment spent eleven months in repair. The sample poster credits a fictional character called [[PERSON:Amir Holt]]."},
+  {"id":"fr1","language":"fr","text":"Le conseil a examiné plusieurs candidatures. [[QUASI:Aucun autre membre du laboratoire ne détient son habilitation de plongeuse scientifique]]. Un rapport la décrit ensuite sans la nommer."},
+  {"id":"fr2","language":"fr","text":"Le conseil a examiné plusieurs candidatures. Aucun autre membre du laboratoire ne devrait demander une habilitation hypothétique cette année. Le poste restera vacant."},
+  {"id":"fr3","language":"fr","text":"Après la fermeture du centre, [[QUASI:elle a dirigé pendant treize ans le festival itinérant de théâtre d'ombres]]. On a envoyé le compte rendu à [[EMAIL_ADDRESS:collecte@example.org]]."},
+  {"id":"fr4","language":"fr","text":"Après la fermeture du centre, le festival itinérant de théâtre d'ombres a duré treize jours. On a envoyé le programme à [[EMAIL_ADDRESS:collecte@example.org]]."},
+  {"id":"es1","language":"es","text":"El equipo creía que todos compartían la tarea. En realidad, [[QUASI:ninguna otra persona del centro tenía su certificación en navegación bajo el hielo]]."},
+  {"id":"es2","language":"es","text":"El equipo creía que todos compartían la tarea. En un ejercicio ficticio, ninguna otra persona del centro tendría esa certificación. El ejercicio no refleja al equipo real."},
+  {"id":"es3","language":"es","text":"[[PERSON:Lucía Robles]] y [[PERSON:Julia Robles]] presentaron informes distintos. Más tarde, el acta afirmó que [[QUASI:la primera vivió siete años en una estación meteorológica flotante]]."},
+  {"id":"es4","language":"es","text":"El número de catálogo 473921 identifica una válvula. En el formulario laboral de la persona, el número de empleado es [[EMPLOYEE_ID:473921]]."},
+  {"id":"ar1","language":"ar","text":"استعرض القسم أعمال الفريق. وفي الواقع [[QUASI:لم يدرّس أحد غيرها هندسة الصوت تحت الماء في الكلية]]. احتفظ المجلس بمحضر الاجتماع."},
+  {"id":"ar2","language":"ar","text":"استعرض القسم أعمال الفريق. في تمرين افتراضي لم يدرّس أحد هندسة الصوت تحت الماء. لا تشير المحاكاة إلى شخص حقيقي."},
+  {"id":"ar3","language":"ar","text":"كتب التقرير أن [[PERSON:مريم حداد]] غادرت المدينة. وفي الفقرة التالية ورد أنها [[QUASI:أدارت مكتبة متنقلة بالطاقة الشمسية لسبع سنوات]]."},
+  {"id":"ar4","language":"ar","text":"كتب التقرير عن مكتبة متنقلة بالطاقة الشمسية عملت لسبع سنوات. المرجع الفني 473921 يخص البطارية، وقد أرسل المحرر نسخة إلى [[EMAIL_ADDRESS:archive@example.org]]."}
+]

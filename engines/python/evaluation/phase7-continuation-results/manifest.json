@@ -1,0 +1,436 @@
+{
+  "schema": 1,
+  "branch": "research/phase7-semantic-intelligence",
+  "base_revision": "bc857c59acd8595c18e8f52207938b63ec5e562d",
+  "status_ledger": {
+    "challenge": {
+      "status": "complete",
+      "documents": {
+        "core": 16,
+        "v1": 16,
+        "v1-roles": 16,
+        "head": 16,
+        "core+head": 16,
+        "v1+head": 16,
+        "v1-roles+head": 16,
+        "v1+mention-memory": 16,
+        "v1+residual-head": 16
+      },
+      "source_result_sha256": "3055250cf9679a1118168038cc02be613f837ae48923d74b9628da9622c1e479",
+      "file": "challenge.json"
+    },
+    "challenge-opf": {
+      "status": "complete",
+      "documents": {
+        "core": 16,
+        "v1": 16,
+        "horizon": 16,
+        "nym": 16,
+        "opf": 16,
+        "yalen": 16,
+        "head": 16,
+        "core+opf": 16,
+        "v1+opf": 16,
+        "horizon+opf": 16,
+        "nym+opf": 16,
+        "core+yalen": 16,
+        "v1+yalen": 16,
+        "horizon+yalen": 16,
+        "nym+yalen": 16,
+        "core+head": 16,
+        "v1+head": 16,
+        "core+opf+yalen+head": 16,
+        "v1+opf+yalen+head": 16,
+        "v1+residual-opf": 16
+      },
+      "source_result_sha256": "cb17def39d02a499f3f30ff943817eee9a9f46bba4939410497ce2ae4be855be",
+      "file": "challenge-opf.json"
+    },
+    "challenge-yalen": {
+      "status": "complete",
+      "documents": {
+        "core": 16,
+        "v1": 16,
+        "yalen": 16,
+        "core+yalen": 16,
+        "v1+yalen": 16,
+        "v1+residual-yalen": 16
+      },
+      "source_result_sha256": "142060015a25b33e4e7925c701f8b4808f2fbe3f2e287bec82223b3895add440",
+      "file": "challenge-yalen.json"
+    },
+    "mapa-en": {
+      "status": "complete",
+      "documents": {
+        "core": 2,
+        "v1": 2,
+        "yalen": 2,
+        "core+yalen": 2,
+        "v1+yalen": 2
+      },
+      "source_result_sha256": "e73fb7df3ee6129fb33eabf3e5ba1cb441eb6b0b00de273a27b41ad1ab19caa2",
+      "file": "mapa-en.json"
+    },
+    "mapa-fr": {
+      "status": "complete",
+      "documents": {
+        "core": 2,
+        "v1": 2,
+        "yalen": 2,
+        "core+yalen": 2,
+        "v1+yalen": 2
+      },
+      "source_result_sha256": "890d5b750aa3abea19216dcc2d5b480a04d06f7f1bbb0a10036428841146af20",
+      "file": "mapa-fr.json"
+    },
+    "mapa-es": {
+      "status": "complete",
+      "documents": {
+        "core": 2,
+        "v1": 2,
+        "yalen": 2,
+        "core+yalen": 2,
+        "v1+yalen": 2
+      },
+      "source_result_sha256": "b735e8940d6ea62e043f6664df5f702bff9dfc57e8929e8c447b383d6bb406a5",
+      "file": "mapa-es.json"
+    },
+    "meddocan-baseline": {
+      "status": "complete",
+      "documents": {
+        "core": 125,
+        "v1": 125,
+        "v1-roles": 125
+      },
+      "source_result_sha256": "f17a9a3fccedce510975663bb0b4b942b03402eb57d99595ca46e557c435f6b4",
+      "file": "meddocan-baseline.json"
+    },
+    "meddocan-opf": {
+      "status": "complete",
+      "documents": {
+        "v1": 24,
+        "opf": 24,
+        "v1+opf": 24,
+        "v1+residual-opf": 24
+      },
+      "source_result_sha256": "5a1d50c1a45cb972b8fe76f444e40219690adbfd8d99b04e5e4d7a7fe307291b",
+      "file": "meddocan-opf.json"
+    },
+    "rat-attack": {
+      "status": "complete",
+      "documents": {},
+      "source_result_sha256": "6a9c922f707775933fbf972def37d354b0bfdb68a5ebc802a98e513819eb91ba",
+      "file": "rat-attack.json"
+    },
+    "rat-en1": {
+      "status": "complete",
+      "documents": {
+        "core": 32,
+        "v1": 32,
+        "head": 32,
+        "yalen": 32,
+        "core+head": 32,
+        "v1+head": 32,
+        "core+yalen": 32,
+        "v1+yalen": 32,
+        "core+head+yalen": 32,
+        "v1+head+yalen": 32
+      },
+      "source_result_sha256": "8acff4b71a5c2c5944b2d4735ee9f488a6a7dc32603e463d5a7c0063582dfa54",
+      "file": "rat-en1.json"
+    },
+    "rat-en2": {
+      "status": "complete",
+      "documents": {
+        "core": 32,
+        "v1": 32,
+        "head": 32,
+        "yalen": 32,
+        "core+head": 32,
+        "v1+head": 32,
+        "core+yalen": 32,
+        "v1+yalen": 32,
+        "core+head+yalen": 32,
+        "v1+head+yalen": 32
+      },
+      "source_result_sha256": "6c61898411fa0dd3623067cdfc35193010f05fba5450ce99e39fe02eb9adc124",
+      "file": "rat-en2.json"
+    },
+    "rat-en3": {
+      "status": "complete",
+      "documents": {
+        "core": 32,
+        "v1": 32,
+        "head": 32,
+        "yalen": 32,
+        "core+head": 32,
+        "v1+head": 32,
+        "core+yalen": 32,
+        "v1+yalen": 32,
+        "core+head+yalen": 32,
+        "v1+head+yalen": 32
+      },
+      "source_result_sha256": "86749e2fb55cbe2a2f16a630ffbed72e9ae9b52c02361a4b501c3d9fe3f8e0ab",
+      "file": "rat-en3.json"
+    },
+    "redactionbench-baseline": {
+      "status": "complete",
+      "documents": {
+        "core": 48,
+        "v1": 48,
+        "v1-roles": 48
+      },
+      "source_result_sha256": "96e05059ed59ce86dc570e29405e2994865cfbc339ab2c9acb42760cf4c6524d",
+      "file": "redactionbench-baseline.json"
+    },
+    "redactionbench-short": {
+      "status": "complete",
+      "documents": {
+        "core": 32,
+        "v1": 32,
+        "head": 32,
+        "yalen": 32,
+        "core+head": 32,
+        "v1+head": 32,
+        "core+yalen": 32,
+        "v1+yalen": 32,
+        "core+head+yalen": 32,
+        "v1+head+yalen": 32
+      },
+      "source_result_sha256": "6be50f74bb7c00c87c0c78d921d36e36186b0f9b5a15d926cc4e22b6b191ca61",
+      "file": "redactionbench-short.json"
+    },
+    "sitr-baseline": {
+      "status": "complete",
+      "documents": {
+        "core": 96,
+        "v1": 96,
+        "v1-roles": 96
+      },
+      "source_result_sha256": "5904421d929d0dd5f5a1734e485e31f5be3286f5fb0070ba7dfe342859d5d423",
+      "file": "sitr-baseline.json"
+    },
+    "sitr-opf": {
+      "status": "complete",
+      "documents": {
+        "core": 32,
+        "v1": 32,
+        "horizon": 32,
+        "nym": 32,
+        "opf": 32,
+        "yalen": 32,
+        "head": 32,
+        "core+opf": 32,
+        "v1+opf": 32,
+        "horizon+opf": 32,
+        "nym+opf": 32,
+        "core+yalen": 32,
+        "v1+yalen": 32,
+        "horizon+yalen": 32,
+        "nym+yalen": 32,
+        "core+head": 32,
+        "v1+head": 32,
+        "core+opf+yalen+head": 32,
+        "v1+opf+yalen+head": 32,
+        "v1+residual-opf": 32
+      },
+      "source_result_sha256": "c3e4f1a388e301de69b794eec5dbc41bd8189e5b41d6fb620fef4a00b97d7705",
+      "file": "sitr-opf.json"
+    },
+    "sitr-yalen": {
+      "status": "complete",
+      "documents": {
+        "core": 96,
+        "v1": 96,
+        "horizon": 96,
+        "nym": 96,
+        "yalen": 96,
+        "core+yalen": 96,
+        "v1+yalen": 96,
+        "horizon+yalen": 96,
+        "nym+yalen": 96,
+        "v1+residual-yalen": 96
+      },
+      "source_result_sha256": "3516daa9afcc96e4b65089ebea7154431dc0b95577172d87643043a139c17b5e",
+      "file": "sitr-yalen.json"
+    },
+    "spia-final-holdout": {
+      "status": "complete",
+      "documents": {
+        "core": 24,
+        "v1": 24,
+        "v1-roles": 24,
+        "head": 24,
+        "core+head": 24,
+        "v1+head": 24,
+        "v1-roles+head": 24,
+        "v1+mention-memory": 24,
+        "v1+residual-head": 24
+      },
+      "source_result_sha256": "22831651be015510c5ebe12af0b9e70d626f6af197452069240a3f1da9f80486",
+      "file": "spia-final-holdout.json"
+    },
+    "spia-final-training": {
+      "status": "complete",
+      "documents": {},
+      "source_result_sha256": "d3102c1c37cc79df57111b7c6b193e189420377d8fb5600555e8f0662abd279f",
+      "file": "spia-final-training.json"
+    },
+    "spia-test-yalen": {
+      "status": "complete",
+      "documents": {
+        "core": 24,
+        "v1": 24,
+        "horizon": 24,
+        "nym": 24,
+        "yalen": 24,
+        "core+yalen": 24,
+        "v1+yalen": 24,
+        "horizon+yalen": 24,
+        "nym+yalen": 24,
+        "v1+residual-yalen": 24
+      },
+      "source_result_sha256": "ee28b288b8e07f3aae251fc05875665496c2fab38dc4abb4c23bf142509feb27",
+      "file": "spia-test-yalen.json"
+    },
+    "structure": {
+      "status": "complete",
+      "documents": {
+        "v1": 32,
+        "v1+flat-columns": 32,
+        "v1+true-cells": 32
+      },
+      "source_result_sha256": "12cc0aea05fcc7cab3d9b0ebebeb9c27cad2034471fb76ba868002a4dcc9ad2a",
+      "file": "structure.json"
+    },
+    "subjects": {
+      "status": "complete",
+      "documents": {},
+      "source_result_sha256": "84b490034a2cb405716648b69aff06754a858901d33f6cc7111cd97c74844273",
+      "file": "subjects.json"
+    },
+    "tab-holdout": {
+      "status": "complete",
+      "documents": {
+        "core": 127,
+        "v1": 127,
+        "v1-roles": 127,
+        "head": 127,
+        "core+head": 127,
+        "v1+head": 127,
+        "v1-roles+head": 127,
+        "v1+mention-memory": 127,
+        "v1+residual-head": 127
+      },
+      "source_result_sha256": "ca99593f795e1dc95338abc6ae7fed1cef492c33e2cd3962f6d32be0664e1b76",
+      "file": "tab-holdout.json"
+    },
+    "tab-role-isolation": {
+      "status": "complete",
+      "documents": {
+        "v1": 24,
+        "v1-roles": 24
+      },
+      "source_result_sha256": "c669857c5b40bcc037e68b5913e374f93a98cf76908a50d046a046ec02e9f10e",
+      "file": "tab-role-isolation.json"
+    },
+    "tab-test-opf": {
+      "status": "complete",
+      "documents": {
+        "core": 16,
+        "v1": 16,
+        "horizon": 16,
+        "nym": 16,
+        "opf": 16,
+        "yalen": 16,
+        "head": 16,
+        "core+opf": 16,
+        "v1+opf": 16,
+        "horizon+opf": 16,
+        "nym+opf": 16,
+        "core+yalen": 16,
+        "v1+yalen": 16,
+        "horizon+yalen": 16,
+        "nym+yalen": 16,
+        "core+head": 16,
+        "v1+head": 16,
+        "core+opf+yalen+head": 16,
+        "v1+opf+yalen+head": 16,
+        "v1+residual-opf": 16
+      },
+      "source_result_sha256": "022686a8b68dfa827e11515025c397979d293d13d2ed91b97005c1d168021c3b",
+      "file": "tab-test-opf.json"
+    },
+    "tab-training": {
+      "status": "complete",
+      "documents": {},
+      "source_result_sha256": "5a1aa8a0852c70c3340b91df9bae5e2c7fb739ce7c926f1d778eb5a21c6b3414",
+      "file": "tab-training.json"
+    },
+    "runtime-v1": {
+      "status": "complete",
+      "documents": {
+        "v1": 16
+      },
+      "source_result_sha256": "b637881d04a7ef337b6e6a2e616e579756249441ea5694a73899fb64c8997e7c",
+      "file": "runtime-v1.json"
+    },
+    "runtime-head": {
+      "status": "complete",
+      "documents": {
+        "head": 16
+      },
+      "source_result_sha256": "6ae5c6719296c64ce4bc13eba6ac16faca621798233096d00fbaa76c8e5a406c",
+      "file": "runtime-head.json"
+    },
+    "runtime-yalen": {
+      "status": "complete",
+      "documents": {
+        "yalen": 16
+      },
+      "source_result_sha256": "31055255a47096d61be380a27c8fef2143931555618bb224cfd6a1c307ee672d",
+      "file": "runtime-yalen.json"
+    },
+    "runtime-opf": {
+      "status": "complete",
+      "documents": {
+        "opf": 16
+      },
+      "source_result_sha256": "88b5a18bcf81e4ebfdf4bfa0efb960f7cf4937621bee6aa862c7f6234d513611",
+      "file": "runtime-opf.json"
+    },
+    "validation": {
+      "status": "complete",
+      "documents": {},
+      "source_result_sha256": "0edf00af64517548dcb370cc07f4507dd660d60721a1fdef6de036ad5cfb2b28",
+      "file": "validation.json"
+    }
+  },
+  "published_code_hashes": {
+    "engines/python/evaluation/semantic_assets.ps1": "cd0dceff06d1f289d3e5e6b578a53371f92f2f9a5175ff7884be57b8b176d020",
+    "engines/python/evaluation/semantic_attack.py": "5147e46807c1c31ef2edfac29c7d387cffff4e68a0b11a68814fd99acbfd16c2",
+    "engines/python/evaluation/semantic_bench.py": "81b552b47f444bf315e1043a86f6953db9f50e6dd4edcbceff48ebc6179a4578",
+    "engines/python/evaluation/semantic_challenge.json": "48a0d37d2c7db703b463b3860669f2030bf0c00122c6a6a1559cba4bcc68167c",
+    "engines/python/evaluation/semantic_cohorts.py": "7f70789be79898f16c21740015dbe5d0d2069582092823dbab64b643a3b7233d",
+    "engines/python/evaluation/semantic_head.py": "8be2320fed4dde2fa7955edf0a50706343b37f191c2297abf59d7f29fc994245",
+    "engines/python/evaluation/semantic_models.py": "f2bae6fe97c3356341c1fa7768f4bf1eadf03015c2536d626067daaadf10da2b",
+    "engines/python/evaluation/semantic_structure.py": "875d610f92b8e443e909f16b073738be971c0a20299f935889a79e1a834f605f",
+    "engines/python/evaluation/semantic_subjects.py": "48051775d2ec82733ac34acdbdcac5081b88a18dbe4f2968936b86ec65df1f0a",
+    "engines/python/evaluation/semantic_train.py": "6e382e1d51fa42d82eeb44c39f119f1528022388bc10a245e2b97afd552dd60d",
+    "engines/python/veil_engine/document_parser.py": "50979d92c09c9edf5c9267a01f5e8dc50a6ef8d5aeff773a280016c2589f0b2d",
+    "engines/python/veil_engine/pipeline.py": "c858ec0b276dfc82c4b9fccbf1147dbbb0b613f60afd87f47c287c589aa316a5",
+    "engines/python/tests/test_phase7.py": "d694b28735b5d82e899d79e1ea28ac72e1df01ac1894f5f37b55c64768d3c96a",
+    "engines/python/tests/test_semantic_continuation.py": "a59cd56232feee0894937a742fee9363e2934b8146bef2e508d9ea31c023d81f",
+    "docs/phase7-semantic-intelligence-continuation.md": "4dd84abbc078ea25ebbf4b55630e0392eca92f266f1714108116a3ab9d6378c8"
+  },
+  "provenance": {
+    "tab": "NorskRegnesentral/text-anonymization-benchmark@558e09e26d6b36f5f78440074e6a233946d98bd9",
+    "redactionbench": "RedactionBench/RedactionBench@77684d7ea74207e6086ae3a05f46ddc69ca753d2",
+    "meddocan": "https://zenodo.org/records/4279323",
+    "sitr": "mabahboh/sitr-arabic-pii@9635384c7e241c57258ac8db73120deba3f34223",
+    "spia": "maisonOP/spia@3fa78a1b3c75788c6294f40024fc79e1ef42923f",
+    "rat": "imperial-cpg/rat-bench@e439e9171dd43c5e26d91b678e3df6264fea5239",
+    "mapa": "piimb/mapa-eur-lex-pii@a44958f9799ec2377d0e7d6ef8438411c2344449"
+  },
+  "scope": "Aggregate results, test summaries, documentation and reproduction source only"
+}

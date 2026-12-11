@@ -14,6 +14,7 @@ MAX_MEMBER_BYTES = 32 * 1024 * 1024
 MAX_MEMBERS = 4096
 MAX_WORKBOOK_CELLS = 1_000_000
 MAX_WORKBOOK_COLUMNS = 4096
+MAX_STRUCTURED_CELLS = 25_000
 SUPPORTED_TYPES = {"txt", "docx", "pdf", "csv", "xlsx"}
 PDF_WARNING = "This PDF may be scanned or image-based. OCR is not yet supported."
 
@@ -192,12 +193,41 @@ def _pdf_pages(reader, content_stream):
     return text, warnings
 
 
-def _frame_rows(frame):
-    for row in frame.itertuples(index=False, name=None):
-        yield " | ".join(str(cell).replace("\r", " ").replace("\n", " ") for cell in row)
+class _TableLayout:
+    """Optional offsets recorded from the same values that form canonical text."""
+
+    def __init__(self):
+        self.cells = []
+        self.offset = 0
+        self.complete = True
+
+    def line(self, value):
+        if value:
+            self.offset += len(value.replace("\r\n", "\n")) + 1
+
+    def row(self, value, cells, table, row):
+        offset = self.offset
+        for column, cell in enumerate(cells):
+            if cell and self.complete:
+                if len(self.cells) == MAX_STRUCTURED_CELLS:
+                    self.complete = False
+                else:
+                    self.cells.append({"table": table, "row": row, "column": column,
+                                       "start": offset, "end": offset + len(cell)})
+            offset += len(cell) + 3
+        self.line(value)
 
 
-def _csv(path):
+def _frame_rows(frame, layout=None, table=0, first_row=0):
+    for row, values in enumerate(frame.itertuples(index=False, name=None), first_row):
+        cells = [str(cell).replace("\r", " ").replace("\n", " ") for cell in values]
+        line = " | ".join(cells)
+        if layout is not None:
+            layout.row(line, cells, table, row)
+        yield line
+
+
+def _csv(path, layout=None):
     import pandas as pd
     text = _read_text(path)
     try:
@@ -209,7 +239,14 @@ def _csv(path):
     # Preserve existing flattening, headers, leading zeros and literal NA values.
     chunks = pd.read_csv(io.StringIO(text), header=None, dtype=str,
                          keep_default_na=False, chunksize=500)
-    return _join(line for chunk in chunks for line in _frame_rows(chunk)), None, []
+
+    def rows():
+        first_row = 0
+        for chunk in chunks:
+            yield from _frame_rows(chunk, layout, first_row=first_row)
+            first_row += len(chunk)
+
+    return _join(rows()), None, []
 
 
 def xml_root(data):
@@ -221,7 +258,7 @@ def xml_root(data):
     return root
 
 
-def _xlsx(path):
+def _xlsx(path, layout=None):
     from openpyxl.utils.cell import range_boundaries
     import pandas as pd
 
@@ -265,11 +302,14 @@ def _xlsx(path):
     def sheets_text():
         with pd.ExcelFile(path, engine="openpyxl",
                           engine_kwargs={"keep_links": False, "data_only": True}) as workbook:
-            for name in workbook.sheet_names:
-                yield f"Sheet: {name}"
+            for table, name in enumerate(workbook.sheet_names):
+                title = f"Sheet: {name}"
+                if layout is not None:
+                    layout.line(title)
+                yield title
                 frame = pd.read_excel(workbook, sheet_name=name, header=None,
                                       dtype=str, keep_default_na=False)
-                yield from _frame_rows(frame)
+                yield from _frame_rows(frame, layout, table)
     warnings = ["Spreadsheet preview flattens cell values. Workbook layout, links, comments and objects are outside extraction."]
     if formulas:
         warnings.append("Formula cells use saved values when available. Formulas are never evaluated.")
@@ -349,7 +389,7 @@ def validate_limit(limit):
     return limit
 
 
-def parse_snapshot(data, name, max_file_bytes=None):
+def parse_snapshot(data, name, max_file_bytes=None, *, include_structure=False):
     limit = validate_limit(max_file_bytes)
     kind = PurePosixPath(name).suffix.lower().lstrip(".")
     if kind not in SUPPORTED_TYPES:
@@ -362,14 +402,20 @@ def parse_snapshot(data, name, max_file_bytes=None):
         source = io.BytesIO(data)
         if kind in {"docx", "xlsx"}:
             _check_archive(source)
-        text, pages, warnings = {"txt": _txt, "docx": _docx, "pdf": _pdf,
-                                  "csv": _csv, "xlsx": _xlsx}[kind](source)
+        layout = _TableLayout() if include_structure and kind in {"csv", "xlsx"} else None
+        if kind in {"csv", "xlsx"}:
+            text, pages, warnings = {"csv": _csv, "xlsx": _xlsx}[kind](source, layout)
+        else:
+            text, pages, warnings = {"txt": _txt, "docx": _docx, "pdf": _pdf}[kind](source)
         # Textareas normalize line endings; keep stored text and review offsets aligned.
         text = _join([text.replace("\r\n", "\n").replace("\r", "\n")])
         if not text.strip() and kind != "pdf":
             raise DocumentError("empty_document", "No readable text was found in this document.")
-        return {"text": text, "file_name": name, "file_type": kind,
-                "pages": pages, "warnings": warnings}
+        result = {"text": text, "file_name": name, "file_type": kind,
+                  "pages": pages, "warnings": warnings}
+        if layout is not None:
+            result["structure"] = {"complete": layout.complete, "cells": layout.cells}
+        return result
     except (DocumentError, MemoryError):
         raise
     except PermissionError:

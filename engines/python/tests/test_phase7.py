@@ -4,9 +4,12 @@ import numpy as np
 
 from evaluation.phase7_candidates import alternatives, column_ids, memory, minimal_review
 from veil_engine.affiliated_roles import AffiliatedRoles
-from veil_engine.components import Request
+from veil_engine.components import Capability, Request, algorithms
 from veil_engine.contextual import ContextualLinear
+from veil_engine.default_recipe import profile_template
 from veil_engine.learned_fusion import LearnedFusion
+from veil_engine.pipeline import run_detection
+from veil_engine.profiles import DEFAULT_STEPS
 from veil_engine.token_decoding import NativeSequence, TokenDecoding
 
 
@@ -47,6 +50,34 @@ class Phase7Tests(unittest.TestCase):
                           frozenset({"INDIRECT_IDENTIFIER"}), [], cancelled, None)
         with self.assertRaisesRegex(RuntimeError, "cancelled"):
             AffiliatedRoles().detect(request)
+
+    def test_review_only_roles_cannot_influence_other_pipeline_candidates(self):
+        first = "The sole archivist at her institute specializing in acoustic cylinders"
+        second = "the only teacher in her department specializing in glass"
+        text = f"{first}. Meanwhile, {second}."
+
+        class Core:
+            def detect(self, request):
+                start = request.text.index("acoustic cylinders")
+                return [{"entity_type": "PERSON", "start": start, "end": start + 18,
+                         "text": "acoustic cylinders", "confidence": .9}]
+
+        class Generator:
+            def generate(self, request):
+                if request.observations:
+                    raise AssertionError("Review-only role reached contextual generation")
+                return []
+
+        registry = algorithms()
+        registry.register("test-context", "Test contextual validator", Generator(), Capability.GENERATE)
+        profile = profile_template(DEFAULT_STEPS)
+        profile["steps"][:0] = [{"component": "affiliated-roles-v1", "capability": "span_detection"},
+                                {"component": "test-context", "capability": "candidate_generation"}]
+        categories = ["PERSON", "INDIRECT_IDENTIFIER"]
+        result = run_detection(text, categories, "en", profile=profile, registry=registry, core=Core())
+        self.assertEqual([item["text"] for item in result["detections"]], ["acoustic cylinders", second])
+        self.assertFalse(result["detections"][0].get("requires_review", False))
+        self.assertTrue(result["detections"][1]["requires_review"])
 
     def test_column_uses_provenance_and_leaves_identical_stock_code_alone(self):
         text = "Employee ID | Stock code\nAB-12345 | AB-12345\n\nCD-22222 | EF-12345"

@@ -1,0 +1,556 @@
+{
+  "schema": 1,
+  "cohort": "challenge",
+  "sampling_seed": "veil-phase7-semantic-20261211",
+  "threads": 2,
+  "revision": "bc857c59acd8595c18e8f52207938b63ec5e562d",
+  "sources": {
+    "semantic_bench.py": "81b552b47f444bf315e1043a86f6953db9f50e6dd4edcbceff48ebc6179a4578",
+    "semantic_cohorts.py": "abd5ad54ca3a0f9dd5e4a9372b2bf4ed8415b1b2ee6aa60232cda7da39397bc4",
+    "semantic_models.py": "f2bae6fe97c3356341c1fa7768f4bf1eadf03015c2536d626067daaadf10da2b",
+    "semantic_head.py": "8be2320fed4dde2fa7955edf0a50706343b37f191c2297abf59d7f29fc994245"
+  },
+  "veil_pipeline_sha256": "c858ec0b276dfc82c4b9fccbf1147dbbb0b613f60afd87f47c287c589aa316a5",
+  "environment": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.23.3",
+    "numpy": "2.4.6",
+    "presidio-analyzer": "2.2.364",
+    "openpyxl": "3.1.5",
+    "pandas": "3.1.1"
+  },
+  "trace_enabled": false,
+  "profiles": [
+    "v1"
+  ],
+  "new_models": {},
+  "model_assets": {},
+  "metric_policy": "character union and exact spans, separate cohort policies; new model suggestions are review only",
+  "status": "complete",
+  "dataset_sha256": "48a0d37d2c7db703b463b3860669f2030bf0c00122c6a6a1559cba4bcc68167c",
+  "scheduled_documents": 16,
+  "model_verify_and_load_ms": {},
+  "residual": null,
+  "memory": false,
+  "veil_models": [
+    {
+      "id": "ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+      "name": "Wismut/nym-pii-multilingual-small",
+      "version": "4348999cd3c2e20c49615e9af7c6bbb45b64cd85",
+      "files": {
+        "README.md": {
+          "sha256": "74c55f42afcad1e5c1ea9b059f37d9d48e5641e04628642a12444721c57f3d9e",
+          "size": 6717
+        },
+        "config.json": {
+          "sha256": "3f07065571e22bb73eba28ddb1fae4509c0cf703762e3bfa7a6ab2111cf7cb88",
+          "size": 5688
+        },
+        "int8/model_int8.onnx": {
+          "sha256": "139006aea2cbd8e709d322f056232570de54661f624143be4893aaa387190286",
+          "size": 138730982
+        },
+        "tokenizer.json": {
+          "sha256": "c299144e68dfec1dc536204a7ae3712710c5c6cade9269a83f5042250d47d8de",
+          "size": 12389891
+        }
+      }
+    },
+    {
+      "id": "ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+      "name": "Horizon-Labs/pii-redactor-small",
+      "version": "a20835db9e671267b21a2951f5bf2c76e4901708",
+      "files": {
+        "LICENSE": {
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "size": 11358
+        },
+        "README.md": {
+          "sha256": "df8517b3145591dac44199cfaa70c5f1c1dd40e5d7e53a8e3ac683a597784bd1",
+          "size": 13642
+        },
+        "config.json": {
+          "sha256": "9dcc63e7feee779caf79932f9e400b22aab11dcbd4d173453071a139b2603a62",
+          "size": 4758
+        },
+        "onnx/model_quantized.onnx": {
+          "sha256": "0866ce86f352b1a1149049e87511aa68b1cb87958a3a4fa5ef5f63536d94ffa0",
+          "size": 268496006
+        },
+        "tokenizer.json": {
+          "sha256": "ac6fc8196d1db9ef82e68f6088e8d77d711b8c6f07589cec7d9d59c4adfc9a1e",
+          "size": 34363288
+        }
+      }
+    }
+  ],
+  "profile_configs": {
+    "v1": {
+      "name": "Veil Default",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+          "capability": "span_detection"
+        },
+        {
+          "component": "contextual-regions",
+          "capability": "candidate_generation"
+        },
+        {
+          "component": "contextual-linear",
+          "capability": "contextual_classification"
+        },
+        {
+          "component": "taxonomy-aware",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ],
+      "recipe": {
+        "id": "veil.default",
+        "version": 1
+      }
+    }
+  },
+  "runs": {
+    "v1": {
+      "character": {
+        "tp": 126,
+        "fp": 7,
+        "fn": 520,
+        "precision": 0.9473684210526315,
+        "recall": 0.19504643962848298,
+        "f1": 0.32349165596919127,
+        "f2": 0.2318733897681266
+      },
+      "exact": {
+        "tp": 9,
+        "fp": 3,
+        "fn": 8,
+        "precision": 0.75,
+        "recall": 0.5294117647058824,
+        "f1": 0.6206896551724138,
+        "f2": 0.5625
+      },
+      "quick_character": {
+        "tp": 126,
+        "fp": 7,
+        "fn": 520,
+        "precision": 0.9473684210526315,
+        "recall": 0.19504643962848298,
+        "f1": 0.32349165596919127,
+        "f2": 0.2318733897681266
+      },
+      "typed_exact": {
+        "tp": 9,
+        "fp": 3,
+        "fn": 8,
+        "precision": 0.75,
+        "recall": 0.5294117647058824,
+        "f1": 0.6206896551724138,
+        "f2": 0.5625
+      },
+      "coverage:DIRECT": {
+        "tp": 116,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "f2": 1.0
+      },
+      "coverage:INDIRECT": {
+        "tp": 10,
+        "fp": 0,
+        "fn": 520,
+        "precision": 1.0,
+        "recall": 0.018867924528301886,
+        "f1": 0.037037037037037035,
+        "f2": 0.023474178403755867
+      },
+      "documents": 16,
+      "errors": {},
+      "complete_positive": 4,
+      "negative_documents": 4,
+      "negative_masked": 0,
+      "review_suggestions": 0,
+      "first_ms": 65572.86609998846,
+      "warm_median_ms": 1142.246499992325,
+      "warm_p95_ms": 11791.254499999923,
+      "cpu_seconds": 51.90625,
+      "sampled_process_bytes": 1202589696
+    }
+  },
+  "length_slices": {
+    "le-2048": {
+      "v1": {
+        "character": {
+          "tp": 126,
+          "fp": 7,
+          "fn": 520,
+          "precision": 0.9473684210526315,
+          "recall": 0.19504643962848298,
+          "f1": 0.32349165596919127,
+          "f2": 0.2318733897681266
+        },
+        "exact": {
+          "tp": 9,
+          "fp": 3,
+          "fn": 8,
+          "precision": 0.75,
+          "recall": 0.5294117647058824,
+          "f1": 0.6206896551724138,
+          "f2": 0.5625
+        },
+        "quick_character": {
+          "tp": 126,
+          "fp": 7,
+          "fn": 520,
+          "precision": 0.9473684210526315,
+          "recall": 0.19504643962848298,
+          "f1": 0.32349165596919127,
+          "f2": 0.2318733897681266
+        },
+        "typed_exact": {
+          "tp": 9,
+          "fp": 3,
+          "fn": 8,
+          "precision": 0.75,
+          "recall": 0.5294117647058824,
+          "f1": 0.6206896551724138,
+          "f2": 0.5625
+        },
+        "coverage:DIRECT": {
+          "tp": 116,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "f2": 1.0
+        },
+        "coverage:INDIRECT": {
+          "tp": 10,
+          "fp": 0,
+          "fn": 520,
+          "precision": 1.0,
+          "recall": 0.018867924528301886,
+          "f1": 0.037037037037037035,
+          "f2": 0.023474178403755867
+        },
+        "documents": 16,
+        "errors": {},
+        "complete_positive": 4,
+        "negative_documents": 4,
+        "negative_masked": 0,
+        "review_suggestions": 0,
+        "first_ms": 65572.86609998846,
+        "warm_median_ms": 1142.246499992325,
+        "warm_p95_ms": 11791.254499999923,
+        "cpu_seconds": 51.90625,
+        "sampled_process_bytes": 1202589696
+      }
+    }
+  },
+  "language_slices": {
+    "ar": {
+      "v1": {
+        "character": {
+          "tp": 28,
+          "fp": 6,
+          "fn": 95,
+          "precision": 0.8235294117647058,
+          "recall": 0.22764227642276422,
+          "f1": 0.35668789808917195,
+          "f2": 0.2661596958174905
+        },
+        "exact": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 2,
+          "precision": 0.6666666666666666,
+          "recall": 0.5,
+          "f1": 0.5714285714285714,
+          "f2": 0.5263157894736842
+        },
+        "quick_character": {
+          "tp": 28,
+          "fp": 6,
+          "fn": 95,
+          "precision": 0.8235294117647058,
+          "recall": 0.22764227642276422,
+          "f1": 0.35668789808917195,
+          "f2": 0.2661596958174905
+        },
+        "typed_exact": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 2,
+          "precision": 0.6666666666666666,
+          "recall": 0.5,
+          "f1": 0.5714285714285714,
+          "f2": 0.5263157894736842
+        },
+        "coverage:DIRECT": {
+          "tp": 28,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "f2": 1.0
+        },
+        "coverage:INDIRECT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 95,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 1,
+        "negative_masked": 0,
+        "review_suggestions": 0,
+        "first_ms": 1430.3764999931445,
+        "warm_median_ms": 1142.246499992325,
+        "warm_p95_ms": 1320.1748999999836,
+        "cpu_seconds": 5.84375,
+        "sampled_process_bytes": 1202589696
+      }
+    },
+    "en": {
+      "v1": {
+        "character": {
+          "tp": 18,
+          "fp": 0,
+          "fn": 126,
+          "precision": 1.0,
+          "recall": 0.125,
+          "f1": 0.2222222222222222,
+          "f2": 0.15151515151515152
+        },
+        "exact": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "f2": 0.5555555555555556
+        },
+        "quick_character": {
+          "tp": 18,
+          "fp": 0,
+          "fn": 126,
+          "precision": 1.0,
+          "recall": 0.125,
+          "f1": 0.2222222222222222,
+          "f2": 0.15151515151515152
+        },
+        "typed_exact": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "f2": 0.5555555555555556
+        },
+        "coverage:DIRECT": {
+          "tp": 18,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "f2": 1.0
+        },
+        "coverage:INDIRECT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 126,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 1,
+        "negative_masked": 0,
+        "review_suggestions": 0,
+        "first_ms": 65572.86609998846,
+        "warm_median_ms": 1171.2861999985762,
+        "warm_p95_ms": 1223.3681000070646,
+        "cpu_seconds": 28.40625,
+        "sampled_process_bytes": 1197416448
+      }
+    },
+    "es": {
+      "v1": {
+        "character": {
+          "tp": 40,
+          "fp": 1,
+          "fn": 138,
+          "precision": 0.975609756097561,
+          "recall": 0.2247191011235955,
+          "f1": 0.365296803652968,
+          "f2": 0.2656042496679947
+        },
+        "exact": {
+          "tp": 3,
+          "fp": 2,
+          "fn": 2,
+          "precision": 0.6,
+          "recall": 0.6,
+          "f1": 0.6,
+          "f2": 0.6
+        },
+        "quick_character": {
+          "tp": 40,
+          "fp": 1,
+          "fn": 138,
+          "precision": 0.975609756097561,
+          "recall": 0.2247191011235955,
+          "f1": 0.365296803652968,
+          "f2": 0.2656042496679947
+        },
+        "typed_exact": {
+          "tp": 3,
+          "fp": 2,
+          "fn": 2,
+          "precision": 0.6,
+          "recall": 0.6,
+          "f1": 0.6,
+          "f2": 0.6
+        },
+        "coverage:INDIRECT": {
+          "tp": 10,
+          "fp": 0,
+          "fn": 138,
+          "precision": 1.0,
+          "recall": 0.06756756756756757,
+          "f1": 0.12658227848101267,
+          "f2": 0.08305647840531562
+        },
+        "coverage:DIRECT": {
+          "tp": 30,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "f2": 1.0
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 1,
+        "negative_masked": 0,
+        "review_suggestions": 0,
+        "first_ms": 1046.8700000055833,
+        "warm_median_ms": 709.8499999992782,
+        "warm_p95_ms": 992.3498999996809,
+        "cpu_seconds": 4.703125,
+        "sampled_process_bytes": 1197457408
+      }
+    },
+    "fr": {
+      "v1": {
+        "character": {
+          "tp": 40,
+          "fp": 0,
+          "fn": 161,
+          "precision": 1.0,
+          "recall": 0.19900497512437812,
+          "f1": 0.33195020746887965,
+          "f2": 0.23696682464454977
+        },
+        "exact": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "f2": 0.5555555555555556
+        },
+        "quick_character": {
+          "tp": 40,
+          "fp": 0,
+          "fn": 161,
+          "precision": 1.0,
+          "recall": 0.19900497512437812,
+          "f1": 0.33195020746887965,
+          "f2": 0.23696682464454977
+        },
+        "typed_exact": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "f2": 0.5555555555555556
+        },
+        "coverage:INDIRECT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 161,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:DIRECT": {
+          "tp": 40,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "f2": 1.0
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 1,
+        "negative_masked": 0,
+        "review_suggestions": 0,
+        "first_ms": 11791.254499999923,
+        "warm_median_ms": 1153.438699999242,
+        "warm_p95_ms": 1343.029600000591,
+        "cpu_seconds": 12.953125,
+        "sampled_process_bytes": 1200214016
+      }
+    }
+  }
+}

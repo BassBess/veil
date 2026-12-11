@@ -1,0 +1,97 @@
+{
+  "status": "complete",
+  "seed": "veil-rat-attribute-20261211",
+  "target_attribute": "SEX",
+  "dataset_sha256": {
+    "1": "05732f2f1f79a4749f00668cbf405cbdaf5b400b19b1808def5eb5eeff2803d3",
+    "2": "1457ddd873d859885467a8d64af6466cff8a209b6fa5b354abe02f4780dd9e93",
+    "3": "0d380e87858317e67badbb4dd7a8d1ebbac3f688562e6444703b8075ed3c6457"
+  },
+  "encoder": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2@e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+  "model_artifacts": {
+    "onnx/model_quint8_avx2.onnx": [
+      118453870,
+      "98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f"
+    ],
+    "tokenizer.json": [
+      9081518,
+      "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8"
+    ]
+  },
+  "training_documents": 37,
+  "training_classes": 2,
+  "training_and_load_seconds": 10.311402399995131,
+  "evaluation_total_seconds": 1688.8944529,
+  "objective": "supervised cross-entropy plus L2 over mean pooled frozen token vectors",
+  "split": "same fictional profile ID bucket across levels; train only on English level 1",
+  "limitation": "one fixed attacker trained on raw text; no retraining after protection",
+  "results_by_difficulty": {
+    "1": {
+      "outcomes": {
+        "unmasked": {
+          "n": 16,
+          "correct": 4,
+          "majority_correct": 7
+        },
+        "v1-quick": {
+          "n": 16,
+          "correct": 7,
+          "majority_correct": 7
+        },
+        "v1-displayed": {
+          "n": 16,
+          "correct": 7,
+          "majority_correct": 7
+        }
+      },
+      "engine_status": {
+        "complete": 16,
+        "timeout": 1
+      }
+    },
+    "2": {
+      "outcomes": {
+        "unmasked": {
+          "n": 17,
+          "correct": 6,
+          "majority_correct": 7
+        },
+        "v1-quick": {
+          "n": 17,
+          "correct": 5,
+          "majority_correct": 7
+        },
+        "v1-displayed": {
+          "n": 17,
+          "correct": 5,
+          "majority_correct": 7
+        }
+      },
+      "engine_status": {
+        "complete": 17
+      }
+    },
+    "3": {
+      "outcomes": {
+        "unmasked": {
+          "n": 19,
+          "correct": 8,
+          "majority_correct": 11
+        },
+        "v1-quick": {
+          "n": 19,
+          "correct": 8,
+          "majority_correct": 11
+        },
+        "v1-displayed": {
+          "n": 19,
+          "correct": 8,
+          "majority_correct": 11
+        }
+      },
+      "engine_status": {
+        "complete": 19
+      }
+    }
+  }
+}

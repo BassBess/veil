@@ -1,0 +1,343 @@
+{
+  "schema": 1,
+  "cohort": "tab-test",
+  "sampling_seed": "veil-phase7-semantic-20261211",
+  "threads": 2,
+  "revision": "bc857c59acd8595c18e8f52207938b63ec5e562d",
+  "sources": {
+    "semantic_bench.py": "9ff57c4f4ee0f1fcebfa8983bd4d3c4a504e8533d81580b47f40667bde7f93f6",
+    "semantic_cohorts.py": "abd5ad54ca3a0f9dd5e4a9372b2bf4ed8415b1b2ee6aa60232cda7da39397bc4",
+    "semantic_models.py": "f2bae6fe97c3356341c1fa7768f4bf1eadf03015c2536d626067daaadf10da2b",
+    "semantic_head.py": "8be2320fed4dde2fa7955edf0a50706343b37f191c2297abf59d7f29fc994245"
+  },
+  "environment": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.23.3",
+    "numpy": "2.4.6",
+    "presidio-analyzer": "2.2.364",
+    "openpyxl": "3.1.5",
+    "pandas": "3.1.1"
+  },
+  "profiles": [
+    "v1",
+    "v1-roles"
+  ],
+  "new_models": {},
+  "model_assets": {},
+  "metric_policy": "character union and exact spans, separate cohort policies; new model suggestions are review only",
+  "status": "complete",
+  "dataset_sha256": "cd0f0f15f84a8739654c7cf30c6be8ce27b051ef73974d39d792a0cb8c846379",
+  "maximum_source_characters": 12000,
+  "scheduled_documents": 24,
+  "model_verify_and_load_ms": {},
+  "residual": null,
+  "memory": false,
+  "veil_models": [
+    {
+      "id": "ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+      "name": "Wismut/nym-pii-multilingual-small",
+      "version": "4348999cd3c2e20c49615e9af7c6bbb45b64cd85",
+      "files": {
+        "README.md": {
+          "sha256": "74c55f42afcad1e5c1ea9b059f37d9d48e5641e04628642a12444721c57f3d9e",
+          "size": 6717
+        },
+        "config.json": {
+          "sha256": "3f07065571e22bb73eba28ddb1fae4509c0cf703762e3bfa7a6ab2111cf7cb88",
+          "size": 5688
+        },
+        "int8/model_int8.onnx": {
+          "sha256": "139006aea2cbd8e709d322f056232570de54661f624143be4893aaa387190286",
+          "size": 138730982
+        },
+        "tokenizer.json": {
+          "sha256": "c299144e68dfec1dc536204a7ae3712710c5c6cade9269a83f5042250d47d8de",
+          "size": 12389891
+        }
+      }
+    },
+    {
+      "id": "ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+      "name": "Horizon-Labs/pii-redactor-small",
+      "version": "a20835db9e671267b21a2951f5bf2c76e4901708",
+      "files": {
+        "LICENSE": {
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "size": 11358
+        },
+        "README.md": {
+          "sha256": "df8517b3145591dac44199cfaa70c5f1c1dd40e5d7e53a8e3ac683a597784bd1",
+          "size": 13642
+        },
+        "config.json": {
+          "sha256": "9dcc63e7feee779caf79932f9e400b22aab11dcbd4d173453071a139b2603a62",
+          "size": 4758
+        },
+        "onnx/model_quantized.onnx": {
+          "sha256": "0866ce86f352b1a1149049e87511aa68b1cb87958a3a4fa5ef5f63536d94ffa0",
+          "size": 268496006
+        },
+        "tokenizer.json": {
+          "sha256": "ac6fc8196d1db9ef82e68f6088e8d77d711b8c6f07589cec7d9d59c4adfc9a1e",
+          "size": 34363288
+        }
+      }
+    }
+  ],
+  "profile_configs": {
+    "v1": {
+      "name": "Veil Default",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+          "capability": "span_detection"
+        },
+        {
+          "component": "contextual-regions",
+          "capability": "candidate_generation"
+        },
+        {
+          "component": "contextual-linear",
+          "capability": "contextual_classification"
+        },
+        {
+          "component": "taxonomy-aware",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ],
+      "recipe": {
+        "id": "veil.default",
+        "version": 1
+      }
+    },
+    "v1-roles": {
+      "name": "v1-roles",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "affiliated-roles-v1",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+          "capability": "span_detection"
+        },
+        {
+          "component": "contextual-regions",
+          "capability": "candidate_generation"
+        },
+        {
+          "component": "contextual-linear",
+          "capability": "contextual_classification"
+        },
+        {
+          "component": "taxonomy-aware",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ]
+    }
+  },
+  "runs": {
+    "v1": {
+      "character": {
+        "tp": 9049,
+        "fp": 5627,
+        "fn": 1915,
+        "precision": 0.6165849005178523,
+        "recall": 0.825337468077344,
+        "f1": 0.7058502340093604,
+        "f2": 0.7729959680174947
+      },
+      "exact": {
+        "tp": 501,
+        "fp": 850,
+        "fn": 312,
+        "precision": 0.37083641746854185,
+        "recall": 0.6162361623616236,
+        "f1": 0.4630314232902033,
+        "f2": 0.5442102976319791
+      },
+      "quick_character": {
+        "tp": 9049,
+        "fp": 5627,
+        "fn": 1915,
+        "precision": 0.6165849005178523,
+        "recall": 0.825337468077344,
+        "f1": 0.7058502340093604,
+        "f2": 0.7729959680174947
+      },
+      "typed_exact": {
+        "tp": 477,
+        "fp": 874,
+        "fn": 336,
+        "precision": 0.3530717986676536,
+        "recall": 0.5867158671586716,
+        "f1": 0.4408502772643253,
+        "f2": 0.5181403432543993
+      },
+      "tab_annotator_character": {
+        "tp": 38640,
+        "fp": 28385,
+        "fn": 9905,
+        "precision": 0.5765013054830287,
+        "recall": 0.7959625090122566,
+        "f1": 0.6686856450635978,
+        "f2": 0.7396489347447407
+      },
+      "coverage:DIRECT": {
+        "tp": 733,
+        "fp": 0,
+        "fn": 64,
+        "precision": 1.0,
+        "recall": 0.9196988707653702,
+        "f1": 0.9581699346405229,
+        "f2": 0.9347105330272889
+      },
+      "coverage:QUASI": {
+        "tp": 8346,
+        "fp": 0,
+        "fn": 1851,
+        "precision": 1.0,
+        "recall": 0.8184760223595176,
+        "f1": 0.9001779647306261,
+        "f2": 0.8493100500671633
+      },
+      "documents": 24,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 0,
+      "first_ms": 38110.15490000136,
+      "warm_median_ms": 5681.177699996624,
+      "warm_p95_ms": 21112.66450000403,
+      "cpu_seconds": 267.65625,
+      "sampled_process_bytes": 1260134400
+    },
+    "v1-roles": {
+      "character": {
+        "tp": 9049,
+        "fp": 5627,
+        "fn": 1915,
+        "precision": 0.6165849005178523,
+        "recall": 0.825337468077344,
+        "f1": 0.7058502340093604,
+        "f2": 0.7729959680174947
+      },
+      "exact": {
+        "tp": 501,
+        "fp": 850,
+        "fn": 312,
+        "precision": 0.37083641746854185,
+        "recall": 0.6162361623616236,
+        "f1": 0.4630314232902033,
+        "f2": 0.5442102976319791
+      },
+      "quick_character": {
+        "tp": 9049,
+        "fp": 5627,
+        "fn": 1915,
+        "precision": 0.6165849005178523,
+        "recall": 0.825337468077344,
+        "f1": 0.7058502340093604,
+        "f2": 0.7729959680174947
+      },
+      "typed_exact": {
+        "tp": 477,
+        "fp": 874,
+        "fn": 336,
+        "precision": 0.3530717986676536,
+        "recall": 0.5867158671586716,
+        "f1": 0.4408502772643253,
+        "f2": 0.5181403432543993
+      },
+      "tab_annotator_character": {
+        "tp": 38640,
+        "fp": 28385,
+        "fn": 9905,
+        "precision": 0.5765013054830287,
+        "recall": 0.7959625090122566,
+        "f1": 0.6686856450635978,
+        "f2": 0.7396489347447407
+      },
+      "coverage:DIRECT": {
+        "tp": 733,
+        "fp": 0,
+        "fn": 64,
+        "precision": 1.0,
+        "recall": 0.9196988707653702,
+        "f1": 0.9581699346405229,
+        "f2": 0.9347105330272889
+      },
+      "coverage:QUASI": {
+        "tp": 8346,
+        "fp": 0,
+        "fn": 1851,
+        "precision": 1.0,
+        "recall": 0.8184760223595176,
+        "f1": 0.9001779647306261,
+        "f2": 0.8493100500671633
+      },
+      "documents": 24,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 0,
+      "first_ms": 8276.176500003203,
+      "warm_median_ms": 6297.334400005639,
+      "warm_p95_ms": 19491.304199997103,
+      "cpu_seconds": 251.140625,
+      "sampled_process_bytes": 1260134400,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        0.0,
+        0.0
+      ]
+    }
+  }
+}
