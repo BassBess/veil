@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { OfficeReview, type OfficeSource } from "./OfficeReview";
 
 type Kind = "client" | "project" | "document";
 type FileKind = "original" | "processed";
@@ -9,7 +10,10 @@ type Entry = {
   original_view: boolean; original_download: boolean; processed_view: boolean;
   edit: boolean; archive: boolean; manage: boolean;
 };
-type Revision = { number: number; author: string | null; created_at: number | null; original: boolean; processed: boolean };
+type Revision = {
+  number: number; author: string | null; created_at: number | null;
+  original: boolean; processed: boolean; restorable: boolean;
+};
 const permissions = [
   ["view_original", "View original text"],
   ["download_original", "Download original files"],
@@ -30,6 +34,7 @@ type Result =
   | { result: "history"; revisions: Revision[]; more: boolean }
   | { result: "members"; items: Assignment[] }
   | { result: "preview"; text: string; truncated: boolean }
+  | { result: "text"; text: string }
   | { result: "uploaded"; id: string; revision: number }
   | { result: "saved"; id: string };
 type Operation =
@@ -45,6 +50,7 @@ type Operation =
 type WorkAction =
   | { action: "request"; operation: Operation }
   | { action: "pick_upload"; project: string; document: string | null; version: number | null; transfer: string }
+  | { action: "restore"; id: string; revision: number }
   | { action: "save_download"; id: string; revision: number; kind: FileKind };
 
 const titles: Record<Kind, string> = { client: "Clients", project: "Projects", document: "Documents" };
@@ -55,8 +61,8 @@ function date(timestamp: number) {
   return new Date(timestamp * 1000).toLocaleString();
 }
 
-export default function OfficeWorkspace({ admin, uploadId, uploaded }: {
-  admin: boolean; uploadId: (scope: string) => string; uploaded: (id: string) => void;
+export default function OfficeWorkspace({ admin, entities, uploadId, uploaded }: {
+  admin: boolean; entities: string[]; uploadId: (scope: string) => string; uploaded: (id: string) => void;
 }) {
   const [view, setView] = useState<Kind>("client");
   const [client, setClient] = useState<Entry | null>(null);
@@ -74,6 +80,8 @@ export default function OfficeWorkspace({ admin, uploadId, uploaded }: {
   const [editor, setEditor] = useState<Entry | "new" | null>(null);
   const [history, setHistory] = useState<{ doc: Entry; revisions: Revision[]; offset: number; more: boolean } | null>(null);
   const [preview, setPreview] = useState<Extract<Result, { result: "preview" }> | null>(null);
+  const [restored, setRestored] = useState<string | null>(null);
+  const [review, setReview] = useState<{ source: OfficeSource; name: string } | null>(null);
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const parent = view === "project" ? client?.id ?? null : view === "document" ? project?.id ?? null : null;
   const projectId = project?.id;
@@ -114,6 +122,7 @@ export default function OfficeWorkspace({ admin, uploadId, uploaded }: {
     setAssignments(null);
     setHistory(null);
     setPreview(null);
+    setRestored(null);
     setError("");
     setNotice("");
     setArchived(false);
@@ -132,6 +141,7 @@ export default function OfficeWorkspace({ admin, uploadId, uploaded }: {
     setBusy(true);
     setError("");
     setNotice("");
+    setRestored(null);
     try {
       const response = await invoke<Result | null>("office_workspace", { action });
       if (response) done(response);
@@ -198,6 +208,13 @@ export default function OfficeWorkspace({ admin, uploadId, uploaded }: {
     });
   }
 
+  function reviewRevision(doc: Entry, revision = doc.revision) {
+    if (revision === null) return;
+    setPreview(null);
+    setRestored(null);
+    setReview({ source: { id: doc.id, version: doc.version, revision }, name: doc.name });
+  }
+
   function memberChanges(assignment: Assignment, grants: Permission[] | null) {
     if (!project) return;
     ask({ action: "assign", project: project.id, username: assignment.employee.username,
@@ -211,11 +228,18 @@ export default function OfficeWorkspace({ admin, uploadId, uploaded }: {
   }
 
   const canCreate = admin && (view === "client" || (view === "project" && client && !client.archived));
+  const historyDoc = list?.items.find((item) => item.id === history?.doc.id) ?? history?.doc;
+  if (review) return <OfficeReview {...review} entities={entities} onClose={() => setReview(null)} onPublished={() => {
+    setReview(null);
+    setHistory(null);
+    setNotice("Processed copy published. Open document history to view it.");
+    load();
+  }} />;
   return <section className="view-details office-workspace" aria-label="Shared Office documents" aria-busy={busy}>
     <div className="office-heading"><h2>Shared documents</h2><button type="button" className="secondary-button" disabled={busy}
       onClick={() => {
         load();
-        if (history) revisions(history.doc, history.offset);
+        if (history) revisions(historyDoc ?? history.doc, history.offset);
         setAssignments(null);
         setEditor(null);
       }}>Refresh</button></div>
@@ -243,6 +267,7 @@ export default function OfficeWorkspace({ admin, uploadId, uploaded }: {
       setOffset(0);
       setHistory(null);
       setPreview(null);
+      setRestored(null);
       load();
     }}>
       <label>Search {titles[view].toLowerCase()}<input name="query" maxLength={120} type="search" /></label>
@@ -270,6 +295,9 @@ export default function OfficeWorkspace({ admin, uploadId, uploaded }: {
           {!item.archived && view !== "document" && <button type="button" className="secondary-button" disabled={busy}
             onClick={() => go(view === "client" ? "project" : "document", item)}>{view === "client" ? "Open client" : "Open project"}</button>}
           {view === "document" && !item.archived && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>History</button>}
+          {view === "document" && !item.archived && item.edit && item.original_view && item.revision !== null &&
+            <button type="button" className="secondary-button" disabled={busy}
+              onClick={() => reviewRevision(item)}>Review latest revision</button>}
           {view === "document" && !item.archived && item.edit && <button type="button" className="secondary-button" disabled={busy} onClick={() => upload(item)}>Upload revision</button>}
           {((view === "client" && admin) || (view === "document" && item.edit && !item.archived)) &&
             <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditor(item)}>Rename</button>}
@@ -284,11 +312,14 @@ export default function OfficeWorkspace({ admin, uploadId, uploaded }: {
     </div>}
     {history && <div className="office-workspace-detail">
       <div className="office-heading"><h3>History of {history.doc.name}</h3>
-        <button type="button" className="secondary-button" disabled={busy} onClick={() => { setHistory(null); setPreview(null); }}>Close history</button></div>
+        <button type="button" className="secondary-button" disabled={busy}
+          onClick={() => { setHistory(null); setPreview(null); setRestored(null); }}>Close history</button></div>
       {history.revisions.length === 0 ? <p>No accessible revisions.</p> : <ul className="office-invite-list">
         {history.revisions.map((revision) => <li key={revision.number}>
           <span>Revision {revision.number}{revision.author && ` · ${revision.author}`}{revision.created_at !== null && ` · ${date(revision.created_at)}`}</span>
           <div className="office-controls">
+            {revision.original && historyDoc?.original_view && historyDoc.edit && <button type="button" className="secondary-button" disabled={busy || !list}
+              onClick={() => reviewRevision(historyDoc, revision.number)}>Review and process</button>}
             {[[ "original", revision.original && history.doc.original_view, revision.original && history.doc.original_download ],
               [ "processed", revision.processed, revision.processed ]].map(([kind, canView, canSave]) => <span key={String(kind)} className="office-controls">
                 {canView && <button className="secondary-button" type="button" disabled={busy}
@@ -298,6 +329,14 @@ export default function OfficeWorkspace({ admin, uploadId, uploaded }: {
                 {canSave && <button className="secondary-button" type="button" disabled={busy}
                   onClick={() => void run({ action: "save_download", id: history.doc.id, revision: revision.number, kind: kind as FileKind }, () => setNotice("Document saved."))}>Download {kind}</button>}
               </span>)}
+            {revision.restorable && <button type="button" className="secondary-button" disabled={busy}
+              onClick={() => {
+                if (!window.confirm("Reveal the original identities in this processed text? Veil records this action in the Office audit history.")) return;
+                setPreview(null);
+                void run({ action: "restore", id: history.doc.id, revision: revision.number }, (result) => {
+                  if (result.result === "text") setRestored(result.text);
+                });
+              }}>Restore identities</button>}
           </div>
         </li>)}
       </ul>}
@@ -310,6 +349,11 @@ export default function OfficeWorkspace({ admin, uploadId, uploaded }: {
       {preview && <div><h4>Text preview</h4><pre tabIndex={0} dir="auto">{preview.text || "No extractable text."}</pre>
         {preview.truncated && <p>The preview shows the first 8,000 characters.</p>}
         <button type="button" className="secondary-button" onClick={() => setPreview(null)}>Close preview</button></div>}
+      {restored !== null && <div><h4>Restored text</h4>
+        <p>This text contains original identifying information.</p>
+        <pre tabIndex={0} dir="auto">{restored}</pre>
+        <button type="button" className="secondary-button" onClick={() => setRestored(null)}>Hide restored text</button>
+      </div>}
     </div>}
     {assignments && project && <div className="office-workspace-detail">
       <div className="office-heading"><h3>Assignments for {project.name}</h3>

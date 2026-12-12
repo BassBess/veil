@@ -1171,7 +1171,7 @@ function App() {
       <main className={`workspace ${workspaceView === "Vault" && vaultStatus.unlocked ? "vault-workspace" : ""}`}>
         {workspaceView === "Office" ? <>
           <header className="intro"><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></header>
-          <OfficePanel onPersonal={(notice) => {
+          <OfficePanel entities={categoryPreferences.selected} onPersonal={(notice) => {
             setOfficeNotice(notice ?? "");
             setWorkspaceView(personalView.current);
           }} />

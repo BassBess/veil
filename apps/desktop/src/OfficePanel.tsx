@@ -45,7 +45,7 @@ const labels: Record<Mode, string> = {
   signed_out: "Session ended",
 };
 
-export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: string) => void }) {
+export default function OfficePanel({ onPersonal, entities }: { onPersonal: (notice?: string) => void; entities: string[] }) {
   const [screen, setScreen] = useState<Screen>("choose");
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
@@ -282,7 +282,7 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
       </section>}
 
       {(status?.mode === "hosting" || status?.mode === "connected") && status.identity &&
-        <OfficeWorkspace key={`${status.fingerprint}:${status.identity.username}`} admin={status.identity.role === "admin"}
+        <OfficeWorkspace key={`${status.fingerprint}:${status.identity.username}`} admin={status.identity.role === "admin"} entities={entities}
           uploadId={(scope) => {
             const key = `${status.fingerprint}:${status.identity?.username}:${scope}`;
             if (pendingUpload.current?.scope !== key) pendingUpload.current = { scope: key, id: crypto.randomUUID() };

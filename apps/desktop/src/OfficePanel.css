@@ -73,3 +73,13 @@
 .office-workspace-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; background: #f0f5fa; padding: 12px; }
 .office-workspace-detail details { margin: 10px 0; }
 .office-permissions { margin: 10px 0; padding: 10px; border: 1px solid #dbe5ef; }
+.office-review-fields { min-width: 0; padding: 0; border: 0; }
+.office-review-fields .office-controls { align-items: flex-end; margin-bottom: 12px; }
+.office-review-fields .office-controls label { margin: 0; }
+.office-review select { max-width: 100%; padding: 8px; border: 1px solid #b7c8d9; border-radius: 5px; background: #f9fbfd; color: #193651; font: inherit; }
+.office-review-list { padding: 0; list-style: none; }
+.office-review-list li { padding: 12px 0; border-top: 1px solid #dbe5ef; }
+.office-review-list p { margin: 0 0 8px; }
+.office-occurrence { white-space: pre-wrap; overflow-wrap: anywhere; }
+.office-occurrence mark { background: #dfedfc; color: #194578; }
+.office-review-identity { padding: 10px 12px; background: #f0f5fa; }

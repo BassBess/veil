@@ -1,6 +1,6 @@
 # Veil Office progress
 
-The current scope is Phase 6 only on `feature/office-mode`, following the Phase 4–5 handoff at `422da4f`.
+Phase 7 was implemented on `feature/office-mode`, starting from Phase 6 at `00b352b`.
 
 - **Phase 1 — audit complete.** Started from a clean working tree. No repository or parent `AGENTS.md` was found. The architecture records the Personal Vault, Tauri, Python, import, export and model boundaries.
 - **Phase 2 — modes.** Existing Personal navigation opens by default. The Office panel creates or starts a host, manages invitations, registers and signs in employees, and shows connectivity. A client can check or reconnect with its existing session and sign in again after a host restart. Returning to Personal ends the Office connection or stops the listener.
@@ -48,6 +48,12 @@ The Office panel now includes authorized client, project and document lists, pro
 
 Windows verification passed 107 Rust tests with zero failures and 13 ignored. Independent clients over loopback TLS exercised project access, reviewer metadata filtering, upload retry, interrupted transfer, and concurrent edits. Four targeted ignored tests also passed, covering PDF and DOCX transfers through the Office host, Personal v1 inference over native IPC, Personal PDF export through the bridge, and repeated email review. All 34 frontend tests, lint, and the TypeScript production build passed. Physical LAN, desktop interaction, and native open and save dialogs remain manual checks.
 
+## Phase 7
+
+Office employees can analyze an authorized source with the existing local engine and publish a pseudonymized or anonymized TXT copy through the review panel. The host binds each review to the source revision and document version, allocates shared tokens inside the publish transaction, updates alias confirmations during corrections, and audits explicit restoration. Reviewers receive only authorized processed copies. [Phase 7 walkthrough](OFFICE_PHASE7.md)
+
+Windows verification passed 108 Rust tests with zero failures and 14 ignored. One of those ignored tests passed separately, from a host-authorized Maya Chen snapshot through local Python detection, shared publication, and authorized restoration. The processed text contained `PERSON_001` and `EMAIL_001` and neither original value. Real loopback clients also verified project isolation, matching and correcting aliases, distinct identities with the same name, safe concurrency, retry, and restart. All 34 frontend tests, lint, TypeScript production build, and Office Rust formatting passed. The first sandboxed Rust run could not use account-key protection. The run with normal Windows account access passed. Native GUI clicks, file dialogs, and a physical LAN remain manual checks.
+
 ## Resume
 
-Stay on `feature/office-mode`. Phase 7 begins with the shared pseudonymization workflow, including local employee inference, host project-scoped identity allocation, confirmed links, and auditable restoration. Reuse the Phase 6 file authorization boundaries and keep original, extracted, processed and restoration content distinct. Run the repeatable Office checks with `cargo test --locked --lib office::` from `apps/desktop/src-tauri`.
+Stay on `feature/office-mode`. Phase 8 is Office management. Reuse the existing host settings, employee and project controls, and privacy-conscious audit events. Add management views and authenticated host operations for remaining information, activity, storage and security settings. Backup and recovery integration follows the reliability scope. Run the Office tests with `cargo test --locked --lib office::` from `apps/desktop/src-tauri` with normal Windows account-key access.
