@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -8,6 +8,7 @@ import { categoryGroups, categoryStorage, enabledCategories, previousCategorySto
   toggleCategorySelection } from "./taxonomy.ts";
 import { EnginePanel } from "./EnginePanel";
 import { HistoryRestoration } from "./HistoryRestoration";
+import OfficePanel from "./OfficePanel";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections } from "./rebaseDetections";
@@ -251,6 +252,17 @@ function App() {
 
 
   const [workspaceView, updateWorkspaceView] = useState("Anonymize");
+  const personalView = useRef("Anonymize");
+  const [officeNotice, setOfficeNotice] = useState("");
+  useEffect(() => {
+    // A WebView reload can happen while the native Office session is still active.
+    let current = true;
+    void invoke<{ mode: string }>("office_action", { action: { action: "status" } }).then(
+      ({ mode }) => { if (current && mode !== "personal") updateWorkspaceView("Office"); },
+      () => { /* Personal mode works independently of Office storage. */ },
+    );
+    return () => { current = false; };
+  }, []);
   function setWorkspaceView(view: string) {
     if (view !== workspaceView) setHistoryRestoration(null);
     updateWorkspaceView(view);
@@ -356,6 +368,12 @@ function App() {
     setProcessed(null);
     setExportMessage("");
     return invoke<number>("invalidate_review_export").catch(() => undefined);
+  }
+
+  function navigatePersonal(event: MouseEvent<HTMLButtonElement>) {
+    const view = event.currentTarget.value;
+    if (view !== workspaceView) void invalidateOutput();
+    setWorkspaceView(view);
   }
 
   function refreshVault(scopeId = projectId) {
@@ -1127,23 +1145,42 @@ function App() {
           <span>VEIL</span>
         </div>
         <nav aria-label="Main navigation">
-          {([{ name: "Anonymize", icon: "home" }, { name: "Pseudonymize", icon: "database" },
+          {workspaceView !== "Office" && ([{ name: "Anonymize", icon: "home" }, { name: "Pseudonymize", icon: "database" },
             { name: "Vault", icon: "vault" }, { name: "Settings", icon: "settings" }] as const).map(({ name, icon }) => (
-            <button key={name} type="button" className={`nav-item ${workspaceView === name ? "active" : ""}`}
-              aria-current={workspaceView === name ? "page" : undefined} onClick={() => { if (name !== workspaceView) void invalidateOutput(); setWorkspaceView(name); }}>
+            <button key={name} type="button" value={name} className={`nav-item ${workspaceView === name ? "active" : ""}`}
+              aria-current={workspaceView === name ? "page" : undefined} onClick={navigatePersonal}>
               <Icon name={icon} />{name}
             </button>
           ))}
+          <button type="button" className={`nav-item ${workspaceView === "Office" ? "active" : ""}`}
+            aria-current={workspaceView === "Office" ? "page" : undefined}
+            onClick={() => {
+              if (workspaceView === "Office") return;
+              personalView.current = workspaceView;
+              setOfficeNotice("");
+              void invalidateOutput();
+              setWorkspaceView("Office");
+            }}>
+            <Icon name="users" />Office
+          </button>
         </nav>
-        <div className="sidebar-bottom"><span className="local-dot" />Processed locally on your device</div>
+        <div className="sidebar-bottom"><span className="local-dot" />{workspaceView === "Office" ? "Office mode" : "Personal · Processed on this device"}</div>
         <div className="sidebar-wave" aria-hidden="true" />
       </header>
 
       <main className={`workspace ${workspaceView === "Vault" && vaultStatus.unlocked ? "vault-workspace" : ""}`}>
+        {workspaceView === "Office" ? <>
+          <header className="intro"><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></header>
+          <OfficePanel onPersonal={(notice) => {
+            setOfficeNotice(notice ?? "");
+            setWorkspaceView(personalView.current);
+          }} />
+        </> : <>
         <header className="intro" hidden={workspaceView === "Vault" && vaultStatus.unlocked}>
           <h1>{workspaceView}</h1>
           <p>{workspaceView === "Vault" ? "Your saved people, pseudonyms, and processed documents." : workspaceView === "Settings" ? "Configure detection, inference, and local data." : "Inspect your documents and review sensitive information before sharing."}</p>
         </header>
+        {officeNotice && <p className="error" role="status">{officeNotice}</p>}
 
         {vaultStatus.unlocked && workspaceView === "Settings" && (settingsTab === "detection" || settingsTab === "phrases" || settingsTab === "data") && <section className="project-toolbar" aria-label="Project">
           <label>Project<select value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>
@@ -1567,6 +1604,7 @@ function App() {
             {exportMessage && <p role="status">{exportMessage}</p>}
           </section>}
         </div>
+        </>}
       </main>
       <dialog ref={projectDeleteDialogRef} className="vault-prompt" aria-labelledby="project-delete-title" aria-describedby="project-delete-description" onCancel={(event) => { if (vaultBusy) event.preventDefault(); }}>
         <form onSubmit={deleteProject}>

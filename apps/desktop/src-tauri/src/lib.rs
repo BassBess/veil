@@ -11,6 +11,7 @@ mod identity_links;
 #[cfg(test)]
 mod identity_tests;
 mod os_auth;
+mod office;
 mod protection;
 mod process;
 mod review;
@@ -134,6 +135,7 @@ pub fn run() {
         .manage(documents::DroppedDocuments::default())
         .manage(docx::DocxState::default())
         .manage(engine::EngineState::default())
+        .manage(office::OfficeState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
                 let _ = engine::cancel_model_download(window.state::<engine::EngineState>());
@@ -147,6 +149,7 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            office::office_action,
             detect_pii,
             engine::cancel_detection,
             engine::engine_configuration,
