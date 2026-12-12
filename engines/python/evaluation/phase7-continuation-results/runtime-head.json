@@ -1,0 +1,523 @@
+{
+  "schema": 1,
+  "cohort": "challenge",
+  "sampling_seed": "veil-phase7-semantic-20261211",
+  "threads": 2,
+  "revision": "bc857c59acd8595c18e8f52207938b63ec5e562d",
+  "sources": {
+    "semantic_bench.py": "81b552b47f444bf315e1043a86f6953db9f50e6dd4edcbceff48ebc6179a4578",
+    "semantic_cohorts.py": "7f70789be79898f16c21740015dbe5d0d2069582092823dbab64b643a3b7233d",
+    "semantic_models.py": "f2bae6fe97c3356341c1fa7768f4bf1eadf03015c2536d626067daaadf10da2b",
+    "semantic_head.py": "8be2320fed4dde2fa7955edf0a50706343b37f191c2297abf59d7f29fc994245"
+  },
+  "veil_pipeline_sha256": "c858ec0b276dfc82c4b9fccbf1147dbbb0b613f60afd87f47c287c589aa316a5",
+  "environment": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.23.3",
+    "numpy": "2.4.6",
+    "presidio-analyzer": "2.2.364",
+    "openpyxl": "3.1.5",
+    "pandas": "3.1.1"
+  },
+  "trace_enabled": false,
+  "profiles": [],
+  "new_models": {
+    "head": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2@e8f8c211226b894fcb81acc59f3b34ba3efd5f42"
+  },
+  "model_assets": {
+    "head": {
+      "onnx/model_quint8_avx2.onnx": [
+        118453870,
+        "98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f"
+      ],
+      "tokenizer.json": [
+        9081518,
+        "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8"
+      ]
+    }
+  },
+  "metric_policy": "character union and exact spans, separate cohort policies; new model suggestions are review only",
+  "status": "complete",
+  "dataset_sha256": "48a0d37d2c7db703b463b3860669f2030bf0c00122c6a6a1559cba4bcc68167c",
+  "scheduled_documents": 16,
+  "model_verify_and_load_ms": {
+    "head": 5933.602400007658
+  },
+  "residual": null,
+  "memory": false,
+  "head_sha256": "90c277d40b9cc0c068c9e72019eb1e1acc8cffc7309e2c7c8b9078a29139b0e1",
+  "head_threshold": 0.5,
+  "veil_models": [
+    {
+      "id": "ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+      "name": "Wismut/nym-pii-multilingual-small",
+      "version": "4348999cd3c2e20c49615e9af7c6bbb45b64cd85",
+      "files": {
+        "README.md": {
+          "sha256": "74c55f42afcad1e5c1ea9b059f37d9d48e5641e04628642a12444721c57f3d9e",
+          "size": 6717
+        },
+        "config.json": {
+          "sha256": "3f07065571e22bb73eba28ddb1fae4509c0cf703762e3bfa7a6ab2111cf7cb88",
+          "size": 5688
+        },
+        "int8/model_int8.onnx": {
+          "sha256": "139006aea2cbd8e709d322f056232570de54661f624143be4893aaa387190286",
+          "size": 138730982
+        },
+        "tokenizer.json": {
+          "sha256": "c299144e68dfec1dc536204a7ae3712710c5c6cade9269a83f5042250d47d8de",
+          "size": 12389891
+        }
+      }
+    },
+    {
+      "id": "ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+      "name": "Horizon-Labs/pii-redactor-small",
+      "version": "a20835db9e671267b21a2951f5bf2c76e4901708",
+      "files": {
+        "LICENSE": {
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "size": 11358
+        },
+        "README.md": {
+          "sha256": "df8517b3145591dac44199cfaa70c5f1c1dd40e5d7e53a8e3ac683a597784bd1",
+          "size": 13642
+        },
+        "config.json": {
+          "sha256": "9dcc63e7feee779caf79932f9e400b22aab11dcbd4d173453071a139b2603a62",
+          "size": 4758
+        },
+        "onnx/model_quantized.onnx": {
+          "sha256": "0866ce86f352b1a1149049e87511aa68b1cb87958a3a4fa5ef5f63536d94ffa0",
+          "size": 268496006
+        },
+        "tokenizer.json": {
+          "sha256": "ac6fc8196d1db9ef82e68f6088e8d77d711b8c6f07589cec7d9d59c4adfc9a1e",
+          "size": 34363288
+        }
+      }
+    }
+  ],
+  "profile_configs": {},
+  "runs": {
+    "head": {
+      "character": {
+        "tp": 366,
+        "fp": 776,
+        "fn": 280,
+        "precision": 0.3204903677758319,
+        "recall": 0.56656346749226,
+        "f1": 0.40939597315436244,
+        "f2": 0.49114331723027377
+      },
+      "exact": {
+        "tp": 0,
+        "fp": 124,
+        "fn": 17,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "quick_character": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 646,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "typed_exact": {
+        "tp": 0,
+        "fp": 124,
+        "fn": 17,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:DIRECT": {
+        "tp": 81,
+        "fp": 0,
+        "fn": 35,
+        "precision": 1.0,
+        "recall": 0.6982758620689655,
+        "f1": 0.8223350253807107,
+        "f2": 0.7431192660550459
+      },
+      "coverage:INDIRECT": {
+        "tp": 285,
+        "fp": 0,
+        "fn": 245,
+        "precision": 1.0,
+        "recall": 0.5377358490566038,
+        "f1": 0.6993865030674846,
+        "f2": 0.5925155925155925
+      },
+      "documents": 16,
+      "errors": {},
+      "complete_positive": 1,
+      "negative_documents": 4,
+      "negative_masked": 4,
+      "review_suggestions": 124,
+      "first_ms": 148.05940000223927,
+      "warm_median_ms": 116.05159999453463,
+      "warm_p95_ms": 161.3509000017075,
+      "cpu_seconds": 2.359375,
+      "sampled_process_bytes": 474456064
+    }
+  },
+  "length_slices": {
+    "le-2048": {
+      "head": {
+        "character": {
+          "tp": 366,
+          "fp": 776,
+          "fn": 280,
+          "precision": 0.3204903677758319,
+          "recall": 0.56656346749226,
+          "f1": 0.40939597315436244,
+          "f2": 0.49114331723027377
+        },
+        "exact": {
+          "tp": 0,
+          "fp": 124,
+          "fn": 17,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "quick_character": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 646,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "typed_exact": {
+          "tp": 0,
+          "fp": 124,
+          "fn": 17,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:DIRECT": {
+          "tp": 81,
+          "fp": 0,
+          "fn": 35,
+          "precision": 1.0,
+          "recall": 0.6982758620689655,
+          "f1": 0.8223350253807107,
+          "f2": 0.7431192660550459
+        },
+        "coverage:INDIRECT": {
+          "tp": 285,
+          "fp": 0,
+          "fn": 245,
+          "precision": 1.0,
+          "recall": 0.5377358490566038,
+          "f1": 0.6993865030674846,
+          "f2": 0.5925155925155925
+        },
+        "documents": 16,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 4,
+        "negative_masked": 4,
+        "review_suggestions": 124,
+        "first_ms": 148.05940000223927,
+        "warm_median_ms": 116.05159999453463,
+        "warm_p95_ms": 161.3509000017075,
+        "cpu_seconds": 2.359375,
+        "sampled_process_bytes": 474456064
+      }
+    }
+  },
+  "language_slices": {
+    "ar": {
+      "head": {
+        "character": {
+          "tp": 86,
+          "fp": 173,
+          "fn": 37,
+          "precision": 0.33204633204633205,
+          "recall": 0.6991869918699187,
+          "f1": 0.450261780104712,
+          "f2": 0.5725699067909454
+        },
+        "exact": {
+          "tp": 0,
+          "fp": 28,
+          "fn": 4,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "quick_character": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 123,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "typed_exact": {
+          "tp": 0,
+          "fp": 28,
+          "fn": 4,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:DIRECT": {
+          "tp": 24,
+          "fp": 0,
+          "fn": 4,
+          "precision": 1.0,
+          "recall": 0.8571428571428571,
+          "f1": 0.9230769230769231,
+          "f2": 0.8823529411764706
+        },
+        "coverage:INDIRECT": {
+          "tp": 62,
+          "fp": 0,
+          "fn": 33,
+          "precision": 1.0,
+          "recall": 0.6526315789473685,
+          "f1": 0.7898089171974523,
+          "f2": 0.7013574660633484
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 1,
+        "negative_masked": 1,
+        "review_suggestions": 28,
+        "first_ms": 143.74020000104792,
+        "warm_median_ms": 115.64289999660105,
+        "warm_p95_ms": 142.96690000628587,
+        "cpu_seconds": 0.625,
+        "sampled_process_bytes": 474267648
+      }
+    },
+    "en": {
+      "head": {
+        "character": {
+          "tp": 100,
+          "fp": 355,
+          "fn": 44,
+          "precision": 0.21978021978021978,
+          "recall": 0.6944444444444444,
+          "f1": 0.333889816360601,
+          "f2": 0.48496605237633367
+        },
+        "exact": {
+          "tp": 0,
+          "fp": 43,
+          "fn": 4,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "quick_character": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 144,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "typed_exact": {
+          "tp": 0,
+          "fp": 43,
+          "fn": 4,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:DIRECT": {
+          "tp": 16,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.8888888888888888,
+          "f1": 0.9411764705882353,
+          "f2": 0.9090909090909091
+        },
+        "coverage:INDIRECT": {
+          "tp": 84,
+          "fp": 0,
+          "fn": 42,
+          "precision": 1.0,
+          "recall": 0.6666666666666666,
+          "f1": 0.8,
+          "f2": 0.7142857142857143
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 1,
+        "negative_masked": 1,
+        "review_suggestions": 43,
+        "first_ms": 148.05940000223927,
+        "warm_median_ms": 144.17349999712314,
+        "warm_p95_ms": 161.3509000017075,
+        "cpu_seconds": 0.71875,
+        "sampled_process_bytes": 474349568
+      }
+    },
+    "es": {
+      "head": {
+        "character": {
+          "tp": 75,
+          "fp": 109,
+          "fn": 103,
+          "precision": 0.4076086956521739,
+          "recall": 0.42134831460674155,
+          "f1": 0.4143646408839779,
+          "f2": 0.4185267857142857
+        },
+        "exact": {
+          "tp": 0,
+          "fp": 27,
+          "fn": 5,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "quick_character": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 178,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "typed_exact": {
+          "tp": 0,
+          "fp": 27,
+          "fn": 5,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:INDIRECT": {
+          "tp": 46,
+          "fp": 0,
+          "fn": 102,
+          "precision": 1.0,
+          "recall": 0.3108108108108108,
+          "f1": 0.4742268041237113,
+          "f2": 0.3605015673981191
+        },
+        "coverage:DIRECT": {
+          "tp": 29,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9666666666666667,
+          "f1": 0.9830508474576272,
+          "f2": 0.9731543624161074
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 1,
+        "negative_masked": 1,
+        "review_suggestions": 27,
+        "first_ms": 94.81349999259692,
+        "warm_median_ms": 115.27199999545701,
+        "warm_p95_ms": 122.17940000118688,
+        "cpu_seconds": 0.484375,
+        "sampled_process_bytes": 474456064
+      }
+    },
+    "fr": {
+      "head": {
+        "character": {
+          "tp": 105,
+          "fp": 139,
+          "fn": 96,
+          "precision": 0.430327868852459,
+          "recall": 0.5223880597014925,
+          "f1": 0.47191011235955055,
+          "f2": 0.5009541984732825
+        },
+        "exact": {
+          "tp": 0,
+          "fp": 26,
+          "fn": 4,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "quick_character": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 201,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "typed_exact": {
+          "tp": 0,
+          "fp": 26,
+          "fn": 4,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:INDIRECT": {
+          "tp": 93,
+          "fp": 0,
+          "fn": 68,
+          "precision": 1.0,
+          "recall": 0.577639751552795,
+          "f1": 0.7322834645669292,
+          "f2": 0.6309362279511533
+        },
+        "coverage:DIRECT": {
+          "tp": 12,
+          "fp": 0,
+          "fn": 28,
+          "precision": 1.0,
+          "recall": 0.3,
+          "f1": 0.46153846153846156,
+          "f2": 0.3488372093023256
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 1,
+        "negative_masked": 1,
+        "review_suggestions": 26,
+        "first_ms": 108.68040000787005,
+        "warm_median_ms": 127.93530001363251,
+        "warm_p95_ms": 139.81199999398086,
+        "cpu_seconds": 0.53125,
+        "sampled_process_bytes": 474288128
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "status": "complete",
+  "rust": {
+    "ignored": 12,
+    "focused_native_passed": 4,
+    "pdf_bridge_passed": 1,
+    "passed": 97
+  },
+  "frontend": {
+    "lint": "passed",
+    "build": "passed",
+    "passed": 34
+  },
+  "native_dialogs": "unverified",
+  "python": {
+    "errors": 5,
+    "skipped": 7,
+    "focused_passed": 18,
+    "passed": 213
+  }
+}

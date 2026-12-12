@@ -140,6 +140,7 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
         trace_spans("core_after_policy", baseline)
         regions = {}
         additions = []
+        role_hints = []
         candidates = baseline
         adjudicated = False
         adjudication = {}
@@ -164,7 +165,11 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
             match step.capability:
                 case Capability.DETECT:
                     arguments = (request, decoders[step.component]) if step.component in decoders else (request,)
-                    additions.extend(invoke(step, *arguments))
+                    spans = invoke(step, *arguments)
+                    if step.component == "affiliated-roles-v1":
+                        role_hints.extend(spans)
+                    else:
+                        additions.extend(spans)
                 case Capability.GENERATE:
                     invoke(VERIFY, request, additions)
                     generation_request = replace(request, observations=tuple(additions),
@@ -229,6 +234,14 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
         result = select_nonoverlapping([item for item in candidates if not indirect(item)]
                                        + [{**item, "requires_review": True}
                                           for item in candidates if indirect(item)])
+        if role_hints:
+            # Optional role hints must not influence contextual generation, fusion or quick processing.
+            invoke(VERIFY, request, role_hints)
+            if isinstance(shared, SharedCore):
+                role_hints = respect_anchors(role_hints, *shared.guard)
+            hints, rejected = filter_candidates(text, role_hints, options)
+            result = select_nonoverlapping([{**item, "requires_review": True} for item in hints], reserved=result)
+            suppressed = merge_suppressions(suppressed, rejected, result)
         invoke(VERIFY, request, result)
         trace_spans("selected", result)
         return {"detections": [{key: value for key, value in span.items() if key != "fusion_score"}

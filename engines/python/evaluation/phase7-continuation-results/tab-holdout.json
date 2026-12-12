@@ -1,0 +1,1134 @@
+{
+  "schema": 1,
+  "cohort": "tab-test",
+  "sampling_seed": "veil-phase7-semantic-20261211",
+  "threads": 2,
+  "revision": "bc857c59acd8595c18e8f52207938b63ec5e562d",
+  "sources": {
+    "semantic_bench.py": "d92d4a6a1f3c02cbfdb5d301a93cb5a3c9df6e430b0bfab5c434405be9dbb4e8",
+    "semantic_cohorts.py": "2a248251cf3630975214e7d121c46dce8fdca022c53e09da2957b0efe90abd71",
+    "semantic_models.py": "6598e1420d0ec4e0f5098124d2e5ab5bb99cda90bfc1182c23818789ba688081",
+    "semantic_head.py": "8be2320fed4dde2fa7955edf0a50706343b37f191c2297abf59d7f29fc994245"
+  },
+  "environment": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.23.3",
+    "numpy": "2.4.6",
+    "presidio-analyzer": "2.2.364",
+    "openpyxl": "3.1.5",
+    "pandas": "3.1.1"
+  },
+  "profiles": [
+    "core",
+    "v1",
+    "v1-roles"
+  ],
+  "new_models": {
+    "head": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2@e8f8c211226b894fcb81acc59f3b34ba3efd5f42"
+  },
+  "model_assets": {
+    "head": {
+      "onnx/model_quint8_avx2.onnx": [
+        118453870,
+        "98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f"
+      ],
+      "tokenizer.json": [
+        9081518,
+        "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8"
+      ]
+    }
+  },
+  "metric_policy": "character union and exact spans, separate cohort policies; new model suggestions are review only",
+  "status": "complete",
+  "dataset_sha256": "cd0f0f15f84a8739654c7cf30c6be8ce27b051ef73974d39d792a0cb8c846379",
+  "scheduled_documents": 127,
+  "model_verify_and_load_ms": {
+    "head": 2015.3394999942975
+  },
+  "residual": "head",
+  "memory": true,
+  "head_sha256": "90c277d40b9cc0c068c9e72019eb1e1acc8cffc7309e2c7c8b9078a29139b0e1",
+  "head_threshold": 0.5,
+  "veil_models": [
+    {
+      "id": "ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+      "name": "Wismut/nym-pii-multilingual-small",
+      "version": "4348999cd3c2e20c49615e9af7c6bbb45b64cd85",
+      "files": {
+        "README.md": {
+          "sha256": "74c55f42afcad1e5c1ea9b059f37d9d48e5641e04628642a12444721c57f3d9e",
+          "size": 6717
+        },
+        "config.json": {
+          "sha256": "3f07065571e22bb73eba28ddb1fae4509c0cf703762e3bfa7a6ab2111cf7cb88",
+          "size": 5688
+        },
+        "int8/model_int8.onnx": {
+          "sha256": "139006aea2cbd8e709d322f056232570de54661f624143be4893aaa387190286",
+          "size": 138730982
+        },
+        "tokenizer.json": {
+          "sha256": "c299144e68dfec1dc536204a7ae3712710c5c6cade9269a83f5042250d47d8de",
+          "size": 12389891
+        }
+      }
+    },
+    {
+      "id": "ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+      "name": "Horizon-Labs/pii-redactor-small",
+      "version": "a20835db9e671267b21a2951f5bf2c76e4901708",
+      "files": {
+        "LICENSE": {
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "size": 11358
+        },
+        "README.md": {
+          "sha256": "df8517b3145591dac44199cfaa70c5f1c1dd40e5d7e53a8e3ac683a597784bd1",
+          "size": 13642
+        },
+        "config.json": {
+          "sha256": "9dcc63e7feee779caf79932f9e400b22aab11dcbd4d173453071a139b2603a62",
+          "size": 4758
+        },
+        "onnx/model_quantized.onnx": {
+          "sha256": "0866ce86f352b1a1149049e87511aa68b1cb87958a3a4fa5ef5f63536d94ffa0",
+          "size": 268496006
+        },
+        "tokenizer.json": {
+          "sha256": "ac6fc8196d1db9ef82e68f6088e8d77d711b8c6f07589cec7d9d59c4adfc9a1e",
+          "size": 34363288
+        }
+      }
+    }
+  ],
+  "profile_configs": {
+    "core": {
+      "name": "core",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "exact-span",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ]
+    },
+    "v1": {
+      "name": "Veil Default",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+          "capability": "span_detection"
+        },
+        {
+          "component": "contextual-regions",
+          "capability": "candidate_generation"
+        },
+        {
+          "component": "contextual-linear",
+          "capability": "contextual_classification"
+        },
+        {
+          "component": "taxonomy-aware",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ],
+      "recipe": {
+        "id": "veil.default",
+        "version": 1
+      }
+    },
+    "v1-roles": {
+      "name": "v1-roles",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "affiliated-roles-v1",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+          "capability": "span_detection"
+        },
+        {
+          "component": "contextual-regions",
+          "capability": "candidate_generation"
+        },
+        {
+          "component": "contextual-linear",
+          "capability": "contextual_classification"
+        },
+        {
+          "component": "taxonomy-aware",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ]
+    }
+  },
+  "runs": {
+    "core": {
+      "character": {
+        "tp": 28067,
+        "fp": 2578,
+        "fn": 40840,
+        "precision": 0.9158753467123512,
+        "recall": 0.4073171085666188,
+        "f1": 0.5638661202185792,
+        "f2": 0.45820232276433115
+      },
+      "exact": {
+        "tp": 2056,
+        "fp": 201,
+        "fn": 3198,
+        "precision": 0.9109437306158618,
+        "recall": 0.39132089836315187,
+        "f1": 0.547463719877513,
+        "f2": 0.44171357366905856
+      },
+      "quick_character": {
+        "tp": 28067,
+        "fp": 2578,
+        "fn": 40840,
+        "precision": 0.9158753467123512,
+        "recall": 0.4073171085666188,
+        "f1": 0.5638661202185792,
+        "f2": 0.45820232276433115
+      },
+      "typed_exact": {
+        "tp": 2056,
+        "fp": 201,
+        "fn": 3208,
+        "precision": 0.9109437306158618,
+        "recall": 0.3905775075987842,
+        "f1": 0.5467358064087222,
+        "f2": 0.4409556899583923
+      },
+      "tab_annotator_character": {
+        "tp": 107383,
+        "fp": 14093,
+        "fn": 164867,
+        "precision": 0.883985313971484,
+        "recall": 0.3944279155188246,
+        "f1": 0.5454707080558561,
+        "f2": 0.44355691480045867
+      },
+      "coverage:DIRECT": {
+        "tp": 1089,
+        "fp": 0,
+        "fn": 3464,
+        "precision": 1.0,
+        "recall": 0.23918295629255437,
+        "f1": 0.3860333215171925,
+        "f2": 0.2821097352468784
+      },
+      "coverage:QUASI": {
+        "tp": 27018,
+        "fp": 0,
+        "fn": 37438,
+        "precision": 1.0,
+        "recall": 0.41916966612883205,
+        "f1": 0.5907252333996545,
+        "f2": 0.474262924709137
+      },
+      "documents": 127,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 0,
+      "first_ms": 5011.599399993429,
+      "warm_median_ms": 303.3817499963334,
+      "warm_p95_ms": 718.6106000008294,
+      "cpu_seconds": 77.59375,
+      "sampled_process_bytes": 1690759168,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.19292630921505552,
+        -0.12789482061139595
+      ]
+    },
+    "v1": {
+      "character": {
+        "tp": 57391,
+        "fp": 31717,
+        "fn": 11516,
+        "precision": 0.6440611392916461,
+        "recall": 0.8328761954518409,
+        "f1": 0.7263993924627409,
+        "f2": 0.7867471266888928
+      },
+      "exact": {
+        "tp": 3188,
+        "fp": 5284,
+        "fn": 2066,
+        "precision": 0.37629839471199245,
+        "recall": 0.6067757898743814,
+        "f1": 0.46451988926125604,
+        "f2": 0.5405588714053174
+      },
+      "quick_character": {
+        "tp": 57391,
+        "fp": 31717,
+        "fn": 11516,
+        "precision": 0.6440611392916461,
+        "recall": 0.8328761954518409,
+        "f1": 0.7263993924627409,
+        "f2": 0.7867471266888928
+      },
+      "typed_exact": {
+        "tp": 3046,
+        "fp": 5426,
+        "fn": 2218,
+        "precision": 0.3595372993389991,
+        "recall": 0.5786474164133738,
+        "f1": 0.4435061153174141,
+        "f2": 0.5157816309943105
+      },
+      "tab_annotator_character": {
+        "tp": 219726,
+        "fp": 143901,
+        "fn": 52524,
+        "precision": 0.6042620597480385,
+        "recall": 0.8070743801652892,
+        "f1": 0.6910959194938644,
+        "f2": 0.7563056448764893
+      },
+      "coverage:DIRECT": {
+        "tp": 4177,
+        "fp": 0,
+        "fn": 376,
+        "precision": 1.0,
+        "recall": 0.9174170876345267,
+        "f1": 0.956930126002291,
+        "f2": 0.9328241547188352
+      },
+      "coverage:QUASI": {
+        "tp": 53314,
+        "fp": 0,
+        "fn": 11142,
+        "precision": 1.0,
+        "recall": 0.8271378925158247,
+        "f1": 0.905391865500552,
+        "f2": 0.8567580944789772
+      },
+      "documents": 127,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 0,
+      "first_ms": 16165.416800009552,
+      "warm_median_ms": 5268.289600004209,
+      "warm_p95_ms": 18204.468399999314,
+      "cpu_seconds": 1360.328125,
+      "sampled_process_bytes": 1690624000
+    },
+    "v1-roles": {
+      "character": {
+        "tp": 56911,
+        "fp": 31338,
+        "fn": 11996,
+        "precision": 0.6448911602397761,
+        "recall": 0.8259102848767179,
+        "f1": 0.7242612436050803,
+        "f2": 0.7820087557059117
+      },
+      "exact": {
+        "tp": 3159,
+        "fp": 5233,
+        "fn": 2095,
+        "precision": 0.37642993326978075,
+        "recall": 0.601256185763228,
+        "f1": 0.4629928184083248,
+        "f2": 0.5370987486398259
+      },
+      "quick_character": {
+        "tp": 56911,
+        "fp": 31338,
+        "fn": 11996,
+        "precision": 0.6448911602397761,
+        "recall": 0.8259102848767179,
+        "f1": 0.7242612436050803,
+        "f2": 0.7820087557059117
+      },
+      "typed_exact": {
+        "tp": 3018,
+        "fp": 5374,
+        "fn": 2246,
+        "precision": 0.359628217349857,
+        "recall": 0.5733282674772037,
+        "f1": 0.44200351493848855,
+        "f2": 0.5124286878565607
+      },
+      "tab_annotator_character": {
+        "tp": 217259,
+        "fp": 142073,
+        "fn": 54991,
+        "precision": 0.6046191266015829,
+        "recall": 0.7980128558310376,
+        "f1": 0.687983508079711,
+        "f2": 0.7500317606736577
+      },
+      "coverage:DIRECT": {
+        "tp": 4134,
+        "fp": 0,
+        "fn": 419,
+        "precision": 1.0,
+        "recall": 0.9079727652097518,
+        "f1": 0.9517670081731323,
+        "f2": 0.9249977624630806
+      },
+      "coverage:QUASI": {
+        "tp": 52877,
+        "fp": 0,
+        "fn": 11579,
+        "precision": 1.0,
+        "recall": 0.8203580737247115,
+        "f1": 0.9013150605541493,
+        "f2": 0.8509306374939251
+      },
+      "documents": 127,
+      "errors": {
+        "timeout": 1
+      },
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 0,
+      "first_ms": 5020.1852999889525,
+      "warm_median_ms": 5215.43075000227,
+      "warm_p95_ms": 16132.65469999169,
+      "cpu_seconds": 1345.296875,
+      "sampled_process_bytes": 1690677248,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.008281276637463841,
+        0.0
+      ]
+    },
+    "head": {
+      "character": {
+        "tp": 9413,
+        "fp": 1953,
+        "fn": 59494,
+        "precision": 0.8281717402780222,
+        "recall": 0.1366044088409015,
+        "f1": 0.23452468451409564,
+        "f2": 0.16399297546290167
+      },
+      "exact": {
+        "tp": 373,
+        "fp": 998,
+        "fn": 4881,
+        "precision": 0.27206418672501825,
+        "recall": 0.07099352874000761,
+        "f1": 0.11260377358490566,
+        "f2": 0.0833072765444231
+      },
+      "quick_character": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 68907,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "typed_exact": {
+        "tp": 0,
+        "fp": 1371,
+        "fn": 5264,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "tab_annotator_character": {
+        "tp": 39310,
+        "fp": 9067,
+        "fn": 232940,
+        "precision": 0.8125762242387912,
+        "recall": 0.14438934802571166,
+        "f1": 0.24520704744141947,
+        "f2": 0.172809895047992
+      },
+      "coverage:DIRECT": {
+        "tp": 3061,
+        "fp": 0,
+        "fn": 1492,
+        "precision": 1.0,
+        "recall": 0.6723039754008346,
+        "f1": 0.8040451799317048,
+        "f2": 0.7194565881633996
+      },
+      "coverage:QUASI": {
+        "tp": 6381,
+        "fp": 0,
+        "fn": 58075,
+        "precision": 1.0,
+        "recall": 0.09899776591783542,
+        "f1": 0.1801600858308511,
+        "f2": 0.12075850192085691
+      },
+      "documents": 127,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 1371,
+      "first_ms": 201.86530001228675,
+      "warm_median_ms": 251.70359999901848,
+      "warm_p95_ms": 580.6891999964137,
+      "cpu_seconds": 73.359375,
+      "sampled_process_bytes": 1690677248,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.5204652474356463,
+        -0.4575594072680333
+      ]
+    },
+    "core+head": {
+      "character": {
+        "tp": 33859,
+        "fp": 4505,
+        "fn": 35048,
+        "precision": 0.8825722031070795,
+        "recall": 0.4913724295064362,
+        "f1": 0.631279656197854,
+        "f2": 0.5391697877652933
+      },
+      "exact": {
+        "tp": 2287,
+        "fp": 1198,
+        "fn": 2967,
+        "precision": 0.6562410329985653,
+        "recall": 0.4352874000761325,
+        "f1": 0.5234008467788076,
+        "f2": 0.46671564425941797
+      },
+      "quick_character": {
+        "tp": 28067,
+        "fp": 2578,
+        "fn": 40840,
+        "precision": 0.9158753467123512,
+        "recall": 0.4073171085666188,
+        "f1": 0.5638661202185792,
+        "f2": 0.45820232276433115
+      },
+      "typed_exact": {
+        "tp": 2056,
+        "fp": 1572,
+        "fn": 3208,
+        "precision": 0.5667034178610805,
+        "recall": 0.3905775075987842,
+        "f1": 0.46243814664867294,
+        "f2": 0.41646410630367847
+      },
+      "tab_annotator_character": {
+        "tp": 131678,
+        "fp": 23076,
+        "fn": 140572,
+        "precision": 0.8508859221732556,
+        "recall": 0.4836657483930211,
+        "f1": 0.616753004655694,
+        "f2": 0.5293570915148815
+      },
+      "coverage:DIRECT": {
+        "tp": 3125,
+        "fp": 0,
+        "fn": 1428,
+        "precision": 1.0,
+        "recall": 0.6863606413353832,
+        "f1": 0.8140140661630633,
+        "f2": 0.7322960116230023
+      },
+      "coverage:QUASI": {
+        "tp": 30787,
+        "fp": 0,
+        "fn": 33669,
+        "precision": 1.0,
+        "recall": 0.4776436638947499,
+        "f1": 0.646493705574163,
+        "f2": 0.5333649791587985
+      },
+      "documents": 127,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 1371,
+      "first_ms": 5213.464700005716,
+      "warm_median_ms": 575.1908500024001,
+      "warm_p95_ms": 1215.0307999836514,
+      "cpu_seconds": 150.953125,
+      "sampled_process_bytes": 1690759168,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.12430259616375287,
+        -0.0608427913886478
+      ]
+    },
+    "v1+head": {
+      "character": {
+        "tp": 57729,
+        "fp": 32298,
+        "fn": 11178,
+        "precision": 0.6412409610450198,
+        "recall": 0.8377813574818234,
+        "f1": 0.7264524897127109,
+        "f2": 0.7893916396603355
+      },
+      "exact": {
+        "tp": 3342,
+        "fp": 6145,
+        "fn": 1912,
+        "precision": 0.3522715294613682,
+        "recall": 0.6360867910163684,
+        "f1": 0.45342921104402684,
+        "f2": 0.5478149690194407
+      },
+      "quick_character": {
+        "tp": 57391,
+        "fp": 31717,
+        "fn": 11516,
+        "precision": 0.6440611392916461,
+        "recall": 0.8328761954518409,
+        "f1": 0.7263993924627409,
+        "f2": 0.7867471266888928
+      },
+      "typed_exact": {
+        "tp": 3046,
+        "fp": 6797,
+        "fn": 2218,
+        "precision": 0.30945849842527684,
+        "recall": 0.5786474164133738,
+        "f1": 0.40325676838551666,
+        "f2": 0.4928962102333409
+      },
+      "tab_annotator_character": {
+        "tp": 221212,
+        "fp": 146273,
+        "fn": 51038,
+        "precision": 0.6019619848429187,
+        "recall": 0.8125325987144169,
+        "f1": 0.6915738547992528,
+        "f2": 0.759403632718497
+      },
+      "coverage:DIRECT": {
+        "tp": 4278,
+        "fp": 0,
+        "fn": 275,
+        "precision": 1.0,
+        "recall": 0.9396002635624863,
+        "f1": 0.9688596987883592,
+        "f2": 0.951089373054691
+      },
+      "coverage:QUASI": {
+        "tp": 53551,
+        "fp": 0,
+        "fn": 10905,
+        "precision": 1.0,
+        "recall": 0.8308148194116917,
+        "f1": 0.9075902276983568,
+        "f2": 0.8599116820553995
+      },
+      "documents": 127,
+      "errors": {},
+      "complete_positive": 11,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 1371,
+      "first_ms": 16367.28210002184,
+      "warm_median_ms": 5446.955949992116,
+      "warm_p95_ms": 18623.214899998857,
+      "cpu_seconds": 1433.6875,
+      "sampled_process_bytes": 1690677248,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.0006793950642189683,
+        0.0007869114800381492
+      ]
+    },
+    "v1-roles+head": {
+      "character": {
+        "tp": 57322,
+        "fp": 31919,
+        "fn": 11585,
+        "precision": 0.642328077901413,
+        "recall": 0.8318748458066669,
+        "f1": 0.7249159015605635,
+        "f2": 0.7855148012026234
+      },
+      "exact": {
+        "tp": 3314,
+        "fp": 6094,
+        "fn": 1940,
+        "precision": 0.3522534013605442,
+        "recall": 0.6307575180814617,
+        "f1": 0.452052925930978,
+        "f2": 0.5446358138311859
+      },
+      "quick_character": {
+        "tp": 56911,
+        "fp": 31338,
+        "fn": 11996,
+        "precision": 0.6448911602397761,
+        "recall": 0.8259102848767179,
+        "f1": 0.7242612436050803,
+        "f2": 0.7820087557059117
+      },
+      "typed_exact": {
+        "tp": 3018,
+        "fp": 6745,
+        "fn": 2246,
+        "precision": 0.3091262931475981,
+        "recall": 0.5733282674772037,
+        "f1": 0.40167698143341984,
+        "f2": 0.48963301859242675
+      },
+      "tab_annotator_character": {
+        "tp": 219098,
+        "fp": 144457,
+        "fn": 53152,
+        "precision": 0.6026543439094497,
+        "recall": 0.8047676767676768,
+        "f1": 0.6891987323157257,
+        "f2": 0.7541814251439705
+      },
+      "coverage:DIRECT": {
+        "tp": 4258,
+        "fp": 0,
+        "fn": 295,
+        "precision": 1.0,
+        "recall": 0.9352075554579398,
+        "f1": 0.9665191238224946,
+        "f2": 0.947485536270583
+      },
+      "coverage:QUASI": {
+        "tp": 53164,
+        "fp": 0,
+        "fn": 11292,
+        "precision": 1.0,
+        "recall": 0.82481072359439,
+        "f1": 0.9039959190613841,
+        "f2": 0.8547596691833769
+      },
+      "documents": 127,
+      "errors": {
+        "timeout": 1
+      },
+      "complete_positive": 11,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 1371,
+      "first_ms": 5222.050600001239,
+      "warm_median_ms": 5385.9691499965265,
+      "warm_p95_ms": 16694.139400002314,
+      "cpu_seconds": 1418.65625,
+      "sampled_process_bytes": 1690677248,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.005693307774308068,
+        0.0006314797756565098
+      ]
+    },
+    "v1+mention-memory": {
+      "character": {
+        "tp": 57472,
+        "fp": 31736,
+        "fn": 11435,
+        "precision": 0.6442471527217289,
+        "recall": 0.8340516928613929,
+        "f1": 0.7269645511178573,
+        "f2": 0.7876415704590556
+      },
+      "exact": {
+        "tp": 3213,
+        "fp": 5292,
+        "fn": 2041,
+        "precision": 0.37777777777777777,
+        "recall": 0.6115340692805482,
+        "f1": 0.4670397557962061,
+        "f2": 0.5441888824904305
+      },
+      "quick_character": {
+        "tp": 57391,
+        "fp": 31717,
+        "fn": 11516,
+        "precision": 0.6440611392916461,
+        "recall": 0.8328761954518409,
+        "f1": 0.7263993924627409,
+        "f2": 0.7867471266888928
+      },
+      "typed_exact": {
+        "tp": 3070,
+        "fp": 5439,
+        "fn": 2194,
+        "precision": 0.3607944529321894,
+        "recall": 0.5832066869300911,
+        "f1": 0.44579975314020187,
+        "f2": 0.5191949940808388
+      },
+      "tab_annotator_character": {
+        "tp": 220188,
+        "fp": 144005,
+        "fn": 52062,
+        "precision": 0.6045915215284203,
+        "recall": 0.808771349862259,
+        "f1": 0.6919331346247818,
+        "f2": 0.7576006765790917
+      },
+      "coverage:DIRECT": {
+        "tp": 4237,
+        "fp": 0,
+        "fn": 316,
+        "precision": 1.0,
+        "recall": 0.9305952119481661,
+        "f1": 0.9640500568828214,
+        "f2": 0.9436945966412758
+      },
+      "coverage:QUASI": {
+        "tp": 53335,
+        "fp": 0,
+        "fn": 11121,
+        "precision": 1.0,
+        "recall": 0.8274636961648256,
+        "f1": 0.9055870142880186,
+        "f2": 0.8570377202652021
+      },
+      "documents": 127,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 37,
+      "first_ms": 16170.880800011219,
+      "warm_median_ms": 5272.755350008083,
+      "warm_p95_ms": 18209.88799999759,
+      "cpu_seconds": 1361.859375,
+      "sampled_process_bytes": 1690624000,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        0.00012351893668532677,
+        0.0010747103372579308
+      ]
+    },
+    "v1+residual-head": {
+      "character": {
+        "tp": 57473,
+        "fp": 33259,
+        "fn": 11434,
+        "precision": 0.6334369351496716,
+        "recall": 0.8340662051750911,
+        "f1": 0.7200370836700305,
+        "f2": 0.784378753138989
+      },
+      "exact": {
+        "tp": 3188,
+        "fp": 5691,
+        "fn": 2066,
+        "precision": 0.3590494425047866,
+        "recall": 0.6067757898743814,
+        "f1": 0.4511427156300856,
+        "f2": 0.5331995316942633
+      },
+      "quick_character": {
+        "tp": 57391,
+        "fp": 31717,
+        "fn": 11516,
+        "precision": 0.6440611392916461,
+        "recall": 0.8328761954518409,
+        "f1": 0.7263993924627409,
+        "f2": 0.7867471266888928
+      },
+      "typed_exact": {
+        "tp": 3046,
+        "fp": 5833,
+        "fn": 2218,
+        "precision": 0.34305665052370765,
+        "recall": 0.5786474164133738,
+        "f1": 0.4307431238068302,
+        "f2": 0.5087689994989143
+      },
+      "tab_annotator_character": {
+        "tp": 220313,
+        "fp": 152639,
+        "fn": 51937,
+        "precision": 0.5907274930822197,
+        "recall": 0.8092304866850322,
+        "f1": 0.6829272072932198,
+        "f2": 0.7534891706430854
+      },
+      "coverage:DIRECT": {
+        "tp": 4203,
+        "fp": 0,
+        "fn": 350,
+        "precision": 1.0,
+        "recall": 0.923127608170437,
+        "f1": 0.9600274097761535,
+        "f2": 0.9375418246709792
+      },
+      "coverage:QUASI": {
+        "tp": 53370,
+        "fp": 0,
+        "fn": 11086,
+        "precision": 1.0,
+        "recall": 0.8280067022464938,
+        "f1": 0.9059121076842123,
+        "f2": 0.8575036793768518
+      },
+      "documents": 127,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 407,
+      "first_ms": 16281.737400015118,
+      "warm_median_ms": 5481.535150007403,
+      "warm_p95_ms": 18643.6573999963,
+      "cpu_seconds": 1429.640625,
+      "sampled_process_bytes": 1690677248,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.007757288405145143,
+        -0.005280656130531089
+      ]
+    }
+  },
+  "official_tab": {
+    "core": {
+      "token_recall": 0.520074,
+      "token_recall_by_type": {
+        "CODE": 0.648822,
+        "PERSON": 0.288314,
+        "DATETIME": 0.831069,
+        "ORG": 0.08873,
+        "DEM": 0.082051,
+        "LOC": 0.103718,
+        "MISC": 0.17469,
+        "QUANTITY": 0.025719
+      },
+      "mention_recall": 0.378932,
+      "recall_all_entities": 0.438618,
+      "recall_direct_entities": 0.490061,
+      "recall_quasi_entities": 0.434964,
+      "token_precision": 0.87701,
+      "mention_precision": 0.911941,
+      "token_f1": 0.652946
+    },
+    "v1": {
+      "token_recall": 0.855444,
+      "token_recall_by_type": {
+        "CODE": 0.795656,
+        "PERSON": 0.952783,
+        "DATETIME": 0.970828,
+        "ORG": 0.715998,
+        "DEM": 0.546439,
+        "LOC": 0.931996,
+        "MISC": 0.282878,
+        "QUANTITY": 0.078669
+      },
+      "mention_recall": 0.813065,
+      "recall_all_entities": 0.831155,
+      "recall_direct_entities": 0.979257,
+      "recall_quasi_entities": 0.820637,
+      "token_precision": 0.657327,
+      "mention_precision": 0.628764,
+      "token_f1": 0.743412
+    },
+    "v1-roles": {
+      "token_recall": 0.847389,
+      "token_recall_by_type": {
+        "CODE": 0.792597,
+        "PERSON": 0.945925,
+        "DATETIME": 0.960694,
+        "ORG": 0.704012,
+        "DEM": 0.54188,
+        "LOC": 0.929061,
+        "MISC": 0.282382,
+        "QUANTITY": 0.078669
+      },
+      "mention_recall": 0.804456,
+      "recall_all_entities": 0.821928,
+      "recall_direct_entities": 0.969749,
+      "recall_quasi_entities": 0.81143,
+      "token_precision": 0.65848,
+      "mention_precision": 0.629904,
+      "token_f1": 0.741085
+    },
+    "head": {
+      "token_recall": 0.21687,
+      "token_recall_by_type": {
+        "CODE": 0.346895,
+        "PERSON": 0.545415,
+        "DATETIME": 0.105021,
+        "ORG": 0.130681,
+        "DEM": 0.110541,
+        "LOC": 0.182975,
+        "MISC": 0.171216,
+        "QUANTITY": 0.024206
+      },
+      "mention_recall": 0.140533,
+      "recall_all_entities": 0.153026,
+      "recall_direct_entities": 0.771824,
+      "recall_quasi_entities": 0.109079,
+      "token_precision": 0.854269,
+      "mention_precision": 0.624928,
+      "token_f1": 0.345923
+    },
+    "core+head": {
+      "token_recall": 0.584443,
+      "token_recall_by_type": {
+        "CODE": 0.648822,
+        "PERSON": 0.545678,
+        "DATETIME": 0.832489,
+        "ORG": 0.132346,
+        "DEM": 0.110541,
+        "LOC": 0.215264,
+        "MISC": 0.176675,
+        "QUANTITY": 0.025719
+      },
+      "mention_recall": 0.457358,
+      "recall_all_entities": 0.518512,
+      "recall_direct_entities": 0.810717,
+      "recall_quasi_entities": 0.497759,
+      "token_precision": 0.858211,
+      "mention_precision": 0.786857,
+      "token_f1": 0.695351
+    },
+    "v1+head": {
+      "token_recall": 0.856086,
+      "token_recall_by_type": {
+        "CODE": 0.795656,
+        "PERSON": 0.954541,
+        "DATETIME": 0.970828,
+        "ORG": 0.716997,
+        "DEM": 0.550427,
+        "LOC": 0.931996,
+        "MISC": 0.283871,
+        "QUANTITY": 0.078669
+      },
+      "mention_recall": 0.814247,
+      "recall_all_entities": 0.832588,
+      "recall_direct_entities": 0.979257,
+      "recall_quasi_entities": 0.822172,
+      "token_precision": 0.65437,
+      "mention_precision": 0.592928,
+      "token_f1": 0.741759
+    },
+    "v1-roles+head": {
+      "token_recall": 0.849187,
+      "token_recall_by_type": {
+        "CODE": 0.795656,
+        "PERSON": 0.950761,
+        "DATETIME": 0.96127,
+        "ORG": 0.705011,
+        "DEM": 0.545869,
+        "LOC": 0.930528,
+        "MISC": 0.283375,
+        "QUANTITY": 0.078669
+      },
+      "mention_recall": 0.806963,
+      "recall_all_entities": 0.82445,
+      "recall_direct_entities": 0.974935,
+      "recall_quasi_entities": 0.813762,
+      "token_precision": 0.655802,
+      "mention_precision": 0.594155,
+      "token_f1": 0.74007
+    },
+    "v1+mention-memory": {
+      "token_recall": 0.856086,
+      "token_recall_by_type": {
+        "CODE": 0.795656,
+        "PERSON": 0.955509,
+        "DATETIME": 0.970828,
+        "ORG": 0.716664,
+        "DEM": 0.546439,
+        "LOC": 0.931996,
+        "MISC": 0.282878,
+        "QUANTITY": 0.078669
+      },
+      "mention_recall": 0.814531,
+      "recall_all_entities": 0.831614,
+      "recall_direct_entities": 0.980121,
+      "recall_quasi_entities": 0.821067,
+      "token_precision": 0.657739,
+      "mention_precision": 0.627978,
+      "token_f1": 0.743918
+    },
+    "v1+residual-head": {
+      "token_recall": 0.856215,
+      "token_recall_by_type": {
+        "CODE": 0.795656,
+        "PERSON": 0.95331,
+        "DATETIME": 0.970828,
+        "ORG": 0.71733,
+        "DEM": 0.553276,
+        "LOC": 0.931996,
+        "MISC": 0.290819,
+        "QUANTITY": 0.078669
+      },
+      "mention_recall": 0.813821,
+      "recall_all_entities": 0.831901,
+      "recall_direct_entities": 0.979257,
+      "recall_quasi_entities": 0.821435,
+      "token_precision": 0.639508,
+      "mention_precision": 0.597133,
+      "token_f1": 0.732162
+    }
+  },
+  "official_tab_nlp": "en_core_web_sm (publisher default is en_core_web_md)"
+}

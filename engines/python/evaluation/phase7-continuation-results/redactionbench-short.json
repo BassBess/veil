@@ -1,0 +1,2669 @@
+{
+  "schema": 1,
+  "cohort": "redactionbench",
+  "sampling_seed": "veil-phase7-semantic-20261211",
+  "threads": 2,
+  "revision": "bc857c59acd8595c18e8f52207938b63ec5e562d",
+  "sources": {
+    "semantic_bench.py": "42d736f33956acecf1e3cc91594400cfed97c021822e320ab4781580c688fb52",
+    "semantic_cohorts.py": "abd5ad54ca3a0f9dd5e4a9372b2bf4ed8415b1b2ee6aa60232cda7da39397bc4",
+    "semantic_models.py": "f2bae6fe97c3356341c1fa7768f4bf1eadf03015c2536d626067daaadf10da2b",
+    "semantic_head.py": "8be2320fed4dde2fa7955edf0a50706343b37f191c2297abf59d7f29fc994245"
+  },
+  "veil_pipeline_sha256": "c858ec0b276dfc82c4b9fccbf1147dbbb0b613f60afd87f47c287c589aa316a5",
+  "environment": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.23.3",
+    "numpy": "2.4.6",
+    "presidio-analyzer": "2.2.364",
+    "openpyxl": "3.1.5",
+    "pandas": "3.1.1"
+  },
+  "profiles": [
+    "core",
+    "v1"
+  ],
+  "new_models": {
+    "head": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2@e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+    "yalen": "YalenLabs/yalen-pii-ner-multilingual@cc290600797dac78051ecebd561a769852999d67"
+  },
+  "model_assets": {
+    "head": {
+      "onnx/model_quint8_avx2.onnx": [
+        118453870,
+        "98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f"
+      ],
+      "tokenizer.json": [
+        9081518,
+        "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8"
+      ]
+    },
+    "yalen": {
+      "model_quantized.onnx": [
+        135138153,
+        "1ebc91177ced827a31d5cc4fd8c461a2f1a39dda450e33b2e37467056c3f02e5"
+      ],
+      "tokenizer.json": [
+        2919460,
+        "365be1735058e689dd4db1fe0cab05549f3283e9eb7097a053bead369e83d695"
+      ]
+    }
+  },
+  "metric_policy": "character union and exact spans, separate cohort policies; new model suggestions are review only",
+  "status": "complete",
+  "dataset_sha256": "0656c4cd644cf323751b61f49c4587934ea5c0e1df0f8aa9a71eefe31138610f",
+  "maximum_source_characters": 12000,
+  "scheduled_documents": 32,
+  "model_verify_and_load_ms": {
+    "head": 5271.602199994959,
+    "yalen": 2547.4497999966843
+  },
+  "residual": null,
+  "memory": false,
+  "head_sha256": "90c277d40b9cc0c068c9e72019eb1e1acc8cffc7309e2c7c8b9078a29139b0e1",
+  "head_threshold": 0.5,
+  "veil_models": [
+    {
+      "id": "ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+      "name": "Wismut/nym-pii-multilingual-small",
+      "version": "4348999cd3c2e20c49615e9af7c6bbb45b64cd85",
+      "files": {
+        "README.md": {
+          "sha256": "74c55f42afcad1e5c1ea9b059f37d9d48e5641e04628642a12444721c57f3d9e",
+          "size": 6717
+        },
+        "config.json": {
+          "sha256": "3f07065571e22bb73eba28ddb1fae4509c0cf703762e3bfa7a6ab2111cf7cb88",
+          "size": 5688
+        },
+        "int8/model_int8.onnx": {
+          "sha256": "139006aea2cbd8e709d322f056232570de54661f624143be4893aaa387190286",
+          "size": 138730982
+        },
+        "tokenizer.json": {
+          "sha256": "c299144e68dfec1dc536204a7ae3712710c5c6cade9269a83f5042250d47d8de",
+          "size": 12389891
+        }
+      }
+    },
+    {
+      "id": "ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+      "name": "Horizon-Labs/pii-redactor-small",
+      "version": "a20835db9e671267b21a2951f5bf2c76e4901708",
+      "files": {
+        "LICENSE": {
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "size": 11358
+        },
+        "README.md": {
+          "sha256": "df8517b3145591dac44199cfaa70c5f1c1dd40e5d7e53a8e3ac683a597784bd1",
+          "size": 13642
+        },
+        "config.json": {
+          "sha256": "9dcc63e7feee779caf79932f9e400b22aab11dcbd4d173453071a139b2603a62",
+          "size": 4758
+        },
+        "onnx/model_quantized.onnx": {
+          "sha256": "0866ce86f352b1a1149049e87511aa68b1cb87958a3a4fa5ef5f63536d94ffa0",
+          "size": 268496006
+        },
+        "tokenizer.json": {
+          "sha256": "ac6fc8196d1db9ef82e68f6088e8d77d711b8c6f07589cec7d9d59c4adfc9a1e",
+          "size": 34363288
+        }
+      }
+    }
+  ],
+  "profile_configs": {
+    "core": {
+      "name": "core",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "exact-span",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ]
+    },
+    "v1": {
+      "name": "Veil Default",
+      "schema": 1,
+      "policy": "static",
+      "legacy_nlp": false,
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "budget": {
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0,
+        "max_invocations": 50000
+      },
+      "steps": [
+        {
+          "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+          "capability": "span_detection"
+        },
+        {
+          "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+          "capability": "span_detection"
+        },
+        {
+          "component": "contextual-regions",
+          "capability": "candidate_generation"
+        },
+        {
+          "component": "contextual-linear",
+          "capability": "contextual_classification"
+        },
+        {
+          "component": "taxonomy-aware",
+          "capability": "detection_fusion"
+        },
+        {
+          "component": "veil-ranking",
+          "capability": "entity_ranking"
+        }
+      ],
+      "recipe": {
+        "id": "veil.default",
+        "version": 1
+      }
+    }
+  },
+  "runs": {
+    "core": {
+      "character": {
+        "tp": 5951,
+        "fp": 2123,
+        "fn": 16335,
+        "precision": 0.7370572207084468,
+        "recall": 0.26702862783810466,
+        "f1": 0.39202898550724635,
+        "f2": 0.30606472052500566
+      },
+      "exact": {
+        "tp": 61,
+        "fp": 465,
+        "fn": 3283,
+        "precision": 0.11596958174904944,
+        "recall": 0.018241626794258375,
+        "f1": 0.03152454780361757,
+        "f2": 0.02193928931089052
+      },
+      "quick_character": {
+        "tp": 5951,
+        "fp": 2123,
+        "fn": 16335,
+        "precision": 0.7370572207084468,
+        "recall": 0.26702862783810466,
+        "f1": 0.39202898550724635,
+        "f2": 0.30606472052500566
+      },
+      "coverage:contextual": {
+        "tp": 3692,
+        "fp": 0,
+        "fn": 10427,
+        "precision": 1.0,
+        "recall": 0.26149160705432395,
+        "f1": 0.4145752624782438,
+        "f2": 0.3068076053716261
+      },
+      "coverage:mandatory": {
+        "tp": 2259,
+        "fp": 0,
+        "fn": 5908,
+        "precision": 1.0,
+        "recall": 0.27660095506305865,
+        "f1": 0.43333972760406675,
+        "f2": 0.32338878231740487
+      },
+      "documents": 32,
+      "errors": {},
+      "complete_positive": 1,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 0,
+      "first_ms": 62693.10560000304,
+      "warm_median_ms": 543.9842999912798,
+      "warm_p95_ms": 982.6596999919275,
+      "cpu_seconds": 34.359375,
+      "sampled_process_bytes": 1845379072,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.36364449248201036,
+        -0.24215355228951346
+      ]
+    },
+    "v1": {
+      "character": {
+        "tp": 14496,
+        "fp": 5042,
+        "fn": 7790,
+        "precision": 0.7419387859555737,
+        "recall": 0.6504531993179574,
+        "f1": 0.6931905126243305,
+        "f2": 0.6668997626101838
+      },
+      "exact": {
+        "tp": 494,
+        "fp": 1219,
+        "fn": 2850,
+        "precision": 0.28838295388207824,
+        "recall": 0.14772727272727273,
+        "f1": 0.1953727506426735,
+        "f2": 0.1636954072503148
+      },
+      "quick_character": {
+        "tp": 14496,
+        "fp": 5042,
+        "fn": 7790,
+        "precision": 0.7419387859555737,
+        "recall": 0.6504531993179574,
+        "f1": 0.6931905126243305,
+        "f2": 0.6668997626101838
+      },
+      "coverage:contextual": {
+        "tp": 7335,
+        "fp": 0,
+        "fn": 6784,
+        "precision": 1.0,
+        "recall": 0.5195127133649692,
+        "f1": 0.6837885708958702,
+        "f2": 0.5747441663663004
+      },
+      "coverage:mandatory": {
+        "tp": 7161,
+        "fp": 0,
+        "fn": 1006,
+        "precision": 1.0,
+        "recall": 0.8768213542304396,
+        "f1": 0.9343684759916493,
+        "f2": 0.8989680885786738
+      },
+      "documents": 32,
+      "errors": {},
+      "complete_positive": 1,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 0,
+      "first_ms": 27069.00059999316,
+      "warm_median_ms": 9615.466000002925,
+      "warm_p95_ms": 42053.446999998414,
+      "cpu_seconds": 693.265625,
+      "sampled_process_bytes": 1845444608
+    },
+    "head": {
+      "character": {
+        "tp": 2929,
+        "fp": 6520,
+        "fn": 19357,
+        "precision": 0.309979892052069,
+        "recall": 0.131427802207664,
+        "f1": 0.1845911454230345,
+        "f2": 0.14853995719777266
+      },
+      "exact": {
+        "tp": 21,
+        "fp": 642,
+        "fn": 3323,
+        "precision": 0.03167420814479638,
+        "recall": 0.0062799043062200955,
+        "f1": 0.010481657100074869,
+        "f2": 0.007479165182705321
+      },
+      "quick_character": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 22286,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:contextual": {
+        "tp": 1644,
+        "fp": 0,
+        "fn": 12475,
+        "precision": 1.0,
+        "recall": 0.11643884127771088,
+        "f1": 0.20858973545644865,
+        "f2": 0.141431520991053
+      },
+      "coverage:mandatory": {
+        "tp": 1285,
+        "fp": 0,
+        "fn": 6882,
+        "precision": 1.0,
+        "recall": 0.15734051671360352,
+        "f1": 0.27190012695725774,
+        "f2": 0.18923217388743263
+      },
+      "documents": 32,
+      "errors": {},
+      "complete_positive": 1,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 663,
+      "first_ms": 449.5574000029592,
+      "warm_median_ms": 473.396600005799,
+      "warm_p95_ms": 663.4973000036553,
+      "cpu_seconds": 28.984375,
+      "sampled_process_bytes": 1845444608,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.6075016963134181,
+        -0.38545086201078727
+      ]
+    },
+    "yalen": {
+      "character": {
+        "tp": 882,
+        "fp": 316,
+        "fn": 21404,
+        "precision": 0.7362270450751253,
+        "recall": 0.039576415686978374,
+        "f1": 0.07511497189575882,
+        "f2": 0.04881450488145049
+      },
+      "exact": {
+        "tp": 47,
+        "fp": 135,
+        "fn": 3297,
+        "precision": 0.25824175824175827,
+        "recall": 0.014055023923444977,
+        "f1": 0.02665910380034033,
+        "f2": 0.01733293996164626
+      },
+      "quick_character": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 22286,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "f2": 0.0
+      },
+      "coverage:contextual": {
+        "tp": 298,
+        "fp": 0,
+        "fn": 13821,
+        "precision": 1.0,
+        "recall": 0.02110631064522983,
+        "f1": 0.041340084622320875,
+        "f2": 0.02624440765138972
+      },
+      "coverage:mandatory": {
+        "tp": 584,
+        "fp": 0,
+        "fn": 7583,
+        "precision": 1.0,
+        "recall": 0.07150728541692176,
+        "f1": 0.13347046051879785,
+        "f2": 0.08781426681101889
+      },
+      "documents": 32,
+      "errors": {},
+      "complete_positive": 0,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 182,
+      "first_ms": 623.4758999926271,
+      "warm_median_ms": 477.80179999244865,
+      "warm_p95_ms": 851.2124999979278,
+      "cpu_seconds": 33.8125,
+      "sampled_process_bytes": 1845444608,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.7037061312802053,
+        -0.5064498885510134
+      ]
+    },
+    "core+head": {
+      "character": {
+        "tp": 7801,
+        "fp": 8474,
+        "fn": 14485,
+        "precision": 0.4793241167434716,
+        "recall": 0.35004038409763977,
+        "f1": 0.40460568968647076,
+        "f2": 0.36999971542131876
+      },
+      "exact": {
+        "tp": 82,
+        "fp": 1106,
+        "fn": 3262,
+        "precision": 0.06902356902356903,
+        "recall": 0.02452153110047847,
+        "f1": 0.03618711385701677,
+        "f2": 0.028151606701455643
+      },
+      "quick_character": {
+        "tp": 5951,
+        "fp": 2123,
+        "fn": 16335,
+        "precision": 0.7370572207084468,
+        "recall": 0.26702862783810466,
+        "f1": 0.39202898550724635,
+        "f2": 0.30606472052500566
+      },
+      "coverage:contextual": {
+        "tp": 4623,
+        "fp": 0,
+        "fn": 9496,
+        "precision": 1.0,
+        "recall": 0.32743112118421985,
+        "f1": 0.49333048767474125,
+        "f2": 0.37832043077628114
+      },
+      "coverage:mandatory": {
+        "tp": 3178,
+        "fp": 0,
+        "fn": 4989,
+        "precision": 1.0,
+        "recall": 0.3891269744092078,
+        "f1": 0.560246804759806,
+        "f2": 0.44328516431400994
+      },
+      "documents": 32,
+      "errors": {},
+      "complete_positive": 3,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 663,
+      "first_ms": 63142.663000005996,
+      "warm_median_ms": 1035.6434999994235,
+      "warm_p95_ms": 1488.2693999970797,
+      "cpu_seconds": 63.34375,
+      "sampled_process_bytes": 1845444608,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.34470888046903453,
+        -0.23593397838130667
+      ]
+    },
+    "v1+head": {
+      "character": {
+        "tp": 15216,
+        "fp": 11007,
+        "fn": 7070,
+        "precision": 0.5802539755176753,
+        "recall": 0.6827604774297765,
+        "f1": 0.6273475025253046,
+        "f2": 0.6594606776634566
+      },
+      "exact": {
+        "tp": 510,
+        "fp": 1851,
+        "fn": 2834,
+        "precision": 0.21601016518424396,
+        "recall": 0.15251196172248804,
+        "f1": 0.17879053461875546,
+        "f2": 0.16203850797483638
+      },
+      "quick_character": {
+        "tp": 14496,
+        "fp": 5042,
+        "fn": 7790,
+        "precision": 0.7419387859555737,
+        "recall": 0.6504531993179574,
+        "f1": 0.6931905126243305,
+        "f2": 0.6668997626101838
+      },
+      "coverage:contextual": {
+        "tp": 7829,
+        "fp": 0,
+        "fn": 6290,
+        "precision": 1.0,
+        "recall": 0.554501026984914,
+        "f1": 0.7134135228722435,
+        "f2": 0.6087396003421196
+      },
+      "coverage:mandatory": {
+        "tp": 7387,
+        "fp": 0,
+        "fn": 780,
+        "precision": 1.0,
+        "recall": 0.9044936941349333,
+        "f1": 0.9498521280699499,
+        "f2": 0.9221071027337411
+      },
+      "documents": 32,
+      "errors": {},
+      "complete_positive": 4,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 663,
+      "first_ms": 27518.55799999612,
+      "warm_median_ms": 10116.0904999997,
+      "warm_p95_ms": 42471.94960000343,
+      "cpu_seconds": 722.25,
+      "sampled_process_bytes": 1845444608,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.10536795512220275,
+        -0.03821044660773671
+      ]
+    },
+    "core+yalen": {
+      "character": {
+        "tp": 6608,
+        "fp": 2406,
+        "fn": 15678,
+        "precision": 0.733081872642556,
+        "recall": 0.29650901911513955,
+        "f1": 0.4222364217252396,
+        "f2": 0.33660017522769414
+      },
+      "exact": {
+        "tp": 108,
+        "fp": 600,
+        "fn": 3236,
+        "precision": 0.15254237288135594,
+        "recall": 0.03229665071770335,
+        "f1": 0.05330700888450148,
+        "f2": 0.038341380289690426
+      },
+      "quick_character": {
+        "tp": 5951,
+        "fp": 2123,
+        "fn": 16335,
+        "precision": 0.7370572207084468,
+        "recall": 0.26702862783810466,
+        "f1": 0.39202898550724635,
+        "f2": 0.30606472052500566
+      },
+      "coverage:contextual": {
+        "tp": 3896,
+        "fp": 0,
+        "fn": 10223,
+        "precision": 1.0,
+        "recall": 0.27594022239535376,
+        "f1": 0.4325284485151263,
+        "f2": 0.322666136619625
+      },
+      "coverage:mandatory": {
+        "tp": 2712,
+        "fp": 0,
+        "fn": 5455,
+        "precision": 1.0,
+        "recall": 0.3320680788539243,
+        "f1": 0.4985752366945491,
+        "f2": 0.3832673827020916
+      },
+      "documents": 32,
+      "errors": {},
+      "complete_positive": 1,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 182,
+      "first_ms": 63316.581499995664,
+      "warm_median_ms": 1046.1676999984775,
+      "warm_p95_ms": 1669.7396999952616,
+      "cpu_seconds": 68.171875,
+      "sampled_process_bytes": 1845444608,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.32950630517222107,
+        -0.21374143425800482
+      ]
+    },
+    "v1+yalen": {
+      "character": {
+        "tp": 14510,
+        "fp": 5189,
+        "fn": 7776,
+        "precision": 0.736585613482918,
+        "recall": 0.651081396392354,
+        "f1": 0.691199237823032,
+        "f2": 0.6665564161223047
+      },
+      "exact": {
+        "tp": 521,
+        "fp": 1332,
+        "fn": 2823,
+        "precision": 0.28116567728008635,
+        "recall": 0.15580143540669855,
+        "f1": 0.20050028862805463,
+        "f2": 0.17105522358657824
+      },
+      "quick_character": {
+        "tp": 14496,
+        "fp": 5042,
+        "fn": 7790,
+        "precision": 0.7419387859555737,
+        "recall": 0.6504531993179574,
+        "f1": 0.6931905126243305,
+        "f2": 0.6668997626101838
+      },
+      "coverage:contextual": {
+        "tp": 7349,
+        "fp": 0,
+        "fn": 6770,
+        "precision": 1.0,
+        "recall": 0.5205042850060203,
+        "f1": 0.6846469163405999,
+        "f2": 0.5757148452800627
+      },
+      "coverage:mandatory": {
+        "tp": 7161,
+        "fp": 0,
+        "fn": 1006,
+        "precision": 1.0,
+        "recall": 0.8768213542304396,
+        "f1": 0.9343684759916493,
+        "f2": 0.8989680885786738
+      },
+      "documents": 32,
+      "errors": {},
+      "complete_positive": 1,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 155,
+      "first_ms": 27692.476499985787,
+      "warm_median_ms": 10218.501499999547,
+      "warm_p95_ms": 42453.913999997894,
+      "cpu_seconds": 727.078125,
+      "sampled_process_bytes": 1845444608,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.007181339680778193,
+        0.0004633999819206618
+      ]
+    },
+    "core+head+yalen": {
+      "character": {
+        "tp": 8028,
+        "fp": 8648,
+        "fn": 14258,
+        "precision": 0.4814104101703046,
+        "recall": 0.36022615094678273,
+        "f1": 0.4120938350187362,
+        "f2": 0.37932337932337934
+      },
+      "exact": {
+        "tp": 128,
+        "fp": 1237,
+        "fn": 3216,
+        "precision": 0.09377289377289377,
+        "recall": 0.03827751196172249,
+        "f1": 0.05436398386069229,
+        "f2": 0.04341632182348552
+      },
+      "quick_character": {
+        "tp": 5951,
+        "fp": 2123,
+        "fn": 16335,
+        "precision": 0.7370572207084468,
+        "recall": 0.26702862783810466,
+        "f1": 0.39202898550724635,
+        "f2": 0.30606472052500566
+      },
+      "coverage:contextual": {
+        "tp": 4699,
+        "fp": 0,
+        "fn": 9420,
+        "precision": 1.0,
+        "recall": 0.33281393866421133,
+        "f1": 0.4994154532894038,
+        "f2": 0.38406211687780956
+      },
+      "coverage:mandatory": {
+        "tp": 3329,
+        "fp": 0,
+        "fn": 4838,
+        "precision": 1.0,
+        "recall": 0.4076160156728297,
+        "f1": 0.5791579679888657,
+        "f2": 0.46239964441481235
+      },
+      "documents": 32,
+      "errors": {},
+      "complete_positive": 3,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 845,
+      "first_ms": 63766.13889999862,
+      "warm_median_ms": 1563.8299999991432,
+      "warm_p95_ms": 2216.6591999994125,
+      "cpu_seconds": 97.15625,
+      "sampled_process_bytes": 1845444608,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.3324025484558734,
+        -0.23152723314072485
+      ]
+    },
+    "v1+head+yalen": {
+      "character": {
+        "tp": 15219,
+        "fp": 11123,
+        "fn": 7067,
+        "precision": 0.5777465644218358,
+        "recall": 0.6828950910885758,
+        "f1": 0.6259356749197993,
+        "f2": 0.6589110368356338
+      },
+      "exact": {
+        "tp": 537,
+        "fp": 1962,
+        "fn": 2807,
+        "precision": 0.2148859543817527,
+        "recall": 0.1605861244019139,
+        "f1": 0.1838096868047236,
+        "f2": 0.16913385826771654
+      },
+      "quick_character": {
+        "tp": 14496,
+        "fp": 5042,
+        "fn": 7790,
+        "precision": 0.7419387859555737,
+        "recall": 0.6504531993179574,
+        "f1": 0.6931905126243305,
+        "f2": 0.6668997626101838
+      },
+      "coverage:contextual": {
+        "tp": 7832,
+        "fp": 0,
+        "fn": 6287,
+        "precision": 1.0,
+        "recall": 0.554713506622282,
+        "f1": 0.7135893581158034,
+        "f2": 0.608944454811221
+      },
+      "coverage:mandatory": {
+        "tp": 7387,
+        "fp": 0,
+        "fn": 780,
+        "precision": 1.0,
+        "recall": 0.9044936941349333,
+        "f1": 0.9498521280699499,
+        "f2": 0.9221071027337411
+      },
+      "documents": 32,
+      "errors": {},
+      "complete_positive": 4,
+      "negative_documents": 0,
+      "negative_masked": 0,
+      "review_suggestions": 818,
+      "first_ms": 28142.033899988746,
+      "warm_median_ms": 10719.125999996322,
+      "warm_p95_ms": 42872.41660000291,
+      "cpu_seconds": 756.0625,
+      "sampled_process_bytes": 1845444608,
+      "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+        -0.10691204350805834,
+        -0.03944859155722529
+      ]
+    }
+  },
+  "length_slices": {
+    "2049-8192": {
+      "core": {
+        "character": {
+          "tp": 2633,
+          "fp": 1638,
+          "fn": 10011,
+          "precision": 0.6164832591898852,
+          "recall": 0.20824106295476116,
+          "f1": 0.31132131244457584,
+          "f2": 0.24003135996499353
+        },
+        "exact": {
+          "tp": 20,
+          "fp": 282,
+          "fn": 1826,
+          "precision": 0.06622516556291391,
+          "recall": 0.010834236186348862,
+          "f1": 0.0186219739292365,
+          "f2": 0.013010668748373666
+        },
+        "quick_character": {
+          "tp": 2633,
+          "fp": 1638,
+          "fn": 10011,
+          "precision": 0.6164832591898852,
+          "recall": 0.20824106295476116,
+          "f1": 0.31132131244457584,
+          "f2": 0.24003135996499353
+        },
+        "coverage:contextual": {
+          "tp": 1697,
+          "fp": 0,
+          "fn": 7196,
+          "precision": 1.0,
+          "recall": 0.1908242437872484,
+          "f1": 0.32049102927289896,
+          "f2": 0.22766910837425205
+        },
+        "coverage:mandatory": {
+          "tp": 936,
+          "fp": 0,
+          "fn": 2815,
+          "precision": 1.0,
+          "recall": 0.24953345774460145,
+          "f1": 0.39940260294431407,
+          "f2": 0.2936010037641154
+        },
+        "documents": 13,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 0,
+        "first_ms": 257.0374000060838,
+        "warm_median_ms": 591.3386999964132,
+        "warm_p95_ms": 818.5271999973338,
+        "cpu_seconds": 12.875,
+        "sampled_process_bytes": 1845370880,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.351813773204537,
+          -0.25682915596463846
+        ]
+      },
+      "v1": {
+        "character": {
+          "tp": 6999,
+          "fp": 3221,
+          "fn": 5645,
+          "precision": 0.6848336594911938,
+          "recall": 0.5535431825371718,
+          "f1": 0.6122288313505948,
+          "f2": 0.5756135272057372
+        },
+        "exact": {
+          "tp": 193,
+          "fp": 700,
+          "fn": 1653,
+          "precision": 0.21612541993281076,
+          "recall": 0.10455037919826653,
+          "f1": 0.14092734574662286,
+          "f2": 0.11658813579799444
+        },
+        "quick_character": {
+          "tp": 6999,
+          "fp": 3221,
+          "fn": 5645,
+          "precision": 0.6848336594911938,
+          "recall": 0.5535431825371718,
+          "f1": 0.6122288313505948,
+          "f2": 0.5756135272057372
+        },
+        "coverage:contextual": {
+          "tp": 3689,
+          "fp": 0,
+          "fn": 5204,
+          "precision": 1.0,
+          "recall": 0.4148206454514787,
+          "f1": 0.5863932602130028,
+          "f2": 0.4698046407376277
+        },
+        "coverage:mandatory": {
+          "tp": 3310,
+          "fp": 0,
+          "fn": 441,
+          "precision": 1.0,
+          "recall": 0.8824313516395628,
+          "f1": 0.9375442571873672,
+          "f2": 0.903680244621601
+        },
+        "documents": 13,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 0,
+        "first_ms": 9269.570100004785,
+        "warm_median_ms": 18813.26270000136,
+        "warm_p95_ms": 44572.795999993104,
+        "cpu_seconds": 412.3125,
+        "sampled_process_bytes": 1845379072
+      },
+      "head": {
+        "character": {
+          "tp": 1104,
+          "fp": 2847,
+          "fn": 11540,
+          "precision": 0.27942293090356873,
+          "recall": 0.08731414109459032,
+          "f1": 0.13305212413377523,
+          "f2": 0.1012342509215618
+        },
+        "exact": {
+          "tp": 7,
+          "fp": 285,
+          "fn": 1839,
+          "precision": 0.023972602739726026,
+          "recall": 0.003791982665222102,
+          "f1": 0.006548175865294668,
+          "f2": 0.004559666492965086
+        },
+        "quick_character": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 12644,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:contextual": {
+          "tp": 798,
+          "fp": 0,
+          "fn": 8095,
+          "precision": 1.0,
+          "recall": 0.08973349825705611,
+          "f1": 0.16468888659581055,
+          "f2": 0.10970580148474017
+        },
+        "coverage:mandatory": {
+          "tp": 306,
+          "fp": 0,
+          "fn": 3445,
+          "precision": 1.0,
+          "recall": 0.0815782458011197,
+          "f1": 0.1508503820557062,
+          "f2": 0.0999346832135859
+        },
+        "documents": 13,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 292,
+        "first_ms": 399.0775999991456,
+        "warm_median_ms": 499.5317499997327,
+        "warm_p95_ms": 675.8843999996316,
+        "cpu_seconds": 12.0625,
+        "sampled_process_bytes": 1845379072,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.6022484314881218,
+          -0.3608355915971634
+        ]
+      },
+      "yalen": {
+        "character": {
+          "tp": 258,
+          "fp": 48,
+          "fn": 12386,
+          "precision": 0.8431372549019608,
+          "recall": 0.020404935147105348,
+          "f1": 0.03984555984555985,
+          "f2": 0.025352777013482174
+        },
+        "exact": {
+          "tp": 12,
+          "fp": 34,
+          "fn": 1834,
+          "precision": 0.2608695652173913,
+          "recall": 0.0065005417118093175,
+          "f1": 0.012684989429175475,
+          "f2": 0.008075370121130552
+        },
+        "quick_character": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 12644,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:contextual": {
+          "tp": 136,
+          "fp": 0,
+          "fn": 8757,
+          "precision": 1.0,
+          "recall": 0.015292927021252671,
+          "f1": 0.03012515228707498,
+          "f2": 0.01904335162988686
+        },
+        "coverage:mandatory": {
+          "tp": 122,
+          "fp": 0,
+          "fn": 3629,
+          "precision": 1.0,
+          "recall": 0.0325246600906425,
+          "f1": 0.0630002581977795,
+          "f2": 0.04032791220415179
+        },
+        "documents": 13,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 46,
+        "first_ms": 350.0954000046477,
+        "warm_median_ms": 572.6721500031999,
+        "warm_p95_ms": 1032.110100000864,
+        "cpu_seconds": 14.59375,
+        "sampled_process_bytes": 1845379072,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.6755056912721116,
+          -0.46298640768730054
+        ]
+      },
+      "core+head": {
+        "character": {
+          "tp": 3402,
+          "fp": 4389,
+          "fn": 9242,
+          "precision": 0.4366576819407008,
+          "recall": 0.2690604239164821,
+          "f1": 0.33295816001957423,
+          "f2": 0.2914318022170062
+        },
+        "exact": {
+          "tp": 27,
+          "fp": 566,
+          "fn": 1819,
+          "precision": 0.045531197301854974,
+          "recall": 0.014626218851570965,
+          "f1": 0.02214022140221402,
+          "f2": 0.01692365550959007
+        },
+        "quick_character": {
+          "tp": 2633,
+          "fp": 1638,
+          "fn": 10011,
+          "precision": 0.6164832591898852,
+          "recall": 0.20824106295476116,
+          "f1": 0.31132131244457584,
+          "f2": 0.24003135996499353
+        },
+        "coverage:contextual": {
+          "tp": 2224,
+          "fp": 0,
+          "fn": 6669,
+          "precision": 1.0,
+          "recall": 0.2500843359946025,
+          "f1": 0.40010794279032114,
+          "f2": 0.2942110276219706
+        },
+        "coverage:mandatory": {
+          "tp": 1178,
+          "fp": 0,
+          "fn": 2573,
+          "precision": 1.0,
+          "recall": 0.3140495867768595,
+          "f1": 0.4779874213836478,
+          "f2": 0.36398467432950193
+        },
+        "documents": 13,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 292,
+        "first_ms": 656.1150000052294,
+        "warm_median_ms": 1053.4819999957108,
+        "warm_p95_ms": 1488.2693999970797,
+        "cpu_seconds": 24.9375,
+        "sampled_process_bytes": 1845379072,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.33199588951379305,
+          -0.22844772298040064
+        ]
+      },
+      "v1+head": {
+        "character": {
+          "tp": 7367,
+          "fp": 5805,
+          "fn": 5277,
+          "precision": 0.5592924385059217,
+          "recall": 0.5826478962353685,
+          "f1": 0.570731329408119,
+          "f2": 0.5778220493191943
+        },
+        "exact": {
+          "tp": 197,
+          "fp": 978,
+          "fn": 1649,
+          "precision": 0.1676595744680851,
+          "recall": 0.1067172264355363,
+          "f1": 0.13042039059913935,
+          "f2": 0.11508353779647156
+        },
+        "quick_character": {
+          "tp": 6999,
+          "fp": 3221,
+          "fn": 5645,
+          "precision": 0.6848336594911938,
+          "recall": 0.5535431825371718,
+          "f1": 0.6122288313505948,
+          "f2": 0.5756135272057372
+        },
+        "coverage:contextual": {
+          "tp": 3977,
+          "fp": 0,
+          "fn": 4916,
+          "precision": 1.0,
+          "recall": 0.44720566737883727,
+          "f1": 0.618026418026418,
+          "f2": 0.5027940023767984
+        },
+        "coverage:mandatory": {
+          "tp": 3390,
+          "fp": 0,
+          "fn": 361,
+          "precision": 1.0,
+          "recall": 0.9037589976006398,
+          "f1": 0.9494468561826075,
+          "f2": 0.921496140045667
+        },
+        "documents": 13,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 292,
+        "first_ms": 9668.64770000393,
+        "warm_median_ms": 19358.48585000349,
+        "warm_p95_ms": 45076.61809999263,
+        "cpu_seconds": 424.375,
+        "sampled_process_bytes": 1845379072,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.08675090467980139,
+          -0.01622270618734626
+        ]
+      },
+      "core+yalen": {
+        "character": {
+          "tp": 2841,
+          "fp": 1675,
+          "fn": 9803,
+          "precision": 0.629096545615589,
+          "recall": 0.22469155330591584,
+          "f1": 0.3311188811188811,
+          "f2": 0.25784142888259637
+        },
+        "exact": {
+          "tp": 32,
+          "fp": 316,
+          "fn": 1814,
+          "precision": 0.09195402298850575,
+          "recall": 0.01733477789815818,
+          "f1": 0.02917046490428441,
+          "f2": 0.020693222969477496
+        },
+        "quick_character": {
+          "tp": 2633,
+          "fp": 1638,
+          "fn": 10011,
+          "precision": 0.6164832591898852,
+          "recall": 0.20824106295476116,
+          "f1": 0.31132131244457584,
+          "f2": 0.24003135996499353
+        },
+        "coverage:contextual": {
+          "tp": 1813,
+          "fp": 0,
+          "fn": 7080,
+          "precision": 1.0,
+          "recall": 0.2038682109524345,
+          "f1": 0.33868858583971606,
+          "f2": 0.24247692924969907
+        },
+        "coverage:mandatory": {
+          "tp": 1028,
+          "fp": 0,
+          "fn": 2723,
+          "precision": 1.0,
+          "recall": 0.27406025059984,
+          "f1": 0.430215526260724,
+          "f2": 0.32060878243512975
+        },
+        "documents": 13,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 46,
+        "first_ms": 607.1328000107314,
+        "warm_median_ms": 1141.2259499993525,
+        "warm_p95_ms": 1844.495099998312,
+        "cpu_seconds": 27.46875,
+        "sampled_process_bytes": 1845379072,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.33450238458165893,
+          -0.23731248269740243
+        ]
+      },
+      "v1+yalen": {
+        "character": {
+          "tp": 7010,
+          "fp": 3244,
+          "fn": 5634,
+          "precision": 0.683635654378779,
+          "recall": 0.554413160392281,
+          "f1": 0.6122805485195214,
+          "f2": 0.5761959559427914
+        },
+        "exact": {
+          "tp": 202,
+          "fp": 734,
+          "fn": 1644,
+          "precision": 0.21581196581196582,
+          "recall": 0.1094257854821235,
+          "f1": 0.14521926671459381,
+          "f2": 0.12139423076923077
+        },
+        "quick_character": {
+          "tp": 6999,
+          "fp": 3221,
+          "fn": 5645,
+          "precision": 0.6848336594911938,
+          "recall": 0.5535431825371718,
+          "f1": 0.6122288313505948,
+          "f2": 0.5756135272057372
+        },
+        "coverage:contextual": {
+          "tp": 3700,
+          "fp": 0,
+          "fn": 5193,
+          "precision": 1.0,
+          "recall": 0.4160575733723153,
+          "f1": 0.5876280473278805,
+          "f2": 0.47107353839885924
+        },
+        "coverage:mandatory": {
+          "tp": 3310,
+          "fp": 0,
+          "fn": 441,
+          "precision": 1.0,
+          "recall": 0.8824313516395628,
+          "f1": 0.9375442571873672,
+          "f2": 0.903680244621601
+        },
+        "documents": 13,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 45,
+        "first_ms": 9619.665500009432,
+        "warm_median_ms": 19426.829449999786,
+        "warm_p95_ms": 45424.00849999103,
+        "cpu_seconds": 426.90625,
+        "sampled_process_bytes": 1845379072,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.0014546832672495042,
+          0.0015506356380456884
+        ]
+      },
+      "core+head+yalen": {
+        "character": {
+          "tp": 3459,
+          "fp": 4401,
+          "fn": 9185,
+          "precision": 0.4400763358778626,
+          "recall": 0.2735684909838659,
+          "f1": 0.3373975809598127,
+          "f2": 0.29596481620918613
+        },
+        "exact": {
+          "tp": 38,
+          "fp": 599,
+          "fn": 1808,
+          "precision": 0.059654631083202514,
+          "recall": 0.020585048754062838,
+          "f1": 0.030608135320177206,
+          "f2": 0.02368781947388106
+        },
+        "quick_character": {
+          "tp": 2633,
+          "fp": 1638,
+          "fn": 10011,
+          "precision": 0.6164832591898852,
+          "recall": 0.20824106295476116,
+          "f1": 0.31132131244457584,
+          "f2": 0.24003135996499353
+        },
+        "coverage:contextual": {
+          "tp": 2252,
+          "fp": 0,
+          "fn": 6641,
+          "precision": 1.0,
+          "recall": 0.25323287979309567,
+          "f1": 0.4041274113952445,
+          "f2": 0.29769458544839256
+        },
+        "coverage:mandatory": {
+          "tp": 1207,
+          "fp": 0,
+          "fn": 2544,
+          "precision": 1.0,
+          "recall": 0.32178085843774995,
+          "f1": 0.4868898749495764,
+          "f2": 0.37227808278329527
+        },
+        "documents": 13,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 338,
+        "first_ms": 1006.210400009877,
+        "warm_median_ms": 1557.3405500035733,
+        "warm_p95_ms": 2520.3794999979436,
+        "cpu_seconds": 39.53125,
+        "sampled_process_bytes": 1845379072,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.3287884257088792,
+          -0.22370196907783685
+        ]
+      },
+      "v1+head+yalen": {
+        "character": {
+          "tp": 7367,
+          "fp": 5813,
+          "fn": 5277,
+          "precision": 0.5589529590288316,
+          "recall": 0.5826478962353685,
+          "f1": 0.5705545229244114,
+          "f2": 0.5777495451408495
+        },
+        "exact": {
+          "tp": 206,
+          "fp": 1011,
+          "fn": 1640,
+          "precision": 0.16926869350862778,
+          "recall": 0.11159263271939328,
+          "f1": 0.13450865164871043,
+          "f2": 0.11975351703290316
+        },
+        "quick_character": {
+          "tp": 6999,
+          "fp": 3221,
+          "fn": 5645,
+          "precision": 0.6848336594911938,
+          "recall": 0.5535431825371718,
+          "f1": 0.6122288313505948,
+          "f2": 0.5756135272057372
+        },
+        "coverage:contextual": {
+          "tp": 3977,
+          "fp": 0,
+          "fn": 4916,
+          "precision": 1.0,
+          "recall": 0.44720566737883727,
+          "f1": 0.618026418026418,
+          "f2": 0.5027940023767984
+        },
+        "coverage:mandatory": {
+          "tp": 3390,
+          "fp": 0,
+          "fn": 361,
+          "precision": 1.0,
+          "recall": 0.9037589976006398,
+          "f1": 0.9494468561826075,
+          "f2": 0.921496140045667
+        },
+        "documents": 13,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 337,
+        "first_ms": 10018.743100008578,
+        "warm_median_ms": 19972.052600001916,
+        "warm_p95_ms": 45927.83059999056,
+        "cpu_seconds": 438.96875,
+        "sampled_process_bytes": 1845379072,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.08701886701159661,
+          -0.01622270618734626
+        ]
+      }
+    },
+    "gt-8192": {
+      "core": {
+        "character": {
+          "tp": 2165,
+          "fp": 306,
+          "fn": 3669,
+          "precision": 0.8761634965600972,
+          "recall": 0.37110044566335276,
+          "f1": 0.5213726670680313,
+          "f2": 0.41945983647847485
+        },
+        "exact": {
+          "tp": 19,
+          "fp": 125,
+          "fn": 821,
+          "precision": 0.13194444444444445,
+          "recall": 0.02261904761904762,
+          "f1": 0.03861788617886179,
+          "f2": 0.02711187214611872
+        },
+        "quick_character": {
+          "tp": 2165,
+          "fp": 306,
+          "fn": 3669,
+          "precision": 0.8761634965600972,
+          "recall": 0.37110044566335276,
+          "f1": 0.5213726670680313,
+          "f2": 0.41945983647847485
+        },
+        "coverage:contextual": {
+          "tp": 1407,
+          "fp": 0,
+          "fn": 2235,
+          "precision": 1.0,
+          "recall": 0.38632619439868204,
+          "f1": 0.5573380867498514,
+          "f2": 0.4403755868544601
+        },
+        "coverage:mandatory": {
+          "tp": 758,
+          "fp": 0,
+          "fn": 1434,
+          "precision": 1.0,
+          "recall": 0.3458029197080292,
+          "f1": 0.5138983050847458,
+          "f2": 0.39785849254671424
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 0,
+        "first_ms": 982.6596999919275,
+        "warm_median_ms": 797.2813000087626,
+        "warm_p95_ms": 837.4727000045823,
+        "cpu_seconds": 5.1875,
+        "sampled_process_bytes": 1842294784,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.41620038070031595,
+          0.2625755111524164
+        ]
+      },
+      "v1": {
+        "character": {
+          "tp": 4604,
+          "fp": 1389,
+          "fn": 1230,
+          "precision": 0.7682296012014016,
+          "recall": 0.789166952348303,
+          "f1": 0.7785575378371523,
+          "f2": 0.784888676736336
+        },
+        "exact": {
+          "tp": 185,
+          "fp": 325,
+          "fn": 655,
+          "precision": 0.3627450980392157,
+          "recall": 0.22023809523809523,
+          "f1": 0.2740740740740741,
+          "f2": 0.23901808785529716
+        },
+        "quick_character": {
+          "tp": 4604,
+          "fp": 1389,
+          "fn": 1230,
+          "precision": 0.7682296012014016,
+          "recall": 0.789166952348303,
+          "f1": 0.7785575378371523,
+          "f2": 0.784888676736336
+        },
+        "coverage:contextual": {
+          "tp": 2597,
+          "fp": 0,
+          "fn": 1045,
+          "precision": 1.0,
+          "recall": 0.7130697419000549,
+          "f1": 0.832505209168136,
+          "f2": 0.7564812117681329
+        },
+        "coverage:mandatory": {
+          "tp": 2007,
+          "fp": 0,
+          "fn": 185,
+          "precision": 1.0,
+          "recall": 0.9156021897810219,
+          "f1": 0.955941890926411,
+          "f2": 0.931322505800464
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 0,
+        "first_ms": 20030.95190000022,
+        "warm_median_ms": 35287.504000007175,
+        "warm_p95_ms": 37113.82870000671,
+        "cpu_seconds": 177.953125,
+        "sampled_process_bytes": 1842270208
+      },
+      "head": {
+        "character": {
+          "tp": 319,
+          "fp": 791,
+          "fn": 5515,
+          "precision": 0.2873873873873874,
+          "recall": 0.054679465203976686,
+          "f1": 0.0918778801843318,
+          "f2": 0.06524584799149145
+        },
+        "exact": {
+          "tp": 2,
+          "fp": 68,
+          "fn": 838,
+          "precision": 0.02857142857142857,
+          "recall": 0.002380952380952381,
+          "f1": 0.004395604395604396,
+          "f2": 0.0029154518950437317
+        },
+        "quick_character": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 5834,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:contextual": {
+          "tp": 220,
+          "fp": 0,
+          "fn": 3422,
+          "precision": 1.0,
+          "recall": 0.06040637012630423,
+          "f1": 0.11393060590367685,
+          "f2": 0.07438463619150662
+        },
+        "coverage:mandatory": {
+          "tp": 99,
+          "fp": 0,
+          "fn": 2093,
+          "precision": 1.0,
+          "recall": 0.045164233576642336,
+          "f1": 0.08642514185945002,
+          "f2": 0.05582496898612834
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 70,
+        "first_ms": 352.9343999980483,
+        "warm_median_ms": 516.8731000012485,
+        "warm_p95_ms": 663.4973000036553,
+        "cpu_seconds": 3.890625,
+        "sampled_process_bytes": 1842659328,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.7799901543936664,
+          -0.13185586734693877
+        ]
+      },
+      "yalen": {
+        "character": {
+          "tp": 107,
+          "fp": 95,
+          "fn": 5727,
+          "precision": 0.5297029702970297,
+          "recall": 0.01834076105587933,
+          "f1": 0.03545394300861498,
+          "f2": 0.02272920384059818
+        },
+        "exact": {
+          "tp": 9,
+          "fp": 15,
+          "fn": 831,
+          "precision": 0.375,
+          "recall": 0.010714285714285714,
+          "f1": 0.020833333333333332,
+          "f2": 0.013297872340425532
+        },
+        "quick_character": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 5834,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:contextual": {
+          "tp": 32,
+          "fp": 0,
+          "fn": 3610,
+          "precision": 1.0,
+          "recall": 0.008786381109280615,
+          "f1": 0.017419706042460535,
+          "f2": 0.010958904109589041
+        },
+        "coverage:mandatory": {
+          "tp": 75,
+          "fp": 0,
+          "fn": 2117,
+          "precision": 1.0,
+          "recall": 0.034215328467153285,
+          "f1": 0.06616674018526687,
+          "f2": 0.04240642315956124
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 24,
+        "first_ms": 466.9877999986056,
+        "warm_median_ms": 547.9840000043623,
+        "warm_p95_ms": 636.3867000036407,
+        "cpu_seconds": 4.21875,
+        "sampled_process_bytes": 1842745344,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.8384800159146557,
+          -0.18442234848484848
+        ]
+      },
+      "core+head": {
+        "character": {
+          "tp": 2265,
+          "fp": 1078,
+          "fn": 3569,
+          "precision": 0.6775351480705952,
+          "recall": 0.38824134384641756,
+          "f1": 0.4936253677672442,
+          "f2": 0.42449117283256493
+        },
+        "exact": {
+          "tp": 21,
+          "fp": 193,
+          "fn": 819,
+          "precision": 0.09813084112149532,
+          "recall": 0.025,
+          "f1": 0.03984819734345351,
+          "f2": 0.029378847229994405
+        },
+        "quick_character": {
+          "tp": 2165,
+          "fp": 306,
+          "fn": 3669,
+          "precision": 0.8761634965600972,
+          "recall": 0.37110044566335276,
+          "f1": 0.5213726670680313,
+          "f2": 0.41945983647847485
+        },
+        "coverage:contextual": {
+          "tp": 1472,
+          "fp": 0,
+          "fn": 2170,
+          "precision": 1.0,
+          "recall": 0.4041735310269083,
+          "f1": 0.5756746186937818,
+          "f2": 0.45885286783042395
+        },
+        "coverage:mandatory": {
+          "tp": 793,
+          "fp": 0,
+          "fn": 1399,
+          "precision": 1.0,
+          "recall": 0.36177007299270075,
+          "f1": 0.5313232830820771,
+          "f2": 0.4147055747306767
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 70,
+        "first_ms": 1335.5940999899758,
+        "warm_median_ms": 1354.3458000058308,
+        "warm_p95_ms": 1460.7786000124179,
+        "cpu_seconds": 9.078125,
+        "sampled_process_bytes": 1842659328,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.430372990847798,
+          0.013676895886889473
+        ]
+      },
+      "v1+head": {
+        "character": {
+          "tp": 4656,
+          "fp": 2047,
+          "fn": 1178,
+          "precision": 0.6946143517827839,
+          "recall": 0.7980802194034967,
+          "f1": 0.7427614261785116,
+          "f2": 0.7749925097373415
+        },
+        "exact": {
+          "tp": 187,
+          "fp": 392,
+          "fn": 653,
+          "precision": 0.3229706390328152,
+          "recall": 0.2226190476190476,
+          "f1": 0.26356589147286824,
+          "f2": 0.23736989083523738
+        },
+        "quick_character": {
+          "tp": 4604,
+          "fp": 1389,
+          "fn": 1230,
+          "precision": 0.7682296012014016,
+          "recall": 0.789166952348303,
+          "f1": 0.7785575378371523,
+          "f2": 0.784888676736336
+        },
+        "coverage:contextual": {
+          "tp": 2647,
+          "fp": 0,
+          "fn": 995,
+          "precision": 1.0,
+          "recall": 0.7267984623833059,
+          "f1": 0.8417872475751312,
+          "f2": 0.7688062735986059
+        },
+        "coverage:mandatory": {
+          "tp": 2009,
+          "fp": 0,
+          "fn": 183,
+          "precision": 1.0,
+          "recall": 0.9165145985401459,
+          "f1": 0.9564389431087836,
+          "f2": 0.9320775726083326
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 70,
+        "first_ms": 20383.886299998267,
+        "warm_median_ms": 35785.25950000039,
+        "warm_p95_ms": 37777.32600001036,
+        "cpu_seconds": 181.84375,
+        "sampled_process_bytes": 1842659328,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.08138320476221483,
+          -0.0045324191824432924
+        ]
+      },
+      "core+yalen": {
+        "character": {
+          "tp": 2260,
+          "fp": 401,
+          "fn": 3574,
+          "precision": 0.849304772641864,
+          "recall": 0.38738429893726434,
+          "f1": 0.5320776927604474,
+          "f2": 0.4346655383313459
+        },
+        "exact": {
+          "tp": 28,
+          "fp": 140,
+          "fn": 812,
+          "precision": 0.16666666666666666,
+          "recall": 0.03333333333333333,
+          "f1": 0.05555555555555555,
+          "f2": 0.03968253968253968
+        },
+        "quick_character": {
+          "tp": 2165,
+          "fp": 306,
+          "fn": 3669,
+          "precision": 0.8761634965600972,
+          "recall": 0.37110044566335276,
+          "f1": 0.5213726670680313,
+          "f2": 0.41945983647847485
+        },
+        "coverage:contextual": {
+          "tp": 1438,
+          "fp": 0,
+          "fn": 2204,
+          "precision": 1.0,
+          "recall": 0.39483800109829764,
+          "f1": 0.5661417322834645,
+          "f2": 0.44920654754467076
+        },
+        "coverage:mandatory": {
+          "tp": 822,
+          "fp": 0,
+          "fn": 1370,
+          "precision": 1.0,
+          "recall": 0.375,
+          "f1": 0.5454545454545454,
+          "f2": 0.42857142857142855
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 24,
+        "first_ms": 1449.647499990533,
+        "warm_median_ms": 1345.265300013125,
+        "warm_p95_ms": 1473.859400008223,
+        "cpu_seconds": 9.40625,
+        "sampled_process_bytes": 1842745344,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.38433161555574324,
+          0.22047671947449765
+        ]
+      },
+      "v1+yalen": {
+        "character": {
+          "tp": 4604,
+          "fp": 1389,
+          "fn": 1230,
+          "precision": 0.7682296012014016,
+          "recall": 0.789166952348303,
+          "f1": 0.7785575378371523,
+          "f2": 0.784888676736336
+        },
+        "exact": {
+          "tp": 188,
+          "fp": 329,
+          "fn": 652,
+          "precision": 0.36363636363636365,
+          "recall": 0.22380952380952382,
+          "f1": 0.27708179808400885,
+          "f2": 0.24245550683518186
+        },
+        "quick_character": {
+          "tp": 4604,
+          "fp": 1389,
+          "fn": 1230,
+          "precision": 0.7682296012014016,
+          "recall": 0.789166952348303,
+          "f1": 0.7785575378371523,
+          "f2": 0.784888676736336
+        },
+        "coverage:contextual": {
+          "tp": 2597,
+          "fp": 0,
+          "fn": 1045,
+          "precision": 1.0,
+          "recall": 0.7130697419000549,
+          "f1": 0.832505209168136,
+          "f2": 0.7564812117681329
+        },
+        "coverage:mandatory": {
+          "tp": 2007,
+          "fp": 0,
+          "fn": 185,
+          "precision": 1.0,
+          "recall": 0.9156021897810219,
+          "f1": 0.955941890926411,
+          "f2": 0.931322505800464
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 14,
+        "first_ms": 20497.939699998824,
+        "warm_median_ms": 35802.272800006904,
+        "warm_p95_ms": 37661.81270001107,
+        "cpu_seconds": 182.171875,
+        "sampled_process_bytes": 1842745344,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          0.0,
+          0.0
+        ]
+      },
+      "core+head+yalen": {
+        "character": {
+          "tp": 2343,
+          "fp": 1118,
+          "fn": 3491,
+          "precision": 0.6769719734180872,
+          "recall": 0.4016112444292081,
+          "f1": 0.5041420118343195,
+          "f2": 0.43717580326155914
+        },
+        "exact": {
+          "tp": 30,
+          "fp": 207,
+          "fn": 810,
+          "precision": 0.12658227848101267,
+          "recall": 0.03571428571428571,
+          "f1": 0.055710306406685235,
+          "f2": 0.041701417848206836
+        },
+        "quick_character": {
+          "tp": 2165,
+          "fp": 306,
+          "fn": 3669,
+          "precision": 0.8761634965600972,
+          "recall": 0.37110044566335276,
+          "f1": 0.5213726670680313,
+          "f2": 0.41945983647847485
+        },
+        "coverage:contextual": {
+          "tp": 1494,
+          "fp": 0,
+          "fn": 2148,
+          "precision": 1.0,
+          "recall": 0.4102141680395387,
+          "f1": 0.5817757009345794,
+          "f2": 0.4650728427344042
+        },
+        "coverage:mandatory": {
+          "tp": 849,
+          "fp": 0,
+          "fn": 1343,
+          "precision": 1.0,
+          "recall": 0.3873175182481752,
+          "f1": 0.5583689575797435,
+          "f2": 0.44140584381823855
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 94,
+        "first_ms": 1802.5818999885814,
+        "warm_median_ms": 1990.7325000094716,
+        "warm_p95_ms": 2008.7626000167802,
+        "cpu_seconds": 13.296875,
+        "sampled_process_bytes": 1842745344,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.4059555357051281,
+          0.01826348846787479
+        ]
+      },
+      "v1+head+yalen": {
+        "character": {
+          "tp": 4656,
+          "fp": 2047,
+          "fn": 1178,
+          "precision": 0.6946143517827839,
+          "recall": 0.7980802194034967,
+          "f1": 0.7427614261785116,
+          "f2": 0.7749925097373415
+        },
+        "exact": {
+          "tp": 190,
+          "fp": 396,
+          "fn": 650,
+          "precision": 0.3242320819112628,
+          "recall": 0.2261904761904762,
+          "f1": 0.2664796633941094,
+          "f2": 0.240750126710593
+        },
+        "quick_character": {
+          "tp": 4604,
+          "fp": 1389,
+          "fn": 1230,
+          "precision": 0.7682296012014016,
+          "recall": 0.789166952348303,
+          "f1": 0.7785575378371523,
+          "f2": 0.784888676736336
+        },
+        "coverage:contextual": {
+          "tp": 2647,
+          "fp": 0,
+          "fn": 995,
+          "precision": 1.0,
+          "recall": 0.7267984623833059,
+          "f1": 0.8417872475751312,
+          "f2": 0.7688062735986059
+        },
+        "coverage:mandatory": {
+          "tp": 2009,
+          "fp": 0,
+          "fn": 183,
+          "precision": 1.0,
+          "recall": 0.9165145985401459,
+          "f1": 0.9564389431087836,
+          "f2": 0.9320775726083326
+        },
+        "documents": 4,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 84,
+        "first_ms": 20850.874099996872,
+        "warm_median_ms": 36300.02830000012,
+        "warm_p95_ms": 38325.310000014724,
+        "cpu_seconds": 186.0625,
+        "sampled_process_bytes": 1842745344,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.08138320476221483,
+          -0.0045324191824432924
+        ]
+      }
+    },
+    "le-2048": {
+      "core": {
+        "character": {
+          "tp": 1153,
+          "fp": 179,
+          "fn": 2655,
+          "precision": 0.8656156156156156,
+          "recall": 0.30278361344537813,
+          "f1": 0.44863813229571986,
+          "f2": 0.34804395073653704
+        },
+        "exact": {
+          "tp": 22,
+          "fp": 58,
+          "fn": 636,
+          "precision": 0.275,
+          "recall": 0.03343465045592705,
+          "f1": 0.05962059620596206,
+          "f2": 0.04056047197640118
+        },
+        "quick_character": {
+          "tp": 1153,
+          "fp": 179,
+          "fn": 2655,
+          "precision": 0.8656156156156156,
+          "recall": 0.30278361344537813,
+          "f1": 0.44863813229571986,
+          "f2": 0.34804395073653704
+        },
+        "coverage:contextual": {
+          "tp": 588,
+          "fp": 0,
+          "fn": 996,
+          "precision": 1.0,
+          "recall": 0.3712121212121212,
+          "f1": 0.5414364640883977,
+          "f2": 0.4246100519930676
+        },
+        "coverage:mandatory": {
+          "tp": 565,
+          "fp": 0,
+          "fn": 1659,
+          "precision": 1.0,
+          "recall": 0.25404676258992803,
+          "f1": 0.4051631409107207,
+          "f2": 0.2985942289398584
+        },
+        "documents": 15,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 0,
+        "first_ms": 62693.10560000304,
+        "warm_median_ms": 448.64975001109997,
+        "warm_p95_ms": 1083.2844999968074,
+        "cpu_seconds": 16.296875,
+        "sampled_process_bytes": 1845379072,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.5065566096212685,
+          -0.22738484434385323
+        ]
+      },
+      "v1": {
+        "character": {
+          "tp": 2893,
+          "fp": 432,
+          "fn": 915,
+          "precision": 0.8700751879699248,
+          "recall": 0.7597163865546218,
+          "f1": 0.8111593999719613,
+          "f2": 0.7794902193242442
+        },
+        "exact": {
+          "tp": 116,
+          "fp": 194,
+          "fn": 542,
+          "precision": 0.3741935483870968,
+          "recall": 0.1762917933130699,
+          "f1": 0.2396694214876033,
+          "f2": 0.19714479945615226
+        },
+        "quick_character": {
+          "tp": 2893,
+          "fp": 432,
+          "fn": 915,
+          "precision": 0.8700751879699248,
+          "recall": 0.7597163865546218,
+          "f1": 0.8111593999719613,
+          "f2": 0.7794902193242442
+        },
+        "coverage:contextual": {
+          "tp": 1049,
+          "fp": 0,
+          "fn": 535,
+          "precision": 1.0,
+          "recall": 0.6622474747474747,
+          "f1": 0.7968097227497152,
+          "f2": 0.7102234258632363
+        },
+        "coverage:mandatory": {
+          "tp": 1844,
+          "fp": 0,
+          "fn": 380,
+          "precision": 1.0,
+          "recall": 0.829136690647482,
+          "f1": 0.9065880039331367,
+          "f2": 0.8584729981378026
+        },
+        "documents": 15,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 0,
+        "first_ms": 27069.00059999316,
+        "warm_median_ms": 2995.202949998202,
+        "warm_p95_ms": 8083.297000004677,
+        "cpu_seconds": 103.0,
+        "sampled_process_bytes": 1845444608
+      },
+      "head": {
+        "character": {
+          "tp": 1506,
+          "fp": 2882,
+          "fn": 2302,
+          "precision": 0.3432087511394713,
+          "recall": 0.3954831932773109,
+          "f1": 0.36749633967789164,
+          "f2": 0.3837920489296636
+        },
+        "exact": {
+          "tp": 12,
+          "fp": 289,
+          "fn": 646,
+          "precision": 0.03986710963455149,
+          "recall": 0.0182370820668693,
+          "f1": 0.02502606882168926,
+          "f2": 0.020456870098874872
+        },
+        "quick_character": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 3808,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:contextual": {
+          "tp": 626,
+          "fp": 0,
+          "fn": 958,
+          "precision": 1.0,
+          "recall": 0.3952020202020202,
+          "f1": 0.5665158371040724,
+          "f2": 0.44958345303073827
+        },
+        "coverage:mandatory": {
+          "tp": 880,
+          "fp": 0,
+          "fn": 1344,
+          "precision": 1.0,
+          "recall": 0.39568345323741005,
+          "f1": 0.5670103092783505,
+          "f2": 0.4500818330605565
+        },
+        "documents": 15,
+        "errors": {},
+        "complete_positive": 1,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 301,
+        "first_ms": 449.5574000029592,
+        "warm_median_ms": 419.6332999999868,
+        "warm_p95_ms": 590.9236000006786,
+        "cpu_seconds": 13.03125,
+        "sampled_process_bytes": 1845444608,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.5494660405451434,
+          -0.3006819881358184
+        ]
+      },
+      "yalen": {
+        "character": {
+          "tp": 517,
+          "fp": 173,
+          "fn": 3291,
+          "precision": 0.7492753623188406,
+          "recall": 0.13576680672268907,
+          "f1": 0.22987994664295242,
+          "f2": 0.1623539756312021
+        },
+        "exact": {
+          "tp": 26,
+          "fp": 86,
+          "fn": 632,
+          "precision": 0.23214285714285715,
+          "recall": 0.03951367781155015,
+          "f1": 0.06753246753246753,
+          "f2": 0.047376093294460644
+        },
+        "quick_character": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 3808,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0,
+          "f2": 0.0
+        },
+        "coverage:contextual": {
+          "tp": 130,
+          "fp": 0,
+          "fn": 1454,
+          "precision": 1.0,
+          "recall": 0.08207070707070707,
+          "f1": 0.1516919486581097,
+          "f2": 0.10052582740488711
+        },
+        "coverage:mandatory": {
+          "tp": 387,
+          "fp": 0,
+          "fn": 1837,
+          "precision": 1.0,
+          "recall": 0.17401079136690648,
+          "f1": 0.29643814630409804,
+          "f2": 0.20844554562102768
+        },
+        "documents": 15,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 112,
+        "first_ms": 623.4758999926271,
+        "warm_median_ms": 431.8049499997869,
+        "warm_p95_ms": 804.2405000014696,
+        "cpu_seconds": 15.0,
+        "sampled_process_bytes": 1845444608,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.6847852544138181,
+          -0.43351881505213796
+        ]
+      },
+      "core+head": {
+        "character": {
+          "tp": 2134,
+          "fp": 3007,
+          "fn": 1674,
+          "precision": 0.41509433962264153,
+          "recall": 0.5603991596638656,
+          "f1": 0.4769247960665996,
+          "f2": 0.5237323909095372
+        },
+        "exact": {
+          "tp": 34,
+          "fp": 347,
+          "fn": 624,
+          "precision": 0.08923884514435695,
+          "recall": 0.05167173252279635,
+          "f1": 0.06544754571703561,
+          "f2": 0.05642217059409227
+        },
+        "quick_character": {
+          "tp": 1153,
+          "fp": 179,
+          "fn": 2655,
+          "precision": 0.8656156156156156,
+          "recall": 0.30278361344537813,
+          "f1": 0.44863813229571986,
+          "f2": 0.34804395073653704
+        },
+        "coverage:contextual": {
+          "tp": 927,
+          "fp": 0,
+          "fn": 657,
+          "precision": 1.0,
+          "recall": 0.5852272727272727,
+          "f1": 0.7383512544802867,
+          "f2": 0.6381660470879802
+        },
+        "coverage:mandatory": {
+          "tp": 1207,
+          "fp": 0,
+          "fn": 1017,
+          "precision": 1.0,
+          "recall": 0.5427158273381295,
+          "f1": 0.7035849606528709,
+          "f2": 0.5973473225774523
+        },
+        "documents": 15,
+        "errors": {},
+        "complete_positive": 2,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 301,
+        "first_ms": 63142.663000005996,
+        "warm_median_ms": 833.1932500004768,
+        "warm_p95_ms": 1655.8909000013955,
+        "cpu_seconds": 29.328125,
+        "sampled_process_bytes": 1845444608,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.4328896186608577,
+          -0.21300877448625
+        ]
+      },
+      "v1+head": {
+        "character": {
+          "tp": 3193,
+          "fp": 3155,
+          "fn": 615,
+          "precision": 0.5029930686830498,
+          "recall": 0.8384978991596639,
+          "f1": 0.6287908625443088,
+          "f2": 0.739805375347544
+        },
+        "exact": {
+          "tp": 126,
+          "fp": 481,
+          "fn": 532,
+          "precision": 0.20757825370675453,
+          "recall": 0.19148936170212766,
+          "f1": 0.1992094861660079,
+          "f2": 0.19450447669033652
+        },
+        "quick_character": {
+          "tp": 2893,
+          "fp": 432,
+          "fn": 915,
+          "precision": 0.8700751879699248,
+          "recall": 0.7597163865546218,
+          "f1": 0.8111593999719613,
+          "f2": 0.7794902193242442
+        },
+        "coverage:contextual": {
+          "tp": 1205,
+          "fp": 0,
+          "fn": 379,
+          "precision": 1.0,
+          "recall": 0.7607323232323232,
+          "f1": 0.8641089996414485,
+          "f2": 0.7989656544224903
+        },
+        "coverage:mandatory": {
+          "tp": 1988,
+          "fp": 0,
+          "fn": 236,
+          "precision": 1.0,
+          "recall": 0.8938848920863309,
+          "f1": 0.9439696106362773,
+          "f2": 0.9132671811833885
+        },
+        "documents": 15,
+        "errors": {},
+        "complete_positive": 3,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 301,
+        "first_ms": 27518.55799999612,
+        "warm_median_ms": 3460.6745499986573,
+        "warm_p95_ms": 8655.903400009265,
+        "cpu_seconds": 116.03125,
+        "sampled_process_bytes": 1845444608,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.2601607100995644,
+          -0.10836634997780871
+        ]
+      },
+      "core+yalen": {
+        "character": {
+          "tp": 1507,
+          "fp": 330,
+          "fn": 2301,
+          "precision": 0.8203592814371258,
+          "recall": 0.3957457983193277,
+          "f1": 0.5339238263950399,
+          "f2": 0.4414435526392876
+        },
+        "exact": {
+          "tp": 48,
+          "fp": 144,
+          "fn": 610,
+          "precision": 0.25,
+          "recall": 0.0729483282674772,
+          "f1": 0.11294117647058824,
+          "f2": 0.08498583569405099
+        },
+        "quick_character": {
+          "tp": 1153,
+          "fp": 179,
+          "fn": 2655,
+          "precision": 0.8656156156156156,
+          "recall": 0.30278361344537813,
+          "f1": 0.44863813229571986,
+          "f2": 0.34804395073653704
+        },
+        "coverage:contextual": {
+          "tp": 645,
+          "fp": 0,
+          "fn": 939,
+          "precision": 1.0,
+          "recall": 0.4071969696969697,
+          "f1": 0.5787348586810229,
+          "f2": 0.461968199398367
+        },
+        "coverage:mandatory": {
+          "tp": 862,
+          "fp": 0,
+          "fn": 1362,
+          "precision": 1.0,
+          "recall": 0.38758992805755393,
+          "f1": 0.5586519766688269,
+          "f2": 0.4416888706702193
+        },
+        "documents": 15,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 112,
+        "first_ms": 63316.581499995664,
+        "warm_median_ms": 936.1917999995057,
+        "warm_p95_ms": 1644.0527999948245,
+        "cpu_seconds": 31.296875,
+        "sampled_process_bytes": 1845444608,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.41284851641215997,
+          -0.13842961771262918
+        ]
+      },
+      "v1+yalen": {
+        "character": {
+          "tp": 2896,
+          "fp": 556,
+          "fn": 912,
+          "precision": 0.8389339513325609,
+          "recall": 0.7605042016806722,
+          "f1": 0.7977961432506887,
+          "f2": 0.7749946478270178
+        },
+        "exact": {
+          "tp": 131,
+          "fp": 269,
+          "fn": 527,
+          "precision": 0.3275,
+          "recall": 0.19908814589665655,
+          "f1": 0.24763705103969755,
+          "f2": 0.21602902374670185
+        },
+        "quick_character": {
+          "tp": 2893,
+          "fp": 432,
+          "fn": 915,
+          "precision": 0.8700751879699248,
+          "recall": 0.7597163865546218,
+          "f1": 0.8111593999719613,
+          "f2": 0.7794902193242442
+        },
+        "coverage:contextual": {
+          "tp": 1052,
+          "fp": 0,
+          "fn": 532,
+          "precision": 1.0,
+          "recall": 0.6641414141414141,
+          "f1": 0.7981790591805766,
+          "f2": 0.7119653492149431
+        },
+        "coverage:mandatory": {
+          "tp": 1844,
+          "fp": 0,
+          "fn": 380,
+          "precision": 1.0,
+          "recall": 0.829136690647482,
+          "f1": 0.9065880039331367,
+          "f2": 0.8584729981378026
+        },
+        "documents": 15,
+        "errors": {},
+        "complete_positive": 0,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 96,
+        "first_ms": 27692.476499985787,
+        "warm_median_ms": 3445.70609999937,
+        "warm_p95_ms": 8644.065300002694,
+        "cpu_seconds": 118.0,
+        "sampled_process_bytes": 1845444608,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.04083634089107623,
+          0.00039647696753309644
+        ]
+      },
+      "core+head+yalen": {
+        "character": {
+          "tp": 2226,
+          "fp": 3129,
+          "fn": 1582,
+          "precision": 0.41568627450980394,
+          "recall": 0.5845588235294118,
+          "f1": 0.48586707410236823,
+          "f2": 0.5406324379462768
+        },
+        "exact": {
+          "tp": 60,
+          "fp": 431,
+          "fn": 598,
+          "precision": 0.12219959266802444,
+          "recall": 0.0911854103343465,
+          "f1": 0.10443864229765012,
+          "f2": 0.09606147934678194
+        },
+        "quick_character": {
+          "tp": 1153,
+          "fp": 179,
+          "fn": 2655,
+          "precision": 0.8656156156156156,
+          "recall": 0.30278361344537813,
+          "f1": 0.44863813229571986,
+          "f2": 0.34804395073653704
+        },
+        "coverage:contextual": {
+          "tp": 953,
+          "fp": 0,
+          "fn": 631,
+          "precision": 1.0,
+          "recall": 0.6016414141414141,
+          "f1": 0.7512810405991328,
+          "f2": 0.6537247907806284
+        },
+        "coverage:mandatory": {
+          "tp": 1273,
+          "fp": 0,
+          "fn": 951,
+          "precision": 1.0,
+          "recall": 0.5723920863309353,
+          "f1": 0.728052616528453,
+          "f2": 0.6259219195594454
+        },
+        "documents": 15,
+        "errors": {},
+        "complete_positive": 2,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 413,
+        "first_ms": 63766.13889999862,
+        "warm_median_ms": 1330.838900001254,
+        "warm_p95_ms": 2216.6591999994125,
+        "cpu_seconds": 44.328125,
+        "sampled_process_bytes": 1845444608,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.42110539200037733,
+          -0.21104326912595264
+        ]
+      },
+      "v1+head+yalen": {
+        "character": {
+          "tp": 3196,
+          "fp": 3263,
+          "fn": 612,
+          "precision": 0.49481343861278837,
+          "recall": 0.8392857142857143,
+          "f1": 0.6225771890523035,
+          "f2": 0.7367110783274169
+        },
+        "exact": {
+          "tp": 141,
+          "fp": 555,
+          "fn": 517,
+          "precision": 0.2025862068965517,
+          "recall": 0.21428571428571427,
+          "f1": 0.20827178729689808,
+          "f2": 0.21183894230769232
+        },
+        "quick_character": {
+          "tp": 2893,
+          "fp": 432,
+          "fn": 915,
+          "precision": 0.8700751879699248,
+          "recall": 0.7597163865546218,
+          "f1": 0.8111593999719613,
+          "f2": 0.7794902193242442
+        },
+        "coverage:contextual": {
+          "tp": 1208,
+          "fp": 0,
+          "fn": 376,
+          "precision": 1.0,
+          "recall": 0.7626262626262627,
+          "f1": 0.8653295128939829,
+          "f2": 0.8006362672322376
+        },
+        "coverage:mandatory": {
+          "tp": 1988,
+          "fp": 0,
+          "fn": 236,
+          "precision": 1.0,
+          "recall": 0.8938848920863309,
+          "f1": 0.9439696106362773,
+          "f2": 0.9132671811833885
+        },
+        "documents": 15,
+        "errors": {},
+        "complete_positive": 3,
+        "negative_documents": 0,
+        "negative_masked": 0,
+        "review_suggestions": 397,
+        "first_ms": 28142.033899988746,
+        "warm_median_ms": 3967.9205499996897,
+        "warm_p95_ms": 9216.671700007282,
+        "cpu_seconds": 131.03125,
+        "sampled_process_bytes": 1845444608,
+        "paired_document_bootstrap_f1_delta_vs_v1_95pct": [
+          -0.2635626351434528,
+          -0.11528487944980682
+        ]
+      }
+    }
+  }
+}
