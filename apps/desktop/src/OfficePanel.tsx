@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./OfficePanel.css";
+import OfficeWorkspace from "./OfficeWorkspace";
 
 type Mode = "personal" | "hosting" | "host_stopped" | "connected" | "disconnected" | "signed_out";
 type Role = "admin" | "member" | "reviewer";
@@ -53,6 +54,7 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
   const [removeUser, setRemoveUser] = useState<string | null>(null);
   const running = useRef(false);
   const revision = useRef(0);
+  const pendingUpload = useRef<{ scope: string; id: string } | null>(null);
   const host = status?.mode === "hosting" || status?.mode === "host_stopped";
   const client = status?.mode === "connected" || status?.mode === "disconnected" || status?.mode === "signed_out";
 
@@ -278,6 +280,15 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "logout" })}>Sign out</button>
         </div>}
       </section>}
+
+      {(status?.mode === "hosting" || status?.mode === "connected") && status.identity &&
+        <OfficeWorkspace key={`${status.fingerprint}:${status.identity.username}`} admin={status.identity.role === "admin"}
+          uploadId={(scope) => {
+            const key = `${status.fingerprint}:${status.identity?.username}:${scope}`;
+            if (pendingUpload.current?.scope !== key) pendingUpload.current = { scope: key, id: crypto.randomUUID() };
+            return pendingUpload.current.id;
+          }}
+          uploaded={(id) => { if (pendingUpload.current?.id === id) pendingUpload.current = null; }} />}
 
       {(status?.mode === "hosting" || status?.mode === "connected") && status.identity?.role === "admin" && <section className="view-details office-invitations">
         <h2>Employee invitations</h2>

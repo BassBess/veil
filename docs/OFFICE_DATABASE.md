@@ -20,7 +20,7 @@ erDiagram
 
 The schema also stores invitations, identity aliases, bounded audit events, Office settings and backup metadata. The latter two are persistence foundations for later application features. See [the checked-in schema](../apps/desktop/src-tauri/src/office/schema.sql).
 
-Document content keys include document ID, revision and content kind. Original bytes, extracted text, processed text and restoration records occupy separate records. SQLCipher encrypts their pages. Bounded host-only methods verify each content digest before returning data and resolve authorization from the document’s stored project ID. The document workflow and file-transfer protocol begin in Phase 6.
+Document content keys include document ID, revision and content kind. Original bytes, extracted text, processed text and restoration records occupy separate records. SQLCipher encrypts their pages. Bounded host-only methods verify each content digest before returning data and resolve authorization from the document’s stored project ID. Phase 6 uses schema version 2 to add client and document versions plus atomic upload receipts. Existing schema version 1 databases transition in one transaction. [Shared document workflow](OFFICE_PHASE6.md)
 
 ## Bootstrap migration
 

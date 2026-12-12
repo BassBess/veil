@@ -62,3 +62,14 @@
 @media (max-width: 550px) {
   .office-details { grid-template-columns: minmax(0, 1fr); }
 }
+
+.office-workspace-nav, .office-search, .office-edit { margin: 14px 0; }
+.office-workspace-nav [aria-current="page"] { background: #dfedfc; color: #194578; }
+.office-search, .office-edit { align-items: flex-end; }
+.office-search label, .office-edit label { margin: 0; }
+.office-panel label.office-check { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.office-panel .office-check input { width: auto; }
+.office-workspace-detail { border-top: 1px solid #dbe5ef; margin-top: 20px; padding-top: 16px; }
+.office-workspace-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; background: #f0f5fa; padding: 12px; }
+.office-workspace-detail details { margin: 10px 0; }
+.office-permissions { margin: 10px 0; padding: 10px; border: 1px solid #dbe5ef; }

@@ -1,6 +1,6 @@
 # Veil Office progress
 
-The current scope is Phases 4–5 on `feature/office-mode`, following the Phase 1–3 handoff at `6f9fb16`.
+The current scope is Phase 6 only on `feature/office-mode`, following the Phase 4–5 handoff at `422da4f`.
 
 - **Phase 1 — audit complete.** Started from a clean working tree. No repository or parent `AGENTS.md` was found. The architecture records the Personal Vault, Tauri, Python, import, export and model boundaries.
 - **Phase 2 — modes.** Existing Personal navigation opens by default. The Office panel creates or starts a host, manages invitations, registers and signs in employees, and shows connectivity. A client can check or reconnect with its existing session and sign in again after a host restart. Returning to Personal ends the Office connection or stops the listener.
@@ -42,6 +42,12 @@ The Office tests verified independent loopback clients, single-use invitations u
 
 Windows Rust suite passed 105 tests with zero failures and 12 ignored. Eight Office tests exercised bootstrap migration, DPAPI-backed reopen, project isolation, content integrity, administrator recovery, role enforcement, session revocation, rate limiting, and repeatable TLS loopback. Frontend checks passed all 34 tests plus lint and production build. The first full Rust run caught a SQLCipher security-setting readback mismatch. The final run passed with explicit support for SQLCipher's text-valued enabled response. Native desktop interaction and physical LAN verification remain manual.
 
+## Phase 6
+
+The Office panel now includes authorized client, project and document lists, project assignments, search and refresh, uploads and downloads, revision history, and archive and recovery. The host checks document requests against stored project IDs and uses record versions and durable upload receipts. See the [Phase 6 walkthrough](OFFICE_PHASE6.md).
+
+Windows verification passed 107 Rust tests with zero failures and 13 ignored. Independent clients over loopback TLS exercised project access, reviewer metadata filtering, upload retry, interrupted transfer, and concurrent edits. Four targeted ignored tests also passed, covering PDF and DOCX transfers through the Office host, Personal v1 inference over native IPC, Personal PDF export through the bridge, and repeated email review. All 34 frontend tests, lint, and the TypeScript production build passed. Physical LAN, desktop interaction, and native open and save dialogs remain manual checks.
+
 ## Resume
 
-Stay on `feature/office-mode`. Phase 6 begins with the shared client, project and document workflows. Use `office/store.rs` and its host-only content methods, resolve scope from stored IDs on the server, and apply permission checks to reads, writes, search and metadata. The schema and authorization paths already exist. File transfer, project dashboards, shared pseudonymization, backup generation and packaging remain later phases. Run the repeatable Office checks with `cargo test --locked --lib office::` from `apps/desktop/src-tauri`.
+Stay on `feature/office-mode`. Phase 7 begins with the shared pseudonymization workflow, including local employee inference, host project-scoped identity allocation, confirmed links, and auditable restoration. Reuse the Phase 6 file authorization boundaries and keep original, extracted, processed and restoration content distinct. Run the repeatable Office checks with `cargo test --locked --lib office::` from `apps/desktop/src-tauri`.
