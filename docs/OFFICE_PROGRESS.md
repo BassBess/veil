@@ -1,10 +1,17 @@
 # Veil Office progress
 
-Work is limited to Phases 1–3 on `feature/office-mode` from `54c16cb`. No Phase 4 schema or document storage is in scope.
+The current scope is Phases 4–5 on `feature/office-mode`, following the Phase 1–3 handoff at `6f9fb16`.
 
 - **Phase 1 — audit complete.** Started from a clean working tree. No repository or parent `AGENTS.md` was found. The architecture records the Personal Vault, Tauri, Python, import, export and model boundaries.
 - **Phase 2 — modes.** Existing Personal navigation opens by default. The Office panel creates or starts a host, manages invitations, registers and signs in employees, and shows connectivity. A client can check or reconnect with its existing session and sign in again after a host restart. Returning to Personal ends the Office connection or stops the listener.
 - **Phase 3 — service.** Embedded Rust TLS, explicit address and port selection, verified pairing, encrypted bootstrap, one-use invitations, and persisted accounts work over real loopback connections. The Office panel and backend use the same actions covered by the native state tests.
+
+## Phases 4–5
+
+- **Phase 4 — encrypted storage.** Host-owned SQLCipher tables now serve Office accounts, invitations, sessions and audit records. Starting a Phase 3 Office migrates its bootstrap while preserving the existing pairing identity. The schema and host-only content methods provide encrypted, digest-checked documents and revisions for the later sharing workflow. Backup metadata is present for the later backup phase. [Database](OFFICE_DATABASE.md)
+- **Phase 5 — accounts and permissions.** The server supports role-aware invitations, employee administration, password changes, session expiry and revocation, bounded sign-in attempts, and one-use administrator recovery. Project authorization defaults to denied, including original identity access for Admins without an explicit grant. Administrative actions are accessible in the Office panel. [Security](OFFICE_SECURITY.md)
+
+To exercise the new controls, start the Office with its existing administrator password. In **Office account**, generate and save a recovery code if needed. In **Employee invitations**, select the intended role by choosing **Invite member** or **Invite reviewer**. **Employees** loads the roster and exposes suspension, role updates and confirmed removals. For local recovery, stop hosting and use **Recover administrator password** on the original OS account.
 
 ## Run and verify
 
@@ -31,6 +38,10 @@ The automated tests use fictional data and temporary directories with two indepe
 
 The Office tests verified independent loopback clients, single-use invitations under concurrency, expired and revoked invitation rejection, invalid passwords, unauthenticated session rejection, logout, certificate mismatch rejection, port conflicts, encrypted reopen, persisted account access, restart behavior and Personal storage isolation. The native PDF dialog, Office WebView interaction and real LAN reachability were outside automated verification.
 
+## Phases 4–5 verification
+
+Windows Rust suite passed 105 tests with zero failures and 12 ignored. Eight Office tests exercised bootstrap migration, DPAPI-backed reopen, project isolation, content integrity, administrator recovery, role enforcement, session revocation, rate limiting, and repeatable TLS loopback. Frontend checks passed all 34 tests plus lint and production build. The first full Rust run caught a SQLCipher security-setting readback mismatch. The final run passed with explicit support for SQLCipher's text-valued enabled response. Native desktop interaction and physical LAN verification remain manual.
+
 ## Resume
 
-Stay on `feature/office-mode`. Wait for explicit authorization before starting Phase 4. Begin that phase with the encrypted Office relational schema and migrations behind `apps/desktop/src-tauri/src/office/store.rs`. Retain the bootstrap identity across migration, use disposable copies in tests, and preserve the current Personal store. Document sharing, project access, enrollment administration, backups, and packaged builds remain later phases. Keep the repeatable TLS checks with `cargo test --locked --lib office::tests` from `apps/desktop/src-tauri`.
+Stay on `feature/office-mode`. Phase 6 begins with the shared client, project and document workflows. Use `office/store.rs` and its host-only content methods, resolve scope from stored IDs on the server, and apply permission checks to reads, writes, search and metadata. The schema and authorization paths already exist. File transfer, project dashboards, shared pseudonymization, backup generation and packaging remain later phases. Run the repeatable Office checks with `cargo test --locked --lib office::` from `apps/desktop/src-tauri`.
