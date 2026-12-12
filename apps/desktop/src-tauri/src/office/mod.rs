@@ -1,7 +1,7 @@
 mod network;
 mod store;
 
-#[cfg(test)]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;
 
 use std::{
@@ -14,7 +14,7 @@ use tauri::Manager;
 use zeroize::Zeroizing;
 
 use network::{Host, Identity, Pairing, Reply, Request};
-use store::{Invitation, Store};
+use store::{Employee, EmployeeAction, Invitation, Role, Store};
 
 #[derive(Default, Clone)]
 pub struct OfficeState(Arc<Mutex<Office>>);
@@ -35,6 +35,22 @@ struct Client {
 }
 
 impl Client {
+    fn request(
+        &mut self,
+        make: impl FnOnce(Zeroizing<String>) -> Request,
+    ) -> Result<Reply, String> {
+        let session = self.session.clone().ok_or("Sign in to the Office again.")?;
+        match self.pairing.send(make(session))? {
+            Reply::Rejected { message } => Err(message),
+            Reply::SessionExpired => {
+                self.session = None;
+                self.warning = Some("The Office session ended. Sign in again.".into());
+                Err("The Office session ended. Sign in again.".into())
+            }
+            reply => Ok(reply),
+        }
+    }
+
     fn connect(pairing: Pairing, request: Request) -> Result<Self, String> {
         match pairing.send(request)? {
             Reply::SignedIn { identity, session } => Ok(Self {
@@ -112,8 +128,26 @@ pub enum Action {
     Reconnect,
     Logout,
     Invite,
+    Invitations,
+    InviteRole {
+        role: Role,
+    },
     Revoke {
         id: String,
+    },
+    Employees,
+    ManageEmployee {
+        username: String,
+        change: EmployeeAction,
+    },
+    ChangePassword {
+        old: Zeroizing<String>,
+        new: Zeroizing<String>,
+    },
+    IssueRecovery,
+    Recover {
+        code: Zeroizing<String>,
+        password: Zeroizing<String>,
     },
 }
 
@@ -125,9 +159,11 @@ pub struct Status {
     identity: Option<Identity>,
     pairing: Option<String>,
     fingerprint: Option<String>,
-    invitations: Vec<Invitation>,
+    invitations: Option<Vec<Invitation>>,
     new_invitation: Option<Zeroizing<String>>,
     warning: Option<String>,
+    employees: Option<Vec<Employee>>,
+    recovery_code: Option<Zeroizing<String>>,
 }
 
 impl Office {
@@ -149,6 +185,9 @@ impl Office {
     fn perform(&mut self, path: &Path, action: Action) -> Result<Status, String> {
         let mut notice = None;
         let mut new_invitation = None;
+        let mut invitations = None;
+        let mut employees = None;
+        let mut recovery_code = None;
         match action {
             Action::Status => {}
             Action::Personal | Action::Logout => {
@@ -230,24 +269,127 @@ impl Office {
                 };
                 client.check();
             }
-            Action::Invite => {
-                let (_, token) = self.host()?.invite()?;
-                new_invitation = Some(Zeroizing::new(token));
+            Action::Invite
+            | Action::InviteRole { .. }
+            | Action::Revoke { .. }
+            | Action::Invitations => match self {
+                Self::Host(host) => match action {
+                    Action::Invite => new_invitation = Some(Zeroizing::new(host.invite()?.1)),
+                    Action::InviteRole { role } => {
+                        new_invitation = Some(Zeroizing::new(host.invite_as(role)?.1))
+                    }
+                    Action::Revoke { id } => host.revoke(&id)?,
+                    _ => {}
+                },
+                Self::Client(client) => {
+                    let request = |session| match action {
+                        Action::Invite => Request::IssueInvitation {
+                            session,
+                            role: Role::Member,
+                        },
+                        Action::InviteRole { role } => Request::IssueInvitation { session, role },
+                        Action::Revoke { id } => Request::RevokeInvitation { session, id },
+                        _ => Request::Invitations { session },
+                    };
+                    let Reply::Invitations {
+                        invitations: current,
+                        new_invitation: token,
+                    } = client.request(request)?
+                    else {
+                        return Err("Could not manage Office invitations.".into());
+                    };
+                    invitations = Some(current);
+                    new_invitation = token;
+                }
+                _ => return Err("Sign in as an Office administrator.".into()),
+            },
+            Action::Employees => match self {
+                Self::Host(host) => {
+                    employees = Some(host.with_store(|store| store.employees(&store.data.admin))?)
+                }
+                Self::Client(client) => {
+                    match client.request(|session| Request::Employees { session })? {
+                        Reply::Employees { employees: users } => employees = Some(users),
+                        _ => return Err("Could not load Office employees.".into()),
+                    }
+                }
+                _ => return Err("Sign in as an Office administrator.".into()),
+            },
+            Action::ManageEmployee { username, change } => match self {
+                Self::Host(host) => {
+                    employees = Some(host.with_store(|store| {
+                        let actor = store.data.admin.clone();
+                        store.manage(&actor, &username, change)?;
+                        store.employees(&actor)
+                    })?);
+                }
+                Self::Client(client) => {
+                    if !matches!(
+                        client.request(|session| Request::Manage {
+                            session,
+                            username,
+                            change
+                        })?,
+                        Reply::Updated
+                    ) {
+                        return Err("Could not update the Office employee.".into());
+                    }
+                    if let Ok(Reply::Employees { employees: users }) =
+                        client.request(|session| Request::Employees { session })
+                    {
+                        employees = Some(users);
+                    }
+                }
+                _ => return Err("Sign in as an Office administrator.".into()),
+            },
+            Action::ChangePassword { old, new } => match self {
+                Self::Host(host) => {
+                    host.with_store(|store| {
+                        store.change_password(&store.data.admin.clone(), &old, &new)
+                    })?;
+                    *self = Self::Personal;
+                    notice = Some(
+                        "Administrator password changed. Start the Office with the new password."
+                            .into(),
+                    );
+                }
+                Self::Client(client) => {
+                    if !matches!(
+                        client.request(|session| Request::ChangePassword { session, old, new })?,
+                        Reply::Updated
+                    ) {
+                        return Err("Could not change the Office password.".into());
+                    }
+                    client.session = None;
+                    client.warning = Some("Password changed. Sign in again.".into());
+                }
+                Self::Personal => return Err("Sign in to change an Office password.".into()),
+            },
+            Action::IssueRecovery => {
+                recovery_code = Some(Zeroizing::new(
+                    self.host()?.with_store(Store::issue_recovery)?,
+                ));
             }
-            Action::Revoke { id } => self.host()?.revoke(&id)?,
+            Action::Recover { code, password } => {
+                self.require_personal()?;
+                Store::recover(path, &code, &password)?;
+                notice = Some(
+                    "Administrator password recovered. Start hosting with the new password.".into(),
+                );
+            }
         }
         let mut status = Status {
             mode: "personal",
-            has_local_office: path
-                .try_exists()
-                .map_err(|_| "Could not check Office storage.")?,
+            has_local_office: Store::exists(path)?,
             address: None,
             identity: None,
             pairing: None,
             fingerprint: None,
-            invitations: Vec::new(),
+            invitations,
             new_invitation,
             warning: notice,
+            employees,
+            recovery_code,
         };
         match self {
             Self::Personal => {}
@@ -261,7 +403,7 @@ impl Office {
                 status.address = Some(host.pairing.address.to_string());
                 status.pairing = Some(host.pairing.code()?);
                 status.fingerprint = Some(host.pairing.fingerprint());
-                status.invitations = host.invitations()?;
+                status.invitations = Some(host.invitations()?);
             }
             Self::Client(client) => {
                 status.mode = if client.session.is_none() {

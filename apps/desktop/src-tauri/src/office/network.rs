@@ -19,15 +19,14 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use super::store::{Invitation, Store, digest, secret};
+use super::store::{Employee, EmployeeAction, Invitation, Permission, Role, Store};
 
 const NAME: &str = "veil-office.local";
 const PROTOCOL: &[u8] = b"veil-office/1";
-const MAX_FRAME: usize = 8 * 1024;
+const MAX_REQUEST: usize = 8 * 1024;
+const MAX_REPLY: usize = 64 * 1024;
 const CONNECTIONS: usize = 12;
-const MAX_SESSIONS: usize = 256;
 const DEADLINE: Duration = Duration::from_secs(6);
-const SESSION_DURATION: Duration = Duration::from_secs(8 * 60 * 60);
 const UNAVAILABLE: &str = "The Office host did not respond. Check its address and hosting status.";
 
 #[derive(Deserialize, Serialize)]
@@ -49,6 +48,42 @@ pub(super) enum Request {
     Logout {
         session: Zeroizing<String>,
     },
+    ChangePassword {
+        session: Zeroizing<String>,
+        old: Zeroizing<String>,
+        new: Zeroizing<String>,
+    },
+    Employees {
+        session: Zeroizing<String>,
+    },
+    Invitations {
+        session: Zeroizing<String>,
+    },
+    IssueInvitation {
+        session: Zeroizing<String>,
+        role: Role,
+    },
+    RevokeInvitation {
+        session: Zeroizing<String>,
+        id: String,
+    },
+    Manage {
+        session: Zeroizing<String>,
+        username: String,
+        change: EmployeeAction,
+    },
+    Authorize {
+        session: Zeroizing<String>,
+        project: String,
+        permission: Permission,
+    },
+    Grant {
+        session: Zeroizing<String>,
+        project: String,
+        username: String,
+        permission: Permission,
+        enabled: bool,
+    },
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -56,6 +91,7 @@ pub struct Identity {
     pub office: String,
     pub username: String,
     pub display_name: String,
+    pub role: Role,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -70,6 +106,14 @@ pub(super) enum Reply {
     },
     SignedOut,
     SessionExpired,
+    Employees {
+        employees: Vec<Employee>,
+    },
+    Invitations {
+        invitations: Vec<Invitation>,
+        new_invitation: Option<Zeroizing<String>>,
+    },
+    Updated,
     Rejected {
         message: String,
     },
@@ -85,7 +129,7 @@ impl Pairing {
     pub fn from_code(code: &str, address: Option<&str>) -> Result<Self, String> {
         let invalid = "Enter the pairing code supplied by your Office administrator.";
         let encoded = code.trim().strip_prefix("veil-office-v1.").ok_or(invalid)?;
-        if encoded.len() > MAX_FRAME {
+        if encoded.len() > MAX_REQUEST {
             return Err(invalid.into());
         }
         let bytes = URL_SAFE_NO_PAD.decode(encoded).map_err(|_| invalid)?;
@@ -148,8 +192,8 @@ impl Pairing {
         {
             return Err(handshake_error.into());
         }
-        write_frame(&mut stream, &request).map_err(|_| UNAVAILABLE)?;
-        read_frame(&mut stream).map_err(|_| UNAVAILABLE.into())
+        write_frame(&mut stream, &request, MAX_REQUEST).map_err(|_| UNAVAILABLE)?;
+        read_frame(&mut stream, MAX_REPLY).map_err(|_| UNAVAILABLE.into())
     }
 }
 
@@ -218,11 +262,11 @@ impl Write for BoundedStream {
     }
 }
 
-fn read_frame<T: DeserializeOwned>(stream: &mut impl Read) -> io::Result<T> {
+fn read_frame<T: DeserializeOwned>(stream: &mut impl Read, limit: usize) -> io::Result<T> {
     let mut length = [0; 4];
     stream.read_exact(&mut length)?;
     let length = u32::from_be_bytes(length) as usize;
-    if length == 0 || length > MAX_FRAME {
+    if length == 0 || length > limit {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let mut bytes = Zeroizing::new(vec![0; length]);
@@ -230,9 +274,9 @@ fn read_frame<T: DeserializeOwned>(stream: &mut impl Read) -> io::Result<T> {
     serde_json::from_slice(&bytes).map_err(|_| io::ErrorKind::InvalidData.into())
 }
 
-fn write_frame<T: Serialize>(stream: &mut impl Write, value: &T) -> io::Result<()> {
+fn write_frame<T: Serialize>(stream: &mut impl Write, value: &T, limit: usize) -> io::Result<()> {
     let bytes = Zeroizing::new(serde_json::to_vec(value).map_err(|_| io::ErrorKind::InvalidData)?);
-    if bytes.len() > MAX_FRAME {
+    if bytes.len() > limit {
         return Err(io::ErrorKind::InvalidData.into());
     }
     stream.write_all(&(bytes.len() as u32).to_be_bytes())?;
@@ -242,41 +286,47 @@ fn write_frame<T: Serialize>(stream: &mut impl Write, value: &T) -> io::Result<(
 
 struct Service {
     store: Store,
-    sessions: HashMap<String, (String, Instant)>,
     auth_window: Instant,
     auth_count: usize,
+    auth_by_user: HashMap<String, usize>,
 }
 
 impl Service {
-    fn identity(&self, user: &str) -> Identity {
-        Identity {
+    fn identity(&self, user: &str) -> Result<Identity, String> {
+        let employee = self.store.employee(user)?;
+        Ok(Identity {
             office: self.store.data.name.clone(),
             username: user.into(),
-            display_name: self.store.display_name(user).into(),
-        }
+            display_name: employee.display_name,
+            role: employee.role,
+        })
     }
 
-    fn auth_slot(&mut self) -> Result<(), String> {
-        self.sessions
-            .retain(|_, (_, expiry)| *expiry > Instant::now());
-        if self.sessions.len() >= MAX_SESSIONS {
-            return Err("The Office has reached its active session limit.".into());
-        }
+    fn auth_slot(&mut self, user: &str) -> Result<(), String> {
         if self.auth_window.elapsed() >= Duration::from_secs(30) {
             self.auth_window = Instant::now();
             self.auth_count = 0;
+            self.auth_by_user.clear();
         }
         if self.auth_count >= 24 {
             return Err("Too many Office sign-in attempts. Try again in 30 seconds.".into());
         }
         self.auth_count += 1;
+        let label = super::store::username(user).unwrap_or_default();
+        let count = self.auth_by_user.entry(label).or_default();
+        if *count >= 6 {
+            return Err(
+                "Too many attempts for this Office account. Try again in 30 seconds.".into(),
+            );
+        }
+        *count += 1;
         Ok(())
     }
 
     fn dispatch(&mut self, request: Request) -> Result<Reply, String> {
         let user = match request {
             Request::Login { username, password } => {
-                self.auth_slot()?;
+                self.auth_slot(&username)?;
                 self.store.verify(&username, &password)?
             }
             Request::Register {
@@ -285,27 +335,112 @@ impl Service {
                 display_name,
                 password,
             } => {
-                self.auth_slot()?;
+                self.auth_slot(&username)?;
                 self.store
                     .register(&invitation, &username, &display_name, &password)?
             }
             Request::Status { session } => {
-                return Ok(match self.sessions.get(&digest(&session)) {
-                    Some((user, expiry)) if *expiry > Instant::now() => Reply::Connected {
-                        identity: self.identity(user),
+                return Ok(match self.store.session(&session)? {
+                    Some(user) => Reply::Connected {
+                        identity: self.identity(&user)?,
                     },
                     _ => Reply::SessionExpired,
                 });
             }
             Request::Logout { session } => {
-                self.sessions.remove(&digest(&session));
+                self.store.logout(&session)?;
                 return Ok(Reply::SignedOut);
             }
+            Request::ChangePassword { session, old, new } => {
+                let Some(user) = self.store.session(&session)? else {
+                    return Ok(Reply::SessionExpired);
+                };
+                if user == self.store.data.admin {
+                    return Err(
+                        "Change the host administrator password on the hosting computer.".into(),
+                    );
+                }
+                self.auth_slot(&user)?;
+                self.store.change_password(&user, &old, &new)?;
+                return Ok(Reply::Updated);
+            }
+            Request::Employees { session } => {
+                let Some(user) = self.store.session(&session)? else {
+                    return Ok(Reply::SessionExpired);
+                };
+                return Ok(Reply::Employees {
+                    employees: self.store.employees(&user)?,
+                });
+            }
+            Request::Invitations { session } => {
+                let Some(user) = self.store.session(&session)? else {
+                    return Ok(Reply::SessionExpired);
+                };
+                self.store.require_admin(&user)?;
+                return Ok(Reply::Invitations {
+                    invitations: self.store.invitations()?,
+                    new_invitation: None,
+                });
+            }
+            Request::IssueInvitation { session, role } => {
+                let Some(user) = self.store.session(&session)? else {
+                    return Ok(Reply::SessionExpired);
+                };
+                let (_, token) = self.store.invite(&user, role)?;
+                return Ok(Reply::Invitations {
+                    invitations: self.store.invitations()?,
+                    new_invitation: Some(Zeroizing::new(token)),
+                });
+            }
+            Request::RevokeInvitation { session, id } => {
+                let Some(user) = self.store.session(&session)? else {
+                    return Ok(Reply::SessionExpired);
+                };
+                self.store.revoke(&user, &id)?;
+                return Ok(Reply::Invitations {
+                    invitations: self.store.invitations()?,
+                    new_invitation: None,
+                });
+            }
+            Request::Manage {
+                session,
+                username,
+                change,
+            } => {
+                let Some(user) = self.store.session(&session)? else {
+                    return Ok(Reply::SessionExpired);
+                };
+                self.store.manage(&user, &username, change)?;
+                return Ok(Reply::Updated);
+            }
+            Request::Authorize {
+                session,
+                project,
+                permission,
+            } => {
+                let Some(user) = self.store.session(&session)? else {
+                    return Ok(Reply::SessionExpired);
+                };
+                self.store.authorize(&user, &project, permission)?;
+                return Ok(Reply::Updated);
+            }
+            Request::Grant {
+                session,
+                project,
+                username,
+                permission,
+                enabled,
+            } => {
+                let Some(user) = self.store.session(&session)? else {
+                    return Ok(Reply::SessionExpired);
+                };
+                self.store
+                    .grant(&user, &project, &username, permission, enabled)?;
+                return Ok(Reply::Updated);
+            }
         };
-        let session = secret()?;
-        let identity = self.identity(&user);
-        self.sessions
-            .insert(digest(&session), (user, Instant::now() + SESSION_DURATION));
+        let identity = self.identity(&user)?;
+        let session = self.store.start_session(&user)?;
         Ok(Reply::SignedIn {
             identity,
             session: Zeroizing::new(session),
@@ -344,9 +479,9 @@ impl Host {
         let tls = Arc::new(tls);
         let service = Arc::new(Mutex::new(Service {
             store,
-            sessions: HashMap::new(),
             auth_window: Instant::now(),
             auth_count: 0,
+            auth_by_user: HashMap::new(),
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = Arc::clone(&stop);
@@ -374,32 +509,34 @@ impl Host {
             .service
             .lock()
             .map_err(|_| "Office storage is unavailable.")?;
-        Ok(service.identity(&service.store.data.admin))
+        service.identity(&service.store.data.admin)
     }
 
     pub fn invitations(&self) -> Result<Vec<Invitation>, String> {
-        Ok(self
-            .service
-            .lock()
-            .map_err(|_| "Office storage is unavailable.")?
-            .store
-            .invitations())
+        self.with_store(|store| store.invitations())
     }
 
     pub fn invite(&self) -> Result<(Invitation, String), String> {
-        self.service
-            .lock()
-            .map_err(|_| "Office storage is unavailable.")?
-            .store
-            .invite()
+        self.invite_as(Role::Member)
+    }
+
+    pub fn invite_as(&self, role: Role) -> Result<(Invitation, String), String> {
+        self.with_store(|store| store.invite(&store.data.admin.clone(), role))
     }
 
     pub fn revoke(&self, id: &str) -> Result<(), String> {
-        self.service
+        self.with_store(|store| store.revoke(&store.data.admin.clone(), id))
+    }
+
+    pub(super) fn with_store<T>(
+        &self,
+        operation: impl FnOnce(&mut Store) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut service = self
+            .service
             .lock()
-            .map_err(|_| "Office storage is unavailable.")?
-            .store
-            .revoke(id)
+            .map_err(|_| "Office storage is unavailable.")?;
+        operation(&mut service.store)
     }
 }
 
@@ -473,7 +610,7 @@ fn serve_peer(
         return;
     };
     let mut stream = StreamOwned::new(connection, BoundedStream(tcp, Instant::now() + DEADLINE));
-    let Ok(request) = read_frame(&mut stream) else {
+    let Ok(request) = read_frame(&mut stream, MAX_REQUEST) else {
         return;
     };
     if stream.conn.alpn_protocol() != Some(PROTOCOL) {
@@ -490,5 +627,5 @@ fn serve_peer(
             .dispatch(request)
             .unwrap_or_else(|message| Reply::Rejected { message })
     };
-    let _ = write_frame(&mut stream, &response);
+    let _ = write_frame(&mut stream, &response, MAX_REPLY);
 }

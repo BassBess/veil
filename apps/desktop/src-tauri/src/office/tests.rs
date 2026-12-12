@@ -4,6 +4,7 @@ use std::{
     thread,
 };
 
+use super::store::{EmployeeAction, Permission, Role};
 use zeroize::Zeroizing;
 
 use super::{
@@ -54,7 +55,7 @@ fn real_tls_clients_join_authenticate_and_reconnect_after_restart() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("office-host/bootstrap.v1");
     let mut store = setup(&path);
-    let (_, expired) = store.invite().unwrap();
+    let (_, expired) = store.invite("admin", super::store::Role::Member).unwrap();
     store.expire_invitations();
     let host = Host::start(listener(), store).unwrap();
     let address = host.pairing.address;
@@ -133,7 +134,7 @@ fn real_tls_clients_join_authenticate_and_reconnect_after_restart() {
     assert!(TcpStream::connect(address).is_err());
     client.check();
     assert!(client.warning.is_some());
-    let cipher = fs::read(&path).unwrap();
+    let cipher = fs::read(path.parent().unwrap().join("storage.v1/office.db")).unwrap();
     assert!(
         !cipher
             .windows(MEMBER.len())
@@ -200,7 +201,7 @@ fn personal_startup_and_mode_switch_leave_personal_data_untouched() -> io::Resul
     );
     assert!(TcpStream::connect(address).is_err());
     assert_eq!(fs::read(&personal)?, b"Personal stays independent");
-    assert!(path.exists());
+    assert!(Store::exists(&path).unwrap());
     Ok(())
 }
 
@@ -233,7 +234,7 @@ fn office_actions_create_join_and_stop_through_separate_desktop_states() {
     };
     let mut host = Office::default();
     assert!(host.perform(&host_path, create()).is_err());
-    assert!(!host_path.exists());
+    assert!(!Store::exists(&host_path).unwrap());
     drop(reservation);
     let status = host.perform(&host_path, create()).unwrap();
     assert_eq!(status.mode, "hosting");
@@ -309,5 +310,154 @@ fn office_actions_create_join_and_stop_through_separate_desktop_states() {
     assert_eq!(
         client.perform(&client_path, Action::Logout).unwrap().mode,
         "personal"
+    );
+}
+
+#[test]
+fn tls_enforces_roles_permissions_and_session_revocation() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bootstrap.v1");
+    let host = Host::start(listener(), setup(&path)).unwrap();
+    let client = Pairing::from_code(&host.pairing.code().unwrap(), None).unwrap();
+    let admin = match client.send(login("admin", ADMIN)).unwrap() {
+        Reply::SignedIn { session, .. } => session,
+        _ => panic!("administrator sign-in"),
+    };
+    let invitation = match client
+        .send(Request::IssueInvitation {
+            session: admin.clone(),
+            role: Role::Reviewer,
+        })
+        .unwrap()
+    {
+        Reply::Invitations {
+            new_invitation: Some(token),
+            ..
+        } => token,
+        _ => panic!("administrator can invite a reviewer"),
+    };
+    let employee = match client.send(register(&invitation, "reviewer")).unwrap() {
+        Reply::SignedIn { identity, session } => {
+            assert_eq!(identity.role, Role::Reviewer);
+            session
+        }
+        _ => panic!("reviewer registration"),
+    };
+    let send = |request| client.send(request).unwrap();
+    assert!(matches!(
+        send(Request::Invitations {
+            session: employee.clone()
+        }),
+        Reply::Rejected { .. }
+    ));
+    assert!(matches!(
+        send(Request::Employees {
+            session: employee.clone()
+        }),
+        Reply::Rejected { .. }
+    ));
+    assert!(matches!(
+        send(Request::Employees {
+            session: admin.clone()
+        }),
+        Reply::Employees { .. }
+    ));
+    host.with_store(|store| {
+        store.test_assign("reviewer");
+        Ok(())
+    })
+    .unwrap();
+    let check = |permission| {
+        send(Request::Authorize {
+            session: employee.clone(),
+            project: "p".into(),
+            permission,
+        })
+    };
+    assert!(matches!(
+        check(Permission::ViewProcessed),
+        Reply::Rejected { .. }
+    ));
+    assert!(matches!(
+        send(Request::Grant {
+            session: admin.clone(),
+            project: "p".into(),
+            username: "reviewer".into(),
+            permission: Permission::ViewProcessed,
+            enabled: true,
+        }),
+        Reply::Updated
+    ));
+    assert!(matches!(check(Permission::ViewProcessed), Reply::Updated));
+    assert!(matches!(
+        check(Permission::RestoreIdentity),
+        Reply::Rejected { .. }
+    ));
+    let manage = |session, username: &str, change| {
+        send(Request::Manage {
+            session,
+            username: username.into(),
+            change,
+        })
+    };
+    assert!(matches!(
+        manage(employee.clone(), "admin", EmployeeAction::Suspend),
+        Reply::Rejected { .. }
+    ));
+    assert!(matches!(
+        manage(admin.clone(), "admin", EmployeeAction::Remove),
+        Reply::Rejected { .. }
+    ));
+    assert!(matches!(
+        manage(admin.clone(), "reviewer", EmployeeAction::Suspend),
+        Reply::Updated
+    ));
+    assert!(matches!(
+        check(Permission::ViewProcessed),
+        Reply::SessionExpired
+    ));
+    assert!(matches!(
+        send(login("reviewer", MEMBER)),
+        Reply::Rejected { .. }
+    ));
+    assert!(matches!(
+        manage(admin.clone(), "reviewer", EmployeeAction::Reactivate),
+        Reply::Updated
+    ));
+    let session = match send(login("reviewer", MEMBER)) {
+        Reply::SignedIn { session, .. } => session,
+        _ => panic!("reactivated employee"),
+    };
+    let new_password = "Fictional changed employee password";
+    assert!(matches!(
+        send(Request::ChangePassword {
+            session: session.clone(),
+            old: Zeroizing::new(MEMBER.into()),
+            new: Zeroizing::new(new_password.into()),
+        }),
+        Reply::Updated
+    ));
+    assert!(matches!(
+        send(Request::Status { session }),
+        Reply::SessionExpired
+    ));
+    assert!(matches!(
+        send(login("reviewer", MEMBER)),
+        Reply::Rejected { .. }
+    ));
+    let session = match send(login("reviewer", new_password)) {
+        Reply::SignedIn { session, .. } => session,
+        _ => panic!("employee with changed password"),
+    };
+    assert!(matches!(
+        manage(admin, "reviewer", EmployeeAction::Remove),
+        Reply::Updated
+    ));
+    assert!(matches!(
+        send(Request::Status { session }),
+        Reply::SessionExpired
+    ));
+    assert!(
+        matches!(send(login("reviewer", new_password)), Reply::Rejected { message } if message.contains("Too many attempts"))
     );
 }
