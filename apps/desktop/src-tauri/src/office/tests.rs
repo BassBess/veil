@@ -17,6 +17,9 @@ use super::{
 const ADMIN: &str = "Fictional admin passphrase";
 const MEMBER: &str = "Fictional employee passphrase";
 
+#[path = "privacy_tests.rs"]
+mod privacy_tests;
+
 fn listener() -> TcpListener {
     network::listener(network::local_address("127.0.0.1:0", true).unwrap()).unwrap()
 }

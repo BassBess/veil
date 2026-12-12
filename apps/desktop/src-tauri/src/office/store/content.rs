@@ -15,7 +15,7 @@ pub(in crate::office) enum ContentKind {
 }
 
 impl ContentKind {
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Original => "original",
             Self::Extracted => "extracted",
@@ -35,7 +35,7 @@ impl ContentKind {
 }
 
 impl Store {
-    fn document_project(&self, document: &str) -> Result<String> {
+    pub(super) fn document_project(&self, document: &str) -> Result<String> {
         db(self
             .conn
             .query_row(
@@ -71,6 +71,19 @@ impl Store {
     ) -> Result<Zeroizing<Vec<u8>>> {
         let project = self.document_project(document)?;
         self.authorize(actor, &project, kind.read_permission(download))?;
+        let bytes = self.checked_content(document, revision, kind)?;
+        if matches!(kind, ContentKind::Restoration) {
+            audit(&self.conn, Some(actor), "restoration_record_read")?;
+        }
+        Ok(bytes)
+    }
+
+    pub(super) fn checked_content(
+        &self,
+        document: &str,
+        revision: u32,
+        kind: ContentKind,
+    ) -> Result<Zeroizing<Vec<u8>>> {
         let (digest, bytes): (Vec<u8>, Vec<u8>) = db(self.conn.query_row(
             "SELECT sha256,payload FROM document_content WHERE document_id=?1 AND revision=?2 AND kind=?3",
             params![document, revision, kind.as_str()],
@@ -79,9 +92,6 @@ impl Store {
         let bytes = Zeroizing::new(bytes);
         if Sha256::digest(&*bytes)[..] != digest {
             return Err("Office document content failed its integrity check.".into());
-        }
-        if matches!(kind, ContentKind::Restoration) {
-            audit(&self.conn, Some(actor), "restoration_record_read")?;
         }
         Ok(bytes)
     }

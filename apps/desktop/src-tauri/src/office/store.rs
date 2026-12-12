@@ -21,6 +21,7 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 mod content;
+mod privacy;
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;
 mod workspace;
@@ -31,7 +32,7 @@ const MAX_ACCOUNTS: u32 = 100;
 const MAX_INVITES: u32 = 100;
 const INVITE_LIFETIME: i64 = 24 * 60 * 60;
 const APP_ID: i64 = 0x564f4643;
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 const DENIED: &str = "Office access denied.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -360,9 +361,12 @@ fn connection(dir: &Path, create: bool, key: &[u8; 32]) -> Result<Connection> {
         if id != APP_ID || !(1..=VERSION).contains(&version) {
             return Err("Unsupported Office database version.".into());
         }
-        if version == 1 {
+        if version < VERSION {
             let tx = db(conn.transaction())?;
-            db(tx.execute_batch(include_str!("workspace.sql")))?;
+            if version == 1 {
+                db(tx.execute_batch(include_str!("workspace.sql")))?;
+            }
+            db(tx.execute_batch(include_str!("privacy.sql")))?;
             db(tx.pragma_update(None, "user_version", VERSION))?;
             db(tx.commit())?;
         }
@@ -389,6 +393,7 @@ fn provision(path: &Path, data: &Data) -> Result<()> {
     let tx = db(conn.transaction())?;
     db(tx.execute_batch(include_str!("schema.sql")))?;
     db(tx.execute_batch(include_str!("workspace.sql")))?;
+    db(tx.execute_batch(include_str!("privacy.sql")))?;
     db(tx.pragma_update(None, "application_id", APP_ID))?;
     db(tx.pragma_update(None, "user_version", VERSION))?;
     for (username, account) in &data.accounts {

@@ -1,4 +1,5 @@
 mod network;
+mod privacy;
 mod store;
 pub(crate) mod workspace;
 

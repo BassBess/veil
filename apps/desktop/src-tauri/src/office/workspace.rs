@@ -4,6 +4,7 @@ use std::{io::Read, sync::Arc};
 use tauri_plugin_dialog::DialogExt;
 use zeroize::Zeroizing;
 
+use super::privacy::{self, Publish, Review, Source, Span};
 use super::store::{Employee, Permission};
 use super::{Office, OfficeState};
 
@@ -94,6 +95,20 @@ pub enum Operation {
         revision: u32,
         kind: FileKind,
     },
+    AnalysisSource {
+        source: Source,
+    },
+    IdentityCandidates {
+        source: Source,
+        span: Span,
+    },
+    Publish {
+        review: Publish,
+    },
+    Restore {
+        id: String,
+        revision: u32,
+    },
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -121,6 +136,8 @@ pub struct Revision {
     pub created_at: Option<i64>,
     pub original: bool,
     pub processed: bool,
+    #[serde(default)]
+    pub restorable: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -154,6 +171,14 @@ pub enum Output {
         revision: u32,
     },
     UploadReady,
+    ReviewReady,
+    IdentityCandidates {
+        tokens: Vec<String>,
+        more: bool,
+    },
+    Text {
+        text: String,
+    },
     File {
         name: String,
         length: usize,
@@ -278,10 +303,26 @@ pub enum WorkAction {
         revision: u32,
         kind: FileKind,
     },
+    ReadSource {
+        source: Source,
+    },
+    PublishReview {
+        source: Source,
+        request_id: uuid::Uuid,
+        review: Review,
+    },
+    Restore {
+        id: String,
+        revision: u32,
+    },
 }
 
 impl Office {
-    fn work(&mut self, operation: Operation, bytes: Option<&[u8]>) -> Result<Transfer, String> {
+    pub(super) fn work(
+        &mut self,
+        operation: Operation,
+        bytes: Option<&[u8]>,
+    ) -> Result<Transfer, String> {
         match self {
             Self::Host(host) if host.healthy() => {
                 if let Operation::Upload { file } = operation {
@@ -301,6 +342,16 @@ impl Office {
                         store
                             .finish_upload(&store.data.admin.clone(), &file, bytes, &extracted)
                             .map(Into::into)
+                    });
+                }
+                if let Operation::Publish { review } = operation {
+                    return host.with_store(|store| {
+                        let actor = store.data.admin.clone();
+                        match bytes {
+                            Some(body) => store.finish_publication(&actor, &review, body),
+                            None => store.prepare_publication(&actor, &review),
+                        }
+                        .map(Into::into)
                     });
                 }
                 host.with_store(|store| store.work(&store.data.admin.clone(), operation))
@@ -337,11 +388,46 @@ pub async fn office_workspace(
             WorkAction::Request { operation } => {
                 if matches!(
                     operation,
-                    Operation::Upload { .. } | Operation::Download { .. }
+                    Operation::Upload { .. }
+                        | Operation::Download { .. }
+                        | Operation::Publish { .. }
+                        | Operation::AnalysisSource { .. }
+                        | Operation::Restore { .. }
                 ) {
                     return Err("Use the Office file picker for file transfers.".into());
                 }
                 Ok(Some(work(operation, None)?.output))
+            }
+            WorkAction::ReadSource { source } => Ok(Some(Output::Text {
+                text: privacy::unpack_text(work(Operation::AnalysisSource { source }, None)?)?,
+            })),
+            WorkAction::Restore { id, revision } => Ok(Some(Output::Text {
+                text: privacy::unpack_text(work(Operation::Restore { id, revision }, None)?)?,
+            })),
+            WorkAction::PublishReview {
+                source,
+                request_id,
+                review,
+            } => {
+                if review.replacements.len() > privacy::REVIEW_ITEMS {
+                    return Err("Approve at most 1,000 replacements per Office review.".into());
+                }
+                let body = Zeroizing::new(
+                    serde_json::to_vec(&review)
+                        .map_err(|_| "Could not prepare the Office review.")?,
+                );
+                if body.len() > privacy::REVIEW_BYTES {
+                    return Err("The Office review exceeds the allowed size.".into());
+                }
+                let review = Publish {
+                    source,
+                    request_id,
+                    length: body.len(),
+                    sha256: sha(&body),
+                };
+                Ok(Some(
+                    work(Operation::Publish { review }, Some(&body))?.output,
+                ))
             }
             WorkAction::PickUpload {
                 project,
@@ -453,4 +539,31 @@ pub async fn office_workspace(
     })
     .await
     .map_err(|_| "The Office workspace operation could not complete.")?
+}
+
+#[tauri::command]
+pub async fn office_detect(
+    app: tauri::AppHandle,
+    office: tauri::State<'_, OfficeState>,
+    engine: tauri::State<'_, crate::engine::EngineState>,
+    source: Source,
+    entities: Vec<String>,
+    language: String,
+) -> Result<serde_json::Value, String> {
+    let state = Arc::clone(&office.0);
+    let text = tauri::async_runtime::spawn_blocking(move || {
+        let transfer = state
+            .lock()
+            .map_err(|_| "The Office service is unavailable.")?
+            .work(Operation::AnalysisSource { source }, None)?;
+        privacy::unpack_text(transfer)
+    })
+    .await
+    .map_err(|_| "The Office document could not be opened.")??;
+    let options = crate::protection::DetectionOptions {
+        language,
+        ..Default::default()
+    };
+    options.validate()?;
+    crate::engine::detect_local(app, engine.inner().clone(), text, entities, vec![], options).await
 }

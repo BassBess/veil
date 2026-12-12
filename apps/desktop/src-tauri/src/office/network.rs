@@ -226,13 +226,13 @@ impl Pairing {
         )
         .map_err(|_| UNAVAILABLE)?;
         let mut response = workspace_reply(&mut stream)?;
-        if matches!(response, Output::UploadReady) {
-            let source = source.ok_or("No Office upload was provided.")?;
+        if matches!(response, Output::UploadReady | Output::ReviewReady) {
+            let source = source.ok_or("No Office transfer body was provided.")?;
             stream.sock.1 = Instant::now() + TRANSFER_TIMEOUT;
             stream
                 .write_all(source)
                 .and_then(|_| stream.flush())
-                .map_err(|_| "Office upload was interrupted. Retry the same file.")?;
+                .map_err(|_| "The Office transfer was interrupted. Retry the same request.")?;
             stream.sock.1 = Instant::now() + VALIDATE_TIMEOUT;
             response = workspace_reply(&mut stream)?;
         }
@@ -774,6 +774,19 @@ fn serve_workspace(
         }
     }
 
+    fn receive(
+        stream: &mut StreamOwned<ServerConnection, BoundedStream>,
+        length: usize,
+        ready: Output,
+    ) -> io::Result<Zeroizing<Vec<u8>>> {
+        stream.sock.1 = Instant::now() + TRANSFER_TIMEOUT;
+        write_frame(stream, &Reply::Workspace { output: ready }, MAX_REPLY)?;
+        let mut received = Zeroizing::new(vec![0; length]);
+        stream.read_exact(&mut received)?;
+        stream.sock.1 = Instant::now() + VALIDATE_TIMEOUT;
+        Ok(received)
+    }
+
     let access = |op| {
         let mut service = service
             .lock()
@@ -807,23 +820,9 @@ fn serve_workspace(
                     return;
                 }
             };
-            stream.sock.1 = Instant::now() + TRANSFER_TIMEOUT;
-            if write_frame(
-                stream,
-                &Reply::Workspace {
-                    output: Output::UploadReady,
-                },
-                MAX_REPLY,
-            )
-            .is_err()
-            {
+            let Ok(received) = receive(stream, file.length, Output::UploadReady) else {
                 return;
-            }
-            let mut received = Zeroizing::new(vec![0; file.length]);
-            if stream.read_exact(&mut received).is_err() {
-                return;
-            }
-            stream.sock.1 = Instant::now() + VALIDATE_TIMEOUT;
+            };
             let result = (|| {
                 let extracted = workspace::validate(&file, &received)?;
                 let mut service = service
@@ -843,7 +842,51 @@ fn serve_workspace(
             })();
             respond(stream, result);
         }
-        download @ Operation::Download { .. } => {
+        Operation::Publish { review } => {
+            let ready = access(Operation::Publish {
+                review: review.clone(),
+            });
+            if !matches!(
+                ready,
+                Ok(Transfer {
+                    output: Output::ReviewReady,
+                    ..
+                })
+            ) {
+                respond(stream, ready);
+                return;
+            }
+            let _slot = match TransferSlot::acquire() {
+                Ok(slot) => slot,
+                Err(error) => {
+                    respond(stream, Err(error));
+                    return;
+                }
+            };
+            let Ok(received) = receive(stream, review.length, Output::ReviewReady) else {
+                return;
+            };
+            let result = (|| {
+                let mut service = service
+                    .lock()
+                    .map_err(|_| "Office storage is unavailable.")?;
+                if stop.load(Ordering::Acquire) {
+                    return Err("The Office host stopped.".into());
+                }
+                let actor = service
+                    .store
+                    .session(session)?
+                    .ok_or("The Office session ended. Sign in again.")?;
+                service
+                    .store
+                    .finish_publication(&actor, &review, &received)
+                    .map(Into::into)
+            })();
+            respond(stream, result);
+        }
+        download @ (Operation::Download { .. }
+        | Operation::AnalysisSource { .. }
+        | Operation::Restore { .. }) => {
             let _slot = match TransferSlot::acquire() {
                 Ok(slot) => slot,
                 Err(error) => {

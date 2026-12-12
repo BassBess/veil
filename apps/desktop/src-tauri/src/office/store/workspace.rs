@@ -14,12 +14,13 @@ const DOC_ACCESS: &str = "
     WITH grants AS (
       SELECT project_id, max(permission='view_original') AS vo,
              max(permission='download_original') AS dl, max(permission='view_processed') AS vp,
-             max(permission='edit_document') AS ed, max(permission='delete_document') AS del
+             max(permission='edit_document') AS ed, max(permission='delete_document') AS del,
+             max(permission='restore_identity') AS ri
         FROM project_permissions WHERE username=?1 GROUP BY project_id
     ), access AS (
       SELECT d.id,d.project_id,d.name,d.version,d.archived_at IS NOT NULL AS archived,
              (?2=0 AND g.vo) AS vo, (?2=0 AND g.dl) AS dl, g.vp AS vp,
-             (?2=0 AND g.ed) AS ed, (?2=0 AND g.del) AS del
+             (?2=0 AND g.ed) AS ed, (?2=0 AND g.del) AS del, (?2=0 AND g.ri) AS ri
         FROM documents d JOIN grants g USING(project_id)
         JOIN projects p ON p.id=d.project_id JOIN clients c ON c.id=p.client_id
        WHERE p.archived_at IS NULL AND c.archived_at IS NULL
@@ -164,6 +165,14 @@ impl Store {
             }
             Operation::Download { id, revision, kind } => {
                 return self.download(actor, &id, revision, kind);
+            }
+            Operation::AnalysisSource { source } => return self.analysis_source(actor, &source),
+            Operation::IdentityCandidates { source, span } => {
+                self.identity_candidates(actor, &source, &span)?
+            }
+            Operation::Publish { review } => self.prepare_publication(actor, &review)?,
+            Operation::Restore { id, revision } => {
+                return self.restore_publication(actor, &id, revision);
             }
         };
         Ok(output.into())
@@ -552,7 +561,8 @@ impl Store {
         let sql=format!("{DOC_ACCESS}
           SELECT r.revision,CASE WHEN v.vo OR v.dl THEN r.author END,
            CASE WHEN v.vo OR v.dl THEN r.created_at END,(v.vo OR v.dl),
-           v.vp AND EXISTS(SELECT 1 FROM document_content b WHERE b.document_id=v.id AND b.revision=r.revision AND b.kind='processed')
+           v.vp AND EXISTS(SELECT 1 FROM document_content b WHERE b.document_id=v.id AND b.revision=r.revision AND b.kind='processed'),
+           v.vp AND v.ri AND EXISTS(SELECT 1 FROM document_content b WHERE b.document_id=v.id AND b.revision=r.revision AND b.kind='restoration')
           FROM visible v JOIN document_revisions r ON r.document_id=v.id
           WHERE v.id=?3 AND NOT v.archived AND (v.vo OR v.dl OR
            (v.vp AND EXISTS(SELECT 1 FROM document_content b WHERE b.document_id=v.id AND b.revision=r.revision AND b.kind='processed')))
@@ -567,6 +577,7 @@ impl Store {
                     created_at: r.get(2)?,
                     original: r.get(3)?,
                     processed: r.get(4)?,
+                    restorable: r.get(5)?,
                 })
             },
         ))?

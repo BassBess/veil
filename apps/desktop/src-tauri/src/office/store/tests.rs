@@ -26,7 +26,11 @@ fn migrates_v1_relational_database_without_replacing_its_rows_or_pairing() {
     office
         .conn
         .execute_batch(
-            "DROP TABLE upload_receipts;
+            "DROP TABLE privacy_receipts;
+        DROP TABLE privacy_alias_sources;
+        DROP TABLE pseudonym_counters;
+        DROP INDEX identity_alias_lookup;
+        DROP TABLE upload_receipts;
         ALTER TABLE clients DROP COLUMN version;
         ALTER TABLE documents DROP COLUMN version;
         PRAGMA user_version=1;
@@ -41,7 +45,7 @@ fn migrates_v1_relational_database_without_replacing_its_rows_or_pairing() {
             .conn
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap(),
-        2
+        3
     );
     assert_eq!(
         migrated
