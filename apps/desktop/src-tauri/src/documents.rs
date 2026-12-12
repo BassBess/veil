@@ -15,6 +15,7 @@ pub struct DocumentError {
     message: String,
 }
 impl DocumentError {
+    pub(crate) fn message(&self) -> &str { &self.message }
     pub(crate) fn new(code: &str, message: &str) -> Self {
         Self {
             code: code.into(),
@@ -50,7 +51,7 @@ fn validate_file(path: &Path) -> Result<(), DocumentError> {
     open_document(path, MAX_FILE_BYTES).map(drop)
 }
 
-fn open_document(path: &Path, max_file_bytes: u64) -> Result<File, DocumentError> {
+pub(crate) fn open_document(path: &Path, max_file_bytes: u64) -> Result<File, DocumentError> {
     let extension = path
         .extension()
         .and_then(|value| value.to_str())
@@ -119,7 +120,7 @@ fn parse_path(path: &Path) -> Result<ParsedDocument, DocumentError> {
     import_path_with_limit(path, MAX_FILE_BYTES, &crate::docx::DocxState::default())
 }
 
-fn parse_snapshot(
+pub(crate) fn parse_snapshot(
     file_name: &str,
     data: &[u8],
     max_file_bytes: u64,

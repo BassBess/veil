@@ -4,7 +4,7 @@ use std::{
     net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -20,6 +20,7 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use super::store::{Employee, EmployeeAction, Invitation, Permission, Role, Store};
+use super::workspace::{self, FILE_LIMIT, Operation, Output, Transfer};
 
 const NAME: &str = "veil-office.local";
 const PROTOCOL: &[u8] = b"veil-office/1";
@@ -27,11 +28,18 @@ const MAX_REQUEST: usize = 8 * 1024;
 const MAX_REPLY: usize = 64 * 1024;
 const CONNECTIONS: usize = 12;
 const DEADLINE: Duration = Duration::from_secs(6);
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(45);
+const VALIDATE_TIMEOUT: Duration = Duration::from_secs(105);
+static TRANSFERS: AtomicUsize = AtomicUsize::new(0);
 const UNAVAILABLE: &str = "The Office host did not respond. Check its address and hosting status.";
 
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub(super) enum Request {
+    Workspace {
+        session: Zeroizing<String>,
+        operation: Operation,
+    },
     Register {
         invitation: Zeroizing<String>,
         username: String,
@@ -97,6 +105,9 @@ pub struct Identity {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub(super) enum Reply {
+    Workspace {
+        output: Output,
+    },
     SignedIn {
         identity: Identity,
         session: Zeroizing<String>,
@@ -155,6 +166,12 @@ impl Pairing {
     }
 
     pub fn send(&self, request: Request) -> Result<Reply, String> {
+        let mut stream = self.connect()?;
+        write_frame(&mut stream, &request, MAX_REQUEST).map_err(|_| UNAVAILABLE)?;
+        read_frame(&mut stream, MAX_REPLY).map_err(|_| UNAVAILABLE.into())
+    }
+
+    fn connect(&self) -> Result<StreamOwned<ClientConnection, BoundedStream>, String> {
         let mut roots = RootCertStore::empty();
         roots
             .add(CertificateDer::from(self.certificate.clone()))
@@ -192,8 +209,87 @@ impl Pairing {
         {
             return Err(handshake_error.into());
         }
-        write_frame(&mut stream, &request, MAX_REQUEST).map_err(|_| UNAVAILABLE)?;
-        read_frame(&mut stream, MAX_REPLY).map_err(|_| UNAVAILABLE.into())
+        Ok(stream)
+    }
+
+    pub(super) fn work(
+        &self,
+        session: Zeroizing<String>,
+        operation: Operation,
+        source: Option<&[u8]>,
+    ) -> Result<Transfer, String> {
+        let mut stream = self.connect()?;
+        write_frame(
+            &mut stream,
+            &Request::Workspace { session, operation },
+            MAX_REQUEST,
+        )
+        .map_err(|_| UNAVAILABLE)?;
+        let mut response = workspace_reply(&mut stream)?;
+        if matches!(response, Output::UploadReady) {
+            let source = source.ok_or("No Office upload was provided.")?;
+            stream.sock.1 = Instant::now() + TRANSFER_TIMEOUT;
+            stream
+                .write_all(source)
+                .and_then(|_| stream.flush())
+                .map_err(|_| "Office upload was interrupted. Retry the same file.")?;
+            stream.sock.1 = Instant::now() + VALIDATE_TIMEOUT;
+            response = workspace_reply(&mut stream)?;
+        }
+        let bytes = if let Output::File { length, sha256, .. } = &response {
+            if *length > FILE_LIMIT {
+                return Err("The Office download exceeds 8 MiB.".into());
+            }
+            let mut buffer = Zeroizing::new(vec![0; *length]);
+            stream.sock.1 = Instant::now() + TRANSFER_TIMEOUT;
+            stream
+                .read_exact(&mut buffer)
+                .map_err(|_| "Office download was interrupted.")?;
+            if workspace::sha(&buffer) != *sha256 {
+                return Err("Office download integrity check failed.".into());
+            }
+            Some(buffer)
+        } else {
+            None
+        };
+        Ok(Transfer {
+            output: response,
+            bytes,
+        })
+    }
+
+    #[cfg(all(test, any(windows, target_os = "macos")))]
+    pub(super) fn interrupt_upload(
+        &self,
+        session: Zeroizing<String>,
+        file: workspace::Upload,
+        prefix: &[u8],
+    ) {
+        let mut stream = self.connect().unwrap();
+        write_frame(
+            &mut stream,
+            &Request::Workspace {
+                session,
+                operation: Operation::Upload { file },
+            },
+            MAX_REQUEST,
+        )
+        .unwrap();
+        assert!(matches!(
+            workspace_reply(&mut stream).unwrap(),
+            Output::UploadReady
+        ));
+        stream.write_all(prefix).unwrap();
+        stream.flush().unwrap();
+    }
+}
+
+fn workspace_reply(stream: &mut impl Read) -> Result<Output, String> {
+    match read_frame(stream, MAX_REPLY).map_err(|_| UNAVAILABLE)? {
+        Reply::Workspace { output } => Ok(output),
+        Reply::Rejected { message } => Err(message),
+        Reply::SessionExpired => Err("The Office session ended. Sign in again.".into()),
+        _ => Err("The host returned an unsupported Office workspace response.".into()),
     }
 }
 
@@ -325,6 +421,7 @@ impl Service {
 
     fn dispatch(&mut self, request: Request) -> Result<Reply, String> {
         let user = match request {
+            Request::Workspace { .. } => return Err("Use the Office workspace protocol.".into()),
             Request::Login { username, password } => {
                 self.auth_slot(&username)?;
                 self.store.verify(&username, &password)?
@@ -616,6 +713,10 @@ fn serve_peer(
     if stream.conn.alpn_protocol() != Some(PROTOCOL) {
         return;
     }
+    if let Request::Workspace { session, operation } = request {
+        serve_workspace(&mut stream, &service, stop, &session, operation);
+        return;
+    }
     let response = {
         let Ok(mut service) = service.lock() else {
             return;
@@ -628,4 +729,131 @@ fn serve_peer(
             .unwrap_or_else(|message| Reply::Rejected { message })
     };
     let _ = write_frame(&mut stream, &response, MAX_REPLY);
+}
+
+// The host bounds simultaneous large transfers and parser workers independently of
+// ordinary sign-in, browsing and status connections.
+pub(super) struct TransferSlot;
+impl TransferSlot {
+    pub fn acquire() -> Result<Self, String> {
+        TRANSFERS
+            .fetch_update(Ordering::AcqRel, Ordering::Relaxed, |count| {
+                (count < 2).then_some(count + 1)
+            })
+            .map_err(|_| "The Office host is busy transferring files. Try again shortly.")?;
+        Ok(Self)
+    }
+}
+impl Drop for TransferSlot {
+    fn drop(&mut self) {
+        TRANSFERS.fetch_sub(1, Ordering::Release);
+    }
+}
+
+fn serve_workspace(
+    stream: &mut StreamOwned<ServerConnection, BoundedStream>,
+    service: &Mutex<Service>,
+    stop: &AtomicBool,
+    session: &str,
+    operation: Operation,
+) {
+    fn respond(stream: &mut impl Write, result: Result<Transfer, String>) {
+        let (reply, bytes) = match result {
+            Ok(transfer) => (
+                Reply::Workspace {
+                    output: transfer.output,
+                },
+                transfer.bytes,
+            ),
+            Err(message) => (Reply::Rejected { message }, None),
+        };
+        if write_frame(stream, &reply, MAX_REPLY).is_ok() {
+            if let Some(bytes) = bytes {
+                let _ = stream.write_all(&bytes).and_then(|_| stream.flush());
+            }
+        }
+    }
+
+    let access = |op| {
+        let mut service = service
+            .lock()
+            .map_err(|_| "Office storage is unavailable.")?;
+        if stop.load(Ordering::Acquire) {
+            return Err("The Office host stopped.".into());
+        }
+        let actor = service
+            .store
+            .session(session)?
+            .ok_or("The Office session ended. Sign in again.")?;
+        service.store.work(&actor, op)
+    };
+    match operation {
+        Operation::Upload { file } => {
+            let ready = access(Operation::Upload { file: file.clone() });
+            if !matches!(
+                ready,
+                Ok(Transfer {
+                    output: Output::UploadReady,
+                    ..
+                })
+            ) {
+                respond(stream, ready);
+                return;
+            }
+            let _slot = match TransferSlot::acquire() {
+                Ok(slot) => slot,
+                Err(error) => {
+                    respond(stream, Err(error));
+                    return;
+                }
+            };
+            stream.sock.1 = Instant::now() + TRANSFER_TIMEOUT;
+            if write_frame(
+                stream,
+                &Reply::Workspace {
+                    output: Output::UploadReady,
+                },
+                MAX_REPLY,
+            )
+            .is_err()
+            {
+                return;
+            }
+            let mut received = Zeroizing::new(vec![0; file.length]);
+            if stream.read_exact(&mut received).is_err() {
+                return;
+            }
+            stream.sock.1 = Instant::now() + VALIDATE_TIMEOUT;
+            let result = (|| {
+                let extracted = workspace::validate(&file, &received)?;
+                let mut service = service
+                    .lock()
+                    .map_err(|_| "Office storage is unavailable.")?;
+                if stop.load(Ordering::Acquire) {
+                    return Err("The Office host stopped.".into());
+                }
+                let actor = service
+                    .store
+                    .session(session)?
+                    .ok_or("The Office session ended. Sign in again.")?;
+                service
+                    .store
+                    .finish_upload(&actor, &file, &received, &extracted)
+                    .map(Into::into)
+            })();
+            respond(stream, result);
+        }
+        download @ Operation::Download { .. } => {
+            let _slot = match TransferSlot::acquire() {
+                Ok(slot) => slot,
+                Err(error) => {
+                    respond(stream, Err(error));
+                    return;
+                }
+            };
+            stream.sock.1 = Instant::now() + TRANSFER_TIMEOUT;
+            respond(stream, access(download));
+        }
+        other => respond(stream, access(other)),
+    }
 }

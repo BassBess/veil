@@ -150,6 +150,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             office::office_action,
+            office::workspace::office_workspace,
             detect_pii,
             engine::cancel_detection,
             engine::engine_configuration,

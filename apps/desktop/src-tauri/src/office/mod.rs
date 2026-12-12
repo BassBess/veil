@@ -1,5 +1,6 @@
 mod network;
 mod store;
+pub(crate) mod workspace;
 
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;

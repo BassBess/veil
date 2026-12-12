@@ -1,0 +1,456 @@
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{io::Read, sync::Arc};
+use tauri_plugin_dialog::DialogExt;
+use zeroize::Zeroizing;
+
+use super::store::{Employee, Permission};
+use super::{Office, OfficeState};
+
+pub(super) const FILE_LIMIT: usize = 8 * 1024 * 1024;
+pub(super) const PAGE: usize = 25;
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Client,
+    Project,
+    Document,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FileKind {
+    Original,
+    Processed,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Upload {
+    pub project: String,
+    pub document: Option<String>,
+    pub version: Option<u32>,
+    pub transfer: uuid::Uuid,
+    pub name: String,
+    pub length: usize,
+    pub sha256: [u8; 32],
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum Operation {
+    Browse {
+        kind: Kind,
+        parent: Option<String>,
+        query: String,
+        archived: bool,
+        offset: u32,
+    },
+    CreateClient {
+        name: String,
+    },
+    UpdateClient {
+        id: String,
+        name: String,
+        version: u32,
+        archived: bool,
+    },
+    CreateProject {
+        client: String,
+        name: String,
+    },
+    Project {
+        id: String,
+    },
+    Members {
+        project: String,
+    },
+    Assign {
+        project: String,
+        username: String,
+        expected: Option<Vec<Permission>>,
+        permissions: Option<Vec<Permission>>,
+    },
+    Upload {
+        file: Upload,
+    },
+    UpdateDocument {
+        id: String,
+        name: String,
+        version: u32,
+        archived: bool,
+    },
+    History {
+        id: String,
+        offset: u32,
+    },
+    Download {
+        id: String,
+        revision: u32,
+        kind: FileKind,
+    },
+    Preview {
+        id: String,
+        revision: u32,
+        kind: FileKind,
+    },
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Entry {
+    pub id: String,
+    pub parent: Option<String>,
+    pub name: String,
+    pub version: u32,
+    pub archived: bool,
+    pub revision: Option<u32>,
+    pub author: Option<String>,
+    pub uploaded_at: Option<i64>,
+    pub original_view: bool,
+    pub original_download: bool,
+    pub processed_view: bool,
+    pub edit: bool,
+    pub archive: bool,
+    pub manage: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct Revision {
+    pub number: u32,
+    pub author: Option<String>,
+    pub created_at: Option<i64>,
+    pub original: bool,
+    pub processed: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct Assignment {
+    pub employee: Employee,
+    pub permissions: Option<Vec<Permission>>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum Output {
+    Entries {
+        items: Vec<Entry>,
+        more: bool,
+    },
+    Project {
+        item: Entry,
+    },
+    History {
+        revisions: Vec<Revision>,
+        more: bool,
+    },
+    Members {
+        items: Vec<Assignment>,
+    },
+    Saved {
+        id: String,
+    },
+    Uploaded {
+        id: String,
+        revision: u32,
+    },
+    UploadReady,
+    File {
+        name: String,
+        length: usize,
+        sha256: [u8; 32],
+    },
+    Preview {
+        text: String,
+        truncated: bool,
+    },
+}
+
+pub(super) struct Transfer {
+    pub output: Output,
+    pub bytes: Option<Zeroizing<Vec<u8>>>,
+}
+
+impl From<Output> for Transfer {
+    fn from(output: Output) -> Self {
+        Self {
+            output,
+            bytes: None,
+        }
+    }
+}
+
+pub(super) fn sha(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
+pub(super) fn file_format(name: &str) -> Result<&str, String> {
+    let (stem, ext) = name
+        .rsplit_once('.')
+        .ok_or("Choose a PDF, DOCX or TXT file.")?;
+    if stem.trim().is_empty()
+        || name.len() > 120
+        || name.trim() != name
+        || name
+            .chars()
+            .any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
+        || stem.ends_with(['.', ' '])
+        || matches!(
+            stem.split('.')
+                .next()
+                .unwrap_or("")
+                .to_ascii_uppercase()
+                .as_str(),
+            "CON"
+                | "PRN"
+                | "AUX"
+                | "NUL"
+                | "COM1"
+                | "COM2"
+                | "COM3"
+                | "COM4"
+                | "COM5"
+                | "COM6"
+                | "COM7"
+                | "COM8"
+                | "COM9"
+                | "LPT1"
+                | "LPT2"
+                | "LPT3"
+                | "LPT4"
+                | "LPT5"
+                | "LPT6"
+                | "LPT7"
+                | "LPT8"
+                | "LPT9"
+        )
+    {
+        return Err("Use a valid document name of up to 120 UTF-8 bytes.".into());
+    }
+    if ext.eq_ignore_ascii_case("pdf") {
+        Ok("pdf")
+    } else if ext.eq_ignore_ascii_case("docx") {
+        Ok("docx")
+    } else if ext.eq_ignore_ascii_case("txt") {
+        Ok("txt")
+    } else {
+        Err("Choose a PDF, DOCX or TXT file.".into())
+    }
+}
+
+pub(super) fn validate(file: &Upload, bytes: &[u8]) -> Result<Zeroizing<String>, String> {
+    if file.length == 0
+        || file.length > FILE_LIMIT
+        || bytes.len() != file.length
+        || sha(bytes) != file.sha256
+    {
+        return Err("The Office file was incomplete or failed its integrity check.".into());
+    }
+    let ext = file_format(&file.name)?;
+    if ext == "txt" {
+        let text = std::str::from_utf8(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes))
+            .map_err(|_| "Choose a UTF-8 text file.")?;
+        if text.contains('\0') || text.len() > 500_000 {
+            return Err("Office text files must contain up to 500,000 bytes of text.".into());
+        }
+        return Ok(Zeroizing::new(
+            text.replace("\r\n", "\n").replace('\r', "\n"),
+        ));
+    }
+    crate::documents::parse_snapshot(&file.name, bytes, FILE_LIMIT as u64)
+        .map(|doc| Zeroizing::new(doc.text))
+        .map_err(|error| error.message().into())
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum WorkAction {
+    Request {
+        operation: Operation,
+    },
+    PickUpload {
+        project: String,
+        document: Option<String>,
+        version: Option<u32>,
+        transfer: uuid::Uuid,
+    },
+    SaveDownload {
+        id: String,
+        revision: u32,
+        kind: FileKind,
+    },
+}
+
+impl Office {
+    fn work(&mut self, operation: Operation, bytes: Option<&[u8]>) -> Result<Transfer, String> {
+        match self {
+            Self::Host(host) if host.healthy() => {
+                if let Operation::Upload { file } = operation {
+                    let ready = host.with_store(|store| {
+                        store.work(
+                            &store.data.admin.clone(),
+                            Operation::Upload { file: file.clone() },
+                        )
+                    })?;
+                    if !matches!(ready.output, Output::UploadReady) {
+                        return Ok(ready);
+                    }
+                    let _slot = super::network::TransferSlot::acquire()?;
+                    let bytes = bytes.ok_or("Select a file to upload.")?;
+                    let extracted = validate(&file, bytes)?;
+                    return host.with_store(|store| {
+                        store
+                            .finish_upload(&store.data.admin.clone(), &file, bytes, &extracted)
+                            .map(Into::into)
+                    });
+                }
+                host.with_store(|store| store.work(&store.data.admin.clone(), operation))
+            }
+            Self::Client(client) => {
+                let session = client
+                    .session
+                    .clone()
+                    .ok_or("Sign in to the Office again.")?;
+                client.pairing.work(session, operation, bytes)
+            }
+            _ => Err("Start hosting or sign in to an Office first.".into()),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn office_workspace(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, OfficeState>,
+    docx: tauri::State<'_, crate::docx::DocxState>,
+    action: WorkAction,
+) -> Result<Option<Output>, String> {
+    let state = Arc::clone(&state.0);
+    let docx = docx.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let work = |operation, bytes: Option<&[u8]>| {
+            state
+                .lock()
+                .map_err(|_| "The Office service is unavailable.")?
+                .work(operation, bytes)
+        };
+        match action {
+            WorkAction::Request { operation } => {
+                if matches!(
+                    operation,
+                    Operation::Upload { .. } | Operation::Download { .. }
+                ) {
+                    return Err("Use the Office file picker for file transfers.".into());
+                }
+                Ok(Some(work(operation, None)?.output))
+            }
+            WorkAction::PickUpload {
+                project,
+                document,
+                version,
+                transfer,
+            } => {
+                let Some(path) = app
+                    .dialog()
+                    .file()
+                    .add_filter("Office documents", &["pdf", "docx", "txt"])
+                    .blocking_pick_file()
+                else {
+                    return Ok(None);
+                };
+                let path = path
+                    .into_path()
+                    .map_err(|_| "Choose a local Office document.")?;
+                let name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .ok_or("Invalid Office file name.")?
+                    .to_owned();
+                file_format(&name)?;
+                let file = crate::documents::open_document(&path, FILE_LIMIT as u64)
+                    .map_err(|error| error.message().to_owned())?;
+                let before = file
+                    .metadata()
+                    .map_err(|_| "Could not inspect the Office file.")?;
+                let mut bytes = Zeroizing::new(Vec::new());
+                (&file)
+                    .take(FILE_LIMIT as u64 + 1)
+                    .read_to_end(&mut bytes)
+                    .map_err(|_| "Could not read the Office file.")?;
+                let after = file
+                    .metadata()
+                    .map_err(|_| "Could not inspect the Office file.")?;
+                if bytes.is_empty()
+                    || bytes.len() > FILE_LIMIT
+                    || before.len() != bytes.len() as u64
+                    || before.modified().ok() != after.modified().ok()
+                {
+                    return Err(
+                        "The file changed during import or exceeds 8 MiB. Select it again.".into(),
+                    );
+                }
+                let upload = Upload {
+                    project,
+                    document,
+                    version,
+                    transfer,
+                    name,
+                    length: bytes.len(),
+                    sha256: sha(&bytes),
+                };
+                Ok(Some(
+                    work(Operation::Upload { file: upload }, Some(&bytes))?.output,
+                ))
+            }
+            WorkAction::SaveDownload { id, revision, kind } => {
+                let response = work(
+                    Operation::Download {
+                        id: id.clone(),
+                        revision,
+                        kind,
+                    },
+                    None,
+                )?;
+                let (
+                    Output::File {
+                        name,
+                        length,
+                        sha256,
+                    },
+                    Some(bytes),
+                ) = (response.output, response.bytes)
+                else {
+                    return Err("The Office did not return the requested file.".into());
+                };
+                if bytes.len() != length || sha(&bytes) != sha256 {
+                    return Err("Office download integrity check failed.".into());
+                }
+                let format = file_format(&name)?;
+                let Some(path) = app
+                    .dialog()
+                    .file()
+                    .add_filter("Office document", &[format])
+                    .set_file_name(&name)
+                    .blocking_save_file()
+                else {
+                    return Ok(None);
+                };
+                let path = path
+                    .into_path()
+                    .map_err(|_| "Choose a local destination for the Office file.")?;
+                if !path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case(format))
+                {
+                    return Err("Keep the Office file's original extension.".into());
+                }
+                crate::protection::save_output(&path, &bytes, &docx, |pending| {
+                    crate::protection::publish_output(pending, &path)
+                })?;
+                Ok(Some(Output::Saved { id }))
+            }
+        }
+    })
+    .await
+    .map_err(|_| "The Office workspace operation could not complete.")?
+}

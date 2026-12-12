@@ -17,7 +17,61 @@ fn create(path: &Path) -> Store {
     .unwrap()
 }
 
+#[test]
+fn migrates_v1_relational_database_without_replacing_its_rows_or_pairing() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bootstrap.v1");
+    let office = create(&path);
+    let pairing = office.data.certificate.clone();
+    office
+        .conn
+        .execute_batch(
+            "DROP TABLE upload_receipts;
+        ALTER TABLE clients DROP COLUMN version;
+        ALTER TABLE documents DROP COLUMN version;
+        PRAGMA user_version=1;
+        INSERT INTO clients(id,name) VALUES ('legacy','Legacy client');",
+        )
+        .unwrap();
+    drop(office);
+    let migrated = Store::open(&path, PASSWORD).unwrap();
+    assert_eq!(migrated.data.certificate, pairing);
+    assert_eq!(
+        migrated
+            .conn
+            .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        migrated
+            .conn
+            .query_row(
+                "SELECT name,version FROM clients WHERE id='legacy'",
+                [],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?))
+            )
+            .unwrap(),
+        ("Legacy client".into(), 1)
+    );
+}
+
 impl Store {
+    pub(in crate::office) fn test_processed(
+        &mut self,
+        actor: &str,
+        id: &str,
+        revision: u32,
+    ) -> Result<()> {
+        self.put_content(
+            actor,
+            id,
+            revision,
+            ContentKind::Processed,
+            b"Fictional processed output",
+        )
+    }
+
     pub(in crate::office) fn test_assign(&self, user: &str) {
         self.conn
             .execute_batch(

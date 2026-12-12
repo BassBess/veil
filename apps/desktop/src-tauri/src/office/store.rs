@@ -20,11 +20,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-// The document workflow will call these host-only methods in Phase 6.
-#[allow(dead_code)]
 mod content;
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;
+mod workspace;
 
 const MAGIC: &[u8; 8] = b"VEILOFF1";
 const LIMIT: u64 = 1024 * 1024;
@@ -32,7 +31,7 @@ const MAX_ACCOUNTS: u32 = 100;
 const MAX_INVITES: u32 = 100;
 const INVITE_LIFETIME: i64 = 24 * 60 * 60;
 const APP_ID: i64 = 0x564f4643;
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 const DENIED: &str = "Office access denied.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -61,7 +60,7 @@ impl Role {
     }
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Permission {
     ViewOriginal,
@@ -74,6 +73,15 @@ pub enum Permission {
 }
 
 impl Permission {
+    const ALL: [Self; 7] = [
+        Self::ViewOriginal,
+        Self::DownloadOriginal,
+        Self::ViewProcessed,
+        Self::EditDocument,
+        Self::RestoreIdentity,
+        Self::DeleteDocument,
+        Self::ManageProjectMembers,
+    ];
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ViewOriginal => "view_original",
@@ -278,7 +286,7 @@ fn open_legacy(path: &Path, password: &str) -> Result<Data> {
 fn connection(dir: &Path, create: bool, key: &[u8; 32]) -> Result<Connection> {
     let path = dir.join("office.db");
     let options = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let conn = db(Connection::open_with_flags(
+    let mut conn = db(Connection::open_with_flags(
         path,
         if create {
             options | OpenFlags::SQLITE_OPEN_CREATE
@@ -349,8 +357,14 @@ fn connection(dir: &Path, create: bool, key: &[u8; 32]) -> Result<Connection> {
     if !create {
         let id: i64 = db(conn.pragma_query_value(None, "application_id", |r| r.get(0)))?;
         let version: i64 = db(conn.pragma_query_value(None, "user_version", |r| r.get(0)))?;
-        if id != APP_ID || version != VERSION {
+        if id != APP_ID || !(1..=VERSION).contains(&version) {
             return Err("Unsupported Office database version.".into());
+        }
+        if version == 1 {
+            let tx = db(conn.transaction())?;
+            db(tx.execute_batch(include_str!("workspace.sql")))?;
+            db(tx.pragma_update(None, "user_version", VERSION))?;
+            db(tx.commit())?;
         }
     }
     Ok(conn)
@@ -374,6 +388,7 @@ fn provision(path: &Path, data: &Data) -> Result<()> {
     let mut conn = connection(stage.path(), true, &key)?;
     let tx = db(conn.transaction())?;
     db(tx.execute_batch(include_str!("schema.sql")))?;
+    db(tx.execute_batch(include_str!("workspace.sql")))?;
     db(tx.pragma_update(None, "application_id", APP_ID))?;
     db(tx.pragma_update(None, "user_version", VERSION))?;
     for (username, account) in &data.accounts {

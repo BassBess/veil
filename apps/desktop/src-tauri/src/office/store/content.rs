@@ -1,4 +1,4 @@
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
@@ -47,6 +47,7 @@ impl Store {
         .ok_or_else(|| DENIED.into())
     }
 
+    #[cfg(test)]
     pub(in crate::office) fn put_content(
         &mut self,
         actor: &str,
@@ -57,15 +58,7 @@ impl Store {
     ) -> Result<()> {
         let project = self.document_project(document)?;
         self.authorize(actor, &project, Permission::EditDocument)?;
-        if bytes.len() > MAX_CONTENT_BYTES {
-            return Err("Office content exceeds 100 MiB.".into());
-        }
-        let sha = Sha256::digest(bytes);
-        db(self.conn.execute(
-            "INSERT INTO document_content(document_id,revision,kind,sha256,payload) VALUES (?1,?2,?3,?4,?5)",
-            params![document, revision, kind.as_str(), &sha[..], bytes],
-        ))?;
-        Ok(())
+        insert_content(&self.conn, document, revision, kind, bytes)
     }
 
     pub(in crate::office) fn read_content(
@@ -92,4 +85,22 @@ impl Store {
         }
         Ok(bytes)
     }
+}
+
+pub(super) fn insert_content(
+    conn: &Connection,
+    document: &str,
+    revision: u32,
+    kind: ContentKind,
+    bytes: &[u8],
+) -> Result<()> {
+    if bytes.len() > MAX_CONTENT_BYTES {
+        return Err("Office content exceeds 100 MiB.".into());
+    }
+    let sha = Sha256::digest(bytes);
+    db(conn.execute(
+        "INSERT INTO document_content(document_id,revision,kind,sha256,payload) VALUES (?1,?2,?3,?4,?5)",
+        params![document, revision, kind.as_str(), &sha[..], bytes],
+    ))?;
+    Ok(())
 }
