@@ -1023,3 +1023,37 @@ fn denied_bootstrap_write_and_failed_commit_keep_existing_vault() {
     vault.verify_integrity().unwrap();
     assert_eq!(vault.repo.restore("default", &record.id).unwrap(), "Fictional Example");
 }
+
+#[test]
+fn randomized_reviewed_unicode_occurrences_restore_after_reopen() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("randomized-occurrences.vault");
+    let mut vault = fresh(&path);
+    let mut state = 7_303_u64;
+    let words = ["Mira", "نور", "A\u{301}lex", "Iñés", "نُور", "Aïcha"];
+    let separators = [" · ", " — ", " 💠 ", "\n", " | ", "؛ "];
+    let mut saved = Vec::new();
+    for document in 0..24 {
+        let mut source = format!("Case {document} PERSON_001 ");
+        let mut reviewed = Vec::new();
+        for step in 0..(4 + document % 5) {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let word = words[((state >> 33) as usize) % words.len()];
+            let separator = separators[((state >> 25) as usize) % separators.len()];
+            let start = source.chars().count();
+            source.push_str(word);
+            source.push_str(separator);
+            reviewed.push(entity(&format!("span-{step}"), word, start, "PERSON"));
+        }
+        let record = process(&mut vault, "default", &source, reviewed).unwrap();
+        assert!(record.text.contains("PERSON_001"));
+        saved.push((source, record.id, record.count));
+    }
+    drop(vault);
+    let reopened = reopen(&path, PASSPHRASE).unwrap();
+    for (source, id, count) in saved {
+        assert_eq!(reopened.repo.restore("default", &id).unwrap(), source);
+        let selections = (0..count).rev().collect();
+        assert_eq!(reopened.repo.preview_restoration("default", &id, selections).unwrap(), source);
+    }
+}

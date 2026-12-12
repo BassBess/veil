@@ -41,13 +41,13 @@ def main(args):
     offline()
     train_rows, train_sha = load(args.assets, f"{args.corpus}-train", args.train_count)
     calibration, calibration_sha = load(args.assets, f"{args.corpus}-dev", args.calibration_count)
-    encoder = Encoder(args.assets, "minilm", args.threads)
+    encoder = Encoder(args.assets, "minilm", args.threads, legacy_tokenizer=args.legacy_tokenizer)
     started = perf_counter()
     head, training = train(encoder, train_rows, lambda n: print(f"Encoded {n} training documents", flush=True))
     np.savez(args.head, **head)
     threshold, points = calibrate(encoder, head, calibration)
     write_report(args.output, {
-        "status": "complete", "corpus": args.corpus, "cohort_seed": SEED, "thread_count": args.threads,
+        "status": "complete", "corpus": args.corpus, "cohort_seed": SEED, "thread_count": args.threads, "legacy_tokenizer": args.legacy_tokenizer,
         "train_sha256": train_sha, "calibration_sha256": calibration_sha,
         "head_sha256": digest(args.head), "head_bytes": args.head.stat().st_size,
         "encoder_revision": REVISIONS["minilm"], "encoder_artifacts": ASSETS["minilm"],
@@ -67,4 +67,5 @@ if __name__ == "__main__":
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--head", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--legacy-tokenizer", action="store_true")
     main(parser.parse_args())

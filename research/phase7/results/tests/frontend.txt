@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: apps/desktop/tests/engineStatus.test.mjs
+ok 1 - apps/desktop/tests/engineStatus.test.mjs
+  ---
+  duration_ms: 262.09849
+  type: 'test'
+  ...
+# Subtest: apps/desktop/tests/rebaseDetections.test.mjs
+ok 2 - apps/desktop/tests/rebaseDetections.test.mjs
+  ---
+  duration_ms: 239.895883
+  type: 'test'
+  ...
+# Subtest: apps/desktop/tests/reviewActions.test.mjs
+ok 3 - apps/desktop/tests/reviewActions.test.mjs
+  ---
+  duration_ms: 293.938924
+  type: 'test'
+  ...
+# Subtest: apps/desktop/tests/taxonomy.test.mjs
+ok 4 - apps/desktop/tests/taxonomy.test.mjs
+  ---
+  duration_ms: 245.885793
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 329.88499

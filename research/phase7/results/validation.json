@@ -1,0 +1,52 @@
+{
+  "status": "validated",
+  "host": "NixOS 26.05",
+  "python": {
+    "passed": 229,
+    "failed": 0
+  },
+  "research_python": {
+    "passed": 7,
+    "failed": 0
+  },
+  "rust": {
+    "passed": 97,
+    "failed": 0,
+    "ignored": 14
+  },
+  "rust_native_ipc": {
+    "passed": 3,
+    "failed": 0
+  },
+  "frontend_node": {
+    "passed": 4,
+    "failed": 0
+  },
+  "frontend_build": "passed",
+  "frontend_lint": "passed",
+  "round_trips": {
+    "native_encrypted_random_documents": 24,
+    "gold_fictional_per_variant": 16,
+    "predicted_fictional_per_variant": 16,
+    "tonic_gold_per_variant": 48
+  },
+  "recovered_initial_failures": [
+    "Missing Nix document libraries, legacy Arabic assets and blocked loopback fixtures in first Python invocation",
+    "Rust concurrency and executable replacement affected crash fixtures in earlier invocations; final suite used a stable binary and two test threads"
+  ],
+  "logs": {
+    "frontend-build.txt": "5dcd0c2ebb57cac71bfbf4725782319ea73da83ec41c6ab78dadf1a92f40e325",
+    "frontend-lint.txt": "d84c5e5424f5ffe862fea7d2340439f25cda4b8662908d4b9362b6677b6cf101",
+    "frontend.txt": "22e46c24a5c265a19e976d973d80eca64c5d8a2d14ba3c7378eeb9c9f924072c",
+    "python.txt": "dceb3a909cc731ced5314d97acd4022f7bb3f9fca43b02fdcfed10030740ab21",
+    "research-python.txt": "8cb2effdfc355fa295cd6d013d00e2c81e4bc9b7472ed74a02c7b237070df88e",
+    "rust-native-ipc.txt": "9762a432e4cda2a0a22c94689682573bf02404918aa2577e3a64c807694e93ec",
+    "rust.txt": "2862ceb8c8f916b7a8634c6ea368341b654deb895be1159ee2d8c77e83831f97",
+    "rust-optional-local-engine.txt": "c188e87cc6e505b4f4ade392ec5d08d7ff4ccdb733973dd40e71a83f731d9dad"
+  },
+  "rust_optional_local_engine": {
+    "passed": 12,
+    "failed": 0,
+    "skipped_benchmark_and_namespace": 2
+  }
+}

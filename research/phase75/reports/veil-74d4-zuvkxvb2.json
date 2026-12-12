@@ -1,0 +1,1563 @@
+{
+  "scope": "D3 cross-fold scores for calibration. D4 12 new fictional contexts, 4 languages, 48 matched pairs. Authored proxy labels for identifying the focal subject. No span accuracy evaluated. No production use.",
+  "protocol": "D3 out-of-fold accuracy chooses one global logit cutoff per method. Scores for each new sentence computed independently. Pair-trained logistic uses signed differences at fit time and training mean centering at inference. Token score is maximum continuous logit. No D4 threshold search.",
+  "data_sha256": "57dcf851037533cdbc9fa3ccf7901c36b4198de052c1973dd15b503f8efca2ca",
+  "thresholds": {
+    "ngrams": 0.0024080926708660057,
+    "sentence": -0.7669739723205566,
+    "pair_trained": -0.6022354960441589,
+    "token_max": 0.16091209650039673
+  },
+  "calibration_only": {
+    "ngrams": {
+      "pairs": 80,
+      "ranked": 74,
+      "tied": 0,
+      "default": {
+        "tp": 58,
+        "fp": 26,
+        "tn": 54,
+        "fn": 22,
+        "both_correct": 32,
+        "accuracy": 0.7
+      },
+      "calibrated": {
+        "tp": 58,
+        "fp": 23,
+        "tn": 57,
+        "fn": 22,
+        "both_correct": 35,
+        "accuracy": 0.71875
+      }
+    },
+    "sentence": {
+      "pairs": 80,
+      "ranked": 79,
+      "tied": 0,
+      "default": {
+        "tp": 56,
+        "fp": 31,
+        "tn": 49,
+        "fn": 24,
+        "both_correct": 25,
+        "accuracy": 0.65625
+      },
+      "calibrated": {
+        "tp": 71,
+        "fp": 31,
+        "tn": 49,
+        "fn": 9,
+        "both_correct": 40,
+        "accuracy": 0.75
+      }
+    },
+    "pair_trained": {
+      "pairs": 80,
+      "ranked": 79,
+      "tied": 0,
+      "default": {
+        "tp": 57,
+        "fp": 23,
+        "tn": 57,
+        "fn": 23,
+        "both_correct": 34,
+        "accuracy": 0.7125
+      },
+      "calibrated": {
+        "tp": 71,
+        "fp": 32,
+        "tn": 48,
+        "fn": 9,
+        "both_correct": 39,
+        "accuracy": 0.74375
+      }
+    },
+    "token_max": {
+      "pairs": 80,
+      "ranked": 79,
+      "tied": 0,
+      "default": {
+        "tp": 74,
+        "fp": 38,
+        "tn": 42,
+        "fn": 6,
+        "both_correct": 36,
+        "accuracy": 0.725
+      },
+      "calibrated": {
+        "tp": 74,
+        "fp": 34,
+        "tn": 46,
+        "fn": 6,
+        "both_correct": 40,
+        "accuracy": 0.75
+      }
+    }
+  },
+  "overall": {
+    "ngrams": {
+      "pairs": 48,
+      "ranked": 27,
+      "tied": 1,
+      "default": {
+        "tp": 47,
+        "fp": 39,
+        "tn": 9,
+        "fn": 1,
+        "both_correct": 8,
+        "accuracy": 0.5833333333333334
+      },
+      "calibrated": {
+        "tp": 47,
+        "fp": 39,
+        "tn": 9,
+        "fn": 1,
+        "both_correct": 8,
+        "accuracy": 0.5833333333333334
+      }
+    },
+    "sentence": {
+      "pairs": 48,
+      "ranked": 39,
+      "tied": 0,
+      "default": {
+        "tp": 37,
+        "fp": 31,
+        "tn": 17,
+        "fn": 11,
+        "both_correct": 7,
+        "accuracy": 0.5625
+      },
+      "calibrated": {
+        "tp": 43,
+        "fp": 35,
+        "tn": 13,
+        "fn": 5,
+        "both_correct": 8,
+        "accuracy": 0.5833333333333334
+      }
+    },
+    "pair_trained": {
+      "pairs": 48,
+      "ranked": 42,
+      "tied": 0,
+      "default": {
+        "tp": 42,
+        "fp": 33,
+        "tn": 15,
+        "fn": 6,
+        "both_correct": 9,
+        "accuracy": 0.59375
+      },
+      "calibrated": {
+        "tp": 45,
+        "fp": 37,
+        "tn": 11,
+        "fn": 3,
+        "both_correct": 8,
+        "accuracy": 0.5833333333333334
+      }
+    },
+    "token_max": {
+      "pairs": 48,
+      "ranked": 39,
+      "tied": 0,
+      "default": {
+        "tp": 41,
+        "fp": 36,
+        "tn": 12,
+        "fn": 7,
+        "both_correct": 5,
+        "accuracy": 0.5520833333333334
+      },
+      "calibrated": {
+        "tp": 41,
+        "fp": 34,
+        "tn": 14,
+        "fn": 7,
+        "both_correct": 7,
+        "accuracy": 0.5729166666666666
+      }
+    }
+  },
+  "languages": {
+    "en": {
+      "ngrams": {
+        "pairs": 12,
+        "ranked": 8,
+        "tied": 0,
+        "default": {
+          "tp": 12,
+          "fp": 11,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.5416666666666666
+        },
+        "calibrated": {
+          "tp": 12,
+          "fp": 11,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.5416666666666666
+        }
+      },
+      "sentence": {
+        "pairs": 12,
+        "ranked": 11,
+        "tied": 0,
+        "default": {
+          "tp": 10,
+          "fp": 8,
+          "tn": 4,
+          "fn": 2,
+          "both_correct": 2,
+          "accuracy": 0.5833333333333334
+        },
+        "calibrated": {
+          "tp": 10,
+          "fp": 8,
+          "tn": 4,
+          "fn": 2,
+          "both_correct": 2,
+          "accuracy": 0.5833333333333334
+        }
+      },
+      "pair_trained": {
+        "pairs": 12,
+        "ranked": 11,
+        "tied": 0,
+        "default": {
+          "tp": 10,
+          "fp": 9,
+          "tn": 3,
+          "fn": 2,
+          "both_correct": 1,
+          "accuracy": 0.5416666666666666
+        },
+        "calibrated": {
+          "tp": 12,
+          "fp": 9,
+          "tn": 3,
+          "fn": 0,
+          "both_correct": 3,
+          "accuracy": 0.625
+        }
+      },
+      "token_max": {
+        "pairs": 12,
+        "ranked": 10,
+        "tied": 0,
+        "default": {
+          "tp": 10,
+          "fp": 8,
+          "tn": 4,
+          "fn": 2,
+          "both_correct": 2,
+          "accuracy": 0.5833333333333334
+        },
+        "calibrated": {
+          "tp": 10,
+          "fp": 8,
+          "tn": 4,
+          "fn": 2,
+          "both_correct": 2,
+          "accuracy": 0.5833333333333334
+        }
+      }
+    },
+    "ar": {
+      "ngrams": {
+        "pairs": 12,
+        "ranked": 8,
+        "tied": 1,
+        "default": {
+          "tp": 12,
+          "fp": 10,
+          "tn": 2,
+          "fn": 0,
+          "both_correct": 2,
+          "accuracy": 0.5833333333333334
+        },
+        "calibrated": {
+          "tp": 12,
+          "fp": 10,
+          "tn": 2,
+          "fn": 0,
+          "both_correct": 2,
+          "accuracy": 0.5833333333333334
+        }
+      },
+      "sentence": {
+        "pairs": 12,
+        "ranked": 8,
+        "tied": 0,
+        "default": {
+          "tp": 10,
+          "fp": 8,
+          "tn": 4,
+          "fn": 2,
+          "both_correct": 2,
+          "accuracy": 0.5833333333333334
+        },
+        "calibrated": {
+          "tp": 12,
+          "fp": 9,
+          "tn": 3,
+          "fn": 0,
+          "both_correct": 3,
+          "accuracy": 0.625
+        }
+      },
+      "pair_trained": {
+        "pairs": 12,
+        "ranked": 9,
+        "tied": 0,
+        "default": {
+          "tp": 12,
+          "fp": 7,
+          "tn": 5,
+          "fn": 0,
+          "both_correct": 5,
+          "accuracy": 0.7083333333333334
+        },
+        "calibrated": {
+          "tp": 12,
+          "fp": 9,
+          "tn": 3,
+          "fn": 0,
+          "both_correct": 3,
+          "accuracy": 0.625
+        }
+      },
+      "token_max": {
+        "pairs": 12,
+        "ranked": 8,
+        "tied": 0,
+        "default": {
+          "tp": 12,
+          "fp": 9,
+          "tn": 3,
+          "fn": 0,
+          "both_correct": 3,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 12,
+          "fp": 9,
+          "tn": 3,
+          "fn": 0,
+          "both_correct": 3,
+          "accuracy": 0.625
+        }
+      }
+    },
+    "fr": {
+      "ngrams": {
+        "pairs": 12,
+        "ranked": 6,
+        "tied": 0,
+        "default": {
+          "tp": 12,
+          "fp": 9,
+          "tn": 3,
+          "fn": 0,
+          "both_correct": 3,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 12,
+          "fp": 9,
+          "tn": 3,
+          "fn": 0,
+          "both_correct": 3,
+          "accuracy": 0.625
+        }
+      },
+      "sentence": {
+        "pairs": 12,
+        "ranked": 10,
+        "tied": 0,
+        "default": {
+          "tp": 7,
+          "fp": 6,
+          "tn": 6,
+          "fn": 5,
+          "both_correct": 2,
+          "accuracy": 0.5416666666666666
+        },
+        "calibrated": {
+          "tp": 10,
+          "fp": 8,
+          "tn": 4,
+          "fn": 2,
+          "both_correct": 2,
+          "accuracy": 0.5833333333333334
+        }
+      },
+      "pair_trained": {
+        "pairs": 12,
+        "ranked": 11,
+        "tied": 0,
+        "default": {
+          "tp": 10,
+          "fp": 8,
+          "tn": 4,
+          "fn": 2,
+          "both_correct": 2,
+          "accuracy": 0.5833333333333334
+        },
+        "calibrated": {
+          "tp": 10,
+          "fp": 9,
+          "tn": 3,
+          "fn": 2,
+          "both_correct": 1,
+          "accuracy": 0.5416666666666666
+        }
+      },
+      "token_max": {
+        "pairs": 12,
+        "ranked": 10,
+        "tied": 0,
+        "default": {
+          "tp": 9,
+          "fp": 9,
+          "tn": 3,
+          "fn": 3,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 9,
+          "fp": 8,
+          "tn": 4,
+          "fn": 3,
+          "both_correct": 1,
+          "accuracy": 0.5416666666666666
+        }
+      }
+    },
+    "es": {
+      "ngrams": {
+        "pairs": 12,
+        "ranked": 5,
+        "tied": 0,
+        "default": {
+          "tp": 11,
+          "fp": 9,
+          "tn": 3,
+          "fn": 1,
+          "both_correct": 2,
+          "accuracy": 0.5833333333333334
+        },
+        "calibrated": {
+          "tp": 11,
+          "fp": 9,
+          "tn": 3,
+          "fn": 1,
+          "both_correct": 2,
+          "accuracy": 0.5833333333333334
+        }
+      },
+      "sentence": {
+        "pairs": 12,
+        "ranked": 10,
+        "tied": 0,
+        "default": {
+          "tp": 10,
+          "fp": 9,
+          "tn": 3,
+          "fn": 2,
+          "both_correct": 1,
+          "accuracy": 0.5416666666666666
+        },
+        "calibrated": {
+          "tp": 11,
+          "fp": 10,
+          "tn": 2,
+          "fn": 1,
+          "both_correct": 1,
+          "accuracy": 0.5416666666666666
+        }
+      },
+      "pair_trained": {
+        "pairs": 12,
+        "ranked": 11,
+        "tied": 0,
+        "default": {
+          "tp": 10,
+          "fp": 9,
+          "tn": 3,
+          "fn": 2,
+          "both_correct": 1,
+          "accuracy": 0.5416666666666666
+        },
+        "calibrated": {
+          "tp": 11,
+          "fp": 10,
+          "tn": 2,
+          "fn": 1,
+          "both_correct": 1,
+          "accuracy": 0.5416666666666666
+        }
+      },
+      "token_max": {
+        "pairs": 12,
+        "ranked": 11,
+        "tied": 0,
+        "default": {
+          "tp": 10,
+          "fp": 10,
+          "tn": 2,
+          "fn": 2,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 10,
+          "fp": 9,
+          "tn": 3,
+          "fn": 2,
+          "both_correct": 1,
+          "accuracy": 0.5416666666666666
+        }
+      }
+    }
+  },
+  "scenarios": {
+    "atlas": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 1,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 2,
+          "tn": 2,
+          "fn": 0,
+          "both_correct": 2,
+          "accuracy": 0.75
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      }
+    },
+    "coin": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 1,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 3,
+        "tied": 0,
+        "default": {
+          "tp": 3,
+          "fp": 3,
+          "tn": 1,
+          "fn": 1,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 3,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 3,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      }
+    },
+    "concert": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 3,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 3,
+          "fp": 0,
+          "tn": 4,
+          "fn": 1,
+          "both_correct": 3,
+          "accuracy": 0.875
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 2,
+          "tn": 2,
+          "fn": 0,
+          "both_correct": 2,
+          "accuracy": 0.75
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 0,
+          "tn": 4,
+          "fn": 0,
+          "both_correct": 4,
+          "accuracy": 1.0
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 3,
+          "fp": 2,
+          "tn": 2,
+          "fn": 1,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 3,
+          "fp": 1,
+          "tn": 3,
+          "fn": 1,
+          "both_correct": 2,
+          "accuracy": 0.75
+        }
+      }
+    },
+    "garden": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 3,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 2,
+          "tn": 2,
+          "fn": 0,
+          "both_correct": 2,
+          "accuracy": 0.75
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      }
+    },
+    "island": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 0,
+          "tn": 4,
+          "fn": 0,
+          "both_correct": 4,
+          "accuracy": 1.0
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 0,
+          "tn": 4,
+          "fn": 0,
+          "both_correct": 4,
+          "accuracy": 1.0
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 3,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 3,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      }
+    },
+    "mill": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 3,
+        "tied": 0,
+        "default": {
+          "tp": 3,
+          "fp": 2,
+          "tn": 2,
+          "fn": 1,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 3,
+          "fp": 2,
+          "tn": 2,
+          "fn": 1,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      }
+    },
+    "newspaper": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 1,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 3,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      }
+    },
+    "park": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 3,
+          "tn": 1,
+          "fn": 0,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 0,
+        "tied": 0,
+        "default": {
+          "tp": 3,
+          "fp": 4,
+          "tn": 0,
+          "fn": 1,
+          "both_correct": 0,
+          "accuracy": 0.375
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 0,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 0,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      }
+    },
+    "planet": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 1,
+        "tied": 1,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 0,
+          "fp": 0,
+          "tn": 4,
+          "fn": 4,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 4,
+          "fn": 3,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 4,
+          "fn": 3,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 2,
+          "fp": 0,
+          "tn": 4,
+          "fn": 2,
+          "both_correct": 2,
+          "accuracy": 0.75
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 4,
+          "fn": 3,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 4,
+          "fn": 3,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      }
+    },
+    "river": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 2,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 0,
+          "fp": 0,
+          "tn": 4,
+          "fn": 4,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 2,
+          "fp": 0,
+          "tn": 4,
+          "fn": 2,
+          "both_correct": 2,
+          "accuracy": 0.75
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 4,
+          "fn": 3,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 3,
+          "fp": 0,
+          "tn": 4,
+          "fn": 1,
+          "both_correct": 3,
+          "accuracy": 0.875
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 4,
+          "fn": 3,
+          "both_correct": 1,
+          "accuracy": 0.625
+        },
+        "calibrated": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 4,
+          "fn": 3,
+          "both_correct": 1,
+          "accuracy": 0.625
+        }
+      }
+    },
+    "station": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 2,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 4,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      }
+    },
+    "union": {
+      "ngrams": {
+        "pairs": 4,
+        "ranked": 2,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "sentence": {
+        "pairs": 4,
+        "ranked": 1,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "pair_trained": {
+        "pairs": 4,
+        "ranked": 3,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      },
+      "token_max": {
+        "pairs": 4,
+        "ranked": 2,
+        "tied": 0,
+        "default": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        },
+        "calibrated": {
+          "tp": 4,
+          "fp": 4,
+          "tn": 0,
+          "fn": 0,
+          "both_correct": 0,
+          "accuracy": 0.5
+        }
+      }
+    }
+  }
+}

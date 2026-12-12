@@ -78,7 +78,7 @@ def external_slice(tensor, owned):
 
 
 class Encoder:
-    def __init__(self, assets, name, threads):
+    def __init__(self, assets, name, threads, *, legacy_tokenizer=False):
         self.name = name
         started = perf_counter()
         root = verify_assets(assets / name, ASSETS[name])
@@ -97,6 +97,9 @@ class Encoder:
                                             providers=["CPUExecutionProvider"])
         self.inputs = {value.name for value in self.session.get_inputs()}
         self.tokenizer = Tokenizer.from_file(str(root / "tokenizer.json"))
+        if not legacy_tokenizer:
+            self.tokenizer.no_truncation()
+            self.tokenizer.no_padding()
         self.special_ids = self.tokenizer.encode("", add_special_tokens=True).ids if name != "opf" else []
         if name != "opf" and len(self.special_ids) != 2:
             raise ValueError("Expected two single-sequence boundary tokens")

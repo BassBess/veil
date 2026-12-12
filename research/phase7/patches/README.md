@@ -1,0 +1,3 @@
+# Upstream modifications
+
+The Git checkouts are unmodified. The TAB evaluation code runs directly at its pinned revision. Presidio uses the installed release with Veil's offline suffix-snapshot recognizer substituted for the network-capable resolver. The Privacy Filter and Yalen checkpoints run through Veil's inherited ONNX adapters. The source-level changes relative to the earlier Veil handover concern tokenizer truncation, the legacy reproduction flag, and the added research interfaces. The Veil handover archive contains the application patch and new source files. Upstream training implementations and third-party model files remain in the ignored workspace.

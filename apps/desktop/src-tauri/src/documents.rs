@@ -23,6 +23,21 @@ impl DocumentError {
     }
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct TableLayout {
+    complete: bool,
+    cells: Vec<TableCell>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct TableCell {
+    table: usize,
+    row: usize,
+    column: usize,
+    start: usize,
+    end: usize,
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct ParsedDocument {
     pub(crate) text: String,
@@ -32,6 +47,8 @@ pub struct ParsedDocument {
     warnings: Vec<String>,
     #[serde(default)]
     pub(crate) source_id: Option<String>,
+    #[serde(default, skip_serializing)]
+    structure: Option<TableLayout>,
 }
 
 fn requested_file_limit(max_file_mb: Option<u64>) -> Result<u64, DocumentError> {
@@ -125,7 +142,7 @@ fn parse_snapshot(
     max_file_bytes: u64,
 ) -> Result<ParsedDocument, DocumentError> {
     let request = serde_json::json!({"action": "parse_snapshot", "file_name": file_name,
-        "size": data.len(), "max_file_bytes": max_file_bytes});
+        "size": data.len(), "max_file_bytes": max_file_bytes, "include_structure": true});
     let mut bytes = serde_json::to_vec(&request)
         .map_err(|_| DocumentError::new("invalid_request", "Unable to prepare the parsing request."))?;
     bytes.reserve(data.len() + 1);
@@ -187,7 +204,9 @@ pub(crate) fn import_path_with_limit(
         return Err(DocumentError::new("stale_file", "The file changed during import. Select it again."));
     }
     let mut document = parse_snapshot(name, &bytes, max_file_bytes)?;
-    document.source_id = Some(source_state.remember_import(path, bytes, document.text.clone(), document.file_type == "docx")
+    let structure = document.structure.take();
+    document.source_id = Some(source_state.remember_import(
+        path, bytes, document.text.clone(), document.file_type == "docx", structure)
         .map_err(|message| DocumentError::new("source_unavailable", &message))?);
     Ok(document)
 }

@@ -1,0 +1,235 @@
+use super::{content::ContentKind, *};
+
+const PASSWORD: &str = "Fictional office password";
+const REPLACEMENT: &str = "Fictional replacement password";
+
+fn create(path: &Path) -> Store {
+    let (certificate, key) = super::super::network::certificate().unwrap();
+    Store::create(
+        path,
+        "Example Office",
+        "Casey Host",
+        "host",
+        PASSWORD,
+        certificate,
+        key,
+    )
+    .unwrap()
+}
+
+impl Store {
+    pub(in crate::office) fn test_assign(&self, user: &str) {
+        self.conn
+            .execute_batch(
+                "INSERT INTO clients(id,name) VALUES ('c','Fictional client');
+            INSERT INTO projects(id,client_id,name) VALUES ('p','c','Fictional project');",
+            )
+            .unwrap();
+        self.conn
+            .execute("INSERT INTO project_memberships VALUES ('p',?1)", [user])
+            .unwrap();
+    }
+}
+
+#[test]
+fn migrates_a_v1_office_with_unchanged_certificate_accounts_and_invite() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bootstrap.v1");
+    let (certificate, private_key) = super::super::network::certificate().unwrap();
+    let account = || Account {
+        display_name: "Casey Example".into(),
+        hash: password_hash(PASSWORD).unwrap(),
+    };
+    let unused = secret().unwrap();
+    let data = Data {
+        name: "Old Office".into(),
+        admin: "host".into(),
+        certificate: certificate.clone(),
+        private_key,
+        accounts: [("host".into(), account()), ("employee".into(), account())].into(),
+        invites: [(
+            digest(&unused),
+            Invitation {
+                id: "before-migration".into(),
+                expires_at: now() + 600,
+            },
+        )]
+        .into(),
+    };
+    let salt = random::<16>().unwrap();
+    let nonce = random::<12>().unwrap();
+    let key = key(PASSWORD, &salt).unwrap();
+    let mut header = MAGIC.to_vec();
+    header.extend(salt);
+    let cipher = Aes256Gcm::new_from_slice(key.as_ref()).unwrap();
+    let plain = Zeroizing::new(serde_json::to_vec(&data).unwrap());
+    let ciphertext = cipher
+        .encrypt(
+            Nonce::from_slice(&nonce),
+            Payload {
+                msg: &plain,
+                aad: &header,
+            },
+        )
+        .unwrap();
+    header.extend(nonce);
+    header.extend(ciphertext);
+    fs::write(&path, header).unwrap();
+    assert!(Store::open(&path, "incorrect").is_err());
+    assert!(path.exists());
+    assert!(!temp.path().join("storage.v1").exists());
+    let mut office = Store::open(&path, PASSWORD).unwrap();
+    assert_eq!(office.data.certificate, certificate);
+    assert!(!path.exists());
+    assert_eq!(office.verify("employee", PASSWORD).unwrap(), "employee");
+    assert_eq!(office.employee("employee").unwrap().role, Role::Member);
+    office
+        .register(&unused, "another", "Test Employee", PASSWORD)
+        .unwrap();
+    assert!(
+        office
+            .register(&unused, "replay", "Test Replay", PASSWORD)
+            .is_err()
+    );
+    drop(office);
+    assert_eq!(
+        Store::open(&path, PASSWORD).unwrap().data.certificate,
+        certificate
+    );
+}
+
+#[test]
+fn content_is_encrypted_integrity_checked_and_project_scoped() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bootstrap.v1");
+    let mut office = create(&path);
+    let (_, token) = office.invite("host", Role::Reviewer).unwrap();
+    office
+        .register(&token, "reviewer", "Test Reviewer", PASSWORD)
+        .unwrap();
+    office.conn.execute_batch(
+        "INSERT INTO clients(id,name) VALUES ('c','Fictional client');
+         INSERT INTO projects(id,client_id,name) VALUES ('p','c','Fictional project'), ('q','c','Second project');
+         INSERT INTO project_memberships VALUES ('p','host'), ('p','reviewer');
+         INSERT INTO documents(id,project_id,name) VALUES ('d','p','Fictional note'), ('e','q','Other note');
+         INSERT INTO document_revisions VALUES ('d',1,'host',1), ('e',1,'host',1);").unwrap();
+    assert!(
+        office
+            .authorize("host", "p", Permission::RestoreIdentity)
+            .is_err()
+    );
+    assert!(
+        office
+            .authorize("reviewer", "p", Permission::ViewProcessed)
+            .is_err()
+    );
+    office
+        .grant("host", "p", "host", Permission::EditDocument, true)
+        .unwrap();
+    office
+        .grant("host", "p", "host", Permission::ViewOriginal, true)
+        .unwrap();
+    office
+        .grant("host", "p", "reviewer", Permission::ViewProcessed, true)
+        .unwrap();
+    assert!(
+        office
+            .grant("host", "p", "reviewer", Permission::ViewOriginal, true)
+            .is_err()
+    );
+    assert!(
+        office
+            .grant("reviewer", "p", "host", Permission::RestoreIdentity, true)
+            .is_err()
+    );
+    let original = b"Fictional original private text.";
+    office
+        .put_content("host", "d", 1, ContentKind::Original, original)
+        .unwrap();
+    office
+        .put_content("host", "d", 1, ContentKind::Processed, b"PERSON_001")
+        .unwrap();
+    assert!(
+        office
+            .put_content("host", "e", 1, ContentKind::Original, original)
+            .is_err()
+    );
+    assert!(
+        office
+            .put_content("host", "d", 1, ContentKind::Original, original)
+            .is_err()
+    );
+    assert_eq!(
+        office
+            .read_content("host", "d", 1, ContentKind::Original, false)
+            .unwrap()
+            .as_slice(),
+        original
+    );
+    assert!(
+        office
+            .read_content("host", "d", 1, ContentKind::Original, true)
+            .is_err()
+    );
+    assert!(
+        office
+            .read_content("reviewer", "d", 1, ContentKind::Original, false)
+            .is_err()
+    );
+    assert_eq!(
+        office
+            .read_content("reviewer", "d", 1, ContentKind::Processed, false)
+            .unwrap()
+            .as_slice(),
+        b"PERSON_001"
+    );
+    assert!(
+        office
+            .read_content("reviewer", "e", 1, ContentKind::Processed, false)
+            .is_err()
+    );
+    let bytes = fs::read(temp.path().join("storage.v1/office.db")).unwrap();
+    assert!(!bytes.starts_with(b"SQLite format 3"));
+    assert!(!bytes.windows(original.len()).any(|bytes| bytes == original));
+    office.conn.execute("UPDATE document_content SET sha256=zeroblob(32) WHERE document_id='d' AND kind='processed'", []).unwrap();
+    assert!(
+        office
+            .read_content("reviewer", "d", 1, ContentKind::Processed, false)
+            .unwrap_err()
+            .contains("integrity")
+    );
+    office
+        .grant("host", "p", "reviewer", Permission::ViewProcessed, false)
+        .unwrap();
+    assert!(
+        office
+            .read_content("reviewer", "d", 1, ContentKind::Processed, false)
+            .is_err()
+    );
+}
+
+#[test]
+fn administrator_recovery_is_single_use_and_fails_closed_without_os_key() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bootstrap.v1");
+    let mut office = create(&path);
+    let old = office.issue_recovery().unwrap();
+    let token = office.issue_recovery().unwrap();
+    let session = office.start_session("host").unwrap();
+    assert!(
+        office
+            .manage("host", "host", EmployeeAction::Remove)
+            .is_err()
+    );
+    drop(office);
+    assert!(Store::recover(&path, &old, REPLACEMENT).is_err());
+    Store::recover(&path, &token, REPLACEMENT).unwrap();
+    assert!(Store::recover(&path, &token, PASSWORD).is_err());
+    assert!(Store::open(&path, PASSWORD).is_err());
+    let office = Store::open(&path, REPLACEMENT).unwrap();
+    assert!(office.session(&session).unwrap().is_none());
+    drop(office);
+    fs::write(temp.path().join("storage.v1/protected-key"), b"invalid").unwrap();
+    assert!(Store::open(&path, REPLACEMENT).is_err());
+    assert!(Store::recover(&path, &token, PASSWORD).is_err());
+}

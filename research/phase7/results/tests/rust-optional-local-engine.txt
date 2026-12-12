@@ -1,0 +1,30 @@
+warning: Git tree '.' is dirty
+
+================================
+    VEIL Development Environment
+================================
+
+Python: Python 3.12.15
+Node:   v22.23.3
+Rust:   rustc 1.99.0 (b940084d7 2026-09-28) (built from a source tarball)
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.45s
+     Running unittests src/lib.rs (apps/desktop/src-tauri/target/debug/deps/app_lib-222843db7dea306e)
+
+running 12 tests
+test detection_review_flow_tests::document_references_round_trip_through_sidecar_and_vault ... ok
+test detection_review_flow_tests::reviews_only_the_second_occurrence_of_a_detected_email ... ok
+test documents::tests::imported_text_reaches_existing_detection ... ok
+test documents::tests::propagates_structured_parser_error ... ok
+test docx::tests::original_snapshot_exports_after_source_file_is_removed ... ok
+test engine::tests::active_profile_is_used_through_ipc_and_survives_worker_restart ... ok
+test engine::tests::affiliated_role_profile_returns_review_only_spans_through_ipc ... ok
+test engine::tests::spreadsheet_review_flows_through_native_import_and_engine ... ok
+test detection_review_flow_tests::multilingual_detection_rules_and_both_processing_modes has been running for over 60 seconds
+test engine::tests::verified_v1_models_run_through_native_ipc ... ok
+test detection_review_flow_tests::multilingual_detection_rules_and_both_processing_modes ... ok
+test protection::integration_tests::detect_review_process_and_restore_flow ... ok
+test protection::new_workflow_tests::native_export_bridge_returns_a_real_pdf ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 99 filtered out; finished in 100.16s
+

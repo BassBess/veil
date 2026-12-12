@@ -1,0 +1,1615 @@
+{
+  "seed": 7402,
+  "sklearn": "1.9.0",
+  "splits": {
+    "tab-dev": 18,
+    "spia-dev": 24,
+    "tab-test": 32,
+    "spia-test": 24,
+    "challenge": 16
+  },
+  "trials": {
+    "separate_0.2": {
+      "tab-dev": {
+        "character": {
+          "tp": 10190,
+          "fp": 5079,
+          "fn": 1784,
+          "precision": 0.6673652498526426,
+          "recall": 0.8510105227993987,
+          "f1": 0.7480820761296479,
+          "f2": 0.8066175888545872
+        },
+        "typed": {
+          "tp": 533,
+          "fp": 990,
+          "fn": 395,
+          "precision": 0.3499671700590939,
+          "recall": 0.5743534482758621,
+          "f1": 0.4349245206038352,
+          "f2": 0.5090735434574976
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 9541,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 348,
+            "mentions": 875,
+            "full": 604,
+            "exact": 505
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 691,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 58,
+            "full": 33,
+            "exact": 32
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 1096,
+          "fp": 223,
+          "fn": 125,
+          "precision": 0.8309325246398787,
+          "recall": 0.8976248976248976,
+          "f1": 0.862992125984252,
+          "f2": 0.8834434950830243
+        },
+        "typed": {
+          "tp": 49,
+          "fp": 79,
+          "fn": 44,
+          "precision": 0.3828125,
+          "recall": 0.5268817204301075,
+          "f1": 0.4434389140271493,
+          "f2": 0.49
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 404,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 43,
+            "mentions": 38,
+            "full": 23,
+            "exact": 20
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 692,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 84,
+            "mentions": 55,
+            "full": 51,
+            "exact": 29
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "separate_0.35": {
+      "tab-dev": {
+        "character": {
+          "tp": 10143,
+          "fp": 4992,
+          "fn": 1831,
+          "precision": 0.6701684836471754,
+          "recall": 0.8470853515951228,
+          "f1": 0.7483123685860784,
+          "f2": 0.8046040837048436
+        },
+        "typed": {
+          "tp": 532,
+          "fp": 971,
+          "fn": 396,
+          "precision": 0.35395874916833003,
+          "recall": 0.5732758620689655,
+          "f1": 0.4376799670917318,
+          "f2": 0.5100671140939598
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 9494,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 301,
+            "mentions": 875,
+            "full": 600,
+            "exact": 504
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 691,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 58,
+            "full": 33,
+            "exact": 32
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 1084,
+          "fp": 182,
+          "fn": 137,
+          "precision": 0.8562401263823065,
+          "recall": 0.8877968877968878,
+          "f1": 0.8717330116606353,
+          "f2": 0.8813008130081301
+        },
+        "typed": {
+          "tp": 48,
+          "fp": 71,
+          "fn": 45,
+          "precision": 0.40336134453781514,
+          "recall": 0.5161290322580645,
+          "f1": 0.4528301886792453,
+          "f2": 0.48879837067209775
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 392,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 31,
+            "mentions": 38,
+            "full": 22,
+            "exact": 19
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 692,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 84,
+            "mentions": 55,
+            "full": 51,
+            "exact": 29
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "separate_0.5": {
+      "tab-dev": {
+        "character": {
+          "tp": 10051,
+          "fp": 4862,
+          "fn": 1923,
+          "precision": 0.6739757258767518,
+          "recall": 0.839402037748455,
+          "f1": 0.7476475620188195,
+          "f2": 0.8001241860242959
+        },
+        "typed": {
+          "tp": 527,
+          "fp": 932,
+          "fn": 401,
+          "precision": 0.36120630568882794,
+          "recall": 0.5678879310344828,
+          "f1": 0.44155844155844154,
+          "f2": 0.5095726165151808
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 9402,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 209,
+            "mentions": 875,
+            "full": 594,
+            "exact": 499
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 691,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 58,
+            "full": 33,
+            "exact": 32
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 1030,
+          "fp": 108,
+          "fn": 191,
+          "precision": 0.9050966608084359,
+          "recall": 0.8435708435708436,
+          "f1": 0.8732513777024162,
+          "f2": 0.8551976087678512
+        },
+        "typed": {
+          "tp": 47,
+          "fp": 55,
+          "fn": 46,
+          "precision": 0.46078431372549017,
+          "recall": 0.5053763440860215,
+          "f1": 0.48205128205128206,
+          "f2": 0.4957805907172996
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 374,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 13,
+            "mentions": 38,
+            "full": 21,
+            "exact": 19
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 656,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 48,
+            "mentions": 55,
+            "full": 49,
+            "exact": 28
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "separate_0.65": {
+      "tab-dev": {
+        "character": {
+          "tp": 9975,
+          "fp": 4777,
+          "fn": 1999,
+          "precision": 0.6761795010845987,
+          "recall": 0.8330549523968599,
+          "f1": 0.7464641173389209,
+          "f2": 0.7961148001532371
+        },
+        "typed": {
+          "tp": 525,
+          "fp": 912,
+          "fn": 403,
+          "precision": 0.3653444676409186,
+          "recall": 0.5657327586206896,
+          "f1": 0.4439746300211416,
+          "f2": 0.5098077296562439
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 9326,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 133,
+            "mentions": 875,
+            "full": 591,
+            "exact": 497
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 691,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 58,
+            "full": 33,
+            "exact": 32
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 1012,
+          "fp": 45,
+          "fn": 209,
+          "precision": 0.9574266792809839,
+          "recall": 0.8288288288288288,
+          "f1": 0.8884986830553117,
+          "f2": 0.8517084665881165
+        },
+        "typed": {
+          "tp": 46,
+          "fp": 49,
+          "fn": 47,
+          "precision": 0.4842105263157895,
+          "recall": 0.4946236559139785,
+          "f1": 0.48936170212765956,
+          "f2": 0.4925053533190578
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 374,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 13,
+            "mentions": 38,
+            "full": 21,
+            "exact": 19
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 638,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 30,
+            "mentions": 55,
+            "full": 48,
+            "exact": 27
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "separate_0.8": {
+      "tab-dev": {
+        "character": {
+          "tp": 9956,
+          "fp": 4759,
+          "fn": 2018,
+          "precision": 0.6765885151206252,
+          "recall": 0.831468181058961,
+          "f1": 0.7460751620517816,
+          "f2": 0.7950679593042757
+        },
+        "typed": {
+          "tp": 523,
+          "fp": 908,
+          "fn": 405,
+          "precision": 0.36547868623340324,
+          "recall": 0.5635775862068966,
+          "f1": 0.4434082238236541,
+          "f2": 0.508458098386156
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 9307,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 114,
+            "mentions": 875,
+            "full": 589,
+            "exact": 495
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 691,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 58,
+            "full": 33,
+            "exact": 32
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 996,
+          "fp": 35,
+          "fn": 225,
+          "precision": 0.9660523763336566,
+          "recall": 0.8157248157248157,
+          "f1": 0.8845470692717584,
+          "f2": 0.841927303465765
+        },
+        "typed": {
+          "tp": 46,
+          "fp": 46,
+          "fn": 47,
+          "precision": 0.5,
+          "recall": 0.4946236559139785,
+          "f1": 0.4972972972972973,
+          "f2": 0.4956896551724138
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 371,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 10,
+            "mentions": 38,
+            "full": 21,
+            "exact": 19
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 625,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 17,
+            "mentions": 55,
+            "full": 47,
+            "exact": 27
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "separate_0.95": {
+      "tab-dev": {
+        "character": {
+          "tp": 9853,
+          "fp": 4693,
+          "fn": 2121,
+          "precision": 0.6773683486869242,
+          "recall": 0.8228662101219308,
+          "f1": 0.7430618401206637,
+          "f2": 0.7889721661702059
+        },
+        "typed": {
+          "tp": 517,
+          "fp": 895,
+          "fn": 411,
+          "precision": 0.3661473087818697,
+          "recall": 0.5571120689655172,
+          "f1": 0.44188034188034186,
+          "f2": 0.5044886807181889
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 9204,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 11,
+            "mentions": 875,
+            "full": 582,
+            "exact": 489
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 691,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 58,
+            "full": 33,
+            "exact": 32
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 969,
+          "fp": 28,
+          "fn": 252,
+          "precision": 0.9719157472417251,
+          "recall": 0.7936117936117936,
+          "f1": 0.8737601442741209,
+          "f2": 0.8238394830811087
+        },
+        "typed": {
+          "tp": 43,
+          "fp": 45,
+          "fn": 50,
+          "precision": 0.48863636363636365,
+          "recall": 0.46236559139784944,
+          "f1": 0.47513812154696133,
+          "f2": 0.4673913043478261
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 361,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 38,
+            "full": 19,
+            "exact": 17
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 608,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 55,
+            "full": 46,
+            "exact": 26
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "extend_0.2": {
+      "tab-dev": {
+        "character": {
+          "tp": 10766,
+          "fp": 5419,
+          "fn": 1208,
+          "precision": 0.665183812171764,
+          "recall": 0.8991147486220143,
+          "f1": 0.7646578358606485,
+          "f2": 0.8400305862892277
+        },
+        "typed": {
+          "tp": 682,
+          "fp": 1078,
+          "fn": 246,
+          "precision": 0.3875,
+          "recall": 0.7349137931034483,
+          "f1": 0.5074404761904762,
+          "f2": 0.623172514619883
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 10083,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 890,
+            "mentions": 875,
+            "full": 744,
+            "exact": 631
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 729,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 38,
+            "mentions": 58,
+            "full": 57,
+            "exact": 56
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 1125,
+          "fp": 356,
+          "fn": 96,
+          "precision": 0.7596218771100608,
+          "recall": 0.9213759213759214,
+          "f1": 0.8327165062916358,
+          "f2": 0.8837391987431265
+        },
+        "typed": {
+          "tp": 55,
+          "fp": 102,
+          "fn": 38,
+          "precision": 0.3503184713375796,
+          "recall": 0.5913978494623656,
+          "f1": 0.44,
+          "f2": 0.5198487712665406
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 418,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 57,
+            "mentions": 38,
+            "full": 28,
+            "exact": 23
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 707,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 99,
+            "mentions": 55,
+            "full": 55,
+            "exact": 32
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "extend_0.35": {
+      "tab-dev": {
+        "character": {
+          "tp": 10675,
+          "fp": 5194,
+          "fn": 1299,
+          "precision": 0.6726951918835465,
+          "recall": 0.8915149490562886,
+          "f1": 0.7667995546456919,
+          "f2": 0.8370579471496903
+        },
+        "typed": {
+          "tp": 677,
+          "fp": 1039,
+          "fn": 251,
+          "precision": 0.3945221445221445,
+          "recall": 0.7295258620689655,
+          "f1": 0.5121028744326778,
+          "f2": 0.6236182756079587
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 9992,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 799,
+            "mentions": 875,
+            "full": 734,
+            "exact": 626
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 729,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 38,
+            "mentions": 58,
+            "full": 57,
+            "exact": 56
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 1106,
+          "fp": 290,
+          "fn": 115,
+          "precision": 0.7922636103151862,
+          "recall": 0.9058149058149059,
+          "f1": 0.8452426442491402,
+          "f2": 0.8805732484076433
+        },
+        "typed": {
+          "tp": 54,
+          "fp": 88,
+          "fn": 39,
+          "precision": 0.38028169014084506,
+          "recall": 0.5806451612903226,
+          "f1": 0.4595744680851064,
+          "f2": 0.5252918287937743
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 399,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 38,
+            "mentions": 38,
+            "full": 26,
+            "exact": 22
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 707,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 99,
+            "mentions": 55,
+            "full": 55,
+            "exact": 32
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "extend_0.5": {
+      "tab-dev": {
+        "character": {
+          "tp": 10523,
+          "fp": 4986,
+          "fn": 1451,
+          "precision": 0.6785092526919853,
+          "recall": 0.8788207783530984,
+          "f1": 0.765782483717207,
+          "f2": 0.8298241463606971
+        },
+        "typed": {
+          "tp": 667,
+          "fp": 980,
+          "fn": 261,
+          "precision": 0.4049787492410443,
+          "recall": 0.71875,
+          "f1": 0.5180582524271845,
+          "f2": 0.6223175965665236
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 9840,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 647,
+            "mentions": 875,
+            "full": 722,
+            "exact": 616
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 729,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 38,
+            "mentions": 58,
+            "full": 57,
+            "exact": 56
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 1051,
+          "fp": 171,
+          "fn": 170,
+          "precision": 0.8600654664484452,
+          "recall": 0.8607698607698607,
+          "f1": 0.8604175194433074,
+          "f2": 0.8606288896167704
+        },
+        "typed": {
+          "tp": 52,
+          "fp": 66,
+          "fn": 41,
+          "precision": 0.4406779661016949,
+          "recall": 0.5591397849462365,
+          "f1": 0.4928909952606635,
+          "f2": 0.5306122448979592
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 381,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 20,
+            "mentions": 38,
+            "full": 25,
+            "exact": 21
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 670,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 62,
+            "mentions": 55,
+            "full": 52,
+            "exact": 31
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "extend_0.65": {
+      "tab-dev": {
+        "character": {
+          "tp": 10320,
+          "fp": 4869,
+          "fn": 1654,
+          "precision": 0.6794390677463954,
+          "recall": 0.8618673793218641,
+          "f1": 0.7598571586349078,
+          "f2": 0.8179440437504953
+        },
+        "typed": {
+          "tp": 651,
+          "fp": 947,
+          "fn": 277,
+          "precision": 0.4073842302878598,
+          "recall": 0.7015086206896551,
+          "f1": 0.5154394299287411,
+          "f2": 0.6129943502824858
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 9637,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 444,
+            "mentions": 875,
+            "full": 702,
+            "exact": 600
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 729,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 38,
+            "mentions": 58,
+            "full": 57,
+            "exact": 56
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 1030,
+          "fp": 57,
+          "fn": 191,
+          "precision": 0.9475620975160993,
+          "recall": 0.8435708435708436,
+          "f1": 0.8925476603119584,
+          "f2": 0.8625020934516832
+        },
+        "typed": {
+          "tp": 49,
+          "fp": 54,
+          "fn": 44,
+          "precision": 0.47572815533980584,
+          "recall": 0.5268817204301075,
+          "f1": 0.5,
+          "f2": 0.5157894736842106
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 379,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 18,
+            "mentions": 38,
+            "full": 24,
+            "exact": 20
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 651,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 43,
+            "mentions": 55,
+            "full": 50,
+            "exact": 29
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "extend_0.8": {
+      "tab-dev": {
+        "character": {
+          "tp": 10251,
+          "fp": 4798,
+          "fn": 1723,
+          "precision": 0.6811748288922852,
+          "recall": 0.8561048939368632,
+          "f1": 0.7586870443696111,
+          "f2": 0.8142823099531337
+        },
+        "typed": {
+          "tp": 638,
+          "fp": 931,
+          "fn": 290,
+          "precision": 0.40662842574888464,
+          "recall": 0.6875,
+          "f1": 0.5110132158590308,
+          "f2": 0.6040522628290097
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 9568,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 375,
+            "mentions": 875,
+            "full": 689,
+            "exact": 588
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 729,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 38,
+            "mentions": 58,
+            "full": 57,
+            "exact": 55
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 998,
+          "fp": 37,
+          "fn": 223,
+          "precision": 0.9642512077294686,
+          "recall": 0.8173628173628174,
+          "f1": 0.8847517730496454,
+          "f2": 0.8430478121304275
+        },
+        "typed": {
+          "tp": 47,
+          "fp": 48,
+          "fn": 46,
+          "precision": 0.49473684210526314,
+          "recall": 0.5053763440860215,
+          "f1": 0.5,
+          "f2": 0.5032119914346895
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 372,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 11,
+            "mentions": 38,
+            "full": 22,
+            "exact": 19
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 626,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 18,
+            "mentions": 55,
+            "full": 48,
+            "exact": 28
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "extend_0.95": {
+      "tab-dev": {
+        "character": {
+          "tp": 10014,
+          "fp": 4702,
+          "fn": 1960,
+          "precision": 0.6804838271269367,
+          "recall": 0.8363120093535995,
+          "f1": 0.7503934057699513,
+          "f2": 0.799686960965949
+        },
+        "typed": {
+          "tp": 599,
+          "fp": 900,
+          "fn": 329,
+          "precision": 0.39959973315543695,
+          "recall": 0.6454741379310345,
+          "f1": 0.49361351462711167,
+          "f2": 0.5747457301861447
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 11285,
+            "covered": 9339,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 146,
+            "mentions": 875,
+            "full": 648,
+            "exact": 554
+          },
+          "DIRECT": {
+            "gold": 735,
+            "covered": 721,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 30,
+            "mentions": 58,
+            "full": 52,
+            "exact": 50
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-dev": {
+        "character": {
+          "tp": 969,
+          "fp": 28,
+          "fn": 252,
+          "precision": 0.9719157472417251,
+          "recall": 0.7936117936117936,
+          "f1": 0.8737601442741209,
+          "f2": 0.8238394830811087
+        },
+        "typed": {
+          "tp": 43,
+          "fp": 45,
+          "fn": 50,
+          "precision": 0.48863636363636365,
+          "recall": 0.46236559139784944,
+          "f1": 0.47513812154696133,
+          "f2": 0.4673913043478261
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 514,
+            "covered": 361,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 38,
+            "full": 19,
+            "exact": 17
+          },
+          "DIRECT": {
+            "gold": 707,
+            "covered": 608,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 55,
+            "full": 46,
+            "exact": 26
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    }
+  },
+  "scope": "Exploratory compact verifier on previously exposed cohorts. Frozen upstream heads. Development texts deduplicated by normalized hash against tests and each other. Subject overlap unknown.",
+  "method": "Extra Trees predicts sensitive fraction of positions outside v1, weighted by square root of added length. All original v1 spans retained. Overlapping candidates allowed in extend, excluded in separate. Typed scores describe candidate sets. Character scores describe coverage after union.",
+  "selection": "Three document folds within each dev corpus. Maximize average pooled out-of-fold character F1 across corpora with neither corpus below v1. Ties favor baseline then higher threshold. Refit on all dev before evaluation.",
+  "warning": "Predictions can overlap. No production replacement or redaction operations. Extra coverage may include false positives.",
+  "development_v1": {
+    "tab-dev": {
+      "character": {
+        "tp": 9842,
+        "fp": 4682,
+        "fn": 2132,
+        "precision": 0.6776370145965299,
+        "recall": 0.8219475530315684,
+        "f1": 0.7428485168691977,
+        "f2": 0.7883691124639539
+      },
+      "typed": {
+        "tp": 517,
+        "fp": 893,
+        "fn": 411,
+        "precision": 0.36666666666666664,
+        "recall": 0.5571120689655172,
+        "f1": 0.4422583404619333,
+        "f2": 0.5046856696602889
+      },
+      "policy": {
+        "QUASI": {
+          "gold": 11285,
+          "covered": 9193,
+          "lost_vs_v1": 0,
+          "gained_vs_v1": 0,
+          "mentions": 875,
+          "full": 582,
+          "exact": 489
+        },
+        "DIRECT": {
+          "gold": 735,
+          "covered": 691,
+          "lost_vs_v1": 0,
+          "gained_vs_v1": 0,
+          "mentions": 58,
+          "full": 33,
+          "exact": 32
+        }
+      }
+    },
+    "spia-dev": {
+      "character": {
+        "tp": 969,
+        "fp": 28,
+        "fn": 252,
+        "precision": 0.9719157472417251,
+        "recall": 0.7936117936117936,
+        "f1": 0.8737601442741209,
+        "f2": 0.8238394830811087
+      },
+      "typed": {
+        "tp": 43,
+        "fp": 45,
+        "fn": 50,
+        "precision": 0.48863636363636365,
+        "recall": 0.46236559139784944,
+        "f1": 0.47513812154696133,
+        "f2": 0.4673913043478261
+      },
+      "policy": {
+        "QUASI": {
+          "gold": 514,
+          "covered": 361,
+          "lost_vs_v1": 0,
+          "gained_vs_v1": 0,
+          "mentions": 38,
+          "full": 19,
+          "exact": 17
+        },
+        "DIRECT": {
+          "gold": 707,
+          "covered": 608,
+          "lost_vs_v1": 0,
+          "gained_vs_v1": 0,
+          "mentions": 55,
+          "full": 46,
+          "exact": 26
+        }
+      }
+    }
+  },
+  "thresholds": {
+    "v1": "v1 fallback",
+    "separate": 0.65,
+    "extend": 0.65,
+    "extend_all": 0.0
+  },
+  "evaluation": {
+    "v1": {
+      "tab-test": {
+        "character": {
+          "tp": 13112,
+          "fp": 7693,
+          "fn": 2630,
+          "precision": 0.6302331170391733,
+          "recall": 0.8329310125778173,
+          "f1": 0.7175417954962103,
+          "f2": 0.7825910496221933
+        },
+        "typed": {
+          "tp": 722,
+          "fp": 1192,
+          "fn": 461,
+          "precision": 0.3772204806687565,
+          "recall": 0.610312764158918,
+          "f1": 0.4662576687116564,
+          "f2": 0.5431838699969906
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 14738,
+            "covered": 12184,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 1100,
+            "full": 776,
+            "exact": 681
+          },
+          "DIRECT": {
+            "gold": 1078,
+            "covered": 1000,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 87,
+            "full": 44,
+            "exact": 43
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-test": {
+        "character": {
+          "tp": 750,
+          "fp": 22,
+          "fn": 283,
+          "precision": 0.9715025906735751,
+          "recall": 0.7260406582768635,
+          "f1": 0.8310249307479224,
+          "f2": 0.7646818923327896
+        },
+        "typed": {
+          "tp": 47,
+          "fp": 32,
+          "fn": 54,
+          "precision": 0.5949367088607594,
+          "recall": 0.46534653465346537,
+          "f1": 0.5222222222222223,
+          "f2": 0.4865424430641822
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 562,
+            "covered": 281,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 54,
+            "full": 20,
+            "exact": 18
+          },
+          "DIRECT": {
+            "gold": 471,
+            "covered": 469,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 47,
+            "full": 46,
+            "exact": 29
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "challenge": {
+        "character": {
+          "tp": 126,
+          "fp": 7,
+          "fn": 520,
+          "precision": 0.9473684210526315,
+          "recall": 0.19504643962848298,
+          "f1": 0.32349165596919127,
+          "f2": 0.2318733897681266
+        },
+        "typed": {
+          "tp": 9,
+          "fp": 3,
+          "fn": 8,
+          "precision": 0.75,
+          "recall": 0.5294117647058824,
+          "f1": 0.6206896551724138,
+          "f2": 0.5625
+        },
+        "policy": {
+          "INDIRECT": {
+            "gold": 530,
+            "covered": 10,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 8,
+            "full": 0,
+            "exact": 0
+          },
+          "DIRECT": {
+            "gold": 116,
+            "covered": 116,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 9,
+            "full": 9,
+            "exact": 9
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "separate": {
+      "tab-test": {
+        "character": {
+          "tp": 13388,
+          "fp": 7751,
+          "fn": 2354,
+          "precision": 0.6333317564690856,
+          "recall": 0.8504637276076737,
+          "f1": 0.7260106830075106,
+          "f2": 0.795890948434732
+        },
+        "typed": {
+          "tp": 732,
+          "fp": 1218,
+          "fn": 451,
+          "precision": 0.37538461538461537,
+          "recall": 0.6187658495350803,
+          "f1": 0.46728375359080754,
+          "f2": 0.5477401975456451
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 14738,
+            "covered": 12460,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 276,
+            "mentions": 1100,
+            "full": 787,
+            "exact": 691
+          },
+          "DIRECT": {
+            "gold": 1078,
+            "covered": 1000,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 87,
+            "full": 44,
+            "exact": 43
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-test": {
+        "character": {
+          "tp": 759,
+          "fp": 51,
+          "fn": 274,
+          "precision": 0.937037037037037,
+          "recall": 0.7347531461761858,
+          "f1": 0.8236570808464461,
+          "f2": 0.7679077296641036
+        },
+        "typed": {
+          "tp": 47,
+          "fp": 37,
+          "fn": 54,
+          "precision": 0.5595238095238095,
+          "recall": 0.46534653465346537,
+          "f1": 0.5081081081081081,
+          "f2": 0.48155737704918034
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 562,
+            "covered": 290,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 9,
+            "mentions": 54,
+            "full": 21,
+            "exact": 18
+          },
+          "DIRECT": {
+            "gold": 471,
+            "covered": 469,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 47,
+            "full": 46,
+            "exact": 29
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "challenge": {
+        "character": {
+          "tp": 144,
+          "fp": 15,
+          "fn": 502,
+          "precision": 0.9056603773584906,
+          "recall": 0.22291021671826625,
+          "f1": 0.3577639751552795,
+          "f2": 0.26248632883703976
+        },
+        "typed": {
+          "tp": 9,
+          "fp": 6,
+          "fn": 8,
+          "precision": 0.6,
+          "recall": 0.5294117647058824,
+          "f1": 0.5625,
+          "f2": 0.5421686746987951
+        },
+        "policy": {
+          "INDIRECT": {
+            "gold": 530,
+            "covered": 28,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 18,
+            "mentions": 8,
+            "full": 0,
+            "exact": 0
+          },
+          "DIRECT": {
+            "gold": 116,
+            "covered": 116,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 9,
+            "full": 9,
+            "exact": 9
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "extend": {
+      "tab-test": {
+        "character": {
+          "tp": 13792,
+          "fp": 7939,
+          "fn": 1950,
+          "precision": 0.6346693663430123,
+          "recall": 0.8761275568542752,
+          "f1": 0.7361033277292984,
+          "f2": 0.814177263013731
+        },
+        "typed": {
+          "tp": 871,
+          "fp": 1277,
+          "fn": 312,
+          "precision": 0.40549348230912474,
+          "recall": 0.7362637362637363,
+          "f1": 0.5229660762533773,
+          "f2": 0.6329941860465116
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 14738,
+            "covered": 12803,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 619,
+            "mentions": 1100,
+            "full": 895,
+            "exact": 791
+          },
+          "DIRECT": {
+            "gold": 1078,
+            "covered": 1063,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 63,
+            "mentions": 87,
+            "full": 85,
+            "exact": 84
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-test": {
+        "character": {
+          "tp": 764,
+          "fp": 97,
+          "fn": 269,
+          "precision": 0.8873403019744484,
+          "recall": 0.739593417231365,
+          "f1": 0.8067581837381204,
+          "f2": 0.7650710995393551
+        },
+        "typed": {
+          "tp": 49,
+          "fp": 44,
+          "fn": 52,
+          "precision": 0.5268817204301075,
+          "recall": 0.48514851485148514,
+          "f1": 0.5051546391752577,
+          "f2": 0.49295774647887325
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 562,
+            "covered": 293,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 12,
+            "mentions": 54,
+            "full": 22,
+            "exact": 19
+          },
+          "DIRECT": {
+            "gold": 471,
+            "covered": 471,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 2,
+            "mentions": 47,
+            "full": 47,
+            "exact": 30
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "challenge": {
+        "character": {
+          "tp": 144,
+          "fp": 18,
+          "fn": 502,
+          "precision": 0.8888888888888888,
+          "recall": 0.22291021671826625,
+          "f1": 0.3564356435643564,
+          "f2": 0.26219956300072833
+        },
+        "typed": {
+          "tp": 9,
+          "fp": 7,
+          "fn": 8,
+          "precision": 0.5625,
+          "recall": 0.5294117647058824,
+          "f1": 0.5454545454545454,
+          "f2": 0.5357142857142857
+        },
+        "policy": {
+          "INDIRECT": {
+            "gold": 530,
+            "covered": 28,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 18,
+            "mentions": 8,
+            "full": 0,
+            "exact": 0
+          },
+          "DIRECT": {
+            "gold": 116,
+            "covered": 116,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 9,
+            "full": 9,
+            "exact": 9
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    },
+    "extend_all": {
+      "tab-test": {
+        "character": {
+          "tp": 14479,
+          "fp": 9269,
+          "fn": 1263,
+          "precision": 0.6096934478692942,
+          "recall": 0.9197687714394613,
+          "f1": 0.7332995695112686,
+          "f2": 0.8348516998016514
+        },
+        "typed": {
+          "tp": 927,
+          "fp": 1577,
+          "fn": 256,
+          "precision": 0.3702076677316294,
+          "recall": 0.7836010143702451,
+          "f1": 0.5028478437754271,
+          "f2": 0.6405472636815921
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 14738,
+            "covered": 13485,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 1301,
+            "mentions": 1100,
+            "full": 959,
+            "exact": 847
+          },
+          "DIRECT": {
+            "gold": 1078,
+            "covered": 1068,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 68,
+            "mentions": 87,
+            "full": 85,
+            "exact": 84
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "spia-test": {
+        "character": {
+          "tp": 836,
+          "fp": 481,
+          "fn": 197,
+          "precision": 0.6347760060744115,
+          "recall": 0.8092933204259438,
+          "f1": 0.7114893617021276,
+          "f2": 0.7671132317856487
+        },
+        "typed": {
+          "tp": 55,
+          "fp": 109,
+          "fn": 46,
+          "precision": 0.3353658536585366,
+          "recall": 0.5445544554455446,
+          "f1": 0.41509433962264153,
+          "f2": 0.4841549295774648
+        },
+        "policy": {
+          "QUASI": {
+            "gold": 562,
+            "covered": 365,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 84,
+            "mentions": 54,
+            "full": 31,
+            "exact": 25
+          },
+          "DIRECT": {
+            "gold": 471,
+            "covered": 471,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 2,
+            "mentions": 47,
+            "full": 47,
+            "exact": 30
+          }
+        },
+        "baseline_positions_lost": 0
+      },
+      "challenge": {
+        "character": {
+          "tp": 313,
+          "fp": 360,
+          "fn": 333,
+          "precision": 0.4650817236255572,
+          "recall": 0.4845201238390093,
+          "f1": 0.4746019711902957,
+          "f2": 0.4805035308566165
+        },
+        "typed": {
+          "tp": 9,
+          "fp": 63,
+          "fn": 8,
+          "precision": 0.125,
+          "recall": 0.5294117647058824,
+          "f1": 0.20224719101123595,
+          "f2": 0.32142857142857145
+        },
+        "policy": {
+          "INDIRECT": {
+            "gold": 530,
+            "covered": 197,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 187,
+            "mentions": 8,
+            "full": 0,
+            "exact": 0
+          },
+          "DIRECT": {
+            "gold": 116,
+            "covered": 116,
+            "lost_vs_v1": 0,
+            "gained_vs_v1": 0,
+            "mentions": 9,
+            "full": 9,
+            "exact": 9
+          }
+        },
+        "baseline_positions_lost": 0
+      }
+    }
+  }
+}

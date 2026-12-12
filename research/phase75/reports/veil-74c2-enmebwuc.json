@@ -1,0 +1,42 @@
+{
+  "split_sha256": "bbaacd8d40ca3cb6c4101c1e5c7bd8543d28d48ebadea0a4e18c227a6bd20a68",
+  "revision": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2@e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+  "window": {
+    "limit": 160,
+    "halo": 24
+  },
+  "partitions": {
+    "tab_pool": 448,
+    "spia_pool": 72,
+    "tab_reserved": 64,
+    "spia_quarantine": 20
+  },
+  "spia_quarantined_linked_to_pool": 20,
+  "prior_cache_indicators": {
+    "tab_reserved": {
+      "complete": 0,
+      "legacy": 0,
+      "v1": 0
+    },
+    "spia_quarantine": {
+      "complete": 0,
+      "legacy": 0,
+      "v1": 0
+    }
+  },
+  "note": "Indicators are measured at start of this run. Cache presence does not prove training and absence does not prove independence. Reserved and quarantined rows never encoded here. No testing or fitting.",
+  "totals": {
+    "reused": 120,
+    "tokens": 841121,
+    "created": 400,
+    "new_bytes": 571540880
+  },
+  "tokens_by_stage": {
+    "tab_1_48": 100055,
+    "tab_49_112": 117398,
+    "tab_113_224": 213875,
+    "tab_225_448": 404857,
+    "spia": 4936
+  },
+  "encoding_wall_seconds": 285.0629395400174
+}

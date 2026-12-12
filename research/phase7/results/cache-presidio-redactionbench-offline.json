@@ -1,0 +1,1 @@
+{"target":"presidio","threads":2,"cohorts":{"redactionbench":{"documents":32,"sha256":"0656c4cd644cf323751b61f49c4587934ea5c0e1df0f8aa9a71eefe31138610f","executed":21,"reused":11,"failures":[]}},"cold_ms":308.56312898686156,"sampled_process_bytes":776503296}

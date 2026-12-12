@@ -35,6 +35,12 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
 
 
+def model_identity(metadata, files):
+    identity = {key: value for key, value in metadata.items() if key != "source"}
+    identity["files"] = files
+    return hashlib.sha256(canonical(identity).encode()).hexdigest()
+
+
 class Store:
     def __init__(self, root, *, readonly=False):
         requested = Path(root).absolute()
@@ -326,9 +332,7 @@ class Store:
                             raise EngineError(UNSAFE, "invalid_model_path")
 
     def publish(self, directory, metadata, files, source_key, checkpoint):
-        identity = {key: value for key, value in metadata.items() if key != "source"}
-        identity["files"] = files
-        model_id = hashlib.sha256(canonical(identity).encode()).hexdigest()
+        model_id = model_identity(metadata, files)
         model = {**metadata, "id": model_id, "files": files,
                  "size": sum(item["size"] for item in files.values())}
         target = self.models / model_id

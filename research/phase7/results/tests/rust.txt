@@ -1,0 +1,142 @@
+warning: Git tree '.' is dirty
+
+================================
+    VEIL Development Environment
+================================
+
+Python: Python 3.12.15
+Node:   v22.23.3
+Rust:   rustc 1.99.0 (b940084d7 2026-09-28) (built from a source tarball)
+
+   Compiling app v0.1.0 (./apps/desktop/src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.92s
+     Running unittests src/lib.rs (apps/desktop/src-tauri/target/debug/deps/app_lib-222843db7dea306e)
+
+running 111 tests
+test database::benchmark::compare_legacy_and_sqlcipher ... ignored, synthetic timing benchmark; run explicitly and serially
+test database::connection::occurrence_migration_failure_rolls_back_and_can_retry ... ok
+test database::tests::a_literal_saved_token_rolls_back_new_mappings_history_and_counters ... ok
+test database::tests::a_confirmed_same_spelling_exception_reserves_distinct_tokens_without_saved_mappings ... ok
+test database::tests::cipher_only_round_trip_and_private_journal ... ok
+test database::tests::failed_protection_rolls_back_mappings_counters_and_history ... ok
+test database::tests::denied_bootstrap_write_and_failed_commit_keep_existing_vault ... ok
+test database::tests::future_schema_and_temporary_materialization_are_checked ... ok
+test database::tests::legacy_migration_reopens_exact_data_and_preserves_recovery ... ok
+test database::tests::linked_review_refuses_preexisting_distinct_mappings_and_rolls_back ... ok
+test database::tests::migration_duplicate_and_publication_failure_preserve_old_vault ... ok
+test database::tests::linked_review_round_trips_without_persisting_the_alias ... ok
+test database::tests::occurrence_commit_failure_and_reset_leave_no_partial_history ... ok
+test database::tests::numeric_formatting_variants_preserve_vault_tokens_and_restore_after_reopen ... ok
+test database::tests::occurrence_pages_cover_the_review_and_source_limits ... ok
+test database::tests::occurrence_history_reopens_and_restores_independent_aliases_and_literal_tokens ... ok
+test database::tests::passphrase_change_keeps_data_and_rejects_old_metadata_tampering ... ok
+test database::tests::publication_and_history_survive_abrupt_process_death has been running for over 60 seconds
+test database::tests::publication_fault_preserves_old_credential_and_quiescent_backup_restores ... ok
+test database::tests::publication_and_history_survive_abrupt_process_death ... ok
+test database::tests::randomized_reviewed_unicode_occurrences_restore_after_reopen ... ok
+test database::tests::repeated_names_can_pool_or_keep_explicitly_distinct_occurrence_tokens ... ok
+test database::tests::repository_ordering_constraints_scopes_and_deletion ... ok
+test database::tests::request_id_retries_and_history_capacity_leave_counters_unchanged ... ok
+test database::tests::serialized_concurrent_requests_reuse_one_mapping ... ok
+test database::tests::tampering_and_missing_bootstrap_are_never_reinitialized ... ok
+test database::tests::vault_category_catalog_matches_the_shared_taxonomy ... ok
+test detection_request_tests::accepts_valid_request ... ok
+test detection_request_tests::rejects_empty_text ... ok
+test detection_request_tests::rejects_no_categories ... ok
+test detection_request_tests::rejects_oversized_input ... ok
+test detection_request_tests::rejects_unknown_category ... ok
+test detection_review_flow_tests::document_references_round_trip_through_sidecar_and_vault ... ignored, requires the local Python engine and Arabic model
+test detection_review_flow_tests::multilingual_detection_rules_and_both_processing_modes ... ignored, requires all four local language models
+test detection_review_flow_tests::reviews_only_the_second_occurrence_of_a_detected_email ... ignored, requires engines/python/.venv with the English model installed
+test documents::dropped_tests::accepts_only_an_actual_native_drop_once ... ok
+test documents::import_limit_tests::import_limit_defaults_and_bounds ... ok
+test documents::import_limit_tests::larger_document_requires_selected_limit ... ok
+test documents::tests::accepts_uppercase_extension ... ok
+test documents::tests::imported_text_reaches_existing_detection ... ignored, requires engines/python/.venv with requirements installed
+test documents::tests::propagates_structured_parser_error ... ignored, requires engines/python/.venv with requirements installed
+test documents::tests::rejects_empty_file ... ok
+test documents::tests::rejects_missing_file ... ok
+test documents::tests::rejects_oversized_file ... ok
+test documents::tests::rejects_unsupported_extension ... ok
+test docx::imported_layout_is_bound_to_source_and_canonical_text ... ok
+test docx::tests::clearing_old_source_cannot_clear_new_import ... ok
+test docx::tests::original_snapshot_exports_after_source_file_is_removed ... ignored, requires the local Python DOCX dependency
+test docx::tests::output_matches_exact_unicode_occurrences ... ok
+test docx::tests::rejects_stale_overlapping_and_invalid_replacements ... ok
+test engine::tests::active_profile_is_used_through_ipc_and_survives_worker_restart ... ignored, requires the local Python engine and its base dependencies
+test engine::tests::affiliated_role_profile_returns_review_only_spans_through_ipc ... ignored, requires the local Python engine and its base dependencies
+test engine::tests::spreadsheet_review_flows_through_native_import_and_engine ... ignored, requires the local Python engine and spreadsheet libraries
+test database::tests::version_one_vault_migrates_without_changing_existing_tokens_or_history ... ok
+test engine::tests::verified_v1_models_run_through_native_ipc ... ignored, requires VEIL_PHASE7_TEST_CATALOG pointing to a disposable verified v1 catalog
+test foundation_tests::all_builtin_taxonomy_categories_aliases_and_allowed_custom_codes_are_manual ... ok
+test foundation_tests::interrupted_export_and_rename_failure_preserve_the_prior_destination ... ok
+test foundation_tests::literal_prefix_collisions_and_counter_exhaustion_are_deterministic ... ok
+test engine::tests::status_contention_is_typed_and_keeps_mutations_serialized ... ok
+test foundation_tests::stale_links_and_preview_authorization_fail_closed ... ok
+test identity_links::tests::ambiguous_surname_and_competing_acronyms_propose_no_join ... ok
+test identity_links::tests::declared_acronym_and_separate_homonyms_are_distinct_proposals ... ok
+test identity_links::tests::equivalent_organizations_and_typed_given_names_keep_local_evidence ... ok
+test identity_links::tests::proposals_keep_abstract_identity_separate_from_each_surface_form ... ok
+test identity_links::tests::requires_a_confirmed_group_bound_to_current_source_project_and_categories ... ok
+test identity_tests::tests::existing_literal_label_does_not_collide_with_new_identity ... ok
+test identity_tests::tests::name_case_and_whitespace_reuse_short_tokens ... ok
+test identity_tests::tests::saved_identity_finds_full_mentions_with_unicode_offsets ... ok
+test process::namespace_tests::namespace_parent_death_releases_nested_processes_and_blocks_native_network ... ignored, requires an isolated Nix shell and a working unprivileged bubblewrap
+test process::tests::malformed_oversized_and_cancelled_frames_are_bounded ... ok
+test process::tests::stuck_write_and_partial_response_share_a_deadline ... ok
+test protection::integration_tests::detect_review_process_and_restore_flow ... ignored, requires the local Python engine and English model
+test protection::large_text_processing_tests::larger_text_processes_and_restores_without_truncation ... ok
+test protection::new_workflow_tests::all_new_categories_validate_and_receive_short_pseudonyms ... ok
+test protection::new_workflow_tests::detection_options_are_backward_compatible_and_bounded ... ok
+test protection::new_workflow_tests::native_export_bridge_returns_a_real_pdf ... ignored, requires the local Python PDF export dependency
+test protection::new_workflow_tests::resetting_requires_exact_explicit_confirmation ... ok
+test foundation_tests::reviewed_unicode_offsets_match_an_independent_reference_for_500_seeded_documents ... ok
+test protection::project_tests::legacy_vaults_keep_mappings_in_general_and_names_are_validated ... ok
+test protection::project_tests::normalized_lookup_keeps_abbreviations_and_categories_separate_after_reopen ... ok
+test protection::project_tests::deleting_mapping_is_project_scoped_persisted_and_never_reuses_tokens ... ok
+test protection::project_tests::projects_reuse_only_their_own_identities_and_keep_unique_tokens ... ok
+test protection::project_tests::project_deletion_requires_confirmation_persists_and_reserves_tokens ... ok
+test protection::tests::anonymization_distinguishes_people_and_resets_between_documents ... ok
+test protection::tests::anonymization_leaves_existing_full_vault_unchanged ... ok
+test protection::tests::anonymization_replaces_only_reviewed_spans_without_saving_history ... ok
+test protection::tests::anonymization_reuses_document_tokens_for_all_categories ... ok
+test protection::tests::categories_and_distinct_people_receive_distinct_tokens ... ok
+test protection::tests::custom_categories_use_document_tokens_and_can_be_restored_from_the_vault ... ok
+test protection::tests::invalid_overlap_stale_empty_and_mode_requests_do_not_change_vault ... ok
+test protection::tests::missing_record_and_clear_session_cannot_restore ... ok
+test protection::tests::numeric_formatting_variants_share_document_local_tokens ... ok
+test protection::tests::processing_returns_exact_transient_replacements_in_both_modes ... ok
+test protection::tests::repeats_share_a_pseudonym_across_documents_and_restore_exactly ... ok
+test protection::tests::unicode_and_adjacent_spans_preserve_positions ... ok
+test protection::vault_session_tests::an_action_cannot_continue_after_an_epoch_transition ... ok
+test review::additional_tests::accepts_adjacent_detections ... ok
+test review::additional_tests::rejects_duplicate_ids ... ok
+test review::additional_tests::rejects_empty_detection_id ... ok
+test review::additional_tests::rejects_out_of_bounds_positions ... ok
+test review::additional_tests::rejects_unsupported_category ... ok
+test review::review_submission_tests::rejects_the_entire_submission_when_one_reviewed_span_is_stale ... ok
+test review::review_submission_tests::returns_reviewed_spans_in_document_order_with_their_ids_and_categories ... ok
+test review::tests::accepts_valid_detection ... ok
+test review::tests::rejects_overlapping_detections ... ok
+test review::tests::rejects_wrong_text ... ok
+test review::tests::supports_unicode_positions ... ok
+test protection::project_tests::projects_survive_encrypted_reopen_and_history_clear_is_scoped ... ok
+test vault_storage::tests::history_clear_keeps_identity_mapping_after_reopen ... ok
+test vault_storage::tests::reopening_preserves_short_pseudonyms_and_restoration ... ok
+test vault_storage::tests::simultaneous_open_is_blocked_and_failed_save_preserves_memory ... ok
+test vault_storage::tests::wrong_password_and_tampering_do_not_overwrite_existing_file ... ok
+
+test result: ok. 97 passed; 0 failed; 14 ignored; 0 measured; 0 filtered out; finished in 229.16s
+
+     Running unittests src/main.rs (apps/desktop/src-tauri/target/debug/deps/app-95b10cc2dd242086)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests app_lib
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

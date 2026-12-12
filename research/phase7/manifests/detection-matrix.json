@@ -1,0 +1,400 @@
+{
+  "heads": {
+    "ce-full": {},
+    "ce-moderate": {
+      "keep": 0.5
+    },
+    "ce-aggressive": {
+      "keep": 0.16,
+      "both-priors": true
+    },
+    "ce-weighted": {
+      "loss": "weighted"
+    },
+    "ce-focal": {
+      "loss": "focal"
+    },
+    "ce-balanced-batches": {
+      "loss": "balanced-batches"
+    },
+    "ce-balanced-softmax": {
+      "loss": "balanced-softmax"
+    },
+    "ce-asymmetric": {
+      "loss": "asymmetric"
+    },
+    "ce-context": {
+      "context": true
+    },
+    "ce-5k": {
+      "cap": 5000
+    },
+    "ce-25k": {
+      "cap": 25000
+    },
+    "ce-100k": {
+      "cap": 100000
+    },
+    "typed": {
+      "task": "types"
+    },
+    "bioes-ce": {
+      "task": "bioes"
+    },
+    "bioes-boundary": {
+      "task": "bioes",
+      "loss": "boundary"
+    },
+    "bioes-context": {
+      "task": "bioes",
+      "context": true
+    },
+    "joint": {
+      "task": "joint"
+    }
+  },
+  "detectors": [
+    "v1",
+    "core",
+    "horizon",
+    "nym",
+    "v1-roles",
+    "yalen",
+    "opf",
+    "presidio"
+  ],
+  "configurations": {
+    "v1": {
+      "base": "v1"
+    },
+    "core": {
+      "base": "core"
+    },
+    "horizon": {
+      "base": "horizon"
+    },
+    "nym": {
+      "base": "nym"
+    },
+    "v1-roles": {
+      "base": "v1-roles"
+    },
+    "yalen": {
+      "base": "yalen"
+    },
+    "opf": {
+      "base": "opf"
+    },
+    "presidio": {
+      "base": "presidio"
+    },
+    "ce-full": {
+      "kind": "policy",
+      "head": "ce-full",
+      "family": "standalone"
+    },
+    "ce-moderate": {
+      "kind": "policy",
+      "head": "ce-moderate",
+      "family": "standalone"
+    },
+    "ce-aggressive": {
+      "kind": "policy",
+      "head": "ce-aggressive",
+      "family": "standalone"
+    },
+    "ce-weighted": {
+      "kind": "policy",
+      "head": "ce-weighted",
+      "family": "standalone"
+    },
+    "ce-focal": {
+      "kind": "policy",
+      "head": "ce-focal",
+      "family": "standalone"
+    },
+    "ce-balanced-batches": {
+      "kind": "policy",
+      "head": "ce-balanced-batches",
+      "family": "standalone"
+    },
+    "ce-balanced-softmax": {
+      "kind": "policy",
+      "head": "ce-balanced-softmax",
+      "family": "standalone"
+    },
+    "ce-asymmetric": {
+      "kind": "policy",
+      "head": "ce-asymmetric",
+      "family": "standalone"
+    },
+    "ce-context": {
+      "kind": "policy",
+      "head": "ce-context",
+      "family": "standalone"
+    },
+    "ce-5k": {
+      "kind": "policy",
+      "head": "ce-5k",
+      "family": "standalone"
+    },
+    "ce-25k": {
+      "kind": "policy",
+      "head": "ce-25k",
+      "family": "standalone"
+    },
+    "ce-100k": {
+      "kind": "policy",
+      "head": "ce-100k",
+      "family": "standalone"
+    },
+    "ce-aggressive-prior": {
+      "kind": "policy",
+      "head": "ce-aggressive-prior",
+      "family": "standalone"
+    },
+    "typed": {
+      "kind": "types",
+      "head": "typed",
+      "family": "standalone"
+    },
+    "bioes-ce": {
+      "kind": "bioes",
+      "head": "bioes-ce",
+      "family": "standalone"
+    },
+    "bioes-boundary": {
+      "kind": "bioes",
+      "head": "bioes-boundary",
+      "family": "standalone"
+    },
+    "bioes-context": {
+      "kind": "bioes",
+      "head": "bioes-context",
+      "family": "standalone"
+    },
+    "bioes-argmax": {
+      "kind": "argmax",
+      "head": "bioes-ce",
+      "family": "standalone"
+    },
+    "bioes-pairs": {
+      "kind": "pairs",
+      "head": "bioes-ce",
+      "family": "standalone"
+    },
+    "bioes-hierarchy": {
+      "kind": "hierarchy",
+      "head": "bioes-ce",
+      "family": "standalone"
+    },
+    "verified-random": {
+      "kind": "verifier-random",
+      "head": "bioes-ce",
+      "family": "standalone"
+    },
+    "verified-hard": {
+      "kind": "verifier-hard",
+      "head": "bioes-ce",
+      "family": "standalone"
+    },
+    "v1+ce-full": {
+      "kind": "policy",
+      "head": "ce-full",
+      "family": "hybrid",
+      "base": "v1"
+    },
+    "v1+ce-focal": {
+      "kind": "policy",
+      "head": "ce-focal",
+      "family": "hybrid",
+      "base": "v1"
+    },
+    "v1+ce-context": {
+      "kind": "policy",
+      "head": "ce-context",
+      "family": "hybrid",
+      "base": "v1"
+    },
+    "v1+bioes-ce": {
+      "kind": "bioes",
+      "head": "bioes-ce",
+      "family": "hybrid",
+      "base": "v1"
+    },
+    "v1+bioes-boundary": {
+      "kind": "bioes",
+      "head": "bioes-boundary",
+      "family": "hybrid",
+      "base": "v1"
+    },
+    "v1+bioes-context": {
+      "kind": "bioes",
+      "head": "bioes-context",
+      "family": "hybrid",
+      "base": "v1"
+    },
+    "v1+bioes-pairs": {
+      "kind": "pairs",
+      "head": "bioes-ce",
+      "family": "hybrid",
+      "base": "v1"
+    },
+    "v1+bioes-hierarchy": {
+      "kind": "hierarchy",
+      "head": "bioes-ce",
+      "family": "hybrid",
+      "base": "v1"
+    },
+    "v1+verified-random": {
+      "kind": "verifier-random",
+      "head": "bioes-ce",
+      "family": "hybrid",
+      "base": "v1"
+    },
+    "v1+verified-hard": {
+      "kind": "verifier-hard",
+      "head": "bioes-ce",
+      "family": "hybrid",
+      "base": "v1"
+    },
+    "v1+historical": {
+      "base": "v1",
+      "kind": "historical",
+      "union": true
+    },
+    "v1+raw-bioes-union": {
+      "kind": "bioes",
+      "head": "bioes-ce",
+      "family": "hybrid",
+      "base": "v1",
+      "union": true
+    },
+    "v1+union-yalen": {
+      "base": "v1",
+      "specialist": "yalen",
+      "union": true,
+      "family": "hybrid"
+    },
+    "v1+routed-yalen": {
+      "base": "v1",
+      "specialist": "yalen",
+      "routing": "structured",
+      "family": "hybrid"
+    },
+    "v1+verified-agree-yalen": {
+      "kind": "verifier-hard",
+      "head": "bioes-ce",
+      "family": "hybrid",
+      "base": "v1",
+      "specialist": "yalen",
+      "routing": "agreement"
+    },
+    "v1+union-opf": {
+      "base": "v1",
+      "specialist": "opf",
+      "union": true,
+      "family": "hybrid"
+    },
+    "v1+routed-opf": {
+      "base": "v1",
+      "specialist": "opf",
+      "routing": "structured",
+      "family": "hybrid"
+    },
+    "v1+verified-agree-opf": {
+      "kind": "verifier-hard",
+      "head": "bioes-ce",
+      "family": "hybrid",
+      "base": "v1",
+      "specialist": "opf",
+      "routing": "agreement"
+    },
+    "joint": {
+      "kind": "bioes",
+      "head": "joint",
+      "family": "standalone"
+    },
+    "v1+joint": {
+      "kind": "bioes",
+      "head": "joint",
+      "family": "hybrid",
+      "base": "v1"
+    },
+    "joint-hierarchy": {
+      "kind": "hierarchy",
+      "head": "joint",
+      "family": "standalone"
+    },
+    "v1+joint-hierarchy": {
+      "kind": "hierarchy",
+      "head": "joint",
+      "family": "hybrid",
+      "base": "v1"
+    }
+  },
+  "fixed_final": [
+    "v1",
+    "core",
+    "presidio",
+    "yalen",
+    "opf",
+    "v1+historical",
+    "v1+ce-full",
+    "bioes-ce",
+    "v1+bioes-ce",
+    "v1+verified-hard",
+    "v1+raw-bioes-union",
+    "v1+joint"
+  ],
+  "operating_points": {
+    "policy": [
+      0.5,
+      0.65,
+      0.8,
+      0.92
+    ],
+    "types": [
+      0.4,
+      0.55,
+      0.7,
+      0.85
+    ],
+    "bioes": [
+      -1.25,
+      -0.5,
+      0.0,
+      0.75
+    ],
+    "argmax": [
+      -1.25,
+      -0.5,
+      0.0,
+      0.75
+    ],
+    "hierarchy": [
+      -1.25,
+      -0.5,
+      0.0,
+      0.75
+    ],
+    "pairs": [
+      0.15,
+      0.25,
+      0.4,
+      0.6
+    ],
+    "verifier-hard": [
+      0.3,
+      0.45,
+      0.6,
+      0.75
+    ],
+    "verifier-random": [
+      0.3,
+      0.45,
+      0.6,
+      0.75
+    ]
+  }
+}

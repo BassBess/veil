@@ -41,11 +41,15 @@ def tab_rows(path, cohort, count):
     for item in json.loads(path.read_bytes()):
         text = item["text"]
         annotators = []
+        no_mask = set()
         for annotation in item["annotations"].values():
             labels = set()
             for mention in annotation["entity_mentions"]:
                 policy = mention["identifier_type"]
                 if policy == "NO_MASK":
+                    start, end = mention["start_offset"], mention["end_offset"]
+                    check_span(text, start, end)
+                    no_mask.add((start, end))
                     continue
                 if policy not in {"DIRECT", "QUASI"}:
                     raise ValueError("Unknown TAB masking policy")
@@ -61,7 +65,7 @@ def tab_rows(path, cohort, count):
         votes = Counter(label for labels in annotators for label in labels)
         gold = {label for label, votes_for in votes.items() if 2 * votes_for >= len(annotators)}
         rows.append((item["doc_id"], {"text": text, "language": "en", "gold": gold,
-                                     "annotators": annotators, "official_id": item["doc_id"]}))
+                                     "annotators": annotators, "official_id": item["doc_id"], "no_mask": no_mask}))
     return choose(rows, cohort, count)
 
 

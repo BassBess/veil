@@ -30,7 +30,8 @@ def main():
                 data = sys.stdin.buffer.read(length)
                 if len(data) != length or sys.stdin.buffer.read(1):
                     raise DocumentError("invalid_request", "Incomplete document snapshot.")
-                result = parse_snapshot(data, request["file_name"], limit)
+                result = parse_snapshot(data, request["file_name"], limit,
+                                        include_structure=request.get("include_structure") is True)
                 json.dump({"document": result}, sys.stdout)
             except DocumentError as error:
                 json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)

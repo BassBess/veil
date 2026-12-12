@@ -1,0 +1,932 @@
+{
+  "baseline_profile": {
+    "budget": {
+      "max_invocations": 50000,
+      "max_latency_ms": 170000,
+      "max_memory_mb": 0
+    },
+    "languages": [
+      "en",
+      "fr",
+      "es",
+      "ar"
+    ],
+    "legacy_nlp": false,
+    "name": "Veil Default",
+    "policy": "static",
+    "recipe": {
+      "id": "veil.default",
+      "version": 1
+    },
+    "schema": 1,
+    "steps": [
+      {
+        "capability": "span_detection",
+        "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81"
+      },
+      {
+        "capability": "span_detection",
+        "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c"
+      },
+      {
+        "capability": "candidate_generation",
+        "component": "contextual-regions"
+      },
+      {
+        "capability": "contextual_classification",
+        "component": "contextual-linear"
+      },
+      {
+        "capability": "detection_fusion",
+        "component": "taxonomy-aware"
+      },
+      {
+        "capability": "entity_ranking",
+        "component": "veil-ranking"
+      }
+    ]
+  },
+  "candidate": {
+    "artifact": "research/phase7/private-cache/phase75/campaigns/10687101c64c6be53cc9d4f4da1ea6687250fa1dbbe57167dbe60ecd01b0eb3e/candidate.npz",
+    "profile": {
+      "budget": {
+        "max_invocations": 50000,
+        "max_latency_ms": 170000,
+        "max_memory_mb": 0
+      },
+      "languages": [
+        "en",
+        "fr",
+        "es",
+        "ar"
+      ],
+      "legacy_nlp": false,
+      "name": "Phase 7.5 experimental",
+      "policy": "static",
+      "schema": 1,
+      "steps": [
+        {
+          "capability": "span_detection",
+          "component": "mask-head-phase75"
+        },
+        {
+          "capability": "span_detection",
+          "component": "model:ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81"
+        },
+        {
+          "capability": "span_detection",
+          "component": "model:ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c"
+        },
+        {
+          "capability": "candidate_generation",
+          "component": "contextual-regions"
+        },
+        {
+          "capability": "contextual_classification",
+          "component": "contextual-linear"
+        },
+        {
+          "capability": "detection_fusion",
+          "component": "taxonomy-aware"
+        },
+        {
+          "capability": "entity_ranking",
+          "component": "veil-ranking"
+        }
+      ]
+    },
+    "sha256": "7af10bfcb7130c6cd857e86d037927c74727c3b84e8ced1bb46f095f8e22039f"
+  },
+  "config": {
+    "baseline_v1_catalog_only": true,
+    "code": {
+      "research/phase75/baseline.py": "de53ffd3c5d1dbbecfb970bb386418137007826d998ffa245f7b573ed4c8476d",
+      "research/phase75/c3_reference.py": "3342df3c2c6f429f935f507f2f6f3dad3835dd22cf5c3ce1ecdf530353972b5a",
+      "research/phase75/campaign.py": "872e88ef1d9dce044632b7cc40a69ffc2859d0989d5d2213e91e0a26e8b4b2e2",
+      "research/phase75/dev.py": "12dd36b3d992f3b2c577a23759f29515fff1ab11862ec926c4868b38126961b0",
+      "research/phase75/development.py": "370b3233fe05fdfc8f88a745d1db0c37fcebeb47a00219bce149d4bcc8fee746",
+      "research/phase75/final_evaluation.py": "3f8dbd919f98ac81e0dcbf65d5161f79c3a626439bfc58ae39a795d8de505cda",
+      "research/phase75/fits.py": "f5ebaa8a6959a366a7dd4438e56222f04bda8d7c6e66113d6ac29188e249b04f",
+      "research/phase75/inputs.py": "d858748040b82aa8d89ab58ce27e70ae8614b0d05869f87394aacf057190e1df",
+      "research/phase75/mask_head.py": "465dd9adf60deeb11b0badcb4122b5a52458f3addf834fa8a8d43fa1f4fda0fb",
+      "research/phase75/measurements.py": "c380add07e79e1e7c7e9d47a7a90ef01fabb7f547ffda0e3d12f628d2e6dc8c4",
+      "research/phase75/phase75_profile.py": "8b848b57fd378e0b5c704a6dfe171fc9a3808df4a5559b8a23e533ed5386f3d8",
+      "research/phase75/tab_gate.py": "948e5e98cbac443dcad7013fa042dc8f1211993c8b4d232604f2ccf2f1413a44",
+      "research/phase75/test_phase75.py": "e706fb3e021fb0356a5a8c8d9e6b1b1e69e61f39ce28204bb4bade01c51e552a",
+      "research/phase75/train_auxiliary.py": "a9c42b728831e301ac96fc4d7deb29a5fcb9fbf9b4ec3924e1989ebffd21a8f2",
+      "research/phase75/typing_head.py": "08d21782fe25f6d0de5cba3c1a08c931d3a4c3d5970053174c6078fd243cc6a0",
+      "research/phase75/verifier.py": "797249a9e9713116efd95ff511114963bd2b5c523c5efd346f471ffbedcecea2"
+    },
+    "encoder": "88d4a14e285ff67e03470b95230a2aa7041c8d427131233028d8f85fe9373c3b",
+    "engine": {
+      "engine_code": {
+        "engines/python/veil_engine/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "engines/python/veil_engine/adjudication.py": "0e79c60ef619d0bdb4fc9baf4a16714c8bc61109e8915cd04bcca9e4f06ad90f",
+        "engines/python/veil_engine/affiliated_roles.py": "1c1560a4cfa7e9e0e650eb4f805e8a00d11a1e6925fca5f5044d604edc747ca1",
+        "engines/python/veil_engine/bridge.py": "016ea7ff8b14717b0a5216d55c2c374740fd5d39d572ade5daca36660a6d3b96",
+        "engines/python/veil_engine/catalog.py": "7b065399f6ac1910a3c5a00acebc91648e2ab0ae57b22db7546e7180ea3c2c10",
+        "engines/python/veil_engine/components.py": "c4f27c1a9af5179ed48f7f130b3fb0ea9f7bf5c05ee71610a255bb58904fa001",
+        "engines/python/veil_engine/context_rules.py": "6c592079808fcdfe69ae7a5d42a1eafb149ceef6a2d0e6dfcd9baad194559e04",
+        "engines/python/veil_engine/contextual-v1.json": "6af574508d870afcebec006aa3060f678000d7a9951e9a01de0c15d48e16cbbb",
+        "engines/python/veil_engine/contextual.py": "ed9374d2b78c767742b2b88c8c0989effe18f4ca2ca5f403e08e8b6d2f35b037",
+        "engines/python/veil_engine/controller.py": "8a014275f4accb49d6702f955f3314d718f7443dff71251b41f47a5e66a5274b",
+        "engines/python/veil_engine/default_recipe.py": "231f7c0a8171730c6e193b9696b5f00b56721c02a6f53961450bd7dd64347647",
+        "engines/python/veil_engine/detection_options.py": "9ba5c07e5bce8b8a2b3373464b5cb1fa3ef25d05222258b0fc49078f953cdce0",
+        "engines/python/veil_engine/detector.py": "fde9456b07b8bf7e300407a3ab1195e6025c5754647a90426ec9b5564f650fa6",
+        "engines/python/veil_engine/document_parser.py": "1cd1a056e6dff0dc15a780567fef913801d07468703125c6e77794b3a08d111b",
+        "engines/python/veil_engine/document_references.py": "26c454a55b870c623cf393e3fae4c0563464a2eb5b1c721b5d106c2658cd2412",
+        "engines/python/veil_engine/docx_export.py": "961b95bf81c353ce7f7bb501ba3b2af01771ba0ff931f5a674bb828163165bd2",
+        "engines/python/veil_engine/entities.json": "f763b4c20edaa59cf2cfdbe4f464fec7fc3bad1f0f28feac8f08556fedd8a623",
+        "engines/python/veil_engine/entity_taxonomy.py": "b0f28383a25426abefdbed955ece11350ebcce01b401c37c94473ecd8dc5afcc",
+        "engines/python/veil_engine/fresh_docx.py": "865bb1a32a6985772ad0afa55219af644d02b553f9354be1850a481226cd8d89",
+        "engines/python/veil_engine/fusion-v1.json": "f13b768921b8c7c1166f90390765057bee2f8fad7f4c4ed82bb6c0a59e021e2e",
+        "engines/python/veil_engine/labels.py": "768a2f11cbf6b1686e09675c88a2db9b0a179824ad3ae181a83b86a9f20c8ae5",
+        "engines/python/veil_engine/languages.py": "8ec41d7f18296cb78637a006bdaba2f0bbad5147877bced60c33f90afc338cf9",
+        "engines/python/veil_engine/learned_fusion.py": "8726ec1ef9ec1867760c1c201dd1086935cf6d68417306206c73220a3794412c",
+        "engines/python/veil_engine/linear.py": "59aa275eed2c462ad0eeab148d1030f87b7140cf397ef2c852472096a3df05ff",
+        "engines/python/veil_engine/local_only.py": "446fb091cb823089de46a3d41904a5bda6c99979402b0d9409b9fe4ec468e1b4",
+        "engines/python/veil_engine/model_configuration.py": "fdd80f0fce03ee91e2f50197a37227d89d3a9411d9d996d96dc9191a7060e23d",
+        "engines/python/veil_engine/model_download.py": "8b01d38ea89085dd6f2d9ce77b54f30997b3da17f424cd0ba83e8d236b7437df",
+        "engines/python/veil_engine/model_import.py": "99630ccc68829daa0d47b550e10fe0b2ec60f4a66ef767fa30f195705b9d87d6",
+        "engines/python/veil_engine/model_library.py": "52a4a51a5fd7e249cc2a0b79ad3e52d9bbfbf3390d3ef4c0b55dff34b9145612",
+        "engines/python/veil_engine/model_paths.py": "4c9df2d4e1a0e85e3437370996ddb2b1cb7808059724c0fbb6999a355e2dd265",
+        "engines/python/veil_engine/model_specs.py": "272a1717782554acbfb3f1c5e4e4a66df43f9563720f6355f0b30f58dc261a9b",
+        "engines/python/veil_engine/model_store.py": "c5636c3f3380fcc02b1aa89ad0e59d39a5c6ac6173b1e83e2ee91b27a73af9ad",
+        "engines/python/veil_engine/optional_runtime.py": "7e7f10438ba4fc9e0450882b116c8c767b63447ea6b77a310bffbabf696ae9a2",
+        "engines/python/veil_engine/pdf_export.py": "6836f6311f3d122e1fcd1590829bcb5723036c125013e6b3efa5a50678f87d8d",
+        "engines/python/veil_engine/phones.py": "059c698a0a56d3fa47337ba44a1d9159ae8a7ba22a1f1c221a8fe831220245fb",
+        "engines/python/veil_engine/pipeline.py": "d4ad5f1743cab8f0a1689ee5629daa998088fd5db2ecf46db4853a200f3c181a",
+        "engines/python/veil_engine/profiles.py": "8a1ec0e79516e758c6d04fcd0583724db6ee8340e5d1542365621da28e05507e",
+        "engines/python/veil_engine/reconciliation.py": "e7db9c3840d78c0a0a91a7951c918368c45fb32750244b604f8494cc01b63f96",
+        "engines/python/veil_engine/research_trace.py": "4863fbece8bd92a4615fd73a98ec5c100fc6beaf537d9d03c759f2e5fe51e052",
+        "engines/python/veil_engine/runtime.py": "b1aa705057784b653eb136e022109000cb616b772b55326c3731e4fcb62a201c",
+        "engines/python/veil_engine/semantic_runtime.py": "79c09792ce4d88e1316122bca812103467f2748aee27b8d546c23fa5071b7681",
+        "engines/python/veil_engine/semantic_specs.py": "79fb483dc0ff81d61e2b527a2ab92f7bd74258328a7acbd0b87273f880290a36",
+        "engines/python/veil_engine/service.py": "170a4e5b3ca0ba5242ea92958038444af585dc9bdf286d0176fff909431fa0f9",
+        "engines/python/veil_engine/setup_models.py": "171efaaba6d83007c02419c06f6fe6f64e759a40830073b85fa9e678ecbb8f93",
+        "engines/python/veil_engine/spreadsheet_ids.py": "6e65beea90a8ddfcd3223e3072782de5567de9cfdef12ee7bfbfa961c75cc606",
+        "engines/python/veil_engine/structured.py": "a511655a5042f280adf6ec2deffc9eae4b220f12074859b3e1819ba9dc13c8bd",
+        "engines/python/veil_engine/token_decoding.py": "1348de1e7aa5120f1c93247a91f229984b78824a56f59cfce75cec6f48f264cb",
+        "engines/python/veil_engine/traditional_ner.py": "ea4de8a4de3d43dab7a47e2e06708e4f1443e3baaa3812987bdacfd019ce6650",
+        "engines/python/veil_engine/verified-models.json": "1ad0f802cdc05cca2fd35ddc5edc58fed91ade8987ed30bc8d4916e04b0af190"
+      },
+      "installed": [
+        {
+          "adapter_candidates": [
+            {
+              "adapter": "onnx-token-v1",
+              "label_map": {
+                "ACCOUNT_NUMBER": "ACCOUNT_NUMBER",
+                "AGE": "AGE",
+                "API_KEY": "API_KEY",
+                "BUILDING_NUMBER": "BUILDING_NUMBER",
+                "CITY": "CITY",
+                "COMPANY_NAME": "ORGANIZATION",
+                "COUNTRY": "COUNTRY",
+                "CREDIT_DEBIT_CARD": "CREDIT_CARD",
+                "CUSTOMER_ID": "CUSTOMER_ID",
+                "CVV": "CREDIT_CARD_CVV",
+                "DATE": "DATE_TIME",
+                "DATE_OF_BIRTH": "DATE_OF_BIRTH",
+                "DRIVERS_LICENSE": "DRIVER_LICENSE",
+                "EMAIL": "EMAIL_ADDRESS",
+                "EMPLOYEE_ID": "EMPLOYEE_ID",
+                "FAX_NUMBER": "FAX_NUMBER",
+                "GENDER": "GENDER",
+                "GIVEN_NAME": "GIVEN_NAME",
+                "GOVERNMENT_ID": "GOVERNMENT_ID",
+                "IBAN": "IBAN_CODE",
+                "LICENSE_PLATE": "LICENSE_PLATE",
+                "MAC_ADDRESS": "MAC_ADDRESS",
+                "MEDICAL_RECORD_NUMBER": "MEDICAL_RECORD_NUMBER",
+                "PASSPORT": "PASSPORT",
+                "PASSWORD": "PASSWORD",
+                "PHONE": "PHONE_NUMBER",
+                "PIN": "PIN",
+                "ROUTING_NUMBER": "ROUTING_NUMBER",
+                "SECONDARY_ADDRESS": "SECONDARY_ADDRESS",
+                "SSN": "SSN",
+                "STATE": "STATE_PROVINCE",
+                "STREET_ADDRESS": "STREET_ADDRESS",
+                "STREET_NAME": "STREET_NAME",
+                "SURNAME": "FAMILY_NAME",
+                "SWIFT_BIC": "SWIFT_BIC",
+                "TAX_ID": "TAX_ID",
+                "TIME": "TIME",
+                "URL": "URL",
+                "USERNAME": "USERNAME",
+                "ZIP_CODE": "POSTAL_CODE"
+              },
+              "labels": [
+                "O",
+                "B-ACCOUNT_NUMBER",
+                "I-ACCOUNT_NUMBER",
+                "B-AGE",
+                "I-AGE",
+                "B-API_KEY",
+                "I-API_KEY",
+                "B-BUILDING_NUMBER",
+                "I-BUILDING_NUMBER",
+                "B-CITY",
+                "I-CITY",
+                "B-COMPANY_NAME",
+                "I-COMPANY_NAME",
+                "B-COUNTRY",
+                "I-COUNTRY",
+                "B-CREDIT_DEBIT_CARD",
+                "I-CREDIT_DEBIT_CARD",
+                "B-CUSTOMER_ID",
+                "I-CUSTOMER_ID",
+                "B-CVV",
+                "I-CVV",
+                "B-DATE",
+                "I-DATE",
+                "B-DATE_OF_BIRTH",
+                "I-DATE_OF_BIRTH",
+                "B-DRIVERS_LICENSE",
+                "I-DRIVERS_LICENSE",
+                "B-EMAIL",
+                "I-EMAIL",
+                "B-EMPLOYEE_ID",
+                "I-EMPLOYEE_ID",
+                "B-FAX_NUMBER",
+                "I-FAX_NUMBER",
+                "B-GENDER",
+                "I-GENDER",
+                "B-GIVEN_NAME",
+                "I-GIVEN_NAME",
+                "B-GOVERNMENT_ID",
+                "I-GOVERNMENT_ID",
+                "B-IBAN",
+                "I-IBAN",
+                "B-LICENSE_PLATE",
+                "I-LICENSE_PLATE",
+                "B-MAC_ADDRESS",
+                "I-MAC_ADDRESS",
+                "B-MEDICAL_RECORD_NUMBER",
+                "I-MEDICAL_RECORD_NUMBER",
+                "B-PASSPORT",
+                "I-PASSPORT",
+                "B-PASSWORD",
+                "I-PASSWORD",
+                "B-PHONE",
+                "I-PHONE",
+                "B-PIN",
+                "I-PIN",
+                "B-ROUTING_NUMBER",
+                "I-ROUTING_NUMBER",
+                "B-SECONDARY_ADDRESS",
+                "I-SECONDARY_ADDRESS",
+                "B-SSN",
+                "I-SSN",
+                "B-STATE",
+                "I-STATE",
+                "B-STREET_ADDRESS",
+                "I-STREET_ADDRESS",
+                "B-STREET_NAME",
+                "I-STREET_NAME",
+                "B-SURNAME",
+                "I-SURNAME",
+                "B-SWIFT_BIC",
+                "I-SWIFT_BIC",
+                "B-TAX_ID",
+                "I-TAX_ID",
+                "B-TIME",
+                "I-TIME",
+                "B-URL",
+                "I-URL",
+                "B-USERNAME",
+                "I-USERNAME",
+                "B-ZIP_CODE",
+                "I-ZIP_CODE"
+              ],
+              "languages": [
+                "en",
+                "fr",
+                "es",
+                "ar"
+              ],
+              "max_length": 512,
+              "model": "int8/model_int8.onnx",
+              "tokenizer": "tokenizer.json"
+            }
+          ],
+          "adapters": [
+            {
+              "adapter": "onnx-token-v1",
+              "capability": "span_detection",
+              "inputs": {
+                "attention_mask": "attention_mask",
+                "input_ids": "input_ids"
+              },
+              "labels": [
+                "O",
+                "B-ACCOUNT_NUMBER",
+                "I-ACCOUNT_NUMBER",
+                "B-AGE",
+                "I-AGE",
+                "B-API_KEY",
+                "I-API_KEY",
+                "B-BUILDING_NUMBER",
+                "I-BUILDING_NUMBER",
+                "B-CITY",
+                "I-CITY",
+                "B-ORGANIZATION",
+                "I-ORGANIZATION",
+                "B-COUNTRY",
+                "I-COUNTRY",
+                "B-CREDIT_CARD",
+                "I-CREDIT_CARD",
+                "B-CUSTOMER_ID",
+                "I-CUSTOMER_ID",
+                "B-CREDIT_CARD_CVV",
+                "I-CREDIT_CARD_CVV",
+                "B-DATE_TIME",
+                "I-DATE_TIME",
+                "B-DATE_OF_BIRTH",
+                "I-DATE_OF_BIRTH",
+                "B-DRIVER_LICENSE",
+                "I-DRIVER_LICENSE",
+                "B-EMAIL_ADDRESS",
+                "I-EMAIL_ADDRESS",
+                "B-EMPLOYEE_ID",
+                "I-EMPLOYEE_ID",
+                "B-FAX_NUMBER",
+                "I-FAX_NUMBER",
+                "B-GENDER",
+                "I-GENDER",
+                "B-GIVEN_NAME",
+                "I-GIVEN_NAME",
+                "B-GOVERNMENT_ID",
+                "I-GOVERNMENT_ID",
+                "B-IBAN_CODE",
+                "I-IBAN_CODE",
+                "B-LICENSE_PLATE",
+                "I-LICENSE_PLATE",
+                "B-MAC_ADDRESS",
+                "I-MAC_ADDRESS",
+                "B-MEDICAL_RECORD_NUMBER",
+                "I-MEDICAL_RECORD_NUMBER",
+                "B-PASSPORT",
+                "I-PASSPORT",
+                "B-PASSWORD",
+                "I-PASSWORD",
+                "B-PHONE_NUMBER",
+                "I-PHONE_NUMBER",
+                "B-PIN",
+                "I-PIN",
+                "B-ROUTING_NUMBER",
+                "I-ROUTING_NUMBER",
+                "B-SECONDARY_ADDRESS",
+                "I-SECONDARY_ADDRESS",
+                "B-SSN",
+                "I-SSN",
+                "B-STATE_PROVINCE",
+                "I-STATE_PROVINCE",
+                "B-STREET_ADDRESS",
+                "I-STREET_ADDRESS",
+                "B-STREET_NAME",
+                "I-STREET_NAME",
+                "B-FAMILY_NAME",
+                "I-FAMILY_NAME",
+                "B-SWIFT_BIC",
+                "I-SWIFT_BIC",
+                "B-TAX_ID",
+                "I-TAX_ID",
+                "B-TIME",
+                "I-TIME",
+                "B-URL",
+                "I-URL",
+                "B-USERNAME",
+                "I-USERNAME",
+                "B-POSTAL_CODE",
+                "I-POSTAL_CODE"
+              ],
+              "languages": [
+                "ar",
+                "en",
+                "es",
+                "fr"
+              ],
+              "max_length": 512,
+              "min_confidence": 0.5,
+              "model": "int8/model_int8.onnx",
+              "output": "logits",
+              "stride": 64,
+              "tokenizer": "tokenizer.json"
+            }
+          ],
+          "files": {
+            "README.md": {
+              "sha256": "74c55f42afcad1e5c1ea9b059f37d9d48e5641e04628642a12444721c57f3d9e",
+              "size": 6717
+            },
+            "config.json": {
+              "sha256": "3f07065571e22bb73eba28ddb1fae4509c0cf703762e3bfa7a6ab2111cf7cb88",
+              "size": 5688
+            },
+            "int8/model_int8.onnx": {
+              "sha256": "139006aea2cbd8e709d322f056232570de54661f624143be4893aaa387190286",
+              "size": 138730982
+            },
+            "tokenizer.json": {
+              "sha256": "c299144e68dfec1dc536204a7ae3712710c5c6cade9269a83f5042250d47d8de",
+              "size": 12389891
+            }
+          },
+          "id": "ce02c880a492bf01d776a589d942d0e6d158ea23c9114a6603b4fc35c556c77c",
+          "license": "mit",
+          "name": "Wismut/nym-pii-multilingual-small",
+          "size": 151133278,
+          "source": {
+            "kind": "package",
+            "repository": "Wismut/nym-pii-multilingual-small",
+            "revision": "4348999cd3c2e20c49615e9af7c6bbb45b64cd85"
+          },
+          "version": "4348999cd3c2e20c49615e9af7c6bbb45b64cd85"
+        },
+        {
+          "adapter_candidates": [
+            {
+              "adapter": "onnx-token-v1",
+              "label_map": {
+                "ACCOUNT_ID": "ACCOUNT_ID",
+                "AGE": "AGE",
+                "BANK_ACCOUNT": "BANK_ACCOUNT",
+                "COORDINATE": "COORDINATE",
+                "CREDIT_CARD": "CREDIT_CARD",
+                "CREDIT_CARD_CVV": "CREDIT_CARD_CVV",
+                "DATE": "DATE_TIME",
+                "DATE_OF_BIRTH": "DATE_OF_BIRTH",
+                "DEVICE_ID": "DEVICE_ID",
+                "DRIVER_LICENSE": "DRIVER_LICENSE",
+                "EMAIL": "EMAIL_ADDRESS",
+                "IP_ADDRESS": "IP_ADDRESS",
+                "LICENSE_NUMBER": "LICENSE_NUMBER",
+                "LOCATION": "LOCATION",
+                "MAC_ADDRESS": "MAC_ADDRESS",
+                "MEDICAL_ID": "MEDICAL_ID",
+                "NATIONAL_ID": "NATIONAL_ID",
+                "ORGANIZATION": "ORGANIZATION",
+                "PASSPORT": "PASSPORT",
+                "PASSWORD": "PASSWORD",
+                "PERSON": "PERSON",
+                "PHONE": "PHONE_NUMBER",
+                "POSTCODE": "POSTAL_CODE",
+                "SECRET": "SECRET",
+                "STREET_ADDRESS": "STREET_ADDRESS",
+                "TAX_ID": "TAX_ID",
+                "URL": "URL",
+                "USERNAME": "USERNAME",
+                "VEHICLE_ID": "VEHICLE_ID"
+              },
+              "labels": [
+                "O",
+                "B-ACCOUNT_ID",
+                "I-ACCOUNT_ID",
+                "B-AGE",
+                "I-AGE",
+                "B-BANK_ACCOUNT",
+                "I-BANK_ACCOUNT",
+                "B-COORDINATE",
+                "I-COORDINATE",
+                "B-CREDIT_CARD",
+                "I-CREDIT_CARD",
+                "B-CREDIT_CARD_CVV",
+                "I-CREDIT_CARD_CVV",
+                "B-DATE",
+                "I-DATE",
+                "B-DATE_OF_BIRTH",
+                "I-DATE_OF_BIRTH",
+                "B-DEVICE_ID",
+                "I-DEVICE_ID",
+                "B-DRIVER_LICENSE",
+                "I-DRIVER_LICENSE",
+                "B-EMAIL",
+                "I-EMAIL",
+                "B-IP_ADDRESS",
+                "I-IP_ADDRESS",
+                "B-LICENSE_NUMBER",
+                "I-LICENSE_NUMBER",
+                "B-LOCATION",
+                "I-LOCATION",
+                "B-MAC_ADDRESS",
+                "I-MAC_ADDRESS",
+                "B-MEDICAL_ID",
+                "I-MEDICAL_ID",
+                "B-NATIONAL_ID",
+                "I-NATIONAL_ID",
+                "B-ORGANIZATION",
+                "I-ORGANIZATION",
+                "B-PASSPORT",
+                "I-PASSPORT",
+                "B-PASSWORD",
+                "I-PASSWORD",
+                "B-PERSON",
+                "I-PERSON",
+                "B-PHONE",
+                "I-PHONE",
+                "B-POSTCODE",
+                "I-POSTCODE",
+                "B-SECRET",
+                "I-SECRET",
+                "B-STREET_ADDRESS",
+                "I-STREET_ADDRESS",
+                "B-TAX_ID",
+                "I-TAX_ID",
+                "B-URL",
+                "I-URL",
+                "B-USERNAME",
+                "I-USERNAME",
+                "B-VEHICLE_ID",
+                "I-VEHICLE_ID"
+              ],
+              "languages": [
+                "en",
+                "fr",
+                "es",
+                "ar"
+              ],
+              "max_length": 512,
+              "model": "onnx/model_quantized.onnx",
+              "tokenizer": "tokenizer.json"
+            }
+          ],
+          "adapters": [
+            {
+              "adapter": "onnx-token-v1",
+              "capability": "span_detection",
+              "inputs": {
+                "attention_mask": "attention_mask",
+                "input_ids": "input_ids"
+              },
+              "labels": [
+                "O",
+                "B-ACCOUNT_ID",
+                "I-ACCOUNT_ID",
+                "B-AGE",
+                "I-AGE",
+                "B-BANK_ACCOUNT",
+                "I-BANK_ACCOUNT",
+                "B-COORDINATE",
+                "I-COORDINATE",
+                "B-CREDIT_CARD",
+                "I-CREDIT_CARD",
+                "B-CREDIT_CARD_CVV",
+                "I-CREDIT_CARD_CVV",
+                "B-DATE_TIME",
+                "I-DATE_TIME",
+                "B-DATE_OF_BIRTH",
+                "I-DATE_OF_BIRTH",
+                "B-DEVICE_ID",
+                "I-DEVICE_ID",
+                "B-DRIVER_LICENSE",
+                "I-DRIVER_LICENSE",
+                "B-EMAIL_ADDRESS",
+                "I-EMAIL_ADDRESS",
+                "B-IP_ADDRESS",
+                "I-IP_ADDRESS",
+                "B-LICENSE_NUMBER",
+                "I-LICENSE_NUMBER",
+                "B-LOCATION",
+                "I-LOCATION",
+                "B-MAC_ADDRESS",
+                "I-MAC_ADDRESS",
+                "B-MEDICAL_ID",
+                "I-MEDICAL_ID",
+                "B-NATIONAL_ID",
+                "I-NATIONAL_ID",
+                "B-ORGANIZATION",
+                "I-ORGANIZATION",
+                "B-PASSPORT",
+                "I-PASSPORT",
+                "B-PASSWORD",
+                "I-PASSWORD",
+                "B-PERSON",
+                "I-PERSON",
+                "B-PHONE_NUMBER",
+                "I-PHONE_NUMBER",
+                "B-POSTAL_CODE",
+                "I-POSTAL_CODE",
+                "B-SECRET",
+                "I-SECRET",
+                "B-STREET_ADDRESS",
+                "I-STREET_ADDRESS",
+                "B-TAX_ID",
+                "I-TAX_ID",
+                "B-URL",
+                "I-URL",
+                "B-USERNAME",
+                "I-USERNAME",
+                "B-VEHICLE_ID",
+                "I-VEHICLE_ID"
+              ],
+              "languages": [
+                "ar",
+                "en",
+                "es",
+                "fr"
+              ],
+              "max_length": 512,
+              "min_confidence": 0.5,
+              "model": "onnx/model_quantized.onnx",
+              "output": "logits",
+              "stride": 64,
+              "tokenizer": "tokenizer.json"
+            }
+          ],
+          "files": {
+            "LICENSE": {
+              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+              "size": 11358
+            },
+            "README.md": {
+              "sha256": "df8517b3145591dac44199cfaa70c5f1c1dd40e5d7e53a8e3ac683a597784bd1",
+              "size": 13642
+            },
+            "config.json": {
+              "sha256": "9dcc63e7feee779caf79932f9e400b22aab11dcbd4d173453071a139b2603a62",
+              "size": 4758
+            },
+            "onnx/model_quantized.onnx": {
+              "sha256": "0866ce86f352b1a1149049e87511aa68b1cb87958a3a4fa5ef5f63536d94ffa0",
+              "size": 268496006
+            },
+            "tokenizer.json": {
+              "sha256": "ac6fc8196d1db9ef82e68f6088e8d77d711b8c6f07589cec7d9d59c4adfc9a1e",
+              "size": 34363288
+            }
+          },
+          "id": "ee6c2377f8f87294f230456f5d5f36d8eb79e249c61c7b6b6438973939a4fe81",
+          "license": "apache-2.0",
+          "name": "Horizon-Labs/pii-redactor-small",
+          "size": 302889052,
+          "source": {
+            "kind": "package",
+            "repository": "Horizon-Labs/pii-redactor-small",
+            "revision": "a20835db9e671267b21a2951f5bf2c76e4901708"
+          },
+          "version": "a20835db9e671267b21a2951f5bf2c76e4901708"
+        }
+      ]
+    },
+    "environment": {
+      "executable": "951c05fc0a162cfc46df3932d3c6f5a7418edbe37b815dcad73adfe9d0faba74",
+      "packages": {
+        "en-core-web-sm": "3.8.0",
+        "numpy": "2.4.6",
+        "onnx": "1.23.2",
+        "onnxruntime": "1.32.0",
+        "presidio-analyzer": "2.2.364",
+        "scikit-learn": "1.9.0",
+        "scipy": "1.18.1",
+        "spacy": "3.8.16",
+        "tokenizers": "0.23.3"
+      },
+      "python": "3.12.15 (main, Sep 30 2026, 22:04:19) [GCC 16.2.0]",
+      "runtime_libraries": "/nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib/lib:/nix/store/ji36842higmp6b06hbbpmzbd59g1c07c-zlib-1.3.2/lib:/nix/store/xd8jnsm9w1hczymd6wn2mjvlni3qg6bj-pango-1.57.1/lib:/nix/store/7i0bhnc6ka10z96sy4fpi3b47gvwmg0x-glib-2.88.3/lib:/nix/store/c1rn8k96cxnfm0y2c8brc1mqpj94ffr9-harfbuzz-14.5.1/lib:/nix/store/hxbi1p1xhgkyjxg7zmyi9qwac5yc4i8j-fontconfig-2.18.3-lib/lib:/nix/store/bdcsdrxsmps7allwawpqdibzgfff6xsa-webkitgtk-2.54.1+abi=4.1/lib",
+      "threads": {
+        "MKL_NUM_THREADS": "2",
+        "OMP_NUM_THREADS": "2",
+        "OPENBLAS_NUM_THREADS": "2",
+        "RAYON_NUM_THREADS": "2"
+      }
+    },
+    "fit_grid": {
+      "logit_cutoffs": [
+        -2,
+        -1,
+        0,
+        1,
+        2
+      ],
+      "seeds": [
+        7302026,
+        7302027,
+        7302028
+      ],
+      "weights": [
+        1,
+        5,
+        10
+      ]
+    },
+    "scorer": {
+      "hash": "4a58863d647cfc3845056b3d63db9348a6adc1384de6ed28e7fd9df224f533ca",
+      "published_reference": "Pil\u00e1n et al. Table 8"
+    },
+    "selection_partitions": [
+      "tab-dev",
+      "spia-dev"
+    ],
+    "test_exposure": {
+      "c3_224_training_rows_linking_dev_or_test": 2,
+      "c3_448_training_rows_linking_dev_or_test": 3,
+      "cohorts": {
+        "challenge": {
+          "distinct_normalized_texts": 16,
+          "documents": 16,
+          "families": 0,
+          "ordered_ids_sha256": "bf009ca985d48d402fe2a93f2cd2e48f827802de41db5b5ebd50f049864ad221"
+        },
+        "spia-dev": {
+          "distinct_normalized_texts": 24,
+          "documents": 24,
+          "families": 6,
+          "ordered_ids_sha256": "0167b3e6ef3dd5c1afb71f879daa0a133ba2099d1bdec2ec386b0382f0296072"
+        },
+        "spia-quarantine": {
+          "distinct_normalized_texts": 20,
+          "documents": 20,
+          "families": 11,
+          "ordered_ids_sha256": "3d8938b02700361cd258fdd2c351d9c68afac11363b5298e5d91d40609310df6"
+        },
+        "spia-test": {
+          "distinct_normalized_texts": 24,
+          "documents": 24,
+          "families": 8,
+          "ordered_ids_sha256": "5cf4108c5d1e2ea9a481b692260d6477fee1a91b429eab25f9f1aea681a27a74"
+        },
+        "spia-train": {
+          "distinct_normalized_texts": 72,
+          "documents": 72,
+          "families": 15,
+          "ordered_ids_sha256": "919e3e8e2a1a406e262bc12181a1646f5dd6d40f87acafeecfd6f4f0e305e9c9"
+        },
+        "tab-dev": {
+          "distinct_normalized_texts": 18,
+          "documents": 18,
+          "families": 18,
+          "ordered_ids_sha256": "981533f68570f7f1fb81a92beebd4417a39407f0ed589e569d7ab0d3ef7af52a"
+        },
+        "tab-reserved": {
+          "distinct_normalized_texts": 64,
+          "documents": 64,
+          "families": 64,
+          "ordered_ids_sha256": "f3594dba8676223d0fed629646888e04a5b0fdf4fb4e684bef7487eaec98e74e"
+        },
+        "tab-test": {
+          "distinct_normalized_texts": 127,
+          "documents": 127,
+          "families": 126,
+          "ordered_ids_sha256": "6ca3bef319c67d1ace1035dba63f1c4b09d644a9d43bd6a96f15ef3c802e5b6c"
+        },
+        "tab-train": {
+          "distinct_normalized_texts": 448,
+          "documents": 448,
+          "families": 445,
+          "ordered_ids_sha256": "9c6c4d333a3afb1c85d9869c9d04128d44abc997f34f9d5cf3eb977f07cb5b15"
+        }
+      },
+      "cross_split_overlap": {
+        "spia-train/spia-quarantine": {
+          "exact_text": 0,
+          "linked_families": 11,
+          "normalized_text": 0,
+          "same_id": 0
+        },
+        "tab-reserved/tab-test": {
+          "exact_text": 0,
+          "linked_families": 1,
+          "normalized_text": 0,
+          "same_id": 0
+        },
+        "tab-train/tab-reserved": {
+          "exact_text": 0,
+          "linked_families": 1,
+          "normalized_text": 0,
+          "same_id": 0
+        },
+        "tab-train/tab-test": {
+          "exact_text": 0,
+          "linked_families": 1,
+          "normalized_text": 0,
+          "same_id": 0
+        }
+      },
+      "earlier_challenge_count": 16,
+      "earlier_spia_test_count": 24,
+      "earlier_tab_test_count": 32,
+      "official_tab_split_sizes": {
+        "dev": 127,
+        "test": 127,
+        "train": 1014
+      },
+      "reserve_history": "C2 separated reserve, C3 used only tab_pool, earlier deterministic TAB loaders capped at 192 or fewer",
+      "spia_quarantine_rows_linked_to_training": 20,
+      "tab_case_header_ids_resolved": 37,
+      "tab_test_exact_ids_verified": true,
+      "tab_training_families_excluded": 3,
+      "unresolved_leakage": [
+        "tab-train/tab-reserved",
+        "tab-train/tab-test",
+        "tab-reserved/tab-test"
+      ]
+    },
+    "training_key": "7d05ac58e8ed62cf09f2d01f38fe180d47e70af21ebadbd58dd9c77a38d6a391"
+  },
+  "evaluation_cohorts": {
+    "challenge": {
+      "documents": 16,
+      "ordered_ids_sha256": "bf009ca985d48d402fe2a93f2cd2e48f827802de41db5b5ebd50f049864ad221",
+      "source_sha256": "48a0d37d2c7db703b463b3860669f2030bf0c00122c6a6a1559cba4bcc68167c"
+    },
+    "meddocan": {
+      "documents": 24,
+      "ordered_ids_sha256": "46b1767d42e09caa09cab522d3901ecbb36982eaf63019133bfb487c4fac449b",
+      "source_sha256": "d0e4708b58689bc1440ede6f89e017e58d667827d927827622d73810cd68eac3"
+    },
+    "redactionbench": {
+      "documents": 32,
+      "ordered_ids_sha256": "c3c5e60951aadafa733a0152397574e21dfb8193ee3be6213bcd4456a9679cc0",
+      "source_sha256": "0656c4cd644cf323751b61f49c4587934ea5c0e1df0f8aa9a71eefe31138610f"
+    },
+    "sitr": {
+      "documents": 48,
+      "ordered_ids_sha256": "2058327936a5715af5b215ac354d5cedce33fb9ee04fbed7bc5ac1de83d3f5f8",
+      "source_sha256": "50ccc1d9a99b475ad0a0169d080434c3d43ea4e3eae6c9a8ce4a5efec46ebc97"
+    },
+    "spia-test": {
+      "documents": 24,
+      "ordered_ids_sha256": "5cf4108c5d1e2ea9a481b692260d6477fee1a91b429eab25f9f1aea681a27a74",
+      "source_sha256": "27080fd6a075d646d37819dccfeb429302963f7194412f17cb63db3fdc98d656"
+    },
+    "tab-test": {
+      "documents": 127,
+      "ordered_ids_sha256": "6ca3bef319c67d1ace1035dba63f1c4b09d644a9d43bd6a96f15ef3c802e5b6c",
+      "source_sha256": "cd0f0f15f84a8739654c7cf30c6be8ce27b051ef73974d39d792a0cb8c846379"
+    }
+  },
+  "reference_gate": {
+    "direct_entity_recall": 0.993,
+    "quasi_entity_recall": 0.936,
+    "token_precision": 0.795,
+    "token_recall": 0.935,
+    "weighted_token_precision": 0.811
+  },
+  "retention": {
+    "checkpoint_key": "27669c70cf5c7afb2955f48e84d1e1491392d503c6d1034a98f4d2db460bb31d",
+    "features_cumulative": {
+      "agreement": 6,
+      "boundary": 11,
+      "context": 15,
+      "margin": 3,
+      "repeat": 16
+    },
+    "fold_group_assignment_sha256": "4862f0892f720f424d2c23d83bb29061bfb6778dbfed7bdb70412e06775282eb",
+    "folds": [
+      {
+        "hard_negative": 4258,
+        "held_documents": 162,
+        "held_groups": 153,
+        "negative": 14406,
+        "positive": 4946,
+        "train_documents": 355
+      },
+      {
+        "hard_negative": 4518,
+        "held_documents": 160,
+        "held_groups": 153,
+        "negative": 14979,
+        "positive": 5133,
+        "train_documents": 357
+      },
+      {
+        "hard_negative": 5099,
+        "held_documents": 195,
+        "held_groups": 153,
+        "negative": 16566,
+        "positive": 4955,
+        "train_documents": 322
+      }
+    ],
+    "positive_token_fraction_threshold": 0.8,
+    "proposals": 60985,
+    "retention_probability": 0.5
+  },
+  "scorer_revision": "558e09e26d6b36f5f78440074e6a233946d98bd9",
+  "scorer_sha256": "4a58863d647cfc3845056b3d63db9348a6adc1384de6ed28e7fd9df224f533ca",
+  "selection": {
+    "claim": "Provisional local direct safety and SPIA F1 gate, then worst cohort character F1",
+    "confirmation_seeds": [
+      7302026,
+      7302027,
+      7302028
+    ],
+    "development_report_sha256": "327a8fa8433bd37348b5cb4c18dfddef2579fef9da6f0db6a5afabb8b975c4bd",
+    "fixed_model_seed": 7302026,
+    "setting": {
+      "cutoff": 0,
+      "mode": "agreement",
+      "recipe": [
+        "mixed",
+        "projected",
+        5
+      ]
+    }
+  },
+  "typing_head": {
+    "checkpoint": "research/phase7/private-cache/phase75/fits/7d05ac58e8ed62cf09f2d01f38fe180d47e70af21ebadbd58dd9c77a38d6a391/typing-56c2c10d83ab5f66bf58051baed7aeb39d6d9a968672b729e4f8afe17b147ab4.npz",
+    "sha256": "6889b795ede681b4df01a07e8aecd7c172b21bc0625b375692de6c48dfd75a30"
+  }
+}

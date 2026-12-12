@@ -1,0 +1,55 @@
+{
+  "seed": 7302026,
+  "train": {
+    "tab-train": 48,
+    "spia-train": 72
+  },
+  "development": {
+    "tab-dev": 18,
+    "spia-dev": 24
+  },
+  "evaluation": {
+    "tab-test": 32,
+    "spia-test": 24,
+    "challenge": 16,
+    "sitr": 48,
+    "redactionbench": 32,
+    "meddocan": 24
+  },
+  "representations": {
+    "window": 160,
+    "halo": 24,
+    "storage": "float16"
+  },
+  "promotion": {
+    "minimum_direct_character_recall": 0.99,
+    "maximum_direct_character_recall_drop": 0.002,
+    "minimum_quasi_character_recall_gain": 0.05,
+    "minimum_exact_typed_f1_gain": 0.02,
+    "maximum_character_precision_drop": 0.03,
+    "maximum_additional_warm_p95_ms": 1500,
+    "require_zero_restoration_failures": true,
+    "require_independent_multilingual_evidence": true
+  },
+  "selection": "Train candidate detectors on training documents, then train the verifier on disjoint training documents. Calibrate on even development rows; compare shortlisted configurations on odd development rows. Evaluate frozen shortlist on untouched rows for these heads. TAB, SPIA and the external regression cohorts have historical Veil exposure. Report paired descriptive document bootstrap intervals on TAB. Report family dependencies and no independent intervals for SPIA until cluster IDs are carried.",
+  "output": "Results contain aggregate metrics and provenance. The ignored cache holds model features and offsets. No original text is serialized into cache or results.",
+  "planning_counts": {
+    "train": {
+      "tab-train": 112,
+      "spia-train": 72
+    },
+    "development": {
+      "tab-dev": 32,
+      "spia-dev": 24
+    },
+    "evaluation": {
+      "tab-test": 64,
+      "spia-test": 24,
+      "challenge": 16,
+      "sitr": 96,
+      "redactionbench": 64,
+      "meddocan": 48
+    }
+  },
+  "resource_revision": "The complete-document encoder exposed a much larger token workload than the historical 128-token control. Reduced TAB development and evaluation and external regression cohort counts before selecting or opening locked results. The loader still processes each selected document in full."
+}

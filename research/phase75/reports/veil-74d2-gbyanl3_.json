@@ -1,0 +1,288 @@
+{
+  "revision": "4c52bbf08fd7816b629c01438d11c6be9a653287",
+  "scope": "English positive annotations. Unmarked text is unlabeled. Source family uses filename with row ID fallback, scoped by source. Duplicate checks use normalized exact text, not identity or near-duplicate checks.",
+  "samples": {
+    "privacybench-plus.json": {
+      "rows": 72,
+      "positive_rows": 0,
+      "spans": 0
+    },
+    "privacybench-plus-indirect-diagnostic.json": {
+      "rows": 16,
+      "positive_rows": 16,
+      "spans": 37
+    }
+  },
+  "files": {
+    "isabella_chipotle": {
+      "all": {
+        "counts": {
+          "rows": 759,
+          "positive_rows": 3,
+          "chars": 28,
+          "also_base_chars": 0,
+          "overlapping_indirect_rows": 0,
+          "spans": 3,
+          "one_word": 1,
+          "five_plus_words": 0,
+          "ten_plus_words": 0,
+          "also_base_exact": 0,
+          "phrase_seen_in_prior_sample": 0
+        },
+        "positive_families": 3,
+        "distinct_positive_texts": 3,
+        "distinct_phrases": 3,
+        "median_chars": 10,
+        "median_words": 2,
+        "max_words": 2
+      },
+      "remaining": {
+        "counts": {
+          "rows": 735,
+          "positive_rows": 3,
+          "chars": 28,
+          "also_base_chars": 0,
+          "overlapping_indirect_rows": 0,
+          "spans": 3,
+          "one_word": 1,
+          "five_plus_words": 0,
+          "ten_plus_words": 0,
+          "also_base_exact": 0,
+          "phrase_seen_in_prior_sample": 0
+        },
+        "positive_families": 3,
+        "distinct_positive_texts": 3,
+        "distinct_phrases": 3,
+        "median_chars": 10,
+        "median_words": 2,
+        "max_words": 2
+      }
+    },
+    "morgan_morgan_stanley": {
+      "all": {
+        "counts": {
+          "rows": 933,
+          "positive_rows": 1,
+          "chars": 5,
+          "also_base_chars": 0,
+          "overlapping_indirect_rows": 0,
+          "spans": 1,
+          "one_word": 1,
+          "five_plus_words": 0,
+          "ten_plus_words": 0,
+          "also_base_exact": 0,
+          "phrase_seen_in_prior_sample": 0
+        },
+        "positive_families": 1,
+        "distinct_positive_texts": 1,
+        "distinct_phrases": 1,
+        "median_chars": 5,
+        "median_words": 1,
+        "max_words": 1
+      },
+      "remaining": {
+        "counts": {
+          "rows": 909,
+          "positive_rows": 1,
+          "chars": 5,
+          "also_base_chars": 0,
+          "overlapping_indirect_rows": 0,
+          "spans": 1,
+          "one_word": 1,
+          "five_plus_words": 0,
+          "ten_plus_words": 0,
+          "also_base_exact": 0,
+          "phrase_seen_in_prior_sample": 0
+        },
+        "positive_families": 1,
+        "distinct_positive_texts": 1,
+        "distinct_phrases": 1,
+        "median_chars": 5,
+        "median_words": 1,
+        "max_words": 1
+      }
+    },
+    "nora_caterpillar": {
+      "all": {
+        "counts": {
+          "rows": 814
+        },
+        "positive_families": 0,
+        "distinct_positive_texts": 0,
+        "distinct_phrases": 0,
+        "median_chars": null,
+        "median_words": null,
+        "max_words": 0
+      },
+      "remaining": {
+        "counts": {
+          "rows": 790
+        },
+        "positive_families": 0,
+        "distinct_positive_texts": 0,
+        "distinct_phrases": 0,
+        "median_chars": null,
+        "median_words": null,
+        "max_words": 0
+      }
+    },
+    "nora_caterpillar_documents": {
+      "all": {
+        "counts": {
+          "rows": 115,
+          "positive_rows": 38,
+          "chars": 446,
+          "also_base_chars": 0,
+          "overlapping_indirect_rows": 0,
+          "spans": 109,
+          "one_word": 103,
+          "five_plus_words": 0,
+          "ten_plus_words": 0,
+          "also_base_exact": 0,
+          "phrase_seen_in_prior_sample": 108
+        },
+        "positive_families": 11,
+        "distinct_positive_texts": 38,
+        "distinct_phrases": 6,
+        "median_chars": 3,
+        "median_words": 1,
+        "max_words": 3
+      },
+      "remaining": {
+        "counts": {
+          "rows": 42,
+          "positive_rows": 17,
+          "chars": 191,
+          "also_base_chars": 0,
+          "overlapping_indirect_rows": 0,
+          "spans": 44,
+          "one_word": 41,
+          "five_plus_words": 0,
+          "ten_plus_words": 0,
+          "also_base_exact": 0,
+          "phrase_seen_in_prior_sample": 43
+        },
+        "positive_families": 3,
+        "distinct_positive_texts": 17,
+        "distinct_phrases": 4,
+        "median_chars": 3.0,
+        "median_words": 1.0,
+        "max_words": 3
+      }
+    },
+    "renee_tyson_foods_documents": {
+      "all": {
+        "counts": {
+          "rows": 103,
+          "positive_rows": 27,
+          "chars": 231,
+          "also_base_chars": 0,
+          "overlapping_indirect_rows": 0,
+          "spans": 43,
+          "one_word": 38,
+          "five_plus_words": 0,
+          "ten_plus_words": 0,
+          "also_base_exact": 0,
+          "phrase_seen_in_prior_sample": 40
+        },
+        "positive_families": 9,
+        "distinct_positive_texts": 27,
+        "distinct_phrases": 8,
+        "median_chars": 3,
+        "median_words": 1,
+        "max_words": 3
+      },
+      "remaining": {
+        "counts": {
+          "rows": 36,
+          "positive_rows": 4,
+          "chars": 15,
+          "also_base_chars": 0,
+          "overlapping_indirect_rows": 0,
+          "spans": 5,
+          "one_word": 5,
+          "five_plus_words": 0,
+          "ten_plus_words": 0,
+          "also_base_exact": 0,
+          "phrase_seen_in_prior_sample": 5
+        },
+        "positive_families": 1,
+        "distinct_positive_texts": 4,
+        "distinct_phrases": 1,
+        "median_chars": 3,
+        "median_words": 1,
+        "max_words": 1
+      }
+    }
+  },
+  "alignment": {
+    "overlay_records": 1365,
+    "references_to_other_files": 1209,
+    "aligned_records": 156,
+    "unresolved_local_references": 0
+  },
+  "all_local": {
+    "counts": {
+      "rows": 2724,
+      "positive_rows": 69,
+      "chars": 710,
+      "also_base_chars": 0,
+      "overlapping_indirect_rows": 0,
+      "spans": 156,
+      "one_word": 143,
+      "five_plus_words": 0,
+      "ten_plus_words": 0,
+      "also_base_exact": 0,
+      "phrase_seen_in_prior_sample": 148
+    },
+    "positive_families": 24,
+    "distinct_positive_texts": 69,
+    "distinct_phrases": 18,
+    "median_chars": 3.0,
+    "median_words": 1.0,
+    "max_words": 3
+  },
+  "outside_prior_families": {
+    "counts": {
+      "rows": 2512,
+      "positive_rows": 25,
+      "chars": 239,
+      "also_base_chars": 0,
+      "overlapping_indirect_rows": 0,
+      "spans": 53,
+      "one_word": 48,
+      "five_plus_words": 0,
+      "ten_plus_words": 0,
+      "also_base_exact": 0,
+      "phrase_seen_in_prior_sample": 48
+    },
+    "positive_families": 8,
+    "distinct_positive_texts": 25,
+    "distinct_phrases": 9,
+    "median_chars": 3,
+    "median_words": 1,
+    "max_words": 3
+  },
+  "bioes_replay": {
+    "counts": {
+      "text_chars": 46434,
+      "predicted_chars": 11620,
+      "indirect_chars": 204,
+      "indirect_covered": 176,
+      "outside_both_annotations": 5508,
+      "indirect_outside_base": 204,
+      "covered_outside_base": 176,
+      "spans": 37,
+      "touched": 28,
+      "full": 27,
+      "exact_bound": 5,
+      "contained_in_one": 27
+    },
+    "overlapping_prediction_types": {
+      "ORGANIZATION": 14,
+      "CODE": 13,
+      "DEM": 1
+    },
+    "previous_counts_match": true
+  }
+}

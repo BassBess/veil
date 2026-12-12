@@ -1,0 +1,790 @@
+{
+  "scope": "Previously inspected D4. Synthetic, 12 scenario clusters. Cross-comparisons correlated. Optimistic ceiling uses all D4 labels for diagnosis only. No span evaluation.",
+  "design": "Locked D3 model or D3 plus 11 D4 scenarios. Each D4 scenario including all translations kept together. For adaptation, calibration is by inner leave-one-scenario-out on the other 11. Each test sentence scored independently.",
+  "data_sha256": "57dcf851037533cdbc9fa3ccf7901c36b4198de052c1973dd15b503f8efca2ca",
+  "original": {
+    "ngrams": {
+      "auc": 0.586154513888889,
+      "ranking": {
+        "matched": {
+          "comparisons": 48,
+          "fraction": 0.5729166666666666
+        },
+        "different_scenario_same_language": {
+          "comparisons": 528,
+          "fraction": 0.5965909090909091
+        },
+        "different_scenario_different_language": {
+          "comparisons": 1584,
+          "fraction": 0.5820707070707071
+        }
+      },
+      "optimistic_single_cut_ceiling": {
+        "tp": 39,
+        "fp": 30,
+        "tn": 18,
+        "fn": 9,
+        "both_correct": 9,
+        "both_flagged": 30,
+        "neither_flagged": 9,
+        "reversed": 0,
+        "accuracy": 0.59375
+      },
+      "default": {
+        "tp": 47,
+        "fp": 39,
+        "tn": 9,
+        "fn": 1,
+        "both_correct": 8,
+        "both_flagged": 39,
+        "neither_flagged": 1,
+        "reversed": 0,
+        "accuracy": 0.5833333333333334
+      },
+      "median_matched_margin": 0.015111184335621898,
+      "pair_midpoint_sd": 0.09394896103205365
+    },
+    "sentence": {
+      "auc": 0.6406250000000001,
+      "ranking": {
+        "matched": {
+          "comparisons": 48,
+          "fraction": 0.8125
+        },
+        "different_scenario_same_language": {
+          "comparisons": 528,
+          "fraction": 0.6401515151515151
+        },
+        "different_scenario_different_language": {
+          "comparisons": 1584,
+          "fraction": 0.6287878787878788
+        }
+      },
+      "optimistic_single_cut_ceiling": {
+        "tp": 25,
+        "fp": 12,
+        "tn": 36,
+        "fn": 23,
+        "both_correct": 14,
+        "both_flagged": 11,
+        "neither_flagged": 22,
+        "reversed": 1,
+        "accuracy": 0.6354166666666666
+      },
+      "default": {
+        "tp": 37,
+        "fp": 31,
+        "tn": 17,
+        "fn": 11,
+        "both_correct": 7,
+        "both_flagged": 30,
+        "neither_flagged": 10,
+        "reversed": 1,
+        "accuracy": 0.5625
+      },
+      "median_matched_margin": 0.7894715070724487,
+      "pair_midpoint_sd": 1.6119906902313232
+    },
+    "pair_trained": {
+      "auc": 0.665798611111111,
+      "ranking": {
+        "matched": {
+          "comparisons": 48,
+          "fraction": 0.875
+        },
+        "different_scenario_same_language": {
+          "comparisons": 528,
+          "fraction": 0.6439393939393939
+        },
+        "different_scenario_different_language": {
+          "comparisons": 1584,
+          "fraction": 0.6597222222222222
+        }
+      },
+      "optimistic_single_cut_ceiling": {
+        "tp": 22,
+        "fp": 7,
+        "tn": 41,
+        "fn": 26,
+        "both_correct": 16,
+        "both_flagged": 6,
+        "neither_flagged": 25,
+        "reversed": 1,
+        "accuracy": 0.65625
+      },
+      "default": {
+        "tp": 42,
+        "fp": 33,
+        "tn": 15,
+        "fn": 6,
+        "both_correct": 9,
+        "both_flagged": 33,
+        "neither_flagged": 6,
+        "reversed": 0,
+        "accuracy": 0.59375
+      },
+      "median_matched_margin": 0.9234218597412109,
+      "pair_midpoint_sd": 1.2441009283065796
+    },
+    "token_max": {
+      "auc": 0.6293402777777777,
+      "ranking": {
+        "matched": {
+          "comparisons": 48,
+          "fraction": 0.8125
+        },
+        "different_scenario_same_language": {
+          "comparisons": 528,
+          "fraction": 0.625
+        },
+        "different_scenario_different_language": {
+          "comparisons": 1584,
+          "fraction": 0.6218434343434344
+        }
+      },
+      "optimistic_single_cut_ceiling": {
+        "tp": 23,
+        "fp": 12,
+        "tn": 36,
+        "fn": 25,
+        "both_correct": 12,
+        "both_flagged": 11,
+        "neither_flagged": 24,
+        "reversed": 1,
+        "accuracy": 0.6145833333333334
+      },
+      "default": {
+        "tp": 41,
+        "fp": 36,
+        "tn": 12,
+        "fn": 7,
+        "both_correct": 5,
+        "both_flagged": 36,
+        "neither_flagged": 7,
+        "reversed": 0,
+        "accuracy": 0.5520833333333334
+      },
+      "median_matched_margin": 0.7626644968986511,
+      "pair_midpoint_sd": 1.752811312675476
+    }
+  },
+  "by_language": {
+    "en": {
+      "auc": 0.6736111111111112,
+      "ranking": {
+        "matched": {
+          "comparisons": 12,
+          "fraction": 0.9166666666666666
+        },
+        "different_scenario_same_language": {
+          "comparisons": 132,
+          "fraction": 0.6515151515151515
+        }
+      },
+      "optimistic_single_cut_ceiling": {
+        "tp": 7,
+        "fp": 2,
+        "tn": 10,
+        "fn": 5,
+        "both_correct": 5,
+        "both_flagged": 2,
+        "neither_flagged": 5,
+        "reversed": 0,
+        "accuracy": 0.7083333333333334
+      },
+      "default": {
+        "tp": 10,
+        "fp": 9,
+        "tn": 3,
+        "fn": 2,
+        "both_correct": 1,
+        "both_flagged": 9,
+        "neither_flagged": 2,
+        "reversed": 0,
+        "accuracy": 0.5416666666666666
+      },
+      "median_matched_margin": 0.9321269989013672,
+      "pair_midpoint_sd": 1.2311139106750488
+    },
+    "ar": {
+      "auc": 0.6805555555555556,
+      "ranking": {
+        "matched": {
+          "comparisons": 12,
+          "fraction": 0.75
+        },
+        "different_scenario_same_language": {
+          "comparisons": 132,
+          "fraction": 0.6742424242424242
+        }
+      },
+      "optimistic_single_cut_ceiling": {
+        "tp": 12,
+        "fp": 7,
+        "tn": 5,
+        "fn": 0,
+        "both_correct": 5,
+        "both_flagged": 7,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.7083333333333334
+      },
+      "default": {
+        "tp": 12,
+        "fp": 7,
+        "tn": 5,
+        "fn": 0,
+        "both_correct": 5,
+        "both_flagged": 7,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.7083333333333334
+      },
+      "median_matched_margin": 0.8962115049362183,
+      "pair_midpoint_sd": 1.054809808731079
+    },
+    "fr": {
+      "auc": 0.6319444444444444,
+      "ranking": {
+        "matched": {
+          "comparisons": 12,
+          "fraction": 0.9166666666666666
+        },
+        "different_scenario_same_language": {
+          "comparisons": 132,
+          "fraction": 0.6060606060606061
+        }
+      },
+      "optimistic_single_cut_ceiling": {
+        "tp": 6,
+        "fp": 2,
+        "tn": 10,
+        "fn": 6,
+        "both_correct": 4,
+        "both_flagged": 2,
+        "neither_flagged": 6,
+        "reversed": 0,
+        "accuracy": 0.6666666666666666
+      },
+      "default": {
+        "tp": 10,
+        "fp": 8,
+        "tn": 4,
+        "fn": 2,
+        "both_correct": 2,
+        "both_flagged": 8,
+        "neither_flagged": 2,
+        "reversed": 0,
+        "accuracy": 0.5833333333333334
+      },
+      "median_matched_margin": 0.6313884258270264,
+      "pair_midpoint_sd": 1.3849496841430664
+    },
+    "es": {
+      "auc": 0.6666666666666666,
+      "ranking": {
+        "matched": {
+          "comparisons": 12,
+          "fraction": 0.9166666666666666
+        },
+        "different_scenario_same_language": {
+          "comparisons": 132,
+          "fraction": 0.6439393939393939
+        }
+      },
+      "optimistic_single_cut_ceiling": {
+        "tp": 7,
+        "fp": 2,
+        "tn": 10,
+        "fn": 5,
+        "both_correct": 5,
+        "both_flagged": 2,
+        "neither_flagged": 5,
+        "reversed": 0,
+        "accuracy": 0.7083333333333334
+      },
+      "default": {
+        "tp": 10,
+        "fp": 9,
+        "tn": 3,
+        "fn": 2,
+        "both_correct": 1,
+        "both_flagged": 9,
+        "neither_flagged": 2,
+        "reversed": 0,
+        "accuracy": 0.5416666666666666
+      },
+      "median_matched_margin": 0.9658344388008118,
+      "pair_midpoint_sd": 1.2357875108718872
+    }
+  },
+  "folds": {
+    "atlas": {
+      "threshold_only": {
+        "tp": 3,
+        "fp": 0,
+        "tn": 4,
+        "fn": 1,
+        "both_correct": 3,
+        "both_flagged": 0,
+        "neither_flagged": 1,
+        "reversed": 0,
+        "accuracy": 0.875
+      },
+      "refit_default": {
+        "tp": 4,
+        "fp": 2,
+        "tn": 2,
+        "fn": 0,
+        "both_correct": 2,
+        "both_flagged": 2,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.75
+      },
+      "refit_nested": {
+        "tp": 4,
+        "fp": 2,
+        "tn": 2,
+        "fn": 0,
+        "both_correct": 2,
+        "both_flagged": 2,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.75
+      }
+    },
+    "mill": {
+      "threshold_only": {
+        "tp": 3,
+        "fp": 0,
+        "tn": 4,
+        "fn": 1,
+        "both_correct": 3,
+        "both_flagged": 0,
+        "neither_flagged": 1,
+        "reversed": 0,
+        "accuracy": 0.875
+      },
+      "refit_default": {
+        "tp": 4,
+        "fp": 1,
+        "tn": 3,
+        "fn": 0,
+        "both_correct": 3,
+        "both_flagged": 1,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.875
+      },
+      "refit_nested": {
+        "tp": 3,
+        "fp": 0,
+        "tn": 4,
+        "fn": 1,
+        "both_correct": 3,
+        "both_flagged": 0,
+        "neither_flagged": 1,
+        "reversed": 0,
+        "accuracy": 0.875
+      }
+    },
+    "park": {
+      "threshold_only": {
+        "tp": 0,
+        "fp": 1,
+        "tn": 3,
+        "fn": 4,
+        "both_correct": 0,
+        "both_flagged": 0,
+        "neither_flagged": 3,
+        "reversed": 1,
+        "accuracy": 0.375
+      },
+      "refit_default": {
+        "tp": 4,
+        "fp": 4,
+        "tn": 0,
+        "fn": 0,
+        "both_correct": 0,
+        "both_flagged": 4,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_nested": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 4,
+        "fn": 4,
+        "both_correct": 0,
+        "both_flagged": 0,
+        "neither_flagged": 4,
+        "reversed": 0,
+        "accuracy": 0.5
+      }
+    },
+    "island": {
+      "threshold_only": {
+        "tp": 3,
+        "fp": 3,
+        "tn": 1,
+        "fn": 1,
+        "both_correct": 0,
+        "both_flagged": 3,
+        "neither_flagged": 1,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_default": {
+        "tp": 4,
+        "fp": 4,
+        "tn": 0,
+        "fn": 0,
+        "both_correct": 0,
+        "both_flagged": 4,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_nested": {
+        "tp": 4,
+        "fp": 3,
+        "tn": 1,
+        "fn": 0,
+        "both_correct": 1,
+        "both_flagged": 3,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.625
+      }
+    },
+    "river": {
+      "threshold_only": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 4,
+        "fn": 4,
+        "both_correct": 0,
+        "both_flagged": 0,
+        "neither_flagged": 4,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_default": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 4,
+        "fn": 4,
+        "both_correct": 0,
+        "both_flagged": 0,
+        "neither_flagged": 4,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_nested": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 4,
+        "fn": 4,
+        "both_correct": 0,
+        "both_flagged": 0,
+        "neither_flagged": 4,
+        "reversed": 0,
+        "accuracy": 0.5
+      }
+    },
+    "union": {
+      "threshold_only": {
+        "tp": 3,
+        "fp": 4,
+        "tn": 0,
+        "fn": 1,
+        "both_correct": 0,
+        "both_flagged": 3,
+        "neither_flagged": 0,
+        "reversed": 1,
+        "accuracy": 0.375
+      },
+      "refit_default": {
+        "tp": 4,
+        "fp": 4,
+        "tn": 0,
+        "fn": 0,
+        "both_correct": 0,
+        "both_flagged": 4,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_nested": {
+        "tp": 4,
+        "fp": 4,
+        "tn": 0,
+        "fn": 0,
+        "both_correct": 0,
+        "both_flagged": 4,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.5
+      }
+    },
+    "planet": {
+      "threshold_only": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 4,
+        "fn": 4,
+        "both_correct": 0,
+        "both_flagged": 0,
+        "neither_flagged": 4,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_default": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 4,
+        "fn": 4,
+        "both_correct": 0,
+        "both_flagged": 0,
+        "neither_flagged": 4,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_nested": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 4,
+        "fn": 4,
+        "both_correct": 0,
+        "both_flagged": 0,
+        "neither_flagged": 4,
+        "reversed": 0,
+        "accuracy": 0.5
+      }
+    },
+    "station": {
+      "threshold_only": {
+        "tp": 4,
+        "fp": 0,
+        "tn": 4,
+        "fn": 0,
+        "both_correct": 4,
+        "both_flagged": 0,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 1.0
+      },
+      "refit_default": {
+        "tp": 4,
+        "fp": 4,
+        "tn": 0,
+        "fn": 0,
+        "both_correct": 0,
+        "both_flagged": 4,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_nested": {
+        "tp": 4,
+        "fp": 3,
+        "tn": 1,
+        "fn": 0,
+        "both_correct": 1,
+        "both_flagged": 3,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.625
+      }
+    },
+    "garden": {
+      "threshold_only": {
+        "tp": 2,
+        "fp": 0,
+        "tn": 4,
+        "fn": 2,
+        "both_correct": 2,
+        "both_flagged": 0,
+        "neither_flagged": 2,
+        "reversed": 0,
+        "accuracy": 0.75
+      },
+      "refit_default": {
+        "tp": 4,
+        "fp": 0,
+        "tn": 4,
+        "fn": 0,
+        "both_correct": 4,
+        "both_flagged": 0,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 1.0
+      },
+      "refit_nested": {
+        "tp": 1,
+        "fp": 0,
+        "tn": 4,
+        "fn": 3,
+        "both_correct": 1,
+        "both_flagged": 0,
+        "neither_flagged": 3,
+        "reversed": 0,
+        "accuracy": 0.625
+      }
+    },
+    "newspaper": {
+      "threshold_only": {
+        "tp": 1,
+        "fp": 1,
+        "tn": 3,
+        "fn": 3,
+        "both_correct": 0,
+        "both_flagged": 1,
+        "neither_flagged": 3,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_default": {
+        "tp": 4,
+        "fp": 4,
+        "tn": 0,
+        "fn": 0,
+        "both_correct": 0,
+        "both_flagged": 4,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_nested": {
+        "tp": 4,
+        "fp": 3,
+        "tn": 1,
+        "fn": 0,
+        "both_correct": 1,
+        "both_flagged": 3,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.625
+      }
+    },
+    "coin": {
+      "threshold_only": {
+        "tp": 3,
+        "fp": 3,
+        "tn": 1,
+        "fn": 1,
+        "both_correct": 1,
+        "both_flagged": 2,
+        "neither_flagged": 0,
+        "reversed": 1,
+        "accuracy": 0.5
+      },
+      "refit_default": {
+        "tp": 4,
+        "fp": 4,
+        "tn": 0,
+        "fn": 0,
+        "both_correct": 0,
+        "both_flagged": 4,
+        "neither_flagged": 0,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_nested": {
+        "tp": 3,
+        "fp": 1,
+        "tn": 3,
+        "fn": 1,
+        "both_correct": 2,
+        "both_flagged": 1,
+        "neither_flagged": 1,
+        "reversed": 0,
+        "accuracy": 0.75
+      }
+    },
+    "concert": {
+      "threshold_only": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 4,
+        "fn": 4,
+        "both_correct": 0,
+        "both_flagged": 0,
+        "neither_flagged": 4,
+        "reversed": 0,
+        "accuracy": 0.5
+      },
+      "refit_default": {
+        "tp": 1,
+        "fp": 0,
+        "tn": 4,
+        "fn": 3,
+        "both_correct": 1,
+        "both_flagged": 0,
+        "neither_flagged": 3,
+        "reversed": 0,
+        "accuracy": 0.625
+      },
+      "refit_nested": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 4,
+        "fn": 4,
+        "both_correct": 0,
+        "both_flagged": 0,
+        "neither_flagged": 4,
+        "reversed": 0,
+        "accuracy": 0.5
+      }
+    }
+  },
+  "original_pair_calibrated": {
+    "tp": 45,
+    "fp": 37,
+    "tn": 11,
+    "fn": 3,
+    "both_correct": 8,
+    "both_flagged": 37,
+    "neither_flagged": 3,
+    "reversed": 0,
+    "accuracy": 0.5833333333333334
+  },
+  "replay_matches": true,
+  "held_scenario_out": {
+    "threshold_only": {
+      "tp": 22,
+      "fp": 12,
+      "tn": 36,
+      "fn": 26,
+      "both_correct": 13,
+      "both_flagged": 9,
+      "neither_flagged": 23,
+      "reversed": 3,
+      "accuracy": 0.6041666666666666
+    },
+    "refit_default": {
+      "tp": 37,
+      "fp": 27,
+      "tn": 21,
+      "fn": 11,
+      "both_correct": 10,
+      "both_flagged": 27,
+      "neither_flagged": 11,
+      "reversed": 0,
+      "accuracy": 0.6041666666666666
+    },
+    "refit_nested": {
+      "tp": 27,
+      "fp": 16,
+      "tn": 32,
+      "fn": 21,
+      "both_correct": 11,
+      "both_flagged": 16,
+      "neither_flagged": 21,
+      "reversed": 0,
+      "accuracy": 0.6145833333333334
+    }
+  }
+}

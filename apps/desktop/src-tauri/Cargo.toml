@@ -30,10 +30,12 @@ uuid = { version = "1", features = ["v4"] }
 aes-gcm = "0.10"
 argon2 = "0.5"
 tempfile = "3"
-zeroize = "1"
+zeroize = { version = "1", features = ["serde"] }
 regex = "1"
 sha2 = "0.10"
 base64 = "0.22"
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 rusqlite = { version = "=0.43.0", features = ["bundled-sqlcipher-vendored-openssl"] }
 
 [target.'cfg(unix)'.dependencies]

@@ -1,0 +1,4484 @@
+{
+  "config": {
+    "revision": "74c3-v1",
+    "split": "bbaacd8d40ca3cb6c4101c1e5c7bd8543d28d48ebadea0a4e18c227a6bd20a68",
+    "inputs": "88d4a14e285ff67e03470b95230a2aa7041c8d427131233028d8f85fe9373c3b",
+    "numpy": "2.4.6",
+    "code": [
+      "8d92a3804cc1b58846e0d295c9df3596c295923db0ea59ce1420582da3e1e4f2",
+      "00803a1aaabf198b8a1611806bad214ecb17b1efc710177b2c6e4039f76d6970",
+      "c4889f93ae64ce604bbc81eb60287fa3954dbeb3b69f80de5d020832b53127a9",
+      "2759622040f6bcd018424250f408df1a1dab1b6412f0d297eb90b0131114d3f6"
+    ],
+    "thresholds": {
+      "joint": -1.25,
+      "bioes-context": -1.25
+    },
+    "stages": {
+      "48": 104991,
+      "112": 222389,
+      "224": 436264,
+      "448": 841121
+    },
+    "seeds": [
+      7302026,
+      7302027,
+      7302028
+    ],
+    "cap": 20998
+  },
+  "run_id": "31a758941b2a92c7",
+  "runs": [
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302026,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 100055
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9437,
+            "pred": 11300,
+            "gold": 11974,
+            "exact": 521,
+            "typed_pred": 955,
+            "typed_gold": 928,
+            "DIRECT_tp": 668,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 48,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8804,
+            "QUASI_gold": 11285,
+            "QUASI_full": 632,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8351327433628318,
+          "recall": 0.7881242692500418,
+          "f1": 0.8109478387900662,
+          "typed_f1": 0.5533722782793414,
+          "direct": 0.908843537414966,
+          "quasi": 0.7801506424457244
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1008,
+            "pred": 1108,
+            "gold": 1221,
+            "exact": 36,
+            "typed_pred": 107,
+            "typed_gold": 93,
+            "DIRECT_tp": 659,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 44,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 349,
+            "QUASI_gold": 514,
+            "QUASI_full": 15,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9097472924187726,
+          "recall": 0.8255528255528255,
+          "f1": 0.8656075568913697,
+          "typed_f1": 0.36,
+          "direct": 0.9321074964639321,
+          "quasi": 0.6789883268482491
+        }
+      },
+      "seconds": 1.3902182040037587
+    },
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302027,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 100055
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9348,
+            "pred": 10763,
+            "gold": 11974,
+            "exact": 517,
+            "typed_pred": 904,
+            "typed_gold": 928,
+            "DIRECT_tp": 697,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 51,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8689,
+            "QUASI_gold": 11285,
+            "QUASI_full": 617,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.868531078695531,
+          "recall": 0.7806914982462001,
+          "f1": 0.8222720675550864,
+          "typed_f1": 0.5644104803493449,
+          "direct": 0.9482993197278912,
+          "quasi": 0.7699601240584847
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1038,
+            "pred": 1103,
+            "gold": 1221,
+            "exact": 38,
+            "typed_pred": 107,
+            "typed_gold": 93,
+            "DIRECT_tp": 662,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 376,
+            "QUASI_gold": 514,
+            "QUASI_full": 16,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9410698096101541,
+          "recall": 0.8501228501228502,
+          "f1": 0.8932874354561101,
+          "typed_f1": 0.38,
+          "direct": 0.9363507779349364,
+          "quasi": 0.7315175097276264
+        }
+      },
+      "seconds": 1.3657570670475252
+    },
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302028,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 100055
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9563,
+            "pred": 11480,
+            "gold": 11974,
+            "exact": 524,
+            "typed_pred": 961,
+            "typed_gold": 928,
+            "DIRECT_tp": 703,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8895,
+            "QUASI_gold": 11285,
+            "QUASI_full": 640,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8330139372822299,
+          "recall": 0.7986470686487389,
+          "f1": 0.8154685767886075,
+          "typed_f1": 0.5547908946532557,
+          "direct": 0.9564625850340136,
+          "quasi": 0.7882144439521489
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1019,
+            "pred": 1101,
+            "gold": 1221,
+            "exact": 39,
+            "typed_pred": 111,
+            "typed_gold": 93,
+            "DIRECT_tp": 672,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 45,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 347,
+            "QUASI_gold": 514,
+            "QUASI_full": 13,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9255222524977293,
+          "recall": 0.8345618345618345,
+          "f1": 0.8776916451335056,
+          "typed_f1": 0.38235294117647056,
+          "direct": 0.9504950495049505,
+          "quasi": 0.6750972762645915
+        }
+      },
+      "seconds": 1.360892544966191
+    },
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302026,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4874,
+        "distinct_tab_tokens": 83993
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9849,
+            "pred": 11889,
+            "gold": 11974,
+            "exact": 544,
+            "typed_pred": 961,
+            "typed_gold": 928,
+            "DIRECT_tp": 695,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 51,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9189,
+            "QUASI_gold": 11285,
+            "QUASI_full": 678,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8284128185717891,
+          "recall": 0.8225321529981627,
+          "f1": 0.8254620123203286,
+          "typed_f1": 0.5759661196400212,
+          "direct": 0.9455782312925171,
+          "quasi": 0.8142667257421355
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1041,
+            "pred": 1142,
+            "gold": 1221,
+            "exact": 43,
+            "typed_pred": 106,
+            "typed_gold": 93,
+            "DIRECT_tp": 686,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 50,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 355,
+            "QUASI_gold": 514,
+            "QUASI_full": 16,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9115586690017513,
+          "recall": 0.8525798525798526,
+          "f1": 0.8810833685992383,
+          "typed_f1": 0.4321608040201005,
+          "direct": 0.9702970297029703,
+          "quasi": 0.6906614785992218
+        }
+      },
+      "seconds": 1.3697426180006005
+    },
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302027,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4869,
+        "distinct_tab_tokens": 83993
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9519,
+            "pred": 11274,
+            "gold": 11974,
+            "exact": 527,
+            "typed_pred": 948,
+            "typed_gold": 928,
+            "DIRECT_tp": 697,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8866,
+            "QUASI_gold": 11285,
+            "QUASI_full": 636,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8443320915380521,
+          "recall": 0.7949724402872891,
+          "f1": 0.8189091534755678,
+          "typed_f1": 0.5618336886993603,
+          "direct": 0.9482993197278912,
+          "quasi": 0.7856446610544972
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1056,
+            "pred": 1143,
+            "gold": 1221,
+            "exact": 44,
+            "typed_pred": 112,
+            "typed_gold": 93,
+            "DIRECT_tp": 676,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 380,
+            "QUASI_gold": 514,
+            "QUASI_full": 18,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9238845144356955,
+          "recall": 0.8648648648648649,
+          "f1": 0.8934010152284264,
+          "typed_f1": 0.4292682926829268,
+          "direct": 0.9561527581329562,
+          "quasi": 0.7392996108949417
+        }
+      },
+      "seconds": 1.3726770239882171
+    },
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302028,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4861,
+        "distinct_tab_tokens": 83993
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9614,
+            "pred": 11300,
+            "gold": 11974,
+            "exact": 532,
+            "typed_pred": 971,
+            "typed_gold": 928,
+            "DIRECT_tp": 681,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 50,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8968,
+            "QUASI_gold": 11285,
+            "QUASI_full": 653,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8507964601769912,
+          "recall": 0.8029062969767831,
+          "f1": 0.8261579444874109,
+          "typed_f1": 0.5602948920484465,
+          "direct": 0.926530612244898,
+          "quasi": 0.7946832077979619
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1044,
+            "pred": 1165,
+            "gold": 1221,
+            "exact": 45,
+            "typed_pred": 115,
+            "typed_gold": 93,
+            "DIRECT_tp": 674,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 45,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 370,
+            "QUASI_gold": 514,
+            "QUASI_full": 21,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.896137339055794,
+          "recall": 0.855036855036855,
+          "f1": 0.8751047778709137,
+          "typed_f1": 0.4326923076923077,
+          "direct": 0.9533239038189534,
+          "quasi": 0.7198443579766537
+        }
+      },
+      "seconds": 1.6137280539842322
+    },
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302026,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 100055
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9645,
+            "pred": 11545,
+            "gold": 11974,
+            "exact": 555,
+            "typed_pred": 891,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8990,
+            "QUASI_gold": 11285,
+            "QUASI_full": 663,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8354265915980944,
+          "recall": 0.8054952396859864,
+          "f1": 0.8201879331604235,
+          "typed_f1": 0.6102253985706432,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7966326982720425
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1030,
+            "pred": 1369,
+            "gold": 1221,
+            "exact": 43,
+            "typed_pred": 110,
+            "typed_gold": 93,
+            "DIRECT_tp": 649,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 381,
+            "QUASI_gold": 514,
+            "QUASI_full": 23,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.7523739956172388,
+          "recall": 0.8435708435708436,
+          "f1": 0.7953667953667953,
+          "typed_f1": 0.4236453201970443,
+          "direct": 0.917963224893918,
+          "quasi": 0.7412451361867705
+        }
+      },
+      "seconds": 2.502413511974737
+    },
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302027,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 100055
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9491,
+            "pred": 11223,
+            "gold": 11974,
+            "exact": 551,
+            "typed_pred": 876,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8836,
+            "QUASI_gold": 11285,
+            "QUASI_full": 653,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8456740621937093,
+          "recall": 0.792634040420912,
+          "f1": 0.8182954692417123,
+          "typed_f1": 0.6108647450110865,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7829862649534781
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1036,
+            "pred": 1349,
+            "gold": 1221,
+            "exact": 43,
+            "typed_pred": 105,
+            "typed_gold": 93,
+            "DIRECT_tp": 649,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 387,
+            "QUASI_gold": 514,
+            "QUASI_full": 24,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.7679762787249814,
+          "recall": 0.8484848484848485,
+          "f1": 0.8062256809338522,
+          "typed_f1": 0.43434343434343436,
+          "direct": 0.917963224893918,
+          "quasi": 0.7529182879377432
+        }
+      },
+      "seconds": 2.261633097019512
+    },
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302028,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 100055
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9650,
+            "pred": 11542,
+            "gold": 11974,
+            "exact": 554,
+            "typed_pred": 879,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8995,
+            "QUASI_gold": 11285,
+            "QUASI_full": 663,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8360769364061688,
+          "recall": 0.8059128110906965,
+          "f1": 0.8207178091512162,
+          "typed_f1": 0.6131710016602103,
+          "direct": 0.9346938775510204,
+          "quasi": 0.797075764288879
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1027,
+            "pred": 1360,
+            "gold": 1221,
+            "exact": 44,
+            "typed_pred": 111,
+            "typed_gold": 93,
+            "DIRECT_tp": 649,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 378,
+            "QUASI_gold": 514,
+            "QUASI_full": 23,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.7551470588235294,
+          "recall": 0.8411138411138411,
+          "f1": 0.7958155753583882,
+          "typed_f1": 0.43137254901960786,
+          "direct": 0.917963224893918,
+          "quasi": 0.7354085603112841
+        }
+      },
+      "seconds": 2.195767220982816
+    },
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302026,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4874,
+        "distinct_tab_tokens": 83993
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9614,
+            "pred": 11411,
+            "gold": 11974,
+            "exact": 554,
+            "typed_pred": 885,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8959,
+            "QUASI_gold": 11285,
+            "QUASI_full": 658,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8425203750766804,
+          "recall": 0.8029062969767831,
+          "f1": 0.8222364763737439,
+          "typed_f1": 0.6111417539988968,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7938856889676562
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1032,
+            "pred": 1248,
+            "gold": 1221,
+            "exact": 48,
+            "typed_pred": 101,
+            "typed_gold": 93,
+            "DIRECT_tp": 657,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 50,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 375,
+            "QUASI_gold": 514,
+            "QUASI_full": 21,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8269230769230769,
+          "recall": 0.8452088452088452,
+          "f1": 0.8359659781287971,
+          "typed_f1": 0.4948453608247423,
+          "direct": 0.9292786421499293,
+          "quasi": 0.7295719844357976
+        }
+      },
+      "seconds": 2.1619902969687246
+    },
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302027,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4869,
+        "distinct_tab_tokens": 83993
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9598,
+            "pred": 11345,
+            "gold": 11974,
+            "exact": 556,
+            "typed_pred": 896,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8943,
+            "QUASI_gold": 11285,
+            "QUASI_full": 661,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8460114587924196,
+          "recall": 0.8015700684817104,
+          "f1": 0.8231913889960976,
+          "typed_f1": 0.6096491228070176,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7924678777137794
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1036,
+            "pred": 1239,
+            "gold": 1221,
+            "exact": 48,
+            "typed_pred": 99,
+            "typed_gold": 93,
+            "DIRECT_tp": 654,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 382,
+            "QUASI_gold": 514,
+            "QUASI_full": 22,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8361581920903954,
+          "recall": 0.8484848484848485,
+          "f1": 0.8422764227642277,
+          "typed_f1": 0.5,
+          "direct": 0.925035360678925,
+          "quasi": 0.7431906614785992
+        }
+      },
+      "seconds": 2.1982260170043446
+    },
+    {
+      "tab": 48,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302028,
+      "training": {
+        "tokens": 104991,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4861,
+        "distinct_tab_tokens": 83993
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9661,
+            "pred": 11710,
+            "gold": 11974,
+            "exact": 553,
+            "typed_pred": 915,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9006,
+            "QUASI_gold": 11285,
+            "QUASI_full": 658,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8250213492741246,
+          "recall": 0.806831468181059,
+          "f1": 0.8158250295558183,
+          "typed_f1": 0.6001085187194791,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7980505095259194
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1057,
+            "pred": 1278,
+            "gold": 1221,
+            "exact": 49,
+            "typed_pred": 106,
+            "typed_gold": 93,
+            "DIRECT_tp": 667,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 51,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 390,
+            "QUASI_gold": 514,
+            "QUASI_full": 22,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.827073552425665,
+          "recall": 0.8656838656838657,
+          "f1": 0.84593837535014,
+          "typed_f1": 0.49246231155778897,
+          "direct": 0.9434229137199435,
+          "quasi": 0.7587548638132295
+        }
+      },
+      "seconds": 2.1420685870107263
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302026,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 217453
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9593,
+            "pred": 11282,
+            "gold": 11974,
+            "exact": 556,
+            "typed_pred": 918,
+            "typed_gold": 928,
+            "DIRECT_tp": 708,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 54,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8920,
+            "QUASI_gold": 11285,
+            "QUASI_full": 659,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8502925013295515,
+          "recall": 0.8011524970770002,
+          "f1": 0.8249914000687995,
+          "typed_f1": 0.6023835319609967,
+          "direct": 0.963265306122449,
+          "quasi": 0.7904297740363314
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 924,
+            "pred": 990,
+            "gold": 1221,
+            "exact": 34,
+            "typed_pred": 107,
+            "typed_gold": 93,
+            "DIRECT_tp": 586,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 38,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 338,
+            "QUASI_gold": 514,
+            "QUASI_full": 16,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9333333333333333,
+          "recall": 0.7567567567567568,
+          "f1": 0.835820895522388,
+          "typed_f1": 0.34,
+          "direct": 0.8288543140028288,
+          "quasi": 0.6575875486381323
+        }
+      },
+      "seconds": 3.539892300032079
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302027,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 217453
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9709,
+            "pred": 11444,
+            "gold": 11974,
+            "exact": 559,
+            "typed_pred": 948,
+            "typed_gold": 928,
+            "DIRECT_tp": 702,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 53,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9034,
+            "QUASI_gold": 11285,
+            "QUASI_full": 660,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8483921705697308,
+          "recall": 0.8108401536662769,
+          "f1": 0.8291912204287301,
+          "typed_f1": 0.5959488272921108,
+          "direct": 0.9551020408163265,
+          "quasi": 0.8005316792202039
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1050,
+            "pred": 1203,
+            "gold": 1221,
+            "exact": 36,
+            "typed_pred": 119,
+            "typed_gold": 93,
+            "DIRECT_tp": 683,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 48,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 367,
+            "QUASI_gold": 514,
+            "QUASI_full": 17,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8728179551122195,
+          "recall": 0.85995085995086,
+          "f1": 0.8663366336633663,
+          "typed_f1": 0.33962264150943394,
+          "direct": 0.9660537482319661,
+          "quasi": 0.7140077821011673
+        }
+      },
+      "seconds": 3.5167744180071168
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302028,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 217453
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9507,
+            "pred": 11209,
+            "gold": 11974,
+            "exact": 550,
+            "typed_pred": 950,
+            "typed_gold": 928,
+            "DIRECT_tp": 710,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 54,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8824,
+            "QUASI_gold": 11285,
+            "QUASI_full": 648,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8481577303952181,
+          "recall": 0.7939702689159847,
+          "f1": 0.820169952120088,
+          "typed_f1": 0.5857294994675186,
+          "direct": 0.9659863945578231,
+          "quasi": 0.7819229065130704
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1033,
+            "pred": 1129,
+            "gold": 1221,
+            "exact": 38,
+            "typed_pred": 107,
+            "typed_gold": 93,
+            "DIRECT_tp": 673,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 48,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 360,
+            "QUASI_gold": 514,
+            "QUASI_full": 18,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9149689991142604,
+          "recall": 0.846027846027846,
+          "f1": 0.8791489361702127,
+          "typed_f1": 0.38,
+          "direct": 0.9519094766619519,
+          "quasi": 0.7003891050583657
+        }
+      },
+      "seconds": 3.506266192009207
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302026,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4851,
+        "distinct_tab_tokens": 201391
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9796,
+            "pred": 11433,
+            "gold": 11974,
+            "exact": 546,
+            "typed_pred": 928,
+            "typed_gold": 928,
+            "DIRECT_tp": 703,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9131,
+            "QUASI_gold": 11285,
+            "QUASI_full": 664,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8568179830315753,
+          "recall": 0.8181058961082345,
+          "f1": 0.8370145682915368,
+          "typed_f1": 0.5883620689655172,
+          "direct": 0.9564625850340136,
+          "quasi": 0.809127159946832
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1018,
+            "pred": 1115,
+            "gold": 1221,
+            "exact": 47,
+            "typed_pred": 108,
+            "typed_gold": 93,
+            "DIRECT_tp": 669,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 48,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 349,
+            "QUASI_gold": 514,
+            "QUASI_full": 17,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9130044843049328,
+          "recall": 0.8337428337428338,
+          "f1": 0.8715753424657534,
+          "typed_f1": 0.46766169154228854,
+          "direct": 0.9462517680339463,
+          "quasi": 0.6789883268482491
+        }
+      },
+      "seconds": 3.539085967000574
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302027,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4872,
+        "distinct_tab_tokens": 201391
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9799,
+            "pred": 11644,
+            "gold": 11974,
+            "exact": 564,
+            "typed_pred": 962,
+            "typed_gold": 928,
+            "DIRECT_tp": 684,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9150,
+            "QUASI_gold": 11285,
+            "QUASI_full": 678,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8415492957746479,
+          "recall": 0.8183564389510606,
+          "f1": 0.8297908374968245,
+          "typed_f1": 0.5968253968253968,
+          "direct": 0.9306122448979591,
+          "quasi": 0.8108108108108109
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1040,
+            "pred": 1131,
+            "gold": 1221,
+            "exact": 41,
+            "typed_pred": 114,
+            "typed_gold": 93,
+            "DIRECT_tp": 680,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 360,
+            "QUASI_gold": 514,
+            "QUASI_full": 15,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9195402298850575,
+          "recall": 0.8517608517608518,
+          "f1": 0.8843537414965986,
+          "typed_f1": 0.3961352657004831,
+          "direct": 0.9618104667609618,
+          "quasi": 0.7003891050583657
+        }
+      },
+      "seconds": 3.5295490970020182
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302028,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4867,
+        "distinct_tab_tokens": 201391
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9829,
+            "pred": 11269,
+            "gold": 11974,
+            "exact": 573,
+            "typed_pred": 970,
+            "typed_gold": 928,
+            "DIRECT_tp": 694,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 53,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9170,
+            "QUASI_gold": 11285,
+            "QUASI_full": 690,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8722158132931049,
+          "recall": 0.8208618673793219,
+          "f1": 0.8457600137675859,
+          "typed_f1": 0.6037934668071654,
+          "direct": 0.9442176870748299,
+          "quasi": 0.8125830748781568
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1046,
+            "pred": 1143,
+            "gold": 1221,
+            "exact": 45,
+            "typed_pred": 106,
+            "typed_gold": 93,
+            "DIRECT_tp": 683,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 363,
+            "QUASI_gold": 514,
+            "QUASI_full": 18,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9151356080489939,
+          "recall": 0.8566748566748567,
+          "f1": 0.8849407783417935,
+          "typed_f1": 0.45226130653266333,
+          "direct": 0.9660537482319661,
+          "quasi": 0.7062256809338522
+        }
+      },
+      "seconds": 3.5017550110351294
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302026,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 217453
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9497,
+            "pred": 11176,
+            "gold": 11974,
+            "exact": 563,
+            "typed_pred": 876,
+            "typed_gold": 928,
+            "DIRECT_tp": 694,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 53,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8835,
+            "QUASI_gold": 11285,
+            "QUASI_full": 663,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8497673586256264,
+          "recall": 0.7931351261065642,
+          "f1": 0.8204751619870411,
+          "typed_f1": 0.6241685144124168,
+          "direct": 0.9442176870748299,
+          "quasi": 0.7828976517501107
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1030,
+            "pred": 1372,
+            "gold": 1221,
+            "exact": 39,
+            "typed_pred": 119,
+            "typed_gold": 93,
+            "DIRECT_tp": 658,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 372,
+            "QUASI_gold": 514,
+            "QUASI_full": 19,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.750728862973761,
+          "recall": 0.8435708435708436,
+          "f1": 0.7944465869649056,
+          "typed_f1": 0.36792452830188677,
+          "direct": 0.9306930693069307,
+          "quasi": 0.7237354085603113
+        }
+      },
+      "seconds": 4.632214390032459
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302027,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 217453
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9673,
+            "pred": 11498,
+            "gold": 11974,
+            "exact": 569,
+            "typed_pred": 898,
+            "typed_gold": 928,
+            "DIRECT_tp": 699,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 53,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9006,
+            "QUASI_gold": 11285,
+            "QUASI_full": 672,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8412767437815272,
+          "recall": 0.8078336395523634,
+          "f1": 0.8242160872528971,
+          "typed_f1": 0.6232201533406353,
+          "direct": 0.9510204081632653,
+          "quasi": 0.7980505095259194
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1050,
+            "pred": 1375,
+            "gold": 1221,
+            "exact": 39,
+            "typed_pred": 112,
+            "typed_gold": 93,
+            "DIRECT_tp": 672,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 48,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 378,
+            "QUASI_gold": 514,
+            "QUASI_full": 21,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.7636363636363637,
+          "recall": 0.85995085995086,
+          "f1": 0.8089368258859785,
+          "typed_f1": 0.3804878048780488,
+          "direct": 0.9504950495049505,
+          "quasi": 0.7354085603112841
+        }
+      },
+      "seconds": 4.580552012019325
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302028,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 217453
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9674,
+            "pred": 11356,
+            "gold": 11974,
+            "exact": 572,
+            "typed_pred": 877,
+            "typed_gold": 928,
+            "DIRECT_tp": 694,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 53,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9012,
+            "QUASI_gold": 11285,
+            "QUASI_full": 667,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8518844663613948,
+          "recall": 0.8079171538333055,
+          "f1": 0.829318474067724,
+          "typed_f1": 0.6337950138504155,
+          "direct": 0.9442176870748299,
+          "quasi": 0.7985821887461232
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1064,
+            "pred": 1387,
+            "gold": 1221,
+            "exact": 41,
+            "typed_pred": 108,
+            "typed_gold": 93,
+            "DIRECT_tp": 680,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 384,
+            "QUASI_gold": 514,
+            "QUASI_full": 22,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.7671232876712328,
+          "recall": 0.8714168714168714,
+          "f1": 0.8159509202453987,
+          "typed_f1": 0.4079601990049751,
+          "direct": 0.9618104667609618,
+          "quasi": 0.7470817120622568
+        }
+      },
+      "seconds": 4.5380871199886315
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302026,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4851,
+        "distinct_tab_tokens": 201391
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9480,
+            "pred": 11120,
+            "gold": 11974,
+            "exact": 562,
+            "typed_pred": 876,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8825,
+            "QUASI_gold": 11285,
+            "QUASI_full": 663,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8525179856115108,
+          "recall": 0.7917153833305495,
+          "f1": 0.8209924655754741,
+          "typed_f1": 0.623059866962306,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7820115197164378
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1054,
+            "pred": 1255,
+            "gold": 1221,
+            "exact": 50,
+            "typed_pred": 104,
+            "typed_gold": 93,
+            "DIRECT_tp": 673,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 50,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 381,
+            "QUASI_gold": 514,
+            "QUASI_full": 20,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8398406374501992,
+          "recall": 0.8632268632268633,
+          "f1": 0.851373182552504,
+          "typed_f1": 0.5076142131979695,
+          "direct": 0.9519094766619519,
+          "quasi": 0.7412451361867705
+        }
+      },
+      "seconds": 4.4679986059782095
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302027,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4872,
+        "distinct_tab_tokens": 201391
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9629,
+            "pred": 11354,
+            "gold": 11974,
+            "exact": 575,
+            "typed_pred": 902,
+            "typed_gold": 928,
+            "DIRECT_tp": 701,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 54,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8960,
+            "QUASI_gold": 11285,
+            "QUASI_full": 674,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8480711643473665,
+          "recall": 0.8041590111909136,
+          "f1": 0.8255315500685871,
+          "typed_f1": 0.6284153005464481,
+          "direct": 0.9537414965986395,
+          "quasi": 0.7939743021710235
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1057,
+            "pred": 1257,
+            "gold": 1221,
+            "exact": 47,
+            "typed_pred": 103,
+            "typed_gold": 93,
+            "DIRECT_tp": 676,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 51,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 381,
+            "QUASI_gold": 514,
+            "QUASI_full": 20,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8408910103420844,
+          "recall": 0.8656838656838657,
+          "f1": 0.8531073446327684,
+          "typed_f1": 0.47959183673469385,
+          "direct": 0.9561527581329562,
+          "quasi": 0.7412451361867705
+        }
+      },
+      "seconds": 4.471205182024278
+    },
+    {
+      "tab": 112,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302028,
+      "training": {
+        "tokens": 222389,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4867,
+        "distinct_tab_tokens": 201391
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9780,
+            "pred": 11667,
+            "gold": 11974,
+            "exact": 581,
+            "typed_pred": 902,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9125,
+            "QUASI_gold": 11285,
+            "QUASI_full": 685,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8382617639496014,
+          "recall": 0.8167696676131618,
+          "f1": 0.8273761685207901,
+          "typed_f1": 0.6349726775956284,
+          "direct": 0.9346938775510204,
+          "quasi": 0.8085954807266282
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1060,
+            "pred": 1268,
+            "gold": 1221,
+            "exact": 47,
+            "typed_pred": 101,
+            "typed_gold": 93,
+            "DIRECT_tp": 668,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 392,
+            "QUASI_gold": 514,
+            "QUASI_full": 22,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8359621451104101,
+          "recall": 0.8681408681408681,
+          "f1": 0.8517476898352752,
+          "typed_f1": 0.4845360824742268,
+          "direct": 0.9448373408769448,
+          "quasi": 0.7626459143968871
+        }
+      },
+      "seconds": 5.3051586570218205
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302026,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 431328
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9930,
+            "pred": 11453,
+            "gold": 11974,
+            "exact": 584,
+            "typed_pred": 908,
+            "typed_gold": 928,
+            "DIRECT_tp": 715,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9247,
+            "QUASI_gold": 11285,
+            "QUASI_full": 692,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8670217410285515,
+          "recall": 0.8292968097544681,
+          "f1": 0.8477397874247663,
+          "typed_f1": 0.6361655773420479,
+          "direct": 0.9727891156462585,
+          "quasi": 0.819406291537439
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 927,
+            "pred": 979,
+            "gold": 1221,
+            "exact": 32,
+            "typed_pred": 99,
+            "typed_gold": 93,
+            "DIRECT_tp": 583,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 40,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 344,
+            "QUASI_gold": 514,
+            "QUASI_full": 14,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9468845760980592,
+          "recall": 0.7592137592137592,
+          "f1": 0.8427272727272728,
+          "typed_f1": 0.3333333333333333,
+          "direct": 0.8246110325318247,
+          "quasi": 0.669260700389105
+        }
+      },
+      "seconds": 9.568343756021932
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302027,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 431328
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9981,
+            "pred": 11480,
+            "gold": 11974,
+            "exact": 596,
+            "typed_pred": 931,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9304,
+            "QUASI_gold": 11285,
+            "QUASI_full": 694,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8694250871080139,
+          "recall": 0.8335560380825121,
+          "f1": 0.8511128165771297,
+          "typed_f1": 0.6412049488972565,
+          "direct": 0.964625850340136,
+          "quasi": 0.8244572441293753
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 993,
+            "pred": 1067,
+            "gold": 1221,
+            "exact": 35,
+            "typed_pred": 112,
+            "typed_gold": 93,
+            "DIRECT_tp": 660,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 42,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 333,
+            "QUASI_gold": 514,
+            "QUASI_full": 15,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9306466729147141,
+          "recall": 0.8132678132678133,
+          "f1": 0.868006993006993,
+          "typed_f1": 0.34146341463414637,
+          "direct": 0.9335219236209336,
+          "quasi": 0.6478599221789884
+        }
+      },
+      "seconds": 8.955033441015985
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302028,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 431328
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9686,
+            "pred": 11283,
+            "gold": 11974,
+            "exact": 557,
+            "typed_pred": 895,
+            "typed_gold": 928,
+            "DIRECT_tp": 691,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 53,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9019,
+            "QUASI_gold": 11285,
+            "QUASI_full": 655,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8584596295311531,
+          "recall": 0.80891932520461,
+          "f1": 0.8329535193705121,
+          "typed_f1": 0.6110806363137685,
+          "direct": 0.9401360544217687,
+          "quasi": 0.7992024811696943
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 910,
+            "pred": 947,
+            "gold": 1221,
+            "exact": 29,
+            "typed_pred": 89,
+            "typed_gold": 93,
+            "DIRECT_tp": 599,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 38,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 311,
+            "QUASI_gold": 514,
+            "QUASI_full": 14,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9609292502639916,
+          "recall": 0.7452907452907452,
+          "f1": 0.8394833948339483,
+          "typed_f1": 0.31868131868131866,
+          "direct": 0.8472418670438473,
+          "quasi": 0.6050583657587548
+        }
+      },
+      "seconds": 9.007412549981382
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302026,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4880,
+        "distinct_tab_tokens": 415266
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 10085,
+            "pred": 11782,
+            "gold": 11974,
+            "exact": 606,
+            "typed_pred": 993,
+            "typed_gold": 928,
+            "DIRECT_tp": 685,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9432,
+            "QUASI_gold": 11285,
+            "QUASI_full": 706,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8559667289085044,
+          "recall": 0.8422415233004844,
+          "f1": 0.8490486613908065,
+          "typed_f1": 0.6309213951067153,
+          "direct": 0.9319727891156463,
+          "quasi": 0.8357997341603899
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 998,
+            "pred": 1073,
+            "gold": 1221,
+            "exact": 41,
+            "typed_pred": 107,
+            "typed_gold": 93,
+            "DIRECT_tp": 647,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 351,
+            "QUASI_gold": 514,
+            "QUASI_full": 14,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9301025163094129,
+          "recall": 0.8173628173628174,
+          "f1": 0.8700959023539668,
+          "typed_f1": 0.41,
+          "direct": 0.9151343705799151,
+          "quasi": 0.6828793774319066
+        }
+      },
+      "seconds": 9.053854184981901
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302027,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4886,
+        "distinct_tab_tokens": 415266
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 10238,
+            "pred": 12125,
+            "gold": 11974,
+            "exact": 604,
+            "typed_pred": 1008,
+            "typed_gold": 928,
+            "DIRECT_tp": 715,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9555,
+            "QUASI_gold": 11285,
+            "QUASI_full": 714,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8443711340206186,
+          "recall": 0.8550192082846166,
+          "f1": 0.8496618116934312,
+          "typed_f1": 0.6239669421487604,
+          "direct": 0.9727891156462585,
+          "quasi": 0.846699158174568
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1063,
+            "pred": 1143,
+            "gold": 1221,
+            "exact": 46,
+            "typed_pred": 100,
+            "typed_gold": 93,
+            "DIRECT_tp": 686,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 377,
+            "QUASI_gold": 514,
+            "QUASI_full": 20,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9300087489063867,
+          "recall": 0.8705978705978706,
+          "f1": 0.8993231810490694,
+          "typed_f1": 0.47668393782383417,
+          "direct": 0.9702970297029703,
+          "quasi": 0.7334630350194552
+        }
+      },
+      "seconds": 9.181772394978907
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302028,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4874,
+        "distinct_tab_tokens": 415266
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9904,
+            "pred": 11438,
+            "gold": 11974,
+            "exact": 591,
+            "typed_pred": 944,
+            "typed_gold": 928,
+            "DIRECT_tp": 721,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9221,
+            "QUASI_gold": 11285,
+            "QUASI_full": 689,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8658856443434166,
+          "recall": 0.827125438449975,
+          "f1": 0.846061848624637,
+          "typed_f1": 0.6314102564102564,
+          "direct": 0.9809523809523809,
+          "quasi": 0.8171023482498893
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 975,
+            "pred": 1049,
+            "gold": 1221,
+            "exact": 43,
+            "typed_pred": 104,
+            "typed_gold": 93,
+            "DIRECT_tp": 638,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 43,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 337,
+            "QUASI_gold": 514,
+            "QUASI_full": 16,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9294566253574833,
+          "recall": 0.7985257985257985,
+          "f1": 0.8590308370044053,
+          "typed_f1": 0.4365482233502538,
+          "direct": 0.9024045261669024,
+          "quasi": 0.6556420233463035
+        }
+      },
+      "seconds": 8.65810890198918
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302026,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 431328
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9934,
+            "pred": 11637,
+            "gold": 11974,
+            "exact": 590,
+            "typed_pred": 883,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9257,
+            "QUASI_gold": 11285,
+            "QUASI_full": 687,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8536564406634012,
+          "recall": 0.8296308668782362,
+          "f1": 0.8414721951632713,
+          "typed_f1": 0.6515737161789067,
+          "direct": 0.964625850340136,
+          "quasi": 0.8202924235711121
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1065,
+            "pred": 1285,
+            "gold": 1221,
+            "exact": 34,
+            "typed_pred": 100,
+            "typed_gold": 93,
+            "DIRECT_tp": 670,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 45,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 395,
+            "QUASI_gold": 514,
+            "QUASI_full": 22,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8287937743190662,
+          "recall": 0.8722358722358723,
+          "f1": 0.8499600957701516,
+          "typed_f1": 0.35233160621761656,
+          "direct": 0.9476661951909476,
+          "quasi": 0.7684824902723736
+        }
+      },
+      "seconds": 12.201330614974722
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302027,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 431328
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9958,
+            "pred": 11668,
+            "gold": 11974,
+            "exact": 575,
+            "typed_pred": 903,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9281,
+            "QUASI_gold": 11285,
+            "QUASI_full": 691,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.853445320534796,
+          "recall": 0.8316352096208451,
+          "f1": 0.8423991202097961,
+          "typed_f1": 0.6280720917531404,
+          "direct": 0.964625850340136,
+          "quasi": 0.8224191404519273
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1056,
+            "pred": 1386,
+            "gold": 1221,
+            "exact": 34,
+            "typed_pred": 103,
+            "typed_gold": 93,
+            "DIRECT_tp": 651,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 405,
+            "QUASI_gold": 514,
+            "QUASI_full": 22,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.7619047619047619,
+          "recall": 0.8648648648648649,
+          "f1": 0.810126582278481,
+          "typed_f1": 0.3469387755102041,
+          "direct": 0.9207920792079208,
+          "quasi": 0.7879377431906615
+        }
+      },
+      "seconds": 10.844633925997186
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302028,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 431328
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9933,
+            "pred": 11600,
+            "gold": 11974,
+            "exact": 576,
+            "typed_pred": 873,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9256,
+            "QUASI_gold": 11285,
+            "QUASI_full": 690,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8562931034482759,
+          "recall": 0.8295473525972942,
+          "f1": 0.8427080682107406,
+          "typed_f1": 0.6396446418656302,
+          "direct": 0.964625850340136,
+          "quasi": 0.8202038103677448
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1070,
+            "pred": 1310,
+            "gold": 1221,
+            "exact": 35,
+            "typed_pred": 102,
+            "typed_gold": 93,
+            "DIRECT_tp": 685,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 48,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 385,
+            "QUASI_gold": 514,
+            "QUASI_full": 21,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.816793893129771,
+          "recall": 0.8763308763308764,
+          "f1": 0.8455156064796523,
+          "typed_f1": 0.358974358974359,
+          "direct": 0.9688826025459689,
+          "quasi": 0.7490272373540856
+        }
+      },
+      "seconds": 10.499583384022117
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302026,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4880,
+        "distinct_tab_tokens": 415266
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 10098,
+            "pred": 11797,
+            "gold": 11974,
+            "exact": 586,
+            "typed_pred": 915,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9421,
+            "QUASI_gold": 11285,
+            "QUASI_full": 709,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.855980333983216,
+          "recall": 0.843327208952731,
+          "f1": 0.8496066635816751,
+          "typed_f1": 0.6359196961475855,
+          "direct": 0.964625850340136,
+          "quasi": 0.8348249889233496
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1043,
+            "pred": 1213,
+            "gold": 1221,
+            "exact": 45,
+            "typed_pred": 100,
+            "typed_gold": 93,
+            "DIRECT_tp": 653,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 48,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 390,
+            "QUASI_gold": 514,
+            "QUASI_full": 20,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8598516075845012,
+          "recall": 0.8542178542178542,
+          "f1": 0.857025472473295,
+          "typed_f1": 0.46632124352331605,
+          "direct": 0.9236209335219236,
+          "quasi": 0.7587548638132295
+        }
+      },
+      "seconds": 11.131876637984533
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302027,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4886,
+        "distinct_tab_tokens": 415266
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 10081,
+            "pred": 11794,
+            "gold": 11974,
+            "exact": 598,
+            "typed_pred": 919,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9404,
+            "QUASI_gold": 11285,
+            "QUASI_full": 702,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8547566559267424,
+          "recall": 0.8419074661767162,
+          "f1": 0.8482834062605183,
+          "typed_f1": 0.6475365457498646,
+          "direct": 0.964625850340136,
+          "quasi": 0.8333185644661054
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1032,
+            "pred": 1163,
+            "gold": 1221,
+            "exact": 49,
+            "typed_pred": 100,
+            "typed_gold": 93,
+            "DIRECT_tp": 653,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 379,
+            "QUASI_gold": 514,
+            "QUASI_full": 19,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8873602751504729,
+          "recall": 0.8452088452088452,
+          "f1": 0.8657718120805369,
+          "typed_f1": 0.5077720207253886,
+          "direct": 0.9236209335219236,
+          "quasi": 0.7373540856031129
+        }
+      },
+      "seconds": 10.76715252303984
+    },
+    {
+      "tab": 224,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302028,
+      "training": {
+        "tokens": 436264,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4874,
+        "distinct_tab_tokens": 415266
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9765,
+            "pred": 11248,
+            "gold": 11974,
+            "exact": 586,
+            "typed_pred": 873,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9088,
+            "QUASI_gold": 11285,
+            "QUASI_full": 679,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8681543385490754,
+          "recall": 0.8155169533990312,
+          "f1": 0.8410128326586858,
+          "typed_f1": 0.6507495835646863,
+          "direct": 0.964625850340136,
+          "quasi": 0.8053167922020381
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1042,
+            "pred": 1171,
+            "gold": 1221,
+            "exact": 50,
+            "typed_pred": 98,
+            "typed_gold": 93,
+            "DIRECT_tp": 656,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 386,
+            "QUASI_gold": 514,
+            "QUASI_full": 21,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8898377455166524,
+          "recall": 0.8533988533988534,
+          "f1": 0.8712374581939799,
+          "typed_f1": 0.5235602094240838,
+          "direct": 0.9278642149929278,
+          "quasi": 0.7509727626459144
+        }
+      },
+      "seconds": 11.476507296960335
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302026,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 836185
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9908,
+            "pred": 11447,
+            "gold": 11974,
+            "exact": 585,
+            "typed_pred": 895,
+            "typed_gold": 928,
+            "DIRECT_tp": 695,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 53,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9237,
+            "QUASI_gold": 11285,
+            "QUASI_full": 691,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8655542937014065,
+          "recall": 0.8274594955737431,
+          "f1": 0.8460783057939456,
+          "typed_f1": 0.6417992320351069,
+          "direct": 0.9455782312925171,
+          "quasi": 0.8185201595037661
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 886,
+            "pred": 912,
+            "gold": 1221,
+            "exact": 30,
+            "typed_pred": 103,
+            "typed_gold": 93,
+            "DIRECT_tp": 606,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 38,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 280,
+            "QUASI_gold": 514,
+            "QUASI_full": 9,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9714912280701754,
+          "recall": 0.7256347256347256,
+          "f1": 0.8307548054383498,
+          "typed_f1": 0.30612244897959184,
+          "direct": 0.8571428571428571,
+          "quasi": 0.5447470817120622
+        }
+      },
+      "seconds": 23.26463073102059
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302027,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 836185
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9936,
+            "pred": 11383,
+            "gold": 11974,
+            "exact": 603,
+            "typed_pred": 925,
+            "typed_gold": 928,
+            "DIRECT_tp": 701,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 54,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9259,
+            "QUASI_gold": 11285,
+            "QUASI_full": 698,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8728806114381095,
+          "recall": 0.8297978954401203,
+          "f1": 0.850794194459905,
+          "typed_f1": 0.6508364813815435,
+          "direct": 0.9537414965986395,
+          "quasi": 0.8204696499778467
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 940,
+            "pred": 990,
+            "gold": 1221,
+            "exact": 28,
+            "typed_pred": 107,
+            "typed_gold": 93,
+            "DIRECT_tp": 627,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 37,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 313,
+            "QUASI_gold": 514,
+            "QUASI_full": 13,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9494949494949495,
+          "recall": 0.7698607698607699,
+          "f1": 0.8502939846223428,
+          "typed_f1": 0.28,
+          "direct": 0.8868458274398868,
+          "quasi": 0.6089494163424124
+        }
+      },
+      "seconds": 19.21934281103313
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "natural",
+      "seed": 7302028,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 836185
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 10014,
+            "pred": 11492,
+            "gold": 11974,
+            "exact": 599,
+            "typed_pred": 924,
+            "typed_gold": 928,
+            "DIRECT_tp": 715,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9331,
+            "QUASI_gold": 11285,
+            "QUASI_full": 694,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8713887922032718,
+          "recall": 0.8363120093535995,
+          "f1": 0.8534901559703401,
+          "typed_f1": 0.6468682505399568,
+          "direct": 0.9727891156462585,
+          "quasi": 0.8268498006202925
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 954,
+            "pred": 995,
+            "gold": 1221,
+            "exact": 32,
+            "typed_pred": 106,
+            "typed_gold": 93,
+            "DIRECT_tp": 609,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 36,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 345,
+            "QUASI_gold": 514,
+            "QUASI_full": 17,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9587939698492463,
+          "recall": 0.7813267813267813,
+          "f1": 0.8610108303249098,
+          "typed_f1": 0.32160804020100503,
+          "direct": 0.8613861386138614,
+          "quasi": 0.6712062256809338
+        }
+      },
+      "seconds": 22.423480510013178
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302026,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4859,
+        "distinct_tab_tokens": 820123
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9711,
+            "pred": 11055,
+            "gold": 11974,
+            "exact": 575,
+            "typed_pred": 888,
+            "typed_gold": 928,
+            "DIRECT_tp": 718,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9028,
+            "QUASI_gold": 11285,
+            "QUASI_full": 677,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8784260515603799,
+          "recall": 0.811007182228161,
+          "f1": 0.8433714012766512,
+          "typed_f1": 0.6332599118942731,
+          "direct": 0.9768707482993197,
+          "quasi": 0.8
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1004,
+            "pred": 1050,
+            "gold": 1221,
+            "exact": 38,
+            "typed_pred": 102,
+            "typed_gold": 93,
+            "DIRECT_tp": 664,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 45,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 340,
+            "QUASI_gold": 514,
+            "QUASI_full": 14,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9561904761904761,
+          "recall": 0.8222768222768223,
+          "f1": 0.884191985909291,
+          "typed_f1": 0.38974358974358975,
+          "direct": 0.9391796322489392,
+          "quasi": 0.6614785992217899
+        }
+      },
+      "seconds": 19.02652253303677
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302027,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4871,
+        "distinct_tab_tokens": 820123
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9915,
+            "pred": 11381,
+            "gold": 11974,
+            "exact": 580,
+            "typed_pred": 906,
+            "typed_gold": 928,
+            "DIRECT_tp": 717,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 54,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9239,
+            "QUASI_gold": 11285,
+            "QUASI_full": 696,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8711888234777261,
+          "recall": 0.8280440955403374,
+          "f1": 0.8490687219010918,
+          "typed_f1": 0.6324972737186477,
+          "direct": 0.9755102040816327,
+          "quasi": 0.8186973859105007
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1033,
+            "pred": 1127,
+            "gold": 1221,
+            "exact": 45,
+            "typed_pred": 109,
+            "typed_gold": 93,
+            "DIRECT_tp": 672,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 361,
+            "QUASI_gold": 514,
+            "QUASI_full": 18,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9165927240461402,
+          "recall": 0.846027846027846,
+          "f1": 0.8798977853492334,
+          "typed_f1": 0.44554455445544555,
+          "direct": 0.9504950495049505,
+          "quasi": 0.7023346303501945
+        }
+      },
+      "seconds": 18.826385736989323
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "joint",
+      "arm": "capped",
+      "seed": 7302028,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4866,
+        "distinct_tab_tokens": 820123
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9830,
+            "pred": 11208,
+            "gold": 11974,
+            "exact": 577,
+            "typed_pred": 884,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9153,
+            "QUASI_gold": 11285,
+            "QUASI_full": 688,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8770521056388294,
+          "recall": 0.8209453816602639,
+          "f1": 0.8480717798291778,
+          "typed_f1": 0.6368653421633554,
+          "direct": 0.964625850340136,
+          "quasi": 0.8110766504209127
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 978,
+            "pred": 1040,
+            "gold": 1221,
+            "exact": 40,
+            "typed_pred": 98,
+            "typed_gold": 93,
+            "DIRECT_tp": 635,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 44,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 343,
+            "QUASI_gold": 514,
+            "QUASI_full": 15,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9403846153846154,
+          "recall": 0.800982800982801,
+          "f1": 0.8651039363113666,
+          "typed_f1": 0.418848167539267,
+          "direct": 0.8981612446958982,
+          "quasi": 0.6673151750972762
+        }
+      },
+      "seconds": 18.696615446999203
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302026,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 836185
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9895,
+            "pred": 11517,
+            "gold": 11974,
+            "exact": 576,
+            "typed_pred": 879,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9218,
+            "QUASI_gold": 11285,
+            "QUASI_full": 695,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8591647130329079,
+          "recall": 0.8263738099214966,
+          "f1": 0.8424503001149376,
+          "typed_f1": 0.6375207526286663,
+          "direct": 0.964625850340136,
+          "quasi": 0.8168365086397873
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 996,
+            "pred": 1253,
+            "gold": 1221,
+            "exact": 28,
+            "typed_pred": 101,
+            "typed_gold": 93,
+            "DIRECT_tp": 622,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 40,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 374,
+            "QUASI_gold": 514,
+            "QUASI_full": 18,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.7948922585794094,
+          "recall": 0.8157248157248157,
+          "f1": 0.8051738075990299,
+          "typed_f1": 0.28865979381443296,
+          "direct": 0.8797736916548797,
+          "quasi": 0.7276264591439688
+        }
+      },
+      "seconds": 22.741787781997118
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302027,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 836185
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9941,
+            "pred": 11612,
+            "gold": 11974,
+            "exact": 573,
+            "typed_pred": 869,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9264,
+            "QUASI_gold": 11285,
+            "QUASI_full": 697,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8560971408887358,
+          "recall": 0.8302154668448305,
+          "f1": 0.8429576867633342,
+          "typed_f1": 0.6377295492487479,
+          "direct": 0.964625850340136,
+          "quasi": 0.8209127159946832
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1011,
+            "pred": 1207,
+            "gold": 1221,
+            "exact": 27,
+            "typed_pred": 99,
+            "typed_gold": 93,
+            "DIRECT_tp": 643,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 43,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 368,
+            "QUASI_gold": 514,
+            "QUASI_full": 18,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8376139188069595,
+          "recall": 0.828009828009828,
+          "f1": 0.8327841845140033,
+          "typed_f1": 0.28125,
+          "direct": 0.9094766619519095,
+          "quasi": 0.7159533073929961
+        }
+      },
+      "seconds": 22.785916586988606
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "natural",
+      "seed": 7302028,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 4936,
+        "distinct_spia_tokens": 4936,
+        "distinct_tab_tokens": 836185
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9973,
+            "pred": 11753,
+            "gold": 11974,
+            "exact": 577,
+            "typed_pred": 886,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9296,
+            "QUASI_gold": 11285,
+            "QUASI_full": 699,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8485493065600272,
+          "recall": 0.8328879238349758,
+          "f1": 0.8406456779196696,
+          "typed_f1": 0.6361631753031973,
+          "direct": 0.964625850340136,
+          "quasi": 0.8237483385024369
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1019,
+            "pred": 1228,
+            "gold": 1221,
+            "exact": 25,
+            "typed_pred": 92,
+            "typed_gold": 93,
+            "DIRECT_tp": 665,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 42,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 354,
+            "QUASI_gold": 514,
+            "QUASI_full": 17,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8298045602605864,
+          "recall": 0.8345618345618345,
+          "f1": 0.8321763985300122,
+          "typed_f1": 0.2702702702702703,
+          "direct": 0.9405940594059405,
+          "quasi": 0.688715953307393
+        }
+      },
+      "seconds": 21.69856399996206
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302026,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4859,
+        "distinct_tab_tokens": 820123
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 10308,
+            "pred": 12176,
+            "gold": 11974,
+            "exact": 613,
+            "typed_pred": 937,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9631,
+            "QUASI_gold": 11285,
+            "QUASI_full": 721,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8465834428383706,
+          "recall": 0.8608652079505595,
+          "f1": 0.8536645962732919,
+          "typed_f1": 0.657372654155496,
+          "direct": 0.964625850340136,
+          "quasi": 0.8534337616304829
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1012,
+            "pred": 1171,
+            "gold": 1221,
+            "exact": 46,
+            "typed_pred": 95,
+            "typed_gold": 93,
+            "DIRECT_tp": 629,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 383,
+            "QUASI_gold": 514,
+            "QUASI_full": 20,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8642186165670367,
+          "recall": 0.8288288288288288,
+          "f1": 0.8461538461538461,
+          "typed_f1": 0.48936170212765956,
+          "direct": 0.8896746817538896,
+          "quasi": 0.745136186770428
+        }
+      },
+      "seconds": 22.76622537401272
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302027,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4871,
+        "distinct_tab_tokens": 820123
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9898,
+            "pred": 11420,
+            "gold": 11974,
+            "exact": 593,
+            "typed_pred": 878,
+            "typed_gold": 928,
+            "DIRECT_tp": 695,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 53,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9235,
+            "QUASI_gold": 11285,
+            "QUASI_full": 690,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8667250437828371,
+          "recall": 0.8266243527643227,
+          "f1": 0.8461998803111909,
+          "typed_f1": 0.6566998892580288,
+          "direct": 0.9455782312925171,
+          "quasi": 0.8183429330970314
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 992,
+            "pred": 1129,
+            "gold": 1221,
+            "exact": 42,
+            "typed_pred": 99,
+            "typed_gold": 93,
+            "DIRECT_tp": 631,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 46,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 361,
+            "QUASI_gold": 514,
+            "QUASI_full": 16,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8786536758193091,
+          "recall": 0.8124488124488124,
+          "f1": 0.8442553191489361,
+          "typed_f1": 0.4375,
+          "direct": 0.8925035360678925,
+          "quasi": 0.7023346303501945
+        }
+      },
+      "seconds": 26.796925620001275
+    },
+    {
+      "tab": 448,
+      "spia": 72,
+      "kind": "bioes-context",
+      "arm": "capped",
+      "seed": 7302028,
+      "training": {
+        "tokens": 841121,
+        "spia_draws": 20998,
+        "distinct_spia_tokens": 4866,
+        "distinct_tab_tokens": 820123
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9992,
+            "pred": 11641,
+            "gold": 11974,
+            "exact": 581,
+            "typed_pred": 881,
+            "typed_gold": 928,
+            "DIRECT_tp": 709,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 55,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9315,
+            "QUASI_gold": 11285,
+            "QUASI_full": 698,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.858345502963663,
+          "recall": 0.8344746951728745,
+          "f1": 0.8462417954689816,
+          "typed_f1": 0.6423438363736871,
+          "direct": 0.964625850340136,
+          "quasi": 0.8254319893664156
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 994,
+            "pred": 1132,
+            "gold": 1221,
+            "exact": 45,
+            "typed_pred": 94,
+            "typed_gold": 93,
+            "DIRECT_tp": 630,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 364,
+            "QUASI_gold": 514,
+            "QUASI_full": 17,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8780918727915195,
+          "recall": 0.814086814086814,
+          "f1": 0.8448788780280493,
+          "typed_f1": 0.48128342245989303,
+          "direct": 0.8910891089108911,
+          "quasi": 0.708171206225681
+        }
+      },
+      "seconds": 24.570214162988123
+    }
+  ],
+  "summary": {
+    "48/joint/natural": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8162294943779201,
+          "low": 0.8109478387900662,
+          "high": 0.8222720675550864
+        },
+        "precision": {
+          "mean": 0.8455592531135309,
+          "low": 0.8330139372822299,
+          "high": 0.868531078695531
+        },
+        "recall": {
+          "mean": 0.7891542787149937,
+          "low": 0.7806914982462001,
+          "high": 0.7986470686487389
+        },
+        "typed_f1": {
+          "mean": 0.5575245510939807,
+          "low": 0.5533722782793414,
+          "high": 0.5644104803493449
+        },
+        "direct": {
+          "mean": 0.9378684807256237,
+          "low": 0.908843537414966,
+          "high": 0.9564625850340136
+        },
+        "quasi": {
+          "mean": 0.7794417368187859,
+          "low": 0.7699601240584847,
+          "high": 0.7882144439521489
+        },
+        "DIRECT_full": {
+          "mean": 50.333333333333336,
+          "low": 48,
+          "high": 52
+        },
+        "QUASI_full": {
+          "mean": 629.6666666666666,
+          "low": 617,
+          "high": 640
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8788622124936619,
+          "low": 0.8656075568913697,
+          "high": 0.8932874354561101
+        },
+        "precision": {
+          "mean": 0.9254464515088854,
+          "low": 0.9097472924187726,
+          "high": 0.9410698096101541
+        },
+        "recall": {
+          "mean": 0.8367458367458367,
+          "low": 0.8255528255528255,
+          "high": 0.8501228501228502
+        },
+        "typed_f1": {
+          "mean": 0.3741176470588235,
+          "low": 0.36,
+          "high": 0.38235294117647056
+        },
+        "direct": {
+          "mean": 0.9396511079679396,
+          "low": 0.9321074964639321,
+          "high": 0.9504950495049505
+        },
+        "quasi": {
+          "mean": 0.6952010376134888,
+          "low": 0.6750972762645915,
+          "high": 0.7315175097276264
+        },
+        "DIRECT_full": {
+          "mean": 45.333333333333336,
+          "low": 44,
+          "high": 47
+        },
+        "QUASI_full": {
+          "mean": 14.666666666666666,
+          "low": 13,
+          "high": 16
+        }
+      }
+    },
+    "48/joint/capped": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8235097034277691,
+          "low": 0.8189091534755678,
+          "high": 0.8261579444874109
+        },
+        "precision": {
+          "mean": 0.8411804567622774,
+          "low": 0.8284128185717891,
+          "high": 0.8507964601769912
+        },
+        "recall": {
+          "mean": 0.8068036300874116,
+          "low": 0.7949724402872891,
+          "high": 0.8225321529981627
+        },
+        "typed_f1": {
+          "mean": 0.5660315667959427,
+          "low": 0.5602948920484465,
+          "high": 0.5759661196400212
+        },
+        "direct": {
+          "mean": 0.9401360544217687,
+          "low": 0.926530612244898,
+          "high": 0.9482993197278912
+        },
+        "quasi": {
+          "mean": 0.7981981981981981,
+          "low": 0.7856446610544972,
+          "high": 0.8142667257421355
+        },
+        "DIRECT_full": {
+          "mean": 50.0,
+          "low": 49,
+          "high": 51
+        },
+        "QUASI_full": {
+          "mean": 655.6666666666666,
+          "low": 636,
+          "high": 678
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8831963872328594,
+          "low": 0.8751047778709137,
+          "high": 0.8934010152284264
+        },
+        "precision": {
+          "mean": 0.9105268408310803,
+          "low": 0.896137339055794,
+          "high": 0.9238845144356955
+        },
+        "recall": {
+          "mean": 0.8574938574938574,
+          "low": 0.8525798525798526,
+          "high": 0.8648648648648649
+        },
+        "typed_f1": {
+          "mean": 0.4313738014651117,
+          "low": 0.4292682926829268,
+          "high": 0.4326923076923077
+        },
+        "direct": {
+          "mean": 0.9599245638849601,
+          "low": 0.9533239038189534,
+          "high": 0.9702970297029703
+        },
+        "quasi": {
+          "mean": 0.7166018158236057,
+          "low": 0.6906614785992218,
+          "high": 0.7392996108949417
+        },
+        "DIRECT_full": {
+          "mean": 48.0,
+          "low": 45,
+          "high": 50
+        },
+        "QUASI_full": {
+          "mean": 18.333333333333332,
+          "low": 16,
+          "high": 21
+        }
+      }
+    },
+    "48/bioes-context/natural": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8197337371844506,
+          "low": 0.8182954692417123,
+          "high": 0.8207178091512162
+        },
+        "precision": {
+          "mean": 0.8390591967326575,
+          "low": 0.8354265915980944,
+          "high": 0.8456740621937093
+        },
+        "recall": {
+          "mean": 0.8013473637325316,
+          "low": 0.792634040420912,
+          "high": 0.8059128110906965
+        },
+        "typed_f1": {
+          "mean": 0.6114203817473133,
+          "low": 0.6102253985706432,
+          "high": 0.6131710016602103
+        },
+        "direct": {
+          "mean": 0.9346938775510204,
+          "low": 0.9346938775510204,
+          "high": 0.9346938775510204
+        },
+        "quasi": {
+          "mean": 0.7922315758381332,
+          "low": 0.7829862649534781,
+          "high": 0.797075764288879
+        },
+        "DIRECT_full": {
+          "mean": 52.0,
+          "low": 52,
+          "high": 52
+        },
+        "QUASI_full": {
+          "mean": 659.6666666666666,
+          "low": 653,
+          "high": 663
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.7991360172196785,
+          "low": 0.7953667953667953,
+          "high": 0.8062256809338522
+        },
+        "precision": {
+          "mean": 0.7584991110552499,
+          "low": 0.7523739956172388,
+          "high": 0.7679762787249814
+        },
+        "recall": {
+          "mean": 0.8443898443898444,
+          "low": 0.8411138411138411,
+          "high": 0.8484848484848485
+        },
+        "typed_f1": {
+          "mean": 0.42978710118669555,
+          "low": 0.4236453201970443,
+          "high": 0.43434343434343436
+        },
+        "direct": {
+          "mean": 0.917963224893918,
+          "low": 0.917963224893918,
+          "high": 0.917963224893918
+        },
+        "quasi": {
+          "mean": 0.7431906614785992,
+          "low": 0.7354085603112841,
+          "high": 0.7529182879377432
+        },
+        "DIRECT_full": {
+          "mean": 49.0,
+          "low": 49,
+          "high": 49
+        },
+        "QUASI_full": {
+          "mean": 23.333333333333332,
+          "low": 23,
+          "high": 24
+        }
+      }
+    },
+    "48/bioes-context/capped": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8204176316418866,
+          "low": 0.8158250295558183,
+          "high": 0.8231913889960976
+        },
+        "precision": {
+          "mean": 0.8378510610477415,
+          "low": 0.8250213492741246,
+          "high": 0.8460114587924196
+        },
+        "recall": {
+          "mean": 0.8037692778798508,
+          "low": 0.8015700684817104,
+          "high": 0.806831468181059
+        },
+        "typed_f1": {
+          "mean": 0.6069664651751312,
+          "low": 0.6001085187194791,
+          "high": 0.6111417539988968
+        },
+        "direct": {
+          "mean": 0.9346938775510204,
+          "low": 0.9346938775510204,
+          "high": 0.9346938775510204
+        },
+        "quasi": {
+          "mean": 0.7948013587357851,
+          "low": 0.7924678777137794,
+          "high": 0.7980505095259194
+        },
+        "DIRECT_full": {
+          "mean": 52.0,
+          "low": 52,
+          "high": 52
+        },
+        "QUASI_full": {
+          "mean": 659.0,
+          "low": 658,
+          "high": 661
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8413935920810549,
+          "low": 0.8359659781287971,
+          "high": 0.84593837535014
+        },
+        "precision": {
+          "mean": 0.8300516071463792,
+          "low": 0.8269230769230769,
+          "high": 0.8361581920903954
+        },
+        "recall": {
+          "mean": 0.8531258531258531,
+          "low": 0.8452088452088452,
+          "high": 0.8656838656838657
+        },
+        "typed_f1": {
+          "mean": 0.49576922412751045,
+          "low": 0.49246231155778897,
+          "high": 0.5
+        },
+        "direct": {
+          "mean": 0.9325789721829326,
+          "low": 0.925035360678925,
+          "high": 0.9434229137199435
+        },
+        "quasi": {
+          "mean": 0.7438391699092088,
+          "low": 0.7295719844357976,
+          "high": 0.7587548638132295
+        },
+        "DIRECT_full": {
+          "mean": 50.0,
+          "low": 49,
+          "high": 51
+        },
+        "QUASI_full": {
+          "mean": 21.666666666666668,
+          "low": 21,
+          "high": 22
+        }
+      }
+    },
+    "112/joint/natural": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8247841908725392,
+          "low": 0.820169952120088,
+          "high": 0.8291912204287301
+        },
+        "precision": {
+          "mean": 0.8489474674315002,
+          "low": 0.8481577303952181,
+          "high": 0.8502925013295515
+        },
+        "recall": {
+          "mean": 0.8019876398864206,
+          "low": 0.7939702689159847,
+          "high": 0.8108401536662769
+        },
+        "typed_f1": {
+          "mean": 0.5946872862402087,
+          "low": 0.5857294994675186,
+          "high": 0.6023835319609967
+        },
+        "direct": {
+          "mean": 0.9614512471655328,
+          "low": 0.9551020408163265,
+          "high": 0.9659863945578231
+        },
+        "quasi": {
+          "mean": 0.7909614532565352,
+          "low": 0.7819229065130704,
+          "high": 0.8005316792202039
+        },
+        "DIRECT_full": {
+          "mean": 53.666666666666664,
+          "low": 53,
+          "high": 54
+        },
+        "QUASI_full": {
+          "mean": 655.6666666666666,
+          "low": 648,
+          "high": 660
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.860435488451989,
+          "low": 0.835820895522388,
+          "high": 0.8791489361702127
+        },
+        "precision": {
+          "mean": 0.9070400958532711,
+          "low": 0.8728179551122195,
+          "high": 0.9333333333333333
+        },
+        "recall": {
+          "mean": 0.8209118209118209,
+          "low": 0.7567567567567568,
+          "high": 0.85995085995086
+        },
+        "typed_f1": {
+          "mean": 0.35320754716981134,
+          "low": 0.33962264150943394,
+          "high": 0.38
+        },
+        "direct": {
+          "mean": 0.9156058462989156,
+          "low": 0.8288543140028288,
+          "high": 0.9660537482319661
+        },
+        "quasi": {
+          "mean": 0.6906614785992217,
+          "low": 0.6575875486381323,
+          "high": 0.7140077821011673
+        },
+        "DIRECT_full": {
+          "mean": 44.666666666666664,
+          "low": 38,
+          "high": 48
+        },
+        "QUASI_full": {
+          "mean": 17.0,
+          "low": 16,
+          "high": 18
+        }
+      }
+    },
+    "112/joint/capped": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.837521806518649,
+          "low": 0.8297908374968245,
+          "high": 0.8457600137675859
+        },
+        "precision": {
+          "mean": 0.856861030699776,
+          "low": 0.8415492957746479,
+          "high": 0.8722158132931049
+        },
+        "recall": {
+          "mean": 0.8191080674795389,
+          "low": 0.8181058961082345,
+          "high": 0.8208618673793219
+        },
+        "typed_f1": {
+          "mean": 0.5963269775326931,
+          "low": 0.5883620689655172,
+          "high": 0.6037934668071654
+        },
+        "direct": {
+          "mean": 0.9437641723356008,
+          "low": 0.9306122448979591,
+          "high": 0.9564625850340136
+        },
+        "quasi": {
+          "mean": 0.8108403485452665,
+          "low": 0.809127159946832,
+          "high": 0.8125830748781568
+        },
+        "DIRECT_full": {
+          "mean": 52.333333333333336,
+          "low": 52,
+          "high": 53
+        },
+        "QUASI_full": {
+          "mean": 677.3333333333334,
+          "low": 664,
+          "high": 690
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8802899541013819,
+          "low": 0.8715753424657534,
+          "high": 0.8849407783417935
+        },
+        "precision": {
+          "mean": 0.915893440746328,
+          "low": 0.9130044843049328,
+          "high": 0.9195402298850575
+        },
+        "recall": {
+          "mean": 0.8473928473928475,
+          "low": 0.8337428337428338,
+          "high": 0.8566748566748567
+        },
+        "typed_f1": {
+          "mean": 0.438686087925145,
+          "low": 0.3961352657004831,
+          "high": 0.46766169154228854
+        },
+        "direct": {
+          "mean": 0.9580386610089581,
+          "low": 0.9462517680339463,
+          "high": 0.9660537482319661
+        },
+        "quasi": {
+          "mean": 0.6952010376134891,
+          "low": 0.6789883268482491,
+          "high": 0.7062256809338522
+        },
+        "DIRECT_full": {
+          "mean": 48.0,
+          "low": 47,
+          "high": 49
+        },
+        "QUASI_full": {
+          "mean": 16.666666666666668,
+          "low": 15,
+          "high": 18
+        }
+      }
+    },
+    "112/bioes-context/natural": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8246699077692208,
+          "low": 0.8204751619870411,
+          "high": 0.829318474067724
+        },
+        "precision": {
+          "mean": 0.8476428562561829,
+          "low": 0.8412767437815272,
+          "high": 0.8518844663613948
+        },
+        "recall": {
+          "mean": 0.8029619731640777,
+          "low": 0.7931351261065642,
+          "high": 0.8079171538333055
+        },
+        "typed_f1": {
+          "mean": 0.6270612272011559,
+          "low": 0.6232201533406353,
+          "high": 0.6337950138504155
+        },
+        "direct": {
+          "mean": 0.9464852607709751,
+          "low": 0.9442176870748299,
+          "high": 0.9510204081632653
+        },
+        "quasi": {
+          "mean": 0.7931767833407178,
+          "low": 0.7828976517501107,
+          "high": 0.7985821887461232
+        },
+        "DIRECT_full": {
+          "mean": 53.0,
+          "low": 53,
+          "high": 53
+        },
+        "QUASI_full": {
+          "mean": 667.3333333333334,
+          "low": 663,
+          "high": 672
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.806444777698761,
+          "low": 0.7944465869649056,
+          "high": 0.8159509202453987
+        },
+        "precision": {
+          "mean": 0.7604961714271191,
+          "low": 0.750728862973761,
+          "high": 0.7671232876712328
+        },
+        "recall": {
+          "mean": 0.8583128583128583,
+          "low": 0.8435708435708436,
+          "high": 0.8714168714168714
+        },
+        "typed_f1": {
+          "mean": 0.38545751072830353,
+          "low": 0.36792452830188677,
+          "high": 0.4079601990049751
+        },
+        "direct": {
+          "mean": 0.9476661951909476,
+          "low": 0.9306930693069307,
+          "high": 0.9618104667609618
+        },
+        "quasi": {
+          "mean": 0.7354085603112841,
+          "low": 0.7237354085603113,
+          "high": 0.7470817120622568
+        },
+        "DIRECT_full": {
+          "mean": 48.0,
+          "low": 47,
+          "high": 49
+        },
+        "QUASI_full": {
+          "mean": 20.666666666666668,
+          "low": 19,
+          "high": 22
+        }
+      }
+    },
+    "112/bioes-context/capped": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8246333947216171,
+          "low": 0.8209924655754741,
+          "high": 0.8273761685207901
+        },
+        "precision": {
+          "mean": 0.8462836379694929,
+          "low": 0.8382617639496014,
+          "high": 0.8525179856115108
+        },
+        "recall": {
+          "mean": 0.8042146873782082,
+          "low": 0.7917153833305495,
+          "high": 0.8167696676131618
+        },
+        "typed_f1": {
+          "mean": 0.6288159483681275,
+          "low": 0.623059866962306,
+          "high": 0.6349726775956284
+        },
+        "direct": {
+          "mean": 0.9410430839002268,
+          "low": 0.9346938775510204,
+          "high": 0.9537414965986395
+        },
+        "quasi": {
+          "mean": 0.7948604342046965,
+          "low": 0.7820115197164378,
+          "high": 0.8085954807266282
+        },
+        "DIRECT_full": {
+          "mean": 52.666666666666664,
+          "low": 52,
+          "high": 54
+        },
+        "QUASI_full": {
+          "mean": 674.0,
+          "low": 663,
+          "high": 685
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8520760723401826,
+          "low": 0.851373182552504,
+          "high": 0.8531073446327684
+        },
+        "precision": {
+          "mean": 0.8388979309675646,
+          "low": 0.8359621451104101,
+          "high": 0.8408910103420844
+        },
+        "recall": {
+          "mean": 0.8656838656838657,
+          "low": 0.8632268632268633,
+          "high": 0.8681408681408681
+        },
+        "typed_f1": {
+          "mean": 0.49058071080229676,
+          "low": 0.47959183673469385,
+          "high": 0.5076142131979695
+        },
+        "direct": {
+          "mean": 0.9509665252239511,
+          "low": 0.9448373408769448,
+          "high": 0.9561527581329562
+        },
+        "quasi": {
+          "mean": 0.748378728923476,
+          "low": 0.7412451361867705,
+          "high": 0.7626459143968871
+        },
+        "DIRECT_full": {
+          "mean": 50.0,
+          "low": 49,
+          "high": 51
+        },
+        "QUASI_full": {
+          "mean": 20.666666666666668,
+          "low": 20,
+          "high": 22
+        }
+      }
+    },
+    "224/joint/natural": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8439353744574695,
+          "low": 0.8329535193705121,
+          "high": 0.8511128165771297
+        },
+        "precision": {
+          "mean": 0.864968819222573,
+          "low": 0.8584596295311531,
+          "high": 0.8694250871080139
+        },
+        "recall": {
+          "mean": 0.82392405768053,
+          "low": 0.80891932520461,
+          "high": 0.8335560380825121
+        },
+        "typed_f1": {
+          "mean": 0.6294837208510243,
+          "low": 0.6110806363137685,
+          "high": 0.6412049488972565
+        },
+        "direct": {
+          "mean": 0.9591836734693877,
+          "low": 0.9401360544217687,
+          "high": 0.9727891156462585
+        },
+        "quasi": {
+          "mean": 0.8143553389455028,
+          "low": 0.7992024811696943,
+          "high": 0.8244572441293753
+        },
+        "DIRECT_full": {
+          "mean": 54.333333333333336,
+          "low": 53,
+          "high": 55
+        },
+        "QUASI_full": {
+          "mean": 680.3333333333334,
+          "low": 655,
+          "high": 694
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8500725535227379,
+          "low": 0.8394833948339483,
+          "high": 0.868006993006993
+        },
+        "precision": {
+          "mean": 0.9461534997589216,
+          "low": 0.9306466729147141,
+          "high": 0.9609292502639916
+        },
+        "recall": {
+          "mean": 0.7725907725907727,
+          "low": 0.7452907452907452,
+          "high": 0.8132678132678133
+        },
+        "typed_f1": {
+          "mean": 0.33115935554959947,
+          "low": 0.31868131868131866,
+          "high": 0.34146341463414637
+        },
+        "direct": {
+          "mean": 0.8684582743988685,
+          "low": 0.8246110325318247,
+          "high": 0.9335219236209336
+        },
+        "quasi": {
+          "mean": 0.6407263294422827,
+          "low": 0.6050583657587548,
+          "high": 0.669260700389105
+        },
+        "DIRECT_full": {
+          "mean": 40.0,
+          "low": 38,
+          "high": 42
+        },
+        "QUASI_full": {
+          "mean": 14.333333333333334,
+          "low": 14,
+          "high": 15
+        }
+      }
+    },
+    "224/joint/capped": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8482574405696249,
+          "low": 0.846061848624637,
+          "high": 0.8496618116934312
+        },
+        "precision": {
+          "mean": 0.8554078357575131,
+          "low": 0.8443711340206186,
+          "high": 0.8658856443434166
+        },
+        "recall": {
+          "mean": 0.8414620566783587,
+          "low": 0.827125438449975,
+          "high": 0.8550192082846166
+        },
+        "typed_f1": {
+          "mean": 0.6287661978885773,
+          "low": 0.6239669421487604,
+          "high": 0.6314102564102564
+        },
+        "direct": {
+          "mean": 0.9619047619047619,
+          "low": 0.9319727891156463,
+          "high": 0.9809523809523809
+        },
+        "quasi": {
+          "mean": 0.8332004135282823,
+          "low": 0.8171023482498893,
+          "high": 0.846699158174568
+        },
+        "DIRECT_full": {
+          "mean": 54.0,
+          "low": 52,
+          "high": 55
+        },
+        "QUASI_full": {
+          "mean": 703.0,
+          "low": 689,
+          "high": 714
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8761499734691472,
+          "low": 0.8590308370044053,
+          "high": 0.8993231810490694
+        },
+        "precision": {
+          "mean": 0.9298559635244277,
+          "low": 0.9294566253574833,
+          "high": 0.9301025163094129
+        },
+        "recall": {
+          "mean": 0.8288288288288288,
+          "low": 0.7985257985257985,
+          "high": 0.8705978705978706
+        },
+        "typed_f1": {
+          "mean": 0.4410773870580293,
+          "low": 0.41,
+          "high": 0.47668393782383417
+        },
+        "direct": {
+          "mean": 0.9292786421499293,
+          "low": 0.9024045261669024,
+          "high": 0.9702970297029703
+        },
+        "quasi": {
+          "mean": 0.6906614785992217,
+          "low": 0.6556420233463035,
+          "high": 0.7334630350194552
+        },
+        "DIRECT_full": {
+          "mean": 45.666666666666664,
+          "low": 43,
+          "high": 47
+        },
+        "QUASI_full": {
+          "mean": 16.666666666666668,
+          "low": 14,
+          "high": 20
+        }
+      }
+    },
+    "224/bioes-context/natural": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8421931278612694,
+          "low": 0.8414721951632713,
+          "high": 0.8427080682107406
+        },
+        "precision": {
+          "mean": 0.8544649548821578,
+          "low": 0.853445320534796,
+          "high": 0.8562931034482759
+        },
+        "recall": {
+          "mean": 0.8302711430321251,
+          "low": 0.8295473525972942,
+          "high": 0.8316352096208451
+        },
+        "typed_f1": {
+          "mean": 0.6397634832658924,
+          "low": 0.6280720917531404,
+          "high": 0.6515737161789067
+        },
+        "direct": {
+          "mean": 0.964625850340136,
+          "low": 0.964625850340136,
+          "high": 0.964625850340136
+        },
+        "quasi": {
+          "mean": 0.8209717914635948,
+          "low": 0.8202038103677448,
+          "high": 0.8224191404519273
+        },
+        "DIRECT_full": {
+          "mean": 55.0,
+          "low": 55,
+          "high": 55
+        },
+        "QUASI_full": {
+          "mean": 689.3333333333334,
+          "low": 687,
+          "high": 691
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8352007615094283,
+          "low": 0.810126582278481,
+          "high": 0.8499600957701516
+        },
+        "precision": {
+          "mean": 0.8024974764511997,
+          "low": 0.7619047619047619,
+          "high": 0.8287937743190662
+        },
+        "recall": {
+          "mean": 0.8711438711438712,
+          "low": 0.8648648648648649,
+          "high": 0.8763308763308764
+        },
+        "typed_f1": {
+          "mean": 0.35274824690072654,
+          "low": 0.3469387755102041,
+          "high": 0.358974358974359
+        },
+        "direct": {
+          "mean": 0.9457802923149458,
+          "low": 0.9207920792079208,
+          "high": 0.9688826025459689
+        },
+        "quasi": {
+          "mean": 0.7684824902723735,
+          "low": 0.7490272373540856,
+          "high": 0.7879377431906615
+        },
+        "DIRECT_full": {
+          "mean": 46.666666666666664,
+          "low": 45,
+          "high": 48
+        },
+        "QUASI_full": {
+          "mean": 21.666666666666668,
+          "low": 21,
+          "high": 22
+        }
+      }
+    },
+    "224/bioes-context/capped": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.846300967500293,
+          "low": 0.8410128326586858,
+          "high": 0.8496066635816751
+        },
+        "precision": {
+          "mean": 0.8596304428196779,
+          "low": 0.8547566559267424,
+          "high": 0.8681543385490754
+        },
+        "recall": {
+          "mean": 0.8335838761761595,
+          "low": 0.8155169533990312,
+          "high": 0.843327208952731
+        },
+        "typed_f1": {
+          "mean": 0.6447352751540455,
+          "low": 0.6359196961475855,
+          "high": 0.6507495835646863
+        },
+        "direct": {
+          "mean": 0.964625850340136,
+          "low": 0.964625850340136,
+          "high": 0.964625850340136
+        },
+        "quasi": {
+          "mean": 0.824486781863831,
+          "low": 0.8053167922020381,
+          "high": 0.8348249889233496
+        },
+        "DIRECT_full": {
+          "mean": 55.0,
+          "low": 55,
+          "high": 55
+        },
+        "QUASI_full": {
+          "mean": 696.6666666666666,
+          "low": 679,
+          "high": 709
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8646782475826039,
+          "low": 0.857025472473295,
+          "high": 0.8712374581939799
+        },
+        "precision": {
+          "mean": 0.8790165427505422,
+          "low": 0.8598516075845012,
+          "high": 0.8898377455166524
+        },
+        "recall": {
+          "mean": 0.8509418509418509,
+          "low": 0.8452088452088452,
+          "high": 0.8542178542178542
+        },
+        "typed_f1": {
+          "mean": 0.49921782455759617,
+          "low": 0.46632124352331605,
+          "high": 0.5235602094240838
+        },
+        "direct": {
+          "mean": 0.9250353606789251,
+          "low": 0.9236209335219236,
+          "high": 0.9278642149929278
+        },
+        "quasi": {
+          "mean": 0.7490272373540856,
+          "low": 0.7373540856031129,
+          "high": 0.7587548638132295
+        },
+        "DIRECT_full": {
+          "mean": 48.666666666666664,
+          "low": 48,
+          "high": 49
+        },
+        "QUASI_full": {
+          "mean": 20.0,
+          "low": 19,
+          "high": 21
+        }
+      }
+    },
+    "448/joint/natural": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8501208854080636,
+          "low": 0.8460783057939456,
+          "high": 0.8534901559703401
+        },
+        "precision": {
+          "mean": 0.869941232447596,
+          "low": 0.8655542937014065,
+          "high": 0.8728806114381095
+        },
+        "recall": {
+          "mean": 0.8311898001224877,
+          "low": 0.8274594955737431,
+          "high": 0.8363120093535995
+        },
+        "typed_f1": {
+          "mean": 0.6465013213188691,
+          "low": 0.6417992320351069,
+          "high": 0.6508364813815435
+        },
+        "direct": {
+          "mean": 0.9573696145124716,
+          "low": 0.9455782312925171,
+          "high": 0.9727891156462585
+        },
+        "quasi": {
+          "mean": 0.8219465367006351,
+          "low": 0.8185201595037661,
+          "high": 0.8268498006202925
+        },
+        "DIRECT_full": {
+          "mean": 54.0,
+          "low": 53,
+          "high": 55
+        },
+        "QUASI_full": {
+          "mean": 694.3333333333334,
+          "low": 691,
+          "high": 698
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8473532067952009,
+          "low": 0.8307548054383498,
+          "high": 0.8610108303249098
+        },
+        "precision": {
+          "mean": 0.9599267158047904,
+          "low": 0.9494949494949495,
+          "high": 0.9714912280701754
+        },
+        "recall": {
+          "mean": 0.758940758940759,
+          "low": 0.7256347256347256,
+          "high": 0.7813267813267813
+        },
+        "typed_f1": {
+          "mean": 0.3025768297268656,
+          "low": 0.28,
+          "high": 0.32160804020100503
+        },
+        "direct": {
+          "mean": 0.8684582743988685,
+          "low": 0.8571428571428571,
+          "high": 0.8868458274398868
+        },
+        "quasi": {
+          "mean": 0.6083009079118028,
+          "low": 0.5447470817120622,
+          "high": 0.6712062256809338
+        },
+        "DIRECT_full": {
+          "mean": 37.0,
+          "low": 36,
+          "high": 38
+        },
+        "QUASI_full": {
+          "mean": 13.0,
+          "low": 9,
+          "high": 17
+        }
+      }
+    },
+    "448/joint/capped": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8468373010023069,
+          "low": 0.8433714012766512,
+          "high": 0.8490687219010918
+        },
+        "precision": {
+          "mean": 0.8755556602256451,
+          "low": 0.8711888234777261,
+          "high": 0.8784260515603799
+        },
+        "recall": {
+          "mean": 0.8199988864762542,
+          "low": 0.811007182228161,
+          "high": 0.8280440955403374
+        },
+        "typed_f1": {
+          "mean": 0.6342075092587588,
+          "low": 0.6324972737186477,
+          "high": 0.6368653421633554
+        },
+        "direct": {
+          "mean": 0.9723356009070295,
+          "low": 0.964625850340136,
+          "high": 0.9768707482993197
+        },
+        "quasi": {
+          "mean": 0.8099246787771378,
+          "low": 0.8,
+          "high": 0.8186973859105007
+        },
+        "DIRECT_full": {
+          "mean": 54.666666666666664,
+          "low": 54,
+          "high": 55
+        },
+        "QUASI_full": {
+          "mean": 687.0,
+          "low": 677,
+          "high": 696
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.876397902523297,
+          "low": 0.8651039363113666,
+          "high": 0.884191985909291
+        },
+        "precision": {
+          "mean": 0.9377226052070773,
+          "low": 0.9165927240461402,
+          "high": 0.9561904761904761
+        },
+        "recall": {
+          "mean": 0.8230958230958231,
+          "low": 0.800982800982801,
+          "high": 0.846027846027846
+        },
+        "typed_f1": {
+          "mean": 0.4180454372461007,
+          "low": 0.38974358974358975,
+          "high": 0.44554455445544555
+        },
+        "direct": {
+          "mean": 0.9292786421499293,
+          "low": 0.8981612446958982,
+          "high": 0.9504950495049505
+        },
+        "quasi": {
+          "mean": 0.6770428015564202,
+          "low": 0.6614785992217899,
+          "high": 0.7023346303501945
+        },
+        "DIRECT_full": {
+          "mean": 45.333333333333336,
+          "low": 44,
+          "high": 47
+        },
+        "QUASI_full": {
+          "mean": 15.666666666666666,
+          "low": 14,
+          "high": 18
+        }
+      }
+    },
+    "448/bioes-context/natural": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8420178882659805,
+          "low": 0.8406456779196696,
+          "high": 0.8429576867633342
+        },
+        "precision": {
+          "mean": 0.854603720160557,
+          "low": 0.8485493065600272,
+          "high": 0.8591647130329079
+        },
+        "recall": {
+          "mean": 0.8298257335337675,
+          "low": 0.8263738099214966,
+          "high": 0.8328879238349758
+        },
+        "typed_f1": {
+          "mean": 0.6371378257268705,
+          "low": 0.6361631753031973,
+          "high": 0.6377295492487479
+        },
+        "direct": {
+          "mean": 0.964625850340136,
+          "low": 0.964625850340136,
+          "high": 0.964625850340136
+        },
+        "quasi": {
+          "mean": 0.8204991877123025,
+          "low": 0.8168365086397873,
+          "high": 0.8237483385024369
+        },
+        "DIRECT_full": {
+          "mean": 55.0,
+          "low": 55,
+          "high": 55
+        },
+        "QUASI_full": {
+          "mean": 697.0,
+          "low": 695,
+          "high": 699
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8233781302143485,
+          "low": 0.8051738075990299,
+          "high": 0.8327841845140033
+        },
+        "precision": {
+          "mean": 0.8207702458823185,
+          "low": 0.7948922585794094,
+          "high": 0.8376139188069595
+        },
+        "recall": {
+          "mean": 0.8260988260988261,
+          "low": 0.8157248157248157,
+          "high": 0.8345618345618345
+        },
+        "typed_f1": {
+          "mean": 0.28006002136156777,
+          "low": 0.2702702702702703,
+          "high": 0.28865979381443296
+        },
+        "direct": {
+          "mean": 0.9099481376709099,
+          "low": 0.8797736916548797,
+          "high": 0.9405940594059405
+        },
+        "quasi": {
+          "mean": 0.7107652399481194,
+          "low": 0.688715953307393,
+          "high": 0.7276264591439688
+        },
+        "DIRECT_full": {
+          "mean": 41.666666666666664,
+          "low": 40,
+          "high": 43
+        },
+        "QUASI_full": {
+          "mean": 17.666666666666668,
+          "low": 17,
+          "high": 18
+        }
+      }
+    },
+    "448/bioes-context/capped": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8487020906844881,
+          "low": 0.8461998803111909,
+          "high": 0.8536645962732919
+        },
+        "precision": {
+          "mean": 0.8572179965282903,
+          "low": 0.8465834428383706,
+          "high": 0.8667250437828371
+        },
+        "recall": {
+          "mean": 0.8406547519625857,
+          "low": 0.8266243527643227,
+          "high": 0.8608652079505595
+        },
+        "typed_f1": {
+          "mean": 0.652138793262404,
+          "low": 0.6423438363736871,
+          "high": 0.657372654155496
+        },
+        "direct": {
+          "mean": 0.9582766439909297,
+          "low": 0.9455782312925171,
+          "high": 0.964625850340136
+        },
+        "quasi": {
+          "mean": 0.8324028946979767,
+          "low": 0.8183429330970314,
+          "high": 0.8534337616304829
+        },
+        "DIRECT_full": {
+          "mean": 54.333333333333336,
+          "low": 53,
+          "high": 55
+        },
+        "QUASI_full": {
+          "mean": 703.0,
+          "low": 690,
+          "high": 721
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8450960144436106,
+          "low": 0.8442553191489361,
+          "high": 0.8461538461538461
+        },
+        "precision": {
+          "mean": 0.873654721725955,
+          "low": 0.8642186165670367,
+          "high": 0.8786536758193091
+        },
+        "recall": {
+          "mean": 0.8184548184548185,
+          "low": 0.8124488124488124,
+          "high": 0.8288288288288288
+        },
+        "typed_f1": {
+          "mean": 0.46938170819585084,
+          "low": 0.4375,
+          "high": 0.48936170212765956
+        },
+        "direct": {
+          "mean": 0.891089108910891,
+          "low": 0.8896746817538896,
+          "high": 0.8925035360678925
+        },
+        "quasi": {
+          "mean": 0.7185473411154345,
+          "low": 0.7023346303501945,
+          "high": 0.745136186770428
+        },
+        "DIRECT_full": {
+          "mean": 46.666666666666664,
+          "low": 46,
+          "high": 47
+        },
+        "QUASI_full": {
+          "mean": 17.666666666666668,
+          "low": 16,
+          "high": 20
+        }
+      }
+    }
+  },
+  "scope": "Exploratory dev only. No test or reserve scoring. Frozen points, default head recipes. Natural uses all tokens. Capped replaces TAB draws with SPIA sampling with replacement at equal within-stage token budget. Larger stages also increase optimization steps. Seed ranges are not confidence intervals."
+}

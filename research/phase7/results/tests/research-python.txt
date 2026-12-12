@@ -1,0 +1,13 @@
+[0;93m2026-12-12 04:44:13.117903756 [W:onnxruntime:Default, telemetry_1ds.cc:613 operator()] Failed to persist telemetry device ID; using an in-memory identifier[m
+test_bounded_json_rejects_incomplete_or_unwrapped_prose (test_research.ResearchRegressions.test_bounded_json_rejects_incomplete_or_unwrapped_prose) ... ok
+test_cannot_links_keep_identical_names_apart (test_research.ResearchRegressions.test_cannot_links_keep_identical_names_apart) ... ok
+test_date_and_randomized_occurrence_restoration (test_research.ResearchRegressions.test_date_and_randomized_occurrence_restoration) ... ok
+test_graph_coherence_with_arabic_and_reserved_domain (test_research.ResearchRegressions.test_graph_coherence_with_arabic_and_reserved_domain) ... ok
+test_model_call_requires_exact_unambiguous_approved_occurrence (test_research.ResearchRegressions.test_model_call_requires_exact_unambiguous_approved_occurrence) ... ok
+test_scalar_boundaries_and_adjacent_same_type_spans (test_research.ResearchRegressions.test_scalar_boundaries_and_adjacent_same_type_spans) ... ok
+test_semantic_decoding_never_displaces_reserved_range (test_research.ResearchRegressions.test_semantic_decoding_never_displaces_reserved_range) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.016s
+
+OK

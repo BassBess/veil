@@ -1,0 +1,11 @@
+# Office authentication and authorization
+
+- The pinned TLS 1.3 pairing flow continues to verify the host certificate before sending credentials. Argon2id hashes passwords with individual salts. The host rate-limits sign-in, registration and remote password verification globally and by normalized username.
+- Invitations expire after 24 hours. A transaction creates the account and consumes its invitation. Admins can issue Member or Reviewer invitations, then assign roles separately.
+- Sessions are bearer tokens retained by the native client. The database stores token hashes and an eight-hour expiry. Logout, suspension, removal, password changes and role changes invalidate applicable sessions. Restart clears all prior sessions.
+- Admin account controls run on the server. The primary hosting administrator must remain active and keep the Admin role. Removed accounts lose credentials, memberships and sessions while preserving author references.
+- Project access requires an active account, project membership, an explicit permission and an unarchived client and project. Admins also need explicit grants for document access. Reviewers can receive processed-view access only. Original viewing, original downloading, processed viewing, editing, restoration, deletion and member management are distinct grants. Phase 6 must use the server checks on every document, metadata and search path.
+- A local host can generate one active, single-use administrator recovery code. It resets the host administrator password while hosting is stopped and the original OS account can still unlock the Office database. It does not recover an unavailable OS key or replace backups.
+- Audit records contain timestamps, stable Office usernames where applicable, and event names. They contain no raw identities from documents, credentials, token values, key material or file content. The host retains the latest 10,000 events.
+
+The current trust boundary assumes an uncompromised hosting OS account and authenticated initial pairing. Windows was verified in development. The existing macOS key protection path is used on macOS. Office database hosting requires supported OS key protection and fails closed on Linux. Personal mode and TLS client pairing retain their separate paths.
