@@ -1,0 +1,9 @@
+{
+  "repository": "https://huggingface.co/eternisai/Anonymizer-0.6B-gguf",
+  "revision": "f5c2aea961b88ae0dceec6d3e4d5055e12241332",
+  "license": "CC-BY-NC-4.0",
+  "artifact": "qwen3-06b-q4_K_M.gguf",
+  "sha256": "71d0b66adb198d484194af70a59e3963bad0d68039e539aaf3ff13d13a6c4788",
+  "bytes": 396704384,
+  "use": "local noncommercial academic inference; no redistribution"
+}

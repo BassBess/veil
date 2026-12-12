@@ -1,0 +1,80 @@
+{
+  "method": "Current loader order and protocol 80 percent head split inferred from study.py. No historical membership guarantee. Normalized text dedup only. Extra means outside current protocol training slice, not certified unseen. Both means complete embeddings and v1 cache pass basic checks. No subjects checked.",
+  "reference_counts": {
+    "tab-dev": 18,
+    "spia-dev": 24,
+    "tab-test": 32,
+    "spia-test": 24,
+    "challenge": 16
+  },
+  "corpora": {
+    "tab-train": {
+      "requested": 48,
+      "loaded": 48,
+      "excluded": {},
+      "groups": {
+        "head_partition": {
+          "documents": 38,
+          "embeddings": 38,
+          "tokens": 83901,
+          "embedding_bytes": 64435968,
+          "v1_missing": 38,
+          "mentions_QUASI": 2455,
+          "mentions_DIRECT": 126
+        },
+        "original_verifier_partition": {
+          "documents": 10,
+          "embeddings": 10,
+          "tokens": 16154,
+          "embedding_bytes": 12406272,
+          "v1_missing": 10,
+          "mentions_DIRECT": 68,
+          "mentions_QUASI": 455
+        },
+        "extra": {
+          "documents": 464,
+          "embedding_missing": 464,
+          "v1_missing": 464,
+          "mentions_QUASI": 24767,
+          "mentions_DIRECT": 1716
+        }
+      },
+      "largest_returned": 512,
+      "prefix_matches": true
+    },
+    "spia-train": {
+      "requested": 72,
+      "loaded": 72,
+      "excluded": {},
+      "groups": {
+        "head_partition": {
+          "documents": 57,
+          "embeddings": 57,
+          "tokens": 3584,
+          "embedding_bytes": 2752512,
+          "v1_missing": 57,
+          "mentions_DIRECT": 120,
+          "mentions_QUASI": 56
+        },
+        "original_verifier_partition": {
+          "documents": 15,
+          "embeddings": 15,
+          "tokens": 1352,
+          "embedding_bytes": 1038336,
+          "v1_missing": 15,
+          "mentions_QUASI": 27,
+          "mentions_DIRECT": 38
+        },
+        "extra": {
+          "documents": 20,
+          "embedding_missing": 20,
+          "v1_missing": 20,
+          "mentions_DIRECT": 37,
+          "mentions_QUASI": 25
+        }
+      },
+      "largest_returned": 92,
+      "prefix_matches": true
+    }
+  }
+}

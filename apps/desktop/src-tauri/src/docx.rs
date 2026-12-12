@@ -1,5 +1,6 @@
 use base64::Engine;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,7 @@ pub(crate) struct Source {
     text: Zeroizing<String>,
     original: Option<PathBuf>,
     word: bool,
+    structure: Option<([u8; 32], crate::documents::TableLayout)>,
 }
 
 #[derive(Clone, Default)]
@@ -29,27 +31,50 @@ pub struct DocxState(Arc<Mutex<Option<Arc<Source>>>>);
 impl DocxState {
     #[cfg(test)]
     fn remember(&self, bytes: Vec<u8>, text: String) -> Result<String, String> {
-        self.store(None, bytes, text, true)
+        self.store(None, bytes, text, true, None)
     }
 
-    pub(crate) fn remember_import(&self, path: &Path, bytes: Vec<u8>, text: String, word: bool) -> Result<String, String> {
+    pub(crate) fn remember_import(
+        &self, path: &Path, bytes: Vec<u8>, text: String, word: bool,
+        structure: Option<crate::documents::TableLayout>,
+    ) -> Result<String, String> {
         let name = path.file_name().ok_or("The imported document is unavailable")?;
         let parent = path.parent().and_then(|parent| parent.canonicalize().ok())
             .ok_or("The imported document folder is unavailable")?;
-        self.store(Some(parent.join(name)), bytes, text, word)
+        self.store(Some(parent.join(name)), bytes, text, word, structure)
     }
 
-    fn store(&self, original: Option<PathBuf>, bytes: Vec<u8>, text: String, word: bool) -> Result<String, String> {
+    fn store(
+        &self, original: Option<PathBuf>, bytes: Vec<u8>, text: String, word: bool,
+        structure: Option<crate::documents::TableLayout>,
+    ) -> Result<String, String> {
         let id = uuid::Uuid::new_v4().to_string();
+        let structure = structure.map(|layout| (Sha256::digest(text.as_bytes()).into(), layout));
         let source = Source {
             id: id.clone(),
             bytes: Zeroizing::new(if word { bytes } else { Vec::new() }),
             text: Zeroizing::new(if word { text } else { String::new() }),
             original,
             word,
+            structure,
         };
         *self.0.lock().map_err(|_| "The imported document is unavailable")? = Some(Arc::new(source));
         Ok(id)
+    }
+
+    pub(crate) fn table_layout(
+        &self, source_id: Option<&str>, text: &str,
+    ) -> Result<Option<crate::documents::TableLayout>, String> {
+        let Some(source_id) = source_id else {
+            return Ok(None);
+        };
+        let source = self.0.lock().map_err(|_| "The imported document is unavailable")?;
+        let digest: [u8; 32] = Sha256::digest(text.as_bytes()).into();
+        Ok(source.as_ref()
+            .filter(|source| source.id == source_id)
+            .and_then(|source| source.structure.as_ref())
+            .filter(|(expected, _)| *expected == digest)
+            .map(|(_, layout)| layout.clone()))
     }
 
     pub(crate) fn clear(&self, id: Option<&str>) -> Result<(), String> {
@@ -294,4 +319,22 @@ assert document.sections[0].footer.paragraphs[0].text == 'Footer'
         assert!(check.status.success(), "{}", String::from_utf8_lossy(&check.stderr));
     }
 
+}
+
+#[cfg(test)]
+#[test]
+fn imported_layout_is_bound_to_source_and_canonical_text() {
+    let state = DocxState::default();
+    let layout = serde_json::from_value(serde_json::json!({"complete":true, "cells":[
+        {"table":0,"row":0,"column":0,"start":0,"end":11},
+        {"table":0,"row":1,"column":0,"start":12,"end":20}
+    ]})).unwrap();
+    let source = "Employee ID\nZX-12345";
+    let id = state.store(None, Vec::new(), source.into(), false, Some(layout)).unwrap();
+    assert!(state.table_layout(Some(&id), source).unwrap().is_some());
+    assert!(state.table_layout(Some(&id), "Employee ID\nZX-12346").unwrap().is_none());
+    assert!(state.table_layout(Some("different-import"), source).unwrap().is_none());
+    assert!(state.table_layout(None, source).unwrap().is_none());
+    state.clear(Some(&id)).unwrap();
+    assert!(state.table_layout(Some(&id), source).unwrap().is_none());
 }

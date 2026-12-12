@@ -35,6 +35,7 @@ class Span(Region):
     native_labels: NotRequired[list[str]]
     fusion_score: NotRequired[float]
     requires_review: NotRequired[bool]
+    suggested_entity_type: NotRequired[str]
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class Request:
     observations: tuple[Span, ...] = field(default=(), repr=False)
     candidate_limit: int = 1024
     check_worker_memory: Callable[[int], None] | None = field(default=None, repr=False)
+    structure: dict | None = field(default=None, repr=False)
 
 
 class SpanDetector(Protocol):
@@ -116,6 +118,7 @@ class Component:
     experimental: bool = False
     ensure_available: Callable | None = field(default=None, repr=False)
     categories: frozenset[str] | None = None
+    append_only: bool = False
 
     def describe(self):
         return {"id": self.id, "name": self.name, "capabilities": list(self.handlers),
@@ -134,9 +137,11 @@ class Registry:
 
     def register(self, component_id: str, name: str, implementation: object,
                  *capabilities: Capability, mandatory=False, languages=None, description="", experimental=False,
-                 categories=None):
+                 categories=None, append_only=False):
         if component_id in self.components or not capabilities:
             raise EngineError("Duplicate component or missing capabilities.")
+        if append_only and capabilities != (Capability.DETECT,):
+            raise EngineError("An additive detector can only provide span detection.")
         handlers = {capability: getattr(implementation, METHODS[capability], None)
                     for capability in capabilities}
         if not all(map(callable, handlers.values())):
@@ -145,7 +150,7 @@ class Registry:
                                                   frozenset(languages) if languages else None,
                                                   description, experimental,
                                                   getattr(implementation, "ensure_available", None),
-                                                  frozenset(categories) if categories else None)
+                                                  frozenset(categories) if categories else None, append_only)
 
     def resolve(self, step: Step):
         component = self.components.get(step.component)
@@ -299,6 +304,7 @@ class CapitalizedPhrases:
 
 
 def algorithms():
+    from veil_engine.spreadsheet_ids import COMPONENT, SpreadsheetStaffIds
     registry = Registry()
     from veil_engine.affiliated_roles import AffiliatedRoles
     from veil_engine.contextual import ContextualCandidates, ContextualLinear
@@ -311,6 +317,9 @@ def algorithms():
                       languages=("en", "fr", "es", "ar"),
                       categories=("PERSON", "ORGANIZATION", "LOCATION"),
                       description="Uses installed spaCy or Stanza models for people, places, and organizations.")
+    registry.register(COMPONENT, "Spreadsheet staff ID suggestions", SpreadsheetStaffIds(), Capability.DETECT,
+                      description="Suggest staff IDs for review using original CSV and Excel cell boundaries.",
+                      experimental=True, categories=frozenset({"EMPLOYEE_ID"}))
     registry.register("affiliated-roles-v1", "Explicit affiliated roles", AffiliatedRoles(), Capability.DETECT,
                       languages=("en", "fr", "es", "ar"), categories=("INDIRECT_IDENTIFIER",),
                       experimental=True,

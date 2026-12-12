@@ -1,0 +1,168 @@
+{
+  "status": "complete",
+  "corpus": "spia",
+  "cohort_seed": "veil-phase7-semantic-20261211",
+  "thread_count": 2,
+  "train_sha256": "27080fd6a075d646d37819dccfeb429302963f7194412f17cb63db3fdc98d656",
+  "calibration_sha256": "27080fd6a075d646d37819dccfeb429302963f7194412f17cb63db3fdc98d656",
+  "head_sha256": "a37e0badc32f8024f9aefe2c893463259ebbb621880b439a671f6cb6637d9ff3",
+  "head_bytes": 8682,
+  "encoder_revision": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2@e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+  "encoder_artifacts": {
+    "onnx/model_quint8_avx2.onnx": [
+      118453870,
+      "98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f"
+    ],
+    "tokenizer.json": [
+      9081518,
+      "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8"
+    ]
+  },
+  "train": {
+    "train_documents": 92,
+    "seed": 71211,
+    "epochs": 12,
+    "seconds": 8.042850314988755,
+    "raw_class_counts": [
+      4676,
+      866,
+      318
+    ],
+    "sampled_class_counts": [
+      739,
+      866,
+      318
+    ],
+    "losses": [
+      1.038505518492224,
+      0.6358227424800117,
+      0.49884349011655776,
+      0.4224404639027358,
+      0.3694441344548313,
+      0.33612016111503834,
+      0.3071690329771394,
+      0.28485235570311485,
+      0.26641945285965735,
+      0.24990069884777813,
+      0.23486845479678561,
+      0.22398987451197266
+    ],
+    "outside_sample_probability": 0.16,
+    "class_weights": [
+      1.0,
+      1.0,
+      1.7999999523162842
+    ],
+    "l2": 0.001,
+    "minibatch_size": 768,
+    "objective": "weighted cross-entropy + L2 on a frozen encoder"
+  },
+  "calibration_documents": 24,
+  "calibration": {
+    "0.5": {
+      "overall": {
+        "tp": 1073,
+        "fp": 552,
+        "fn": 148,
+        "precision": 0.6603076923076923,
+        "recall": 0.8787878787878788,
+        "f1": 0.7540407589599438,
+        "f2": 0.8242433553541251
+      },
+      "quasi": {
+        "tp": 249,
+        "fp": 514,
+        "fn": 265,
+        "precision": 0.32634338138925295,
+        "recall": 0.48443579766536965,
+        "f1": 0.3899765074393109,
+        "f2": 0.44164597374955655
+      }
+    },
+    "0.65": {
+      "overall": {
+        "tp": 882,
+        "fp": 411,
+        "fn": 339,
+        "precision": 0.6821345707656613,
+        "recall": 0.7223587223587223,
+        "f1": 0.7016706443914081,
+        "f2": 0.7139388052452647
+      },
+      "quasi": {
+        "tp": 187,
+        "fp": 346,
+        "fn": 327,
+        "precision": 0.350844277673546,
+        "recall": 0.3638132295719844,
+        "f1": 0.35721107927411655,
+        "f2": 0.3611432985708768
+      }
+    },
+    "0.8": {
+      "overall": {
+        "tp": 708,
+        "fp": 292,
+        "fn": 513,
+        "precision": 0.708,
+        "recall": 0.5798525798525799,
+        "f1": 0.6375506528590725,
+        "f2": 0.601631543167913
+      },
+      "quasi": {
+        "tp": 126,
+        "fp": 266,
+        "fn": 388,
+        "precision": 0.32142857142857145,
+        "recall": 0.245136186770428,
+        "f1": 0.2781456953642384,
+        "f2": 0.25735294117647056
+      }
+    },
+    "0.9": {
+      "overall": {
+        "tp": 484,
+        "fp": 186,
+        "fn": 737,
+        "precision": 0.7223880597014926,
+        "recall": 0.3963963963963964,
+        "f1": 0.5118984664198837,
+        "f2": 0.43572200216060497
+      },
+      "quasi": {
+        "tp": 76,
+        "fp": 171,
+        "fn": 438,
+        "precision": 0.3076923076923077,
+        "recall": 0.14785992217898833,
+        "f1": 0.19973718791064388,
+        "f2": 0.16500217108119844
+      }
+    },
+    "0.95": {
+      "overall": {
+        "tp": 365,
+        "fp": 103,
+        "fn": 856,
+        "precision": 0.7799145299145299,
+        "recall": 0.2989352989352989,
+        "f1": 0.43220840734162225,
+        "f2": 0.34099402092675635
+      },
+      "quasi": {
+        "tp": 57,
+        "fp": 83,
+        "fn": 457,
+        "precision": 0.40714285714285714,
+        "recall": 0.11089494163424124,
+        "f1": 0.1743119266055046,
+        "f2": 0.12978142076502733
+      }
+    }
+  },
+  "selected_threshold": 0.5,
+  "selection": "Highest quasi character F1, then overall character F1, then higher threshold",
+  "training_and_calibration_seconds": 10.603017675981391,
+  "sampled_process_bytes": 543293440,
+  "legacy_tokenizer": true
+}

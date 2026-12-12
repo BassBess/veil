@@ -105,3 +105,58 @@ class SemanticModelTests(unittest.TestCase):
         distribution = np.array([[.01, .98, .01], [.95, .02, .03], [.01, .98, .01]])
         self.assertEqual(extract(text, offsets, distribution, .7),
                          {(0, 1, "DIRECT"), (4, 5, "DIRECT")})
+
+
+class IntegratedSpreadsheetTests(unittest.TestCase):
+    def setUp(self):
+        from veil_engine.default_recipe import profile_template
+        from veil_engine.profiles import DEFAULT_STEPS
+
+        self.profile = profile_template(DEFAULT_STEPS)
+        self.profile["legacy_nlp"] = False
+        self.profile["languages"] = ["ar"]
+        self.profile["steps"].insert(0, {"component": "spreadsheet-staff-ids-v1",
+                                         "capability": "span_detection"})
+        self.parsed = parse_snapshot(
+            'رقمُ الموظف,رمز المنتج\nZX-12345,"🌱 | ZX-12345"\n'.encode(), "fixture.csv",
+            include_structure=True)
+
+    def detect(self, categories, structure):
+        from veil_engine.pipeline import run_detection
+
+        class Core:
+            def detect(self, request):
+                return []
+
+        return run_detection(self.parsed["text"], categories, "ar", profile=self.profile, core=Core(),
+                             structure=structure)["detections"]
+
+    def test_uses_actual_header_and_unicode_offsets_for_review(self):
+        suggestions = self.detect(["EMPLOYEE_ID"], self.parsed["structure"])
+        self.assertEqual([(s["text"], s["entity_type"], s["requires_review"]) for s in suggestions],
+                         [("ZX-12345", "EMPLOYEE_ID", True)])
+        self.assertEqual(suggestions[0]["start"], self.parsed["text"].index("ZX-12345"))
+        self.assertEqual(self.detect(["PERSON"], self.parsed["structure"]), [])
+        self.assertEqual(self.detect(["EMPLOYEE_ID"], None), [])
+
+    def test_invalid_or_incomplete_cells_are_discarded_as_a_unit(self):
+        layout = self.parsed["structure"]
+        self.assertEqual(self.detect(["EMPLOYEE_ID"], {**layout, "complete": False}), [])
+        cells = [*layout["cells"], {"table": 0, "row": 2, "column": 0, "start": 1, "end": 7}]
+        self.assertEqual(self.detect(["EMPLOYEE_ID"], {**layout, "cells": cells}), [])
+
+    def test_identical_generic_id_remains_eligible_and_offers_reviewed_type(self):
+        from veil_engine.pipeline import run_detection
+
+        class Core:
+            def detect(self, request):
+                start = request.text.index("ZX-12345")
+                return [{"text": "ZX-12345", "start": start, "end": start + 8,
+                         "entity_type": "ID_NUMBER", "confidence": .8}]
+
+        result = run_detection(self.parsed["text"], ["EMPLOYEE_ID", "ID_NUMBER"], "ar", profile=self.profile,
+                               core=Core(), structure=self.parsed["structure"])["detections"]
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["entity_type"], "ID_NUMBER")
+        self.assertEqual(result[0]["suggested_entity_type"], "EMPLOYEE_ID")
+        self.assertFalse(result[0].get("requires_review", False))

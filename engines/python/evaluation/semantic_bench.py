@@ -172,7 +172,8 @@ def run(args):
         rows = [row for row in rows if len(row["text"]) <= args.max_characters][:args.count]
         report["maximum_source_characters"] = args.max_characters
     report["scheduled_documents"] = len(rows)
-    models = {name: Encoder(args.assets, "minilm" if name == "head" else name, args.threads)
+    models = {name: Encoder(args.assets, "minilm" if name == "head" else name, args.threads,
+                            legacy_tokenizer=args.legacy_tokenizer)
               for name in requested}
     report["model_verify_and_load_ms"] = {key: model.cold_ms for key, model in models.items()}
     report["residual"] = args.residual
@@ -296,6 +297,7 @@ if __name__ == "__main__":
     parser.add_argument("--models", default="")
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--head", type=Path)
+    parser.add_argument("--legacy-tokenizer", action="store_true")
     parser.add_argument("--threshold", type=float, default=.8)
     parser.add_argument("--memory", action="store_true")
     parser.add_argument("--official-tab", action="store_true")

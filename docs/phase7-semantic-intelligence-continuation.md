@@ -1,5 +1,7 @@
 # Veil Phase 7 semantic intelligence continuation
 
+> Phase 7.3 identified a tokenizer limit in the historical research adapter. The published evidence below preserves the historical execution. Pass `--legacy-tokenizer` to the training and benchmark commands to reproduce the original MiniLM or Yalen window coverage. See [Phase 7.3](phase7-baseline-adaptation-and-intelligent-pseudonymization.md) for the full-document rerun.
+
 ## Scope and starting point
 
 This work started on a clean Windows checkout at `bc857c59acd8595c18e8f52207938b63ec5e562d`. A fetch confirmed that it matched `origin/main`. The local branch is `research/phase7-semantic-intelligence`. The machine ran Windows 11 Pro with an Intel Core Ultra 7 155U, 14 logical CPUs, 31.5 GiB RAM, approximately 9.7 GiB available RAM at intake, and 72.0 GiB free disk during experiments. Runs used the existing Python 3.12 environment, ONNX Runtime 1.32 CPU provider, the 454 MB Horizon and Nym v1 catalog, and the existing Node, Cargo and MSVC tools. Neither a discrete GPU nor accelerator throughput was verified.

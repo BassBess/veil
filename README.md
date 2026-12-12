@@ -107,3 +107,5 @@ All modes keep the Vault encrypted locally. Windows DPAPI and macOS Keychain pro
 System sign-in requires the OS authentication service to be available. If Windows Hello is not configured, set up a PIN in Windows Settings > Accounts > Sign-in options, or use a Vault passphrase. The macOS implementation requires validation on a Mac before release.
 
 Reset and clear-data controls are in Settings. Resetting the entire Vault requires typing **RESET VAULT** and permanently removes its identities, mappings, rules and history. Exported documents and separate backups are unaffected.
+
+See [unified setup and recovery](docs/UNIFIED.md).

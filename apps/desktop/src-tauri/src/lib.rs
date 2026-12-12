@@ -11,6 +11,7 @@ mod identity_links;
 #[cfg(test)]
 mod identity_tests;
 mod os_auth;
+mod office;
 mod protection;
 mod process;
 mod review;
@@ -44,11 +45,20 @@ fn validate_detection_request(text: &str, entities: &[String]) -> Result<(), Str
 fn python_command(module: &str) -> Result<Command, String> {
     #[cfg(debug_assertions)]
     let engine_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../engines/python");
+    #[cfg(all(windows, not(debug_assertions)))]
+    let portable = std::env::current_exe().ok().and_then(|path| path.parent().map(|parent| parent.join("py")))
+        .filter(|path| path.is_dir());
+    #[cfg(all(windows, not(debug_assertions)))]
+    let installed_portable = portable.is_some();
     #[cfg(not(debug_assertions))]
     let engine_dir = std::env::current_exe()
         .ok().and_then(|path| path.parent().map(|parent| parent.join("../lib/veil/engine")))
-        .and_then(|path| path.canonicalize().ok())
-        .ok_or("The installed Veil Python runtime is missing. Reinstall the Veil package.")?;
+        .and_then(|path| path.canonicalize().ok());
+    #[cfg(all(windows, not(debug_assertions)))]
+    let engine_dir = portable.or(engine_dir);
+    #[cfg(not(debug_assertions))]
+    let engine_dir = engine_dir.filter(|path| path.is_dir())
+        .ok_or("The installed Veil Python runtime is missing. Extract the complete Veil package.")?;
 
     #[cfg(windows)]
     let relative_python = "Scripts/python.exe";
@@ -60,11 +70,20 @@ fn python_command(module: &str) -> Result<Command, String> {
         .filter(|path| path.is_absolute()).unwrap_or_else(|| engine_dir.join(".venv").join(relative_python));
     #[cfg(not(debug_assertions))]
     let python = engine_dir.join(relative_python);
+    #[cfg(all(windows, not(debug_assertions)))]
+    let python = if installed_portable { engine_dir.join("python.exe") } else { python };
 
     if !python.is_file() {
         return Err("The Veil Python runtime is missing. Check the engine setup or reinstall Veil.".into());
     }
     let mut command = Command::new(python);
+    #[cfg(all(windows, not(debug_assertions)))]
+    if installed_portable {
+        let native = engine_dir.join("native");
+        command.env("WEASYPRINT_DLL_DIRECTORIES", &native)
+            .env("FONTCONFIG_FILE", "fonts.conf")
+            .env("FONTCONFIG_PATH", &native);
+    }
     command.env("ORT_DISABLE_TELEMETRY", "1")
         .env("HF_HUB_OFFLINE", "1")
         .env("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -93,7 +112,7 @@ async fn detect_pii(
     text: String,
     entities: Vec<String>,
 ) -> Result<serde_json::Value, String> {
-    engine::detect_local(app, state.inner().clone(), text, entities, vec![], Default::default()).await
+    engine::detect_local(app, state.inner().clone(), text, entities, vec![], Default::default(), None).await
 }
 
 #[cfg(test)]
@@ -109,7 +128,7 @@ fn run_detection_with_options(
     options: protection::DetectionOptions,
 ) -> Result<serde_json::Value, String> {
     let root = tempfile::tempdir().map_err(|_| "Unable to prepare an isolated engine")?;
-    engine::EngineState::default().detect(root.path(), text, entities, rules, options)
+    engine::EngineState::default().detect(root.path(), text, entities, rules, options, None)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -134,6 +153,7 @@ pub fn run() {
         .manage(documents::DroppedDocuments::default())
         .manage(docx::DocxState::default())
         .manage(engine::EngineState::default())
+        .manage(office::OfficeState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
                 let _ = engine::cancel_model_download(window.state::<engine::EngineState>());
@@ -147,6 +167,7 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            office::office_action,
             detect_pii,
             engine::cancel_detection,
             engine::engine_configuration,

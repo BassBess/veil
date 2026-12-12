@@ -1,0 +1,1494 @@
+{
+  "scope": "Exploratory dev only. Existing operating points fixed. No test scoring or checkpoint changes. Fresh heads only, no v1 or verifier.",
+  "arms": "original: first 80% per corpus. expanded: all 120. spia20: same expanded token budget, 20% SPIA via resampling after within-document context. Repetition adds no independent examples.",
+  "caveats": "Original uses default cross-entropy BIOES and joint recipes, not guaranteed historical checkpoints. Dev used before. Normalized text duplicate check only. Do not use these expanded heads for in-sample verifier training.",
+  "thresholds": {
+    "joint": -1.25,
+    "bioes-context": -1.25
+  },
+  "seeds": [
+    7302026,
+    7302027,
+    7302028
+  ],
+  "runs": [
+    {
+      "arm": "original",
+      "seed": 7302026,
+      "model": "joint",
+      "training": {
+        "source_documents": 95,
+        "training_tokens": 87485,
+        "spia_tokens": 3584
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9449,
+            "pred": 10928,
+            "gold": 11974,
+            "exact": 529,
+            "typed_pred": 894,
+            "typed_gold": 928,
+            "DIRECT_tp": 679,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 48,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8805,
+            "QUASI_gold": 11285,
+            "QUASI_full": 633,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8646595900439239,
+          "recall": 0.7891264406213463,
+          "f1": 0.8251681075888568,
+          "typed_f1": 0.5806805708013172,
+          "direct": 0.9238095238095239,
+          "quasi": 0.7802392556490917
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1012,
+            "pred": 1119,
+            "gold": 1221,
+            "exact": 32,
+            "typed_pred": 112,
+            "typed_gold": 93,
+            "DIRECT_tp": 657,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 44,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 355,
+            "QUASI_gold": 514,
+            "QUASI_full": 15,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.90437890974084,
+          "recall": 0.8288288288288288,
+          "f1": 0.864957264957265,
+          "typed_f1": 0.3121951219512195,
+          "direct": 0.9292786421499293,
+          "quasi": 0.6906614785992218
+        }
+      }
+    },
+    {
+      "arm": "original",
+      "seed": 7302026,
+      "model": "bioes-context",
+      "training": {
+        "source_documents": 95,
+        "training_tokens": 87485,
+        "spia_tokens": 3584
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9709,
+            "pred": 11691,
+            "gold": 11974,
+            "exact": 556,
+            "typed_pred": 904,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9054,
+            "QUASI_gold": 11285,
+            "QUASI_full": 664,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8304678812761954,
+          "recall": 0.8108401536662769,
+          "f1": 0.8205366575110923,
+          "typed_f1": 0.6069868995633187,
+          "direct": 0.9346938775510204,
+          "quasi": 0.8023039432875498
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1089,
+            "pred": 1569,
+            "gold": 1221,
+            "exact": 39,
+            "typed_pred": 131,
+            "typed_gold": 93,
+            "DIRECT_tp": 681,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 48,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 408,
+            "QUASI_gold": 514,
+            "QUASI_full": 24,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.6940726577437859,
+          "recall": 0.8918918918918919,
+          "f1": 0.7806451612903226,
+          "typed_f1": 0.3482142857142857,
+          "direct": 0.9632248939179632,
+          "quasi": 0.7937743190661478
+        }
+      }
+    },
+    {
+      "arm": "original",
+      "seed": 7302027,
+      "model": "joint",
+      "training": {
+        "source_documents": 95,
+        "training_tokens": 87485,
+        "spia_tokens": 3584
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9382,
+            "pred": 10897,
+            "gold": 11974,
+            "exact": 525,
+            "typed_pred": 913,
+            "typed_gold": 928,
+            "DIRECT_tp": 680,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8737,
+            "QUASI_gold": 11285,
+            "QUASI_full": 632,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8609709094246123,
+          "recall": 0.7835309837982295,
+          "f1": 0.8204276157579468,
+          "typed_f1": 0.5703422053231939,
+          "direct": 0.9251700680272109,
+          "quasi": 0.7742135578201153
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1018,
+            "pred": 1138,
+            "gold": 1221,
+            "exact": 32,
+            "typed_pred": 116,
+            "typed_gold": 93,
+            "DIRECT_tp": 660,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 358,
+            "QUASI_gold": 514,
+            "QUASI_full": 14,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8945518453427065,
+          "recall": 0.8337428337428338,
+          "f1": 0.8630775752437474,
+          "typed_f1": 0.3062200956937799,
+          "direct": 0.9335219236209336,
+          "quasi": 0.6964980544747081
+        }
+      }
+    },
+    {
+      "arm": "original",
+      "seed": 7302027,
+      "model": "bioes-context",
+      "training": {
+        "source_documents": 95,
+        "training_tokens": 87485,
+        "spia_tokens": 3584
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9615,
+            "pred": 11461,
+            "gold": 11974,
+            "exact": 549,
+            "typed_pred": 889,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8960,
+            "QUASI_gold": 11285,
+            "QUASI_full": 654,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8389320303638426,
+          "recall": 0.8029898112577251,
+          "f1": 0.8205675272029016,
+          "typed_f1": 0.6042927903137039,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7939743021710235
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1085,
+            "pred": 1595,
+            "gold": 1221,
+            "exact": 39,
+            "typed_pred": 128,
+            "typed_gold": 93,
+            "DIRECT_tp": 678,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 407,
+            "QUASI_gold": 514,
+            "QUASI_full": 26,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.6802507836990596,
+          "recall": 0.8886158886158886,
+          "f1": 0.7705965909090909,
+          "typed_f1": 0.35294117647058826,
+          "direct": 0.958981612446959,
+          "quasi": 0.791828793774319
+        }
+      }
+    },
+    {
+      "arm": "original",
+      "seed": 7302028,
+      "model": "joint",
+      "training": {
+        "source_documents": 95,
+        "training_tokens": 87485,
+        "spia_tokens": 3584
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9567,
+            "pred": 11333,
+            "gold": 11974,
+            "exact": 537,
+            "typed_pred": 932,
+            "typed_gold": 928,
+            "DIRECT_tp": 672,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8932,
+            "QUASI_gold": 11285,
+            "QUASI_full": 640,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8441718874084532,
+          "recall": 0.7989811257725071,
+          "f1": 0.8209550778736002,
+          "typed_f1": 0.5774193548387097,
+          "direct": 0.9142857142857143,
+          "quasi": 0.791493132476739
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 964,
+            "pred": 1036,
+            "gold": 1221,
+            "exact": 36,
+            "typed_pred": 116,
+            "typed_gold": 93,
+            "DIRECT_tp": 638,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 45,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 326,
+            "QUASI_gold": 514,
+            "QUASI_full": 12,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9305019305019305,
+          "recall": 0.7895167895167895,
+          "f1": 0.8542312804607887,
+          "typed_f1": 0.3444976076555024,
+          "direct": 0.9024045261669024,
+          "quasi": 0.6342412451361867
+        }
+      }
+    },
+    {
+      "arm": "original",
+      "seed": 7302028,
+      "model": "bioes-context",
+      "training": {
+        "source_documents": 95,
+        "training_tokens": 87485,
+        "spia_tokens": 3584
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9535,
+            "pred": 11364,
+            "gold": 11974,
+            "exact": 547,
+            "typed_pred": 874,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8880,
+            "QUASI_gold": 11285,
+            "QUASI_full": 651,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8390531502991905,
+          "recall": 0.7963086687823618,
+          "f1": 0.8171222898277487,
+          "typed_f1": 0.607103218645949,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7868852459016393
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1071,
+            "pred": 1589,
+            "gold": 1221,
+            "exact": 36,
+            "typed_pred": 135,
+            "typed_gold": 93,
+            "DIRECT_tp": 671,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 400,
+            "QUASI_gold": 514,
+            "QUASI_full": 24,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.6740088105726872,
+          "recall": 0.8771498771498771,
+          "f1": 0.7622775800711744,
+          "typed_f1": 0.3157894736842105,
+          "direct": 0.9490806223479491,
+          "quasi": 0.7782101167315175
+        }
+      }
+    },
+    {
+      "arm": "expanded",
+      "seed": 7302026,
+      "model": "joint",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 4936
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9437,
+            "pred": 11300,
+            "gold": 11974,
+            "exact": 521,
+            "typed_pred": 955,
+            "typed_gold": 928,
+            "DIRECT_tp": 668,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 48,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8804,
+            "QUASI_gold": 11285,
+            "QUASI_full": 632,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8351327433628318,
+          "recall": 0.7881242692500418,
+          "f1": 0.8109478387900662,
+          "typed_f1": 0.5533722782793414,
+          "direct": 0.908843537414966,
+          "quasi": 0.7801506424457244
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1008,
+            "pred": 1108,
+            "gold": 1221,
+            "exact": 36,
+            "typed_pred": 107,
+            "typed_gold": 93,
+            "DIRECT_tp": 659,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 44,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 349,
+            "QUASI_gold": 514,
+            "QUASI_full": 15,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9097472924187726,
+          "recall": 0.8255528255528255,
+          "f1": 0.8656075568913697,
+          "typed_f1": 0.36,
+          "direct": 0.9321074964639321,
+          "quasi": 0.6789883268482491
+        }
+      }
+    },
+    {
+      "arm": "expanded",
+      "seed": 7302026,
+      "model": "bioes-context",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 4936
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9645,
+            "pred": 11545,
+            "gold": 11974,
+            "exact": 555,
+            "typed_pred": 891,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8990,
+            "QUASI_gold": 11285,
+            "QUASI_full": 663,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8354265915980944,
+          "recall": 0.8054952396859864,
+          "f1": 0.8201879331604235,
+          "typed_f1": 0.6102253985706432,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7966326982720425
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1030,
+            "pred": 1369,
+            "gold": 1221,
+            "exact": 43,
+            "typed_pred": 110,
+            "typed_gold": 93,
+            "DIRECT_tp": 649,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 381,
+            "QUASI_gold": 514,
+            "QUASI_full": 23,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.7523739956172388,
+          "recall": 0.8435708435708436,
+          "f1": 0.7953667953667953,
+          "typed_f1": 0.4236453201970443,
+          "direct": 0.917963224893918,
+          "quasi": 0.7412451361867705
+        }
+      }
+    },
+    {
+      "arm": "expanded",
+      "seed": 7302027,
+      "model": "joint",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 4936
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9348,
+            "pred": 10763,
+            "gold": 11974,
+            "exact": 517,
+            "typed_pred": 904,
+            "typed_gold": 928,
+            "DIRECT_tp": 697,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 51,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8689,
+            "QUASI_gold": 11285,
+            "QUASI_full": 617,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.868531078695531,
+          "recall": 0.7806914982462001,
+          "f1": 0.8222720675550864,
+          "typed_f1": 0.5644104803493449,
+          "direct": 0.9482993197278912,
+          "quasi": 0.7699601240584847
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1038,
+            "pred": 1103,
+            "gold": 1221,
+            "exact": 38,
+            "typed_pred": 107,
+            "typed_gold": 93,
+            "DIRECT_tp": 662,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 47,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 376,
+            "QUASI_gold": 514,
+            "QUASI_full": 16,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9410698096101541,
+          "recall": 0.8501228501228502,
+          "f1": 0.8932874354561101,
+          "typed_f1": 0.38,
+          "direct": 0.9363507779349364,
+          "quasi": 0.7315175097276264
+        }
+      }
+    },
+    {
+      "arm": "expanded",
+      "seed": 7302027,
+      "model": "bioes-context",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 4936
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9491,
+            "pred": 11223,
+            "gold": 11974,
+            "exact": 551,
+            "typed_pred": 876,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8836,
+            "QUASI_gold": 11285,
+            "QUASI_full": 653,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8456740621937093,
+          "recall": 0.792634040420912,
+          "f1": 0.8182954692417123,
+          "typed_f1": 0.6108647450110865,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7829862649534781
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1036,
+            "pred": 1349,
+            "gold": 1221,
+            "exact": 43,
+            "typed_pred": 105,
+            "typed_gold": 93,
+            "DIRECT_tp": 649,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 387,
+            "QUASI_gold": 514,
+            "QUASI_full": 24,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.7679762787249814,
+          "recall": 0.8484848484848485,
+          "f1": 0.8062256809338522,
+          "typed_f1": 0.43434343434343436,
+          "direct": 0.917963224893918,
+          "quasi": 0.7529182879377432
+        }
+      }
+    },
+    {
+      "arm": "expanded",
+      "seed": 7302028,
+      "model": "joint",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 4936
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9563,
+            "pred": 11480,
+            "gold": 11974,
+            "exact": 524,
+            "typed_pred": 961,
+            "typed_gold": 928,
+            "DIRECT_tp": 703,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8895,
+            "QUASI_gold": 11285,
+            "QUASI_full": 640,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8330139372822299,
+          "recall": 0.7986470686487389,
+          "f1": 0.8154685767886075,
+          "typed_f1": 0.5547908946532557,
+          "direct": 0.9564625850340136,
+          "quasi": 0.7882144439521489
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1019,
+            "pred": 1101,
+            "gold": 1221,
+            "exact": 39,
+            "typed_pred": 111,
+            "typed_gold": 93,
+            "DIRECT_tp": 672,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 45,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 347,
+            "QUASI_gold": 514,
+            "QUASI_full": 13,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9255222524977293,
+          "recall": 0.8345618345618345,
+          "f1": 0.8776916451335056,
+          "typed_f1": 0.38235294117647056,
+          "direct": 0.9504950495049505,
+          "quasi": 0.6750972762645915
+        }
+      }
+    },
+    {
+      "arm": "expanded",
+      "seed": 7302028,
+      "model": "bioes-context",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 4936
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9650,
+            "pred": 11542,
+            "gold": 11974,
+            "exact": 554,
+            "typed_pred": 879,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8995,
+            "QUASI_gold": 11285,
+            "QUASI_full": 663,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8360769364061688,
+          "recall": 0.8059128110906965,
+          "f1": 0.8207178091512162,
+          "typed_f1": 0.6131710016602103,
+          "direct": 0.9346938775510204,
+          "quasi": 0.797075764288879
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1027,
+            "pred": 1360,
+            "gold": 1221,
+            "exact": 44,
+            "typed_pred": 111,
+            "typed_gold": 93,
+            "DIRECT_tp": 649,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 378,
+            "QUASI_gold": 514,
+            "QUASI_full": 23,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.7551470588235294,
+          "recall": 0.8411138411138411,
+          "f1": 0.7958155753583882,
+          "typed_f1": 0.43137254901960786,
+          "direct": 0.917963224893918,
+          "quasi": 0.7354085603112841
+        }
+      }
+    },
+    {
+      "arm": "spia20",
+      "seed": 7302026,
+      "model": "joint",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 20998
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9849,
+            "pred": 11889,
+            "gold": 11974,
+            "exact": 544,
+            "typed_pred": 961,
+            "typed_gold": 928,
+            "DIRECT_tp": 695,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 51,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9189,
+            "QUASI_gold": 11285,
+            "QUASI_full": 678,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8284128185717891,
+          "recall": 0.8225321529981627,
+          "f1": 0.8254620123203286,
+          "typed_f1": 0.5759661196400212,
+          "direct": 0.9455782312925171,
+          "quasi": 0.8142667257421355
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1041,
+            "pred": 1142,
+            "gold": 1221,
+            "exact": 43,
+            "typed_pred": 106,
+            "typed_gold": 93,
+            "DIRECT_tp": 686,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 50,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 355,
+            "QUASI_gold": 514,
+            "QUASI_full": 16,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9115586690017513,
+          "recall": 0.8525798525798526,
+          "f1": 0.8810833685992383,
+          "typed_f1": 0.4321608040201005,
+          "direct": 0.9702970297029703,
+          "quasi": 0.6906614785992218
+        }
+      }
+    },
+    {
+      "arm": "spia20",
+      "seed": 7302026,
+      "model": "bioes-context",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 20998
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9614,
+            "pred": 11411,
+            "gold": 11974,
+            "exact": 554,
+            "typed_pred": 885,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8959,
+            "QUASI_gold": 11285,
+            "QUASI_full": 658,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8425203750766804,
+          "recall": 0.8029062969767831,
+          "f1": 0.8222364763737439,
+          "typed_f1": 0.6111417539988968,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7938856889676562
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1032,
+            "pred": 1248,
+            "gold": 1221,
+            "exact": 48,
+            "typed_pred": 101,
+            "typed_gold": 93,
+            "DIRECT_tp": 657,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 50,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 375,
+            "QUASI_gold": 514,
+            "QUASI_full": 21,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8269230769230769,
+          "recall": 0.8452088452088452,
+          "f1": 0.8359659781287971,
+          "typed_f1": 0.4948453608247423,
+          "direct": 0.9292786421499293,
+          "quasi": 0.7295719844357976
+        }
+      }
+    },
+    {
+      "arm": "spia20",
+      "seed": 7302027,
+      "model": "joint",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 20998
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9519,
+            "pred": 11274,
+            "gold": 11974,
+            "exact": 527,
+            "typed_pred": 948,
+            "typed_gold": 928,
+            "DIRECT_tp": 697,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8866,
+            "QUASI_gold": 11285,
+            "QUASI_full": 636,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8443320915380521,
+          "recall": 0.7949724402872891,
+          "f1": 0.8189091534755678,
+          "typed_f1": 0.5618336886993603,
+          "direct": 0.9482993197278912,
+          "quasi": 0.7856446610544972
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1056,
+            "pred": 1143,
+            "gold": 1221,
+            "exact": 44,
+            "typed_pred": 112,
+            "typed_gold": 93,
+            "DIRECT_tp": 676,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 380,
+            "QUASI_gold": 514,
+            "QUASI_full": 18,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.9238845144356955,
+          "recall": 0.8648648648648649,
+          "f1": 0.8934010152284264,
+          "typed_f1": 0.4292682926829268,
+          "direct": 0.9561527581329562,
+          "quasi": 0.7392996108949417
+        }
+      }
+    },
+    {
+      "arm": "spia20",
+      "seed": 7302027,
+      "model": "bioes-context",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 20998
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9598,
+            "pred": 11345,
+            "gold": 11974,
+            "exact": 556,
+            "typed_pred": 896,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8943,
+            "QUASI_gold": 11285,
+            "QUASI_full": 661,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8460114587924196,
+          "recall": 0.8015700684817104,
+          "f1": 0.8231913889960976,
+          "typed_f1": 0.6096491228070176,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7924678777137794
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1036,
+            "pred": 1239,
+            "gold": 1221,
+            "exact": 48,
+            "typed_pred": 99,
+            "typed_gold": 93,
+            "DIRECT_tp": 654,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 49,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 382,
+            "QUASI_gold": 514,
+            "QUASI_full": 22,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.8361581920903954,
+          "recall": 0.8484848484848485,
+          "f1": 0.8422764227642277,
+          "typed_f1": 0.5,
+          "direct": 0.925035360678925,
+          "quasi": 0.7431906614785992
+        }
+      }
+    },
+    {
+      "arm": "spia20",
+      "seed": 7302028,
+      "model": "joint",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 20998
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9614,
+            "pred": 11300,
+            "gold": 11974,
+            "exact": 532,
+            "typed_pred": 971,
+            "typed_gold": 928,
+            "DIRECT_tp": 681,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 50,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 8968,
+            "QUASI_gold": 11285,
+            "QUASI_full": 653,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8507964601769912,
+          "recall": 0.8029062969767831,
+          "f1": 0.8261579444874109,
+          "typed_f1": 0.5602948920484465,
+          "direct": 0.926530612244898,
+          "quasi": 0.7946832077979619
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1044,
+            "pred": 1165,
+            "gold": 1221,
+            "exact": 45,
+            "typed_pred": 115,
+            "typed_gold": 93,
+            "DIRECT_tp": 674,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 45,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 370,
+            "QUASI_gold": 514,
+            "QUASI_full": 21,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.896137339055794,
+          "recall": 0.855036855036855,
+          "f1": 0.8751047778709137,
+          "typed_f1": 0.4326923076923077,
+          "direct": 0.9533239038189534,
+          "quasi": 0.7198443579766537
+        }
+      }
+    },
+    {
+      "arm": "spia20",
+      "seed": 7302028,
+      "model": "bioes-context",
+      "training": {
+        "source_documents": 120,
+        "training_tokens": 104991,
+        "spia_tokens": 20998
+      },
+      "development": {
+        "tab-dev": {
+          "counts": {
+            "tp": 9661,
+            "pred": 11710,
+            "gold": 11974,
+            "exact": 553,
+            "typed_pred": 915,
+            "typed_gold": 928,
+            "DIRECT_tp": 687,
+            "DIRECT_gold": 735,
+            "DIRECT_full": 52,
+            "DIRECT_mentions": 58,
+            "QUASI_tp": 9006,
+            "QUASI_gold": 11285,
+            "QUASI_full": 658,
+            "QUASI_mentions": 875
+          },
+          "precision": 0.8250213492741246,
+          "recall": 0.806831468181059,
+          "f1": 0.8158250295558183,
+          "typed_f1": 0.6001085187194791,
+          "direct": 0.9346938775510204,
+          "quasi": 0.7980505095259194
+        },
+        "spia-dev": {
+          "counts": {
+            "tp": 1057,
+            "pred": 1278,
+            "gold": 1221,
+            "exact": 49,
+            "typed_pred": 106,
+            "typed_gold": 93,
+            "DIRECT_tp": 667,
+            "DIRECT_gold": 707,
+            "DIRECT_full": 51,
+            "DIRECT_mentions": 55,
+            "QUASI_tp": 390,
+            "QUASI_gold": 514,
+            "QUASI_full": 22,
+            "QUASI_mentions": 38
+          },
+          "precision": 0.827073552425665,
+          "recall": 0.8656838656838657,
+          "f1": 0.84593837535014,
+          "typed_f1": 0.49246231155778897,
+          "direct": 0.9434229137199435,
+          "quasi": 0.7587548638132295
+        }
+      }
+    }
+  ],
+  "summary": {
+    "original/joint": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8221836004068012,
+          "minimum": 0.8204276157579468,
+          "maximum": 0.8251681075888568
+        },
+        "precision": {
+          "mean": 0.856600795625663,
+          "minimum": 0.8441718874084532,
+          "maximum": 0.8646595900439239
+        },
+        "recall": {
+          "mean": 0.7905461833973609,
+          "minimum": 0.7835309837982295,
+          "maximum": 0.7989811257725071
+        },
+        "typed_f1": {
+          "mean": 0.5761473769877402,
+          "minimum": 0.5703422053231939,
+          "maximum": 0.5806805708013172
+        },
+        "direct": {
+          "mean": 0.9210884353741496,
+          "minimum": 0.9142857142857143,
+          "maximum": 0.9251700680272109
+        },
+        "quasi": {
+          "mean": 0.781981981981982,
+          "minimum": 0.7742135578201153,
+          "maximum": 0.791493132476739
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8607553735539337,
+          "minimum": 0.8542312804607887,
+          "maximum": 0.864957264957265
+        },
+        "precision": {
+          "mean": 0.909810895195159,
+          "minimum": 0.8945518453427065,
+          "maximum": 0.9305019305019305
+        },
+        "recall": {
+          "mean": 0.8173628173628175,
+          "minimum": 0.7895167895167895,
+          "maximum": 0.8337428337428338
+        },
+        "typed_f1": {
+          "mean": 0.32097094176683394,
+          "minimum": 0.3062200956937799,
+          "maximum": 0.3444976076555024
+        },
+        "direct": {
+          "mean": 0.9217350306459218,
+          "minimum": 0.9024045261669024,
+          "maximum": 0.9335219236209336
+        },
+        "quasi": {
+          "mean": 0.6738002594033722,
+          "minimum": 0.6342412451361867,
+          "maximum": 0.6964980544747081
+        }
+      }
+    },
+    "original/bioes-context": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8194088248472475,
+          "minimum": 0.8171222898277487,
+          "maximum": 0.8205675272029016
+        },
+        "precision": {
+          "mean": 0.8361510206464094,
+          "minimum": 0.8304678812761954,
+          "maximum": 0.8390531502991905
+        },
+        "recall": {
+          "mean": 0.8033795445687879,
+          "minimum": 0.7963086687823618,
+          "maximum": 0.8108401536662769
+        },
+        "typed_f1": {
+          "mean": 0.6061276361743239,
+          "minimum": 0.6042927903137039,
+          "maximum": 0.607103218645949
+        },
+        "direct": {
+          "mean": 0.9346938775510204,
+          "minimum": 0.9346938775510204,
+          "maximum": 0.9346938775510204
+        },
+        "quasi": {
+          "mean": 0.7943878304534042,
+          "minimum": 0.7868852459016393,
+          "maximum": 0.8023039432875498
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.7711731107568626,
+          "minimum": 0.7622775800711744,
+          "maximum": 0.7806451612903226
+        },
+        "precision": {
+          "mean": 0.6827774173385109,
+          "minimum": 0.6740088105726872,
+          "maximum": 0.6940726577437859
+        },
+        "recall": {
+          "mean": 0.8858858858858859,
+          "minimum": 0.8771498771498771,
+          "maximum": 0.8918918918918919
+        },
+        "typed_f1": {
+          "mean": 0.3389816452896948,
+          "minimum": 0.3157894736842105,
+          "maximum": 0.35294117647058826
+        },
+        "direct": {
+          "mean": 0.957095709570957,
+          "minimum": 0.9490806223479491,
+          "maximum": 0.9632248939179632
+        },
+        "quasi": {
+          "mean": 0.7879377431906615,
+          "minimum": 0.7782101167315175,
+          "maximum": 0.7937743190661478
+        }
+      }
+    },
+    "expanded/joint": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8162294943779201,
+          "minimum": 0.8109478387900662,
+          "maximum": 0.8222720675550864
+        },
+        "precision": {
+          "mean": 0.8455592531135309,
+          "minimum": 0.8330139372822299,
+          "maximum": 0.868531078695531
+        },
+        "recall": {
+          "mean": 0.7891542787149937,
+          "minimum": 0.7806914982462001,
+          "maximum": 0.7986470686487389
+        },
+        "typed_f1": {
+          "mean": 0.5575245510939807,
+          "minimum": 0.5533722782793414,
+          "maximum": 0.5644104803493449
+        },
+        "direct": {
+          "mean": 0.9378684807256237,
+          "minimum": 0.908843537414966,
+          "maximum": 0.9564625850340136
+        },
+        "quasi": {
+          "mean": 0.7794417368187859,
+          "minimum": 0.7699601240584847,
+          "maximum": 0.7882144439521489
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8788622124936619,
+          "minimum": 0.8656075568913697,
+          "maximum": 0.8932874354561101
+        },
+        "precision": {
+          "mean": 0.9254464515088854,
+          "minimum": 0.9097472924187726,
+          "maximum": 0.9410698096101541
+        },
+        "recall": {
+          "mean": 0.8367458367458367,
+          "minimum": 0.8255528255528255,
+          "maximum": 0.8501228501228502
+        },
+        "typed_f1": {
+          "mean": 0.3741176470588235,
+          "minimum": 0.36,
+          "maximum": 0.38235294117647056
+        },
+        "direct": {
+          "mean": 0.9396511079679396,
+          "minimum": 0.9321074964639321,
+          "maximum": 0.9504950495049505
+        },
+        "quasi": {
+          "mean": 0.6952010376134888,
+          "minimum": 0.6750972762645915,
+          "maximum": 0.7315175097276264
+        }
+      }
+    },
+    "expanded/bioes-context": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8197337371844506,
+          "minimum": 0.8182954692417123,
+          "maximum": 0.8207178091512162
+        },
+        "precision": {
+          "mean": 0.8390591967326575,
+          "minimum": 0.8354265915980944,
+          "maximum": 0.8456740621937093
+        },
+        "recall": {
+          "mean": 0.8013473637325316,
+          "minimum": 0.792634040420912,
+          "maximum": 0.8059128110906965
+        },
+        "typed_f1": {
+          "mean": 0.6114203817473133,
+          "minimum": 0.6102253985706432,
+          "maximum": 0.6131710016602103
+        },
+        "direct": {
+          "mean": 0.9346938775510204,
+          "minimum": 0.9346938775510204,
+          "maximum": 0.9346938775510204
+        },
+        "quasi": {
+          "mean": 0.7922315758381332,
+          "minimum": 0.7829862649534781,
+          "maximum": 0.797075764288879
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.7991360172196785,
+          "minimum": 0.7953667953667953,
+          "maximum": 0.8062256809338522
+        },
+        "precision": {
+          "mean": 0.7584991110552499,
+          "minimum": 0.7523739956172388,
+          "maximum": 0.7679762787249814
+        },
+        "recall": {
+          "mean": 0.8443898443898444,
+          "minimum": 0.8411138411138411,
+          "maximum": 0.8484848484848485
+        },
+        "typed_f1": {
+          "mean": 0.42978710118669555,
+          "minimum": 0.4236453201970443,
+          "maximum": 0.43434343434343436
+        },
+        "direct": {
+          "mean": 0.917963224893918,
+          "minimum": 0.917963224893918,
+          "maximum": 0.917963224893918
+        },
+        "quasi": {
+          "mean": 0.7431906614785992,
+          "minimum": 0.7354085603112841,
+          "maximum": 0.7529182879377432
+        }
+      }
+    },
+    "spia20/joint": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8235097034277691,
+          "minimum": 0.8189091534755678,
+          "maximum": 0.8261579444874109
+        },
+        "precision": {
+          "mean": 0.8411804567622774,
+          "minimum": 0.8284128185717891,
+          "maximum": 0.8507964601769912
+        },
+        "recall": {
+          "mean": 0.8068036300874116,
+          "minimum": 0.7949724402872891,
+          "maximum": 0.8225321529981627
+        },
+        "typed_f1": {
+          "mean": 0.5660315667959427,
+          "minimum": 0.5602948920484465,
+          "maximum": 0.5759661196400212
+        },
+        "direct": {
+          "mean": 0.9401360544217687,
+          "minimum": 0.926530612244898,
+          "maximum": 0.9482993197278912
+        },
+        "quasi": {
+          "mean": 0.7981981981981981,
+          "minimum": 0.7856446610544972,
+          "maximum": 0.8142667257421355
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8831963872328594,
+          "minimum": 0.8751047778709137,
+          "maximum": 0.8934010152284264
+        },
+        "precision": {
+          "mean": 0.9105268408310803,
+          "minimum": 0.896137339055794,
+          "maximum": 0.9238845144356955
+        },
+        "recall": {
+          "mean": 0.8574938574938574,
+          "minimum": 0.8525798525798526,
+          "maximum": 0.8648648648648649
+        },
+        "typed_f1": {
+          "mean": 0.4313738014651117,
+          "minimum": 0.4292682926829268,
+          "maximum": 0.4326923076923077
+        },
+        "direct": {
+          "mean": 0.9599245638849601,
+          "minimum": 0.9533239038189534,
+          "maximum": 0.9702970297029703
+        },
+        "quasi": {
+          "mean": 0.7166018158236057,
+          "minimum": 0.6906614785992218,
+          "maximum": 0.7392996108949417
+        }
+      }
+    },
+    "spia20/bioes-context": {
+      "tab-dev": {
+        "f1": {
+          "mean": 0.8204176316418866,
+          "minimum": 0.8158250295558183,
+          "maximum": 0.8231913889960976
+        },
+        "precision": {
+          "mean": 0.8378510610477415,
+          "minimum": 0.8250213492741246,
+          "maximum": 0.8460114587924196
+        },
+        "recall": {
+          "mean": 0.8037692778798508,
+          "minimum": 0.8015700684817104,
+          "maximum": 0.806831468181059
+        },
+        "typed_f1": {
+          "mean": 0.6069664651751312,
+          "minimum": 0.6001085187194791,
+          "maximum": 0.6111417539988968
+        },
+        "direct": {
+          "mean": 0.9346938775510204,
+          "minimum": 0.9346938775510204,
+          "maximum": 0.9346938775510204
+        },
+        "quasi": {
+          "mean": 0.7948013587357851,
+          "minimum": 0.7924678777137794,
+          "maximum": 0.7980505095259194
+        }
+      },
+      "spia-dev": {
+        "f1": {
+          "mean": 0.8413935920810549,
+          "minimum": 0.8359659781287971,
+          "maximum": 0.84593837535014
+        },
+        "precision": {
+          "mean": 0.8300516071463792,
+          "minimum": 0.8269230769230769,
+          "maximum": 0.8361581920903954
+        },
+        "recall": {
+          "mean": 0.8531258531258531,
+          "minimum": 0.8452088452088452,
+          "maximum": 0.8656838656838657
+        },
+        "typed_f1": {
+          "mean": 0.49576922412751045,
+          "minimum": 0.49246231155778897,
+          "maximum": 0.5
+        },
+        "direct": {
+          "mean": 0.9325789721829326,
+          "minimum": 0.925035360678925,
+          "maximum": 0.9434229137199435
+        },
+        "quasi": {
+          "mean": 0.7438391699092088,
+          "minimum": 0.7295719844357976,
+          "maximum": 0.7587548638132295
+        }
+      }
+    }
+  }
+}

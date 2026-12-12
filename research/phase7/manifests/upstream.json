@@ -1,0 +1,164 @@
+{
+  "tab": {
+    "url": "https://github.com/NorskRegnesentral/text-anonymization-benchmark",
+    "commit": "558e09e26d6b36f5f78440074e6a233946d98bd9",
+    "license": "MIT",
+    "notice": "LICENSE.txt",
+    "reviewed_paths": [
+      "longformer_experiments/data_handling.py",
+      "longformer_experiments/data_manipulation.py",
+      "longformer_experiments/longformer_model.py",
+      "longformer_experiments/train_model.py",
+      "evaluation.py"
+    ],
+    "use": "Runs the official scorer directly from the verified checkout. Retains original notice in checkout. No copied upstream source. Reuses gold and adapts supervised weighting and boundary ideas.",
+    "local_checkout_modifications": [],
+    "notice_sha256": "9569b31acf50e1cb3f38f47220f2c3a42f533e07e72fe2d18c2871e89098a8c7"
+  },
+  "sanitizer": {
+    "url": "https://github.com/NorskRegnesentral/NeuralTextSanitizer",
+    "commit": "c5a8d6b8c1d521eb3aaceafeb8614e23e69a30e8",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "reviewed_paths": [
+      "sanitize.py",
+      "ERModel/detect.py",
+      "MaskClassifier/mask_classifier.py",
+      "MLMModel/mlmbert.py",
+      "WebQueryModel/wq_emulate.py",
+      "OptimizationAlgorithm/linearProgramming.py"
+    ],
+    "use": "Independently implemented local candidate verification and greedy/exact hitting-set controls. No websearch, original checkpoint loading, or code migration.",
+    "local_checkout_modifications": [],
+    "notice_sha256": "65b52a20187f09ae6fbebff85da96d19fc82b0c05141356cf67e8135e79119f7",
+    "solver_sha256": "ba2d3672b2a2939d2a2f57a92277b12c0224ee46408ff99b5fc829a4023afd30"
+  },
+  "presidio": {
+    "url": "https://github.com/microsoft/presidio",
+    "commit": "b8b8a41f943e05f773db78de16f83c4589186c2d",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "reviewed_paths": [
+      "presidio-analyzer/presidio_analyzer/analyzer_engine.py",
+      "presidio-analyzer/presidio_analyzer/predefined_recognizers",
+      "presidio-anonymizer/presidio_anonymizer/operators",
+      "presidio-anonymizer/presidio_anonymizer/services"
+    ],
+    "use": "Executes the released Presidio Analyzer dependency with English spaCy small and Veil's existing offline public-suffix snapshot recognizer. Inspected cloned code; checkout and pip package are separately versioned.",
+    "local_checkout_modifications": [],
+    "notice_sha256": "f3e86ee59a49bcfb0d9a9547484d55224ea7b2d04f95b1947b4d18d17f6de535"
+  },
+  "privacy-filter": {
+    "url": "https://github.com/openai/privacy-filter",
+    "commit": "f7f00ca7fb869683eb732c010299d901457f19c3",
+    "license": "Apache-2.0",
+    "notice": "LICENSE",
+    "reviewed_paths": [
+      "README.md",
+      "opf/_eval/metrics.py",
+      "opf/_train/runner.py"
+    ],
+    "use": "Runs the revision-pinned quantized model via Veil's inherited bounded ONNX adapter and legal BIOES decoder. No upstream Python runtime imported.",
+    "local_checkout_modifications": [],
+    "notice_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  "seal": {
+    "url": "https://github.com/kykim0/SEAL",
+    "commit": "507102bebfee1e89aeeb24f48e2a8b915a00a5f7",
+    "license": "Unspecified at inspected revision",
+    "notice": null,
+    "reviewed_paths": [
+      "scripts/run_sft.py",
+      "scripts/run_dpo.py",
+      "scripts/data_utils.py",
+      "eval/evaluate.py",
+      "README.md"
+    ],
+    "use": "Inspected preference trajectories and critique workflow. No source or data redistribution; the local verifier is independently fit against span annotations.",
+    "local_checkout_modifications": []
+  },
+  "llmprivacy": {
+    "url": "https://github.com/eth-sri/llmprivacy",
+    "commit": "d9cd9191ef927c66c41cbd5debe749e44292e3d1",
+    "license": "MIT",
+    "notice": "LICENSE.txt",
+    "reviewed_paths": [
+      "README.md"
+    ],
+    "use": "Reviewed staged inference and anonymization prompts. Implemented bounded residual scans locally; no use of archived user posts or commercial services.",
+    "local_checkout_modifications": [],
+    "notice_sha256": "f7e6777b11f3e504790942ed94077fdba6f528db73978cd24123bf2191b08cc2"
+  },
+  "llm-anonymization": {
+    "url": "https://github.com/eth-sri/llm-anonymization",
+    "commit": "5dafa6d1a9d2694ef81f88ca9e3e54058497c27a",
+    "license": "MIT",
+    "notice": "LICENSE.txt",
+    "reviewed_paths": [
+      "README.md",
+      "main.py"
+    ],
+    "use": "Inspected iterative masking and attribute inference. No upstream script executed.",
+    "local_checkout_modifications": [],
+    "notice_sha256": "7dfaff64d13684826a7288d3e20094a2c3ee063d2e8d0746f2ee7e27516cc4d8"
+  },
+  "eternis": {
+    "url": "https://github.com/EternisAI/anonymizer-grpo",
+    "commit": "e3c7b5c3ceb0c85c54a16e3cf226cee6088cd822",
+    "license": "Unspecified at inspected revision",
+    "notice": null,
+    "reviewed_paths": [
+      "examples/inference.py",
+      "training/train_pii.py",
+      "training/pii_utils.py",
+      "training/get_pii_answers.py"
+    ],
+    "use": "Reimplements the documented tool wire format and bounded source verification. Separately licensed noncommercial GGUF model executed locally; no copied training source.",
+    "local_checkout_modifications": []
+  },
+  "tonic": {
+    "url": "https://github.com/TonicAI/privacy_bench_metrics",
+    "commit": "2a882312d40838a27b6abb87f84096a4e30d4433",
+    "license": "License to be confirmed per README",
+    "notice": null,
+    "reviewed_paths": [
+      "synthesis_evaluation/score_consistency.py",
+      "synthesis_evaluation/score_grouping.py",
+      "synthesis_evaluation/score_recall.py",
+      "synthesis_evaluation/score_realism_rule.py",
+      "synthesis_evaluation/score_realism_llm.py",
+      "synthesis_evaluation/native.py"
+    ],
+    "use": "Independent local metrics. No copied source, no official judge score, no proprietary synthesis.",
+    "local_checkout_modifications": []
+  },
+  "spia": {
+    "url": "https://github.com/maisonOP/spia",
+    "commit": "3fa78a1b3c75788c6294f40024fc79e1ef42923f",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "reviewed_paths": [
+      "README.md",
+      "src/baseline/TAB/longformer_experiments",
+      "data/entity/entity_panorama_151.jsonl",
+      "data/spia/spia_panorama_151.jsonl"
+    ],
+    "use": "Uses verified aligned data; related families and profile records stay inside each partition.",
+    "local_checkout_modifications": [],
+    "notice_sha256": "d98beb02bf3492f1e93ea4a3b136c08a8bc3ba75f58a472bd51a04535a4d83ee"
+  },
+  "spia-benchmark": {
+    "url": "https://github.com/spia-bench/SPIA-benchmark",
+    "commit": "1b90197752718be7a6b3a25ebe1e07627152cd6e",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "reviewed_paths": [
+      "README.md",
+      "src/baseline/TAB/longformer_experiments",
+      "data/spia"
+    ],
+    "use": "Reviewed newer public snapshot; uses the separately pinned maisonOP revision for matched local comparison.",
+    "local_checkout_modifications": [],
+    "notice_sha256": "d98beb02bf3492f1e93ea4a3b136c08a8bc3ba75f58a472bd51a04535a4d83ee"
+  }
+}

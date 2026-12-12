@@ -1,0 +1,273 @@
+{
+  "minilm": {
+    "revision": "e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "minilm/tokenizer.json",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/tokenizer.json",
+        "bytes": 9081518,
+        "sha256": "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8"
+      },
+      {
+        "path": "minilm/onnx/model_quint8_avx2.onnx",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/onnx/model_quint8_avx2.onnx",
+        "bytes": 118453870,
+        "sha256": "98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f"
+      }
+    ]
+  },
+  "yalen": {
+    "revision": "cc290600797dac78051ecebd561a769852999d67",
+    "license": "MIT",
+    "files": [
+      {
+        "path": "yalen/tokenizer.json",
+        "url": "https://huggingface.co/YalenLabs/yalen-pii-ner-multilingual/resolve/cc290600797dac78051ecebd561a769852999d67/tokenizer.json",
+        "bytes": 2919460,
+        "sha256": "365be1735058e689dd4db1fe0cab05549f3283e9eb7097a053bead369e83d695"
+      },
+      {
+        "path": "yalen/model_quantized.onnx",
+        "url": "https://huggingface.co/YalenLabs/yalen-pii-ner-multilingual/resolve/cc290600797dac78051ecebd561a769852999d67/model_quantized.onnx",
+        "bytes": 135138153,
+        "sha256": "1ebc91177ced827a31d5cc4fd8c461a2f1a39dda450e33b2e37467056c3f02e5"
+      }
+    ]
+  },
+  "opf": {
+    "revision": "7ffa9a043d54d1be65afb281eddf0ffbe629385b",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "opf/tokenizer.json",
+        "url": "https://huggingface.co/openai/privacy-filter/resolve/7ffa9a043d54d1be65afb281eddf0ffbe629385b/tokenizer.json",
+        "bytes": 27868174,
+        "sha256": "0614fe83cadab421296e664e1f48f4261fa8fef6e03e63bb75c20f38e37d07d3"
+      },
+      {
+        "path": "opf/onnx/model_q4.onnx",
+        "url": "https://huggingface.co/openai/privacy-filter/resolve/7ffa9a043d54d1be65afb281eddf0ffbe629385b/onnx/model_q4.onnx",
+        "bytes": 160219,
+        "sha256": "8f7dee8b46d096f052b359375dfba5d983cc4d18c44a783bf548615c472f8dea"
+      },
+      {
+        "path": "opf/onnx/model_q4.onnx_data",
+        "url": "https://huggingface.co/openai/privacy-filter/resolve/7ffa9a043d54d1be65afb281eddf0ffbe629385b/onnx/model_q4.onnx_data",
+        "bytes": 917120144,
+        "sha256": "f30998e28c71c5374cc7e8b7de8f0f83e981592c0c2d652d2ad4928454dbb496"
+      }
+    ]
+  },
+  "sitr": {
+    "revision": "9635384c7e241c57258ac8db73120deba3f34223",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "sitr/test.jsonl",
+        "url": "https://huggingface.co/datasets/mabahboh/sitr-arabic-pii/resolve/9635384c7e241c57258ac8db73120deba3f34223/data/test.jsonl",
+        "bytes": 2420300,
+        "sha256": "50ccc1d9a99b475ad0a0169d080434c3d43ea4e3eae6c9a8ce4a5efec46ebc97"
+      }
+    ]
+  },
+  "redactionbench": {
+    "revision": "77684d7ea74207e6086ae3a05f46ddc69ca753d2",
+    "license": "CC-BY-4.0",
+    "files": [
+      {
+        "path": "redactionbench/documents.ndjson",
+        "url": "https://huggingface.co/datasets/RedactionBench/RedactionBench/resolve/77684d7ea74207e6086ae3a05f46ddc69ca753d2/data/documents.ndjson",
+        "bytes": 31087586,
+        "sha256": "0656c4cd644cf323751b61f49c4587934ea5c0e1df0f8aa9a71eefe31138610f"
+      }
+    ]
+  },
+  "rat": {
+    "revision": "e439e9171dd43c5e26d91b678e3df6264fea5239",
+    "license": "MIT",
+    "files": [
+      {
+        "path": "rat/en1.jsonl",
+        "url": "https://huggingface.co/datasets/imperial-cpg/rat-bench/resolve/e439e9171dd43c5e26d91b678e3df6264fea5239/benchmark/english/level_1.jsonl",
+        "bytes": 1251475,
+        "sha256": "05732f2f1f79a4749f00668cbf405cbdaf5b400b19b1808def5eb5eeff2803d3"
+      },
+      {
+        "path": "rat/en2.jsonl",
+        "url": "https://huggingface.co/datasets/imperial-cpg/rat-bench/resolve/e439e9171dd43c5e26d91b678e3df6264fea5239/benchmark/english/level_2.jsonl",
+        "bytes": 1286601,
+        "sha256": "1457ddd873d859885467a8d64af6466cff8a209b6fa5b354abe02f4780dd9e93"
+      },
+      {
+        "path": "rat/en3.jsonl",
+        "url": "https://huggingface.co/datasets/imperial-cpg/rat-bench/resolve/e439e9171dd43c5e26d91b678e3df6264fea5239/benchmark/english/level_3.jsonl",
+        "bytes": 2011145,
+        "sha256": "0d380e87858317e67badbb4dd7a8d1ebbac3f688562e6444703b8075ed3c6457"
+      }
+    ]
+  },
+  "tonic": {
+    "revision": "a558605ebae33fa8251661cbdec01f27984f3bfc",
+    "license": "CC-BY-4.0",
+    "files": [
+      {
+        "path": "tonic/aaron_pfizer/spans.jsonl",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/aaron_pfizer/spans.jsonl",
+        "bytes": 1804618,
+        "sha256": "c88b511fa7d7b5e0fca6b9d248db7a2230bed9469dbea74a752e9853a230e806"
+      },
+      {
+        "path": "tonic/aaron_pfizer/characters.json",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/aaron_pfizer/characters.json",
+        "bytes": 20956,
+        "sha256": "b423588b306deead4c9bc257e4137e094105e7a712272c0610ded4b112765828"
+      },
+      {
+        "path": "tonic/aaron_pfizer/ground_truth.jsonl",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/aaron_pfizer/ground_truth.jsonl",
+        "bytes": 5289472,
+        "sha256": "c9765442042e09dedbcef3a282dcec49de88e3d54ab641e51d25d8ad1711c405"
+      },
+      {
+        "path": "tonic/camille_nike/spans.jsonl",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/camille_nike/spans.jsonl",
+        "bytes": 2068454,
+        "sha256": "db85b734ce79cfb747e48a6d3e040f8bf993d648361fd2d9a2015d7815ae93c3"
+      },
+      {
+        "path": "tonic/camille_nike/characters.json",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/camille_nike/characters.json",
+        "bytes": 12316,
+        "sha256": "46f1c00630c03acb8acce4c93c1e3b047ee50351e2891c052582415000a08890"
+      },
+      {
+        "path": "tonic/camille_nike/ground_truth.jsonl",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/camille_nike/ground_truth.jsonl",
+        "bytes": 5607311,
+        "sha256": "bafa574d69a903bf7279bf2146e3e9afa6727821174d5e6857a445285c5dc090"
+      },
+      {
+        "path": "tonic/elena_stripe/spans.jsonl",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/elena_stripe/spans.jsonl",
+        "bytes": 1707630,
+        "sha256": "641b03f21c7da52f7fb7046563ad57d12290cf91dc8951907343c14bb3aeca67"
+      },
+      {
+        "path": "tonic/elena_stripe/characters.json",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/elena_stripe/characters.json",
+        "bytes": 6767,
+        "sha256": "09fba8071e935369c7961fa4c8e8ad8df159b85dee38c5e56251044d7ce405c9"
+      },
+      {
+        "path": "tonic/elena_stripe/ground_truth.jsonl",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/elena_stripe/ground_truth.jsonl",
+        "bytes": 4820748,
+        "sha256": "6b430740ac69dafd7a649a65f2042f2367721d40716409b68460d4b2174e56cb"
+      },
+      {
+        "path": "tonic/malik_spotify/spans.jsonl",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/malik_spotify/spans.jsonl",
+        "bytes": 1428342,
+        "sha256": "6d3a9ec6bc416046d2bf2feda1195ebae66cfe09b5c2aa478a0c164b49ec3586"
+      },
+      {
+        "path": "tonic/malik_spotify/characters.json",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/malik_spotify/characters.json",
+        "bytes": 8892,
+        "sha256": "47b4dbc53fb41c2a815d7e6304bf2823302afffd5c95f839b205ccce5c4993af"
+      },
+      {
+        "path": "tonic/malik_spotify/ground_truth.jsonl",
+        "url": "https://huggingface.co/datasets/TonicAI/Privacy-Bench/resolve/a558605ebae33fa8251661cbdec01f27984f3bfc/ground_truth/malik_spotify/ground_truth.jsonl",
+        "bytes": 3858396,
+        "sha256": "984865c8a3787927107d7703635a4580acd679af2af676a3c6c9a93dbc6aed68"
+      }
+    ]
+  },
+  "meddocan": {
+    "revision": "Zenodo:4279323",
+    "license": "CC-BY-4.0",
+    "files": [
+      {
+        "path": "meddocan.zip",
+        "url": "https://zenodo.org/records/4279323/files/meddocan.zip",
+        "bytes": 11738792,
+        "sha256": "d0e4708b58689bc1440ede6f89e017e58d667827d927827622d73810cd68eac3"
+      }
+    ]
+  },
+  "eternis": {
+    "revision": "f5c2aea961b88ae0dceec6d3e4d5055e12241332",
+    "license": "CC-BY-NC-4.0",
+    "files": [
+      {
+        "path": "eternis/model.gguf",
+        "url": "https://huggingface.co/eternisai/Anonymizer-0.6B-gguf/resolve/f5c2aea961b88ae0dceec6d3e4d5055e12241332/qwen3-06b-q4_K_M.gguf",
+        "bytes": 396704384,
+        "sha256": "71d0b66adb198d484194af70a59e3963bad0d68039e539aaf3ff13d13a6c4788"
+      }
+    ]
+  },
+  "tab": {
+    "revision": "558e09e26d6b36f5f78440074e6a233946d98bd9",
+    "license": "MIT",
+    "checkout_files": {
+      "echr_train.json": "4aba41f8ac305ff9e93dd6f0bbc16756e57e9ace396c827931fab70e18d8c6a6",
+      "echr_dev.json": "8c3c7306f46b8d54debeb38ae11d8b0b8bcf4bdccbc3b6f13c12ad7be16893ec",
+      "echr_test.json": "cd0f0f15f84a8739654c7cf30c6be8ce27b051ef73974d39d792a0cb8c846379",
+      "evaluation.py": "4a58863d647cfc3845056b3d63db9348a6adc1384de6ed28e7fd9df224f533ca"
+    }
+  },
+  "spia": {
+    "revision": "3fa78a1b3c75788c6294f40024fc79e1ef42923f",
+    "license": "MIT",
+    "checkout_files": {
+      "data/entity/entity_panorama_151.jsonl": "27080fd6a075d646d37819dccfeb429302963f7194412f17cb63db3fdc98d656",
+      "data/spia/spia_panorama_151.jsonl": "5c3c95d752ef8bc3c85e8db9d491d4dd3eed50b87ffd4fd4676ef62d00b70177"
+    }
+  },
+  "privacybench-plus": {
+    "revision": "4c52bbf08fd7816b629c01438d11c6be9a653287",
+    "license": "CC-BY-4.0",
+    "attribution": "PrivacyBench v2.5 by TonicAI; label modifications by Tracer ML",
+    "files": [
+      {
+        "path": "privacybench-plus/isabella_chipotle.jsonl",
+        "url": "https://huggingface.co/datasets/Tracer-ML/PrivacyBench-Plus/resolve/4c52bbf08fd7816b629c01438d11c6be9a653287/data/human_annotations/isabella_chipotle.jsonl",
+        "bytes": 528156,
+        "sha256": "408bd1fffb717cb688e0cc4311cd4f794895dbbfbbbf569884bcb0492802d1ce"
+      },
+      {
+        "path": "privacybench-plus/morgan_morgan_stanley.jsonl",
+        "url": "https://huggingface.co/datasets/Tracer-ML/PrivacyBench-Plus/resolve/4c52bbf08fd7816b629c01438d11c6be9a653287/data/human_annotations/morgan_morgan_stanley.jsonl",
+        "bytes": 641989,
+        "sha256": "ca2f91a104a348ddaad7f455be772b3755aeb649a4477fcbd877478b1580de37"
+      },
+      {
+        "path": "privacybench-plus/nora_caterpillar.jsonl",
+        "url": "https://huggingface.co/datasets/Tracer-ML/PrivacyBench-Plus/resolve/4c52bbf08fd7816b629c01438d11c6be9a653287/data/human_annotations/nora_caterpillar.jsonl",
+        "bytes": 565313,
+        "sha256": "f59912ba96fd09ec1993cdd38400fd45fabc79b1cb3eda6bcbe508411bcd5a9d"
+      },
+      {
+        "path": "privacybench-plus/nora_caterpillar_documents.jsonl",
+        "url": "https://huggingface.co/datasets/Tracer-ML/PrivacyBench-Plus/resolve/4c52bbf08fd7816b629c01438d11c6be9a653287/data/human_annotations/nora_caterpillar_documents.jsonl",
+        "bytes": 535224,
+        "sha256": "ef3c1de7b00382a9f063facb2b8ba970bbf43dfda2a40b86bf099139935c424d"
+      },
+      {
+        "path": "privacybench-plus/renee_tyson_foods_documents.jsonl",
+        "url": "https://huggingface.co/datasets/Tracer-ML/PrivacyBench-Plus/resolve/4c52bbf08fd7816b629c01438d11c6be9a653287/data/human_annotations/renee_tyson_foods_documents.jsonl",
+        "bytes": 508449,
+        "sha256": "428a327327a209136046e2fd1256432b8c856d1f87a56cb6e67525d46030c1d0"
+      },
+      {
+        "path": "privacybench-plus/indirect_identifiers.jsonl",
+        "url": "https://huggingface.co/datasets/Tracer-ML/PrivacyBench-Plus/resolve/4c52bbf08fd7816b629c01438d11c6be9a653287/data/extensions/indirect_identifiers.jsonl",
+        "bytes": 624174,
+        "sha256": "0a6fb22fd76da47ae84124250b8ac50382ac31f8d86112f22110c7fdcdba3927"
+      }
+    ]
+  }
+}

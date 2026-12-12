@@ -8,7 +8,9 @@ from pathlib import Path
 from openpyxl import Workbook
 
 from evaluation.phase7 import run_one, setup_profiles, write_report
-from evaluation.phase7_candidates import CODE, HEADERS, column_ids
+from evaluation.phase7_candidates import column_ids
+from veil_engine.components import Request
+from veil_engine.spreadsheet_ids import SpreadsheetStaffIds
 from evaluation.semantic_bench import measure, summarize
 from veil_engine.components import algorithms
 from veil_engine.document_parser import parse_snapshot
@@ -26,21 +28,10 @@ FIXTURES = {
 
 
 def structured_ids(parsed, language):
-    layout = parsed["structure"]
-    if not layout["complete"]:
-        return set()
-    text = parsed["text"]
-    headers = set()
-    recovered = set()
-    for cell in layout["cells"]:
-        start, end = cell["start"], cell["end"]
-        value = text[start:end]
-        key = cell["table"], cell["column"]
-        if cell["row"] == 0 and value.strip().casefold() in HEADERS[language]:
-            headers.add(key)
-        if cell["row"] > 0 and key in headers and CODE.fullmatch(value):
-            recovered.add((start, end, "EMPLOYEE_ID"))
-    return recovered
+    request = Request(parsed["text"], language, frozenset({"EMPLOYEE_ID"}), [],
+                      lambda: None, None, structure=parsed["structure"])
+    return {(row["start"], row["end"], row["entity_type"])
+            for row in SpreadsheetStaffIds().detect(request)}
 
 
 def create(rows, kind):
@@ -58,10 +49,17 @@ def create(rows, kind):
 
 def main(args):
     offline()
-    observations = {name: [] for name in ("v1", "v1+flat-columns", "v1+true-cells")}
+    observations = {name: [] for name in ("v1", "v1+flat-columns", "v1+true-cells", "v1+app-reviewed-cells")}
+    alternatives = 0
     with Store(args.catalog) as store, ModelSessions() as sessions:
         registry = algorithms()
         profiles, _ = setup_profiles(store, registry)
+        base = profiles["v1"]
+        from veil_engine.profiles import validate_profile
+        cell_profile = validate_profile({**{k: v for k, v in base.items() if k != "recipe"},
+            "name": "v1 + spreadsheet staff IDs",
+            "steps": [{"component": "spreadsheet-staff-ids-v1", "capability": "span_detection"}, *base["steps"]]},
+            store, registry)
         for lang, (header, stock, name, literal) in FIXTURES.items():
             for kind in ("csv", "xlsx"):
                 for include_pipe in (False, True):
@@ -83,16 +81,28 @@ def main(args):
                         flat = {(hit["start"], hit["end"], hit["entity_type"])
                                 for hit in column_ids(text, lang, imported=True)}
                         true = structured_ids(parsed, lang)
-                        for key, additions in zip(observations, (set(), flat, true), strict=True):
+                        for key, additions in zip(tuple(observations)[:3], (set(), flat, true), strict=True):
                             result = measure(row, additions | baseline, quick, "challenge")
                             result.update(error=error, ms=elapsed, memory=ram, cpu=0)
                             observations[key].append(result)
+                        actual, _, elapsed, ram, error = run_one(row, cell_profile, store, sessions, registry,
+                                                                 structure=parsed["structure"])
+                        proposals = {(h["start"], h["end"], h.get("suggested_entity_type", h["entity_type"]))
+                                     for h in actual}
+                        eligible = {(h["start"], h["end"], h["entity_type"]) for h in actual
+                                    if not h.get("requires_review")}
+                        if not error and eligible != quick:
+                            raise ValueError("Spreadsheet review changed quick-processing spans")
+                        alternatives += sum("suggested_entity_type" in h for h in actual)
+                        result = measure(row, proposals, eligible, "challenge")
+                        result.update(error=error, ms=elapsed, memory=ram, cpu=0)
+                        observations["v1+app-reviewed-cells"].append(result)
     results = {key: summarize(items) for key, items in observations.items()}
     for run in results.values():
         for key in ("cpu_seconds", "first_ms", "warm_median_ms", "warm_p95_ms", "sampled_process_bytes"):
             run.pop(key)
     write_report(args.output, {"status": "complete", "cohort": "matched fictional table controls",
-                               "runs": results})
+                               "runs": results, "alternatives_offered": alternatives})
 
 
 if __name__ == "__main__":

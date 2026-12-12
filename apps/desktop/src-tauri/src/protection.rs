@@ -1473,6 +1473,8 @@ pub async fn detect_with_rules(
     text: String,
     entities: Vec<String>,
     options: Option<DetectionOptions>,
+    source_id: Option<String>,
+    source_state: State<'_, crate::docx::DocxState>,
     vault: State<'_, VaultState>,
 ) -> Result<serde_json::Value, String> {
     let options = options.unwrap_or_default();
@@ -1484,7 +1486,10 @@ pub async fn detect_with_rules(
             None => (Vec::new(), None),
         }
     };
-    let result = crate::engine::detect_local(app, state.inner().clone(), text, entities, rules, options).await;
+    let structure = source_state.table_layout(source_id.as_deref(), &text)?;
+    let result = crate::engine::detect_local(
+        app, state.inner().clone(), text, entities, rules, options, structure,
+    ).await;
     if let Some(epoch) = epoch {
         vault.enter()?.verify_epoch(epoch)?;
     }

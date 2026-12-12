@@ -40,3 +40,14 @@ vaults/
 
 # Downloaded local NLP model weights
 engines/python/models/
+
+# Phase 7 local research inputs and generated model artifacts
+/research/phase7/upstream/
+/research/phase7/assets/
+/research/phase7/artifacts/
+/research/phase7/private-cache/
+/research/phase7/handover/
+/research/phase7/phase7-meddocan.zip
+# Windows preview build output
+/staging/
+/out/

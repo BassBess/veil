@@ -1,0 +1,97 @@
+name: Veil Windows Full Preview
+
+on:
+  push:
+    branches: [preview/windows-latest]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    if: github.repository == 'BassBess/veil-windows-preview' && github.ref == 'refs/heads/preview/windows-latest'
+    runs-on: windows-2025
+    timeout-minutes: 70
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install Rust MSVC toolchain
+        run: rustup default 1.99.1-x86_64-pc-windows-msvc
+
+      - uses: actions/cache/restore@v4
+        id: rust-cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop/src-tauri/target
+          key: veil-windows-msvc-1.99.1-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+
+      - name: Build frontend
+        working-directory: apps/desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Build desktop executable
+        working-directory: apps/desktop/src-tauri
+        run: cargo build --locked --release --features tauri/custom-protocol --bin app
+
+      - uses: actions/cache/save@v4
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop/src-tauri/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+
+      - name: Assemble the Full portable ZIP
+        run: ./scripts/package-windows-preview.ps1
+
+      - name: Validate the extracted Full ZIP
+        run: ./scripts/test-windows-preview.ps1
+
+      - name: Upload private Full preview and validation
+        uses: actions/upload-artifact@v4
+        with:
+          name: Veil-Windows-Full
+          path: |
+            out/Veil-Preview-Windows-Full.zip
+            out/SHA256SUMS.txt
+            out/source-revision.txt
+            out/INSTALL.txt
+            out/validation.txt
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload matching MSYS2 sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: Veil-Windows-Native-Sources
+          path: out/Native-Sources/*
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Retain failed validation evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Veil-Windows-Validation-Failed
+          path: out/validation.txt
+          if-no-files-found: ignore

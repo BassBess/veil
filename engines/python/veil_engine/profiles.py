@@ -1,6 +1,6 @@
 """Versioned detection recipes. The shared core always runs outside user steps."""
 import json
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict
 from uuid import uuid4
 
@@ -179,13 +179,17 @@ class Profiles:
                 self.sessions.unload(model_id)
             raise
 
-    def save(self, document, profile_id=None):
+    def save(self, document, profile_id=None, *, activate_if_first=False):
         document = self.validate(document)
         if profile_id is None:
             profile_id = uuid4().hex
-            with self.store.write():
-                self.validate(document)
-                self.store.db.execute("INSERT INTO profiles VALUES (?, ?)", (profile_id, canonical(document)))
+            with self.preload(document) if activate_if_first else nullcontext():
+                with self.store.write():
+                    self.validate(document)
+                    first = activate_if_first and not self.listing()
+                    self.store.db.execute("INSERT INTO profiles VALUES (?, ?)", (profile_id, canonical(document)))
+                    if first:
+                        self.store.db.execute("INSERT INTO active VALUES (1, ?)", (profile_id,))
         else:
             previous = self.get(profile_id)
             was_active = self.active_id() == profile_id

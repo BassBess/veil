@@ -180,7 +180,7 @@ def score(row, detections, trace):
             "predictions": len(detections)}
 
 
-def run_one(row, profile, store, sessions, registry):
+def run_one(row, profile, store, sessions, registry, *, structure=None):
     started = perf_counter()
     metrics = []
     result = []
@@ -188,7 +188,7 @@ def run_one(row, profile, store, sessions, registry):
     with capture() as trace:
         try:
             result = run_detection(row["text"], None, row["language"], profile=profile, store=store,
-                                   sessions=sessions, registry=registry, metrics=metrics)["detections"]
+                                   sessions=sessions, registry=registry, metrics=metrics, structure=structure)["detections"]
         except EngineError as exc:
             error = exc.code
     elapsed = (perf_counter() - started) * 1000

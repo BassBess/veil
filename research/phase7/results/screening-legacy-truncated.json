@@ -1,0 +1,953 @@
+{
+  "status": "superseded-incomplete",
+  "baseline_commit": "bc857c59acd8595c18e8f52207938b63ec5e562d",
+  "seed": 7302026,
+  "sources": {
+    "study.py": "eda0af317fbed80fff2d3aeeb1c3b42003c3b534d3ce0f9e829efae8de50efbf",
+    "learning.py": "e7d3b1f7a68132a937e078f4d6af3ce705afb7c5c6360eb1107a867c520d90e1",
+    "detection-matrix.json": "e7bef1a338195ed69bf77c9ea46cfa9512549978b92b2f73b0df37b886ee4d4c",
+    "protocol.json": "dc98185240aa355539055a58b70fe9b356dc290be79511e1d84273c1698daed5"
+  },
+  "matrix": {
+    "heads": {
+      "ce-full": {},
+      "ce-moderate": {
+        "keep": 0.5
+      },
+      "ce-aggressive": {
+        "keep": 0.16,
+        "both-priors": true
+      },
+      "ce-weighted": {
+        "loss": "weighted"
+      },
+      "ce-focal": {
+        "loss": "focal"
+      },
+      "ce-balanced-batches": {
+        "loss": "balanced-batches"
+      },
+      "ce-balanced-softmax": {
+        "loss": "balanced-softmax"
+      },
+      "ce-asymmetric": {
+        "loss": "asymmetric"
+      },
+      "ce-context": {
+        "context": true
+      },
+      "ce-5k": {
+        "cap": 5000
+      },
+      "ce-25k": {
+        "cap": 25000
+      },
+      "ce-100k": {
+        "cap": 100000
+      },
+      "typed": {
+        "task": "types"
+      },
+      "bioes-ce": {
+        "task": "bioes"
+      },
+      "bioes-boundary": {
+        "task": "bioes",
+        "loss": "boundary"
+      },
+      "bioes-context": {
+        "task": "bioes",
+        "context": true
+      }
+    },
+    "detectors": [
+      "v1",
+      "core",
+      "horizon",
+      "nym",
+      "v1-roles",
+      "yalen",
+      "opf",
+      "presidio"
+    ],
+    "configurations": {
+      "v1": {
+        "base": "v1"
+      },
+      "core": {
+        "base": "core"
+      },
+      "horizon": {
+        "base": "horizon"
+      },
+      "nym": {
+        "base": "nym"
+      },
+      "v1-roles": {
+        "base": "v1-roles"
+      },
+      "yalen": {
+        "base": "yalen"
+      },
+      "opf": {
+        "base": "opf"
+      },
+      "presidio": {
+        "base": "presidio"
+      },
+      "ce-full": {
+        "kind": "policy",
+        "head": "ce-full",
+        "family": "standalone"
+      },
+      "ce-moderate": {
+        "kind": "policy",
+        "head": "ce-moderate",
+        "family": "standalone"
+      },
+      "ce-aggressive": {
+        "kind": "policy",
+        "head": "ce-aggressive",
+        "family": "standalone"
+      },
+      "ce-weighted": {
+        "kind": "policy",
+        "head": "ce-weighted",
+        "family": "standalone"
+      },
+      "ce-focal": {
+        "kind": "policy",
+        "head": "ce-focal",
+        "family": "standalone"
+      },
+      "ce-balanced-batches": {
+        "kind": "policy",
+        "head": "ce-balanced-batches",
+        "family": "standalone"
+      },
+      "ce-balanced-softmax": {
+        "kind": "policy",
+        "head": "ce-balanced-softmax",
+        "family": "standalone"
+      },
+      "ce-asymmetric": {
+        "kind": "policy",
+        "head": "ce-asymmetric",
+        "family": "standalone"
+      },
+      "ce-context": {
+        "kind": "policy",
+        "head": "ce-context",
+        "family": "standalone"
+      },
+      "ce-5k": {
+        "kind": "policy",
+        "head": "ce-5k",
+        "family": "standalone"
+      },
+      "ce-25k": {
+        "kind": "policy",
+        "head": "ce-25k",
+        "family": "standalone"
+      },
+      "ce-100k": {
+        "kind": "policy",
+        "head": "ce-100k",
+        "family": "standalone"
+      },
+      "ce-aggressive-prior": {
+        "kind": "policy",
+        "head": "ce-aggressive-prior",
+        "family": "standalone"
+      },
+      "typed": {
+        "kind": "types",
+        "head": "typed",
+        "family": "standalone"
+      },
+      "bioes-ce": {
+        "kind": "bioes",
+        "head": "bioes-ce",
+        "family": "standalone"
+      },
+      "bioes-boundary": {
+        "kind": "bioes",
+        "head": "bioes-boundary",
+        "family": "standalone"
+      },
+      "bioes-context": {
+        "kind": "bioes",
+        "head": "bioes-context",
+        "family": "standalone"
+      },
+      "bioes-argmax": {
+        "kind": "argmax",
+        "head": "bioes-ce",
+        "family": "standalone"
+      },
+      "bioes-pairs": {
+        "kind": "pairs",
+        "head": "bioes-ce",
+        "family": "standalone"
+      },
+      "bioes-hierarchy": {
+        "kind": "hierarchy",
+        "head": "bioes-ce",
+        "family": "standalone"
+      },
+      "verified-random": {
+        "kind": "verifier-random",
+        "head": "bioes-ce",
+        "family": "standalone"
+      },
+      "verified-hard": {
+        "kind": "verifier-hard",
+        "head": "bioes-ce",
+        "family": "standalone"
+      },
+      "v1+ce-full": {
+        "kind": "policy",
+        "head": "ce-full",
+        "family": "hybrid",
+        "base": "v1"
+      },
+      "v1+ce-focal": {
+        "kind": "policy",
+        "head": "ce-focal",
+        "family": "hybrid",
+        "base": "v1"
+      },
+      "v1+ce-context": {
+        "kind": "policy",
+        "head": "ce-context",
+        "family": "hybrid",
+        "base": "v1"
+      },
+      "v1+bioes-ce": {
+        "kind": "bioes",
+        "head": "bioes-ce",
+        "family": "hybrid",
+        "base": "v1"
+      },
+      "v1+bioes-boundary": {
+        "kind": "bioes",
+        "head": "bioes-boundary",
+        "family": "hybrid",
+        "base": "v1"
+      },
+      "v1+bioes-context": {
+        "kind": "bioes",
+        "head": "bioes-context",
+        "family": "hybrid",
+        "base": "v1"
+      },
+      "v1+bioes-pairs": {
+        "kind": "pairs",
+        "head": "bioes-ce",
+        "family": "hybrid",
+        "base": "v1"
+      },
+      "v1+bioes-hierarchy": {
+        "kind": "hierarchy",
+        "head": "bioes-ce",
+        "family": "hybrid",
+        "base": "v1"
+      },
+      "v1+verified-random": {
+        "kind": "verifier-random",
+        "head": "bioes-ce",
+        "family": "hybrid",
+        "base": "v1"
+      },
+      "v1+verified-hard": {
+        "kind": "verifier-hard",
+        "head": "bioes-ce",
+        "family": "hybrid",
+        "base": "v1"
+      },
+      "v1+historical": {
+        "base": "v1",
+        "kind": "historical",
+        "union": true
+      },
+      "v1+raw-bioes-union": {
+        "kind": "bioes",
+        "head": "bioes-ce",
+        "family": "hybrid",
+        "base": "v1",
+        "union": true
+      },
+      "v1+union-yalen": {
+        "base": "v1",
+        "specialist": "yalen",
+        "union": true,
+        "family": "hybrid"
+      },
+      "v1+routed-yalen": {
+        "base": "v1",
+        "specialist": "yalen",
+        "routing": "structured",
+        "family": "hybrid"
+      },
+      "v1+verified-agree-yalen": {
+        "kind": "verifier-hard",
+        "head": "bioes-ce",
+        "family": "hybrid",
+        "base": "v1",
+        "specialist": "yalen",
+        "routing": "agreement"
+      },
+      "v1+union-opf": {
+        "base": "v1",
+        "specialist": "opf",
+        "union": true,
+        "family": "hybrid"
+      },
+      "v1+routed-opf": {
+        "base": "v1",
+        "specialist": "opf",
+        "routing": "structured",
+        "family": "hybrid"
+      },
+      "v1+verified-agree-opf": {
+        "kind": "verifier-hard",
+        "head": "bioes-ce",
+        "family": "hybrid",
+        "base": "v1",
+        "specialist": "opf",
+        "routing": "agreement"
+      }
+    },
+    "fixed_final": [
+      "v1",
+      "core",
+      "presidio",
+      "yalen",
+      "opf",
+      "v1+historical",
+      "v1+ce-full",
+      "bioes-ce",
+      "v1+bioes-ce",
+      "v1+verified-hard",
+      "v1+raw-bioes-union"
+    ],
+    "operating_points": {
+      "policy": [
+        0.5,
+        0.65,
+        0.8,
+        0.92
+      ],
+      "types": [
+        0.4,
+        0.55,
+        0.7,
+        0.85
+      ],
+      "bioes": [
+        -1.25,
+        -0.5,
+        0.0,
+        0.75
+      ],
+      "argmax": [
+        -1.25,
+        -0.5,
+        0.0,
+        0.75
+      ],
+      "hierarchy": [
+        -1.25,
+        -0.5,
+        0.0,
+        0.75
+      ],
+      "pairs": [
+        0.15,
+        0.25,
+        0.4,
+        0.6
+      ],
+      "verifier-hard": [
+        0.3,
+        0.45,
+        0.6,
+        0.75
+      ],
+      "verifier-random": [
+        0.3,
+        0.45,
+        0.6,
+        0.75
+      ]
+    }
+  },
+  "training": {
+    "ce-full": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "sampled_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "parameters": 1155,
+      "seconds": 0.3681282839970663,
+      "spec": {},
+      "raw_tokens": 14976,
+      "artifact_sha256": "2e7cb12005a239635d1291339fb2f880d7fe8317df5236cbcf0cabecb7cff1fd"
+    },
+    "ce-moderate": {
+      "tokens": 9001,
+      "original_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "sampled_counts": [
+        6094,
+        1410,
+        1497
+      ],
+      "parameters": 1155,
+      "seconds": 0.17498914600582793,
+      "spec": {
+        "keep": 0.5
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "401b2bdc8fb81d07bab5bfeac9199d2a6dd0bc005d8730d0517d83f55702a952"
+    },
+    "ce-aggressive": {
+      "tokens": 4809,
+      "original_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "sampled_counts": [
+        1902,
+        1410,
+        1497
+      ],
+      "parameters": 1155,
+      "seconds": 0.11469586897874251,
+      "spec": {
+        "keep": 0.16,
+        "both-priors": true
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "9b87eeddd336c3fc3eae6cde74081dcb65ec6816801a062c802539cba6ca46ea"
+    },
+    "ce-weighted": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "sampled_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "parameters": 1155,
+      "seconds": 0.2442985629895702,
+      "spec": {
+        "loss": "weighted"
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "eed97c5e6d2ea2b909f4d847a90d79cfd6b95fb299cb1e45b58c40e26da35246"
+    },
+    "ce-focal": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "sampled_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "parameters": 1155,
+      "seconds": 0.33803913998417556,
+      "spec": {
+        "loss": "focal"
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "3ec179b1f811b7a52628580df044654e327958de87597afedd6e4debcf8b489e"
+    },
+    "ce-balanced-batches": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "sampled_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "parameters": 1155,
+      "seconds": 0.39276124601019546,
+      "spec": {
+        "loss": "balanced-batches"
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "66be5c4ab395f878b91375e5d81d7018e2a9ebac7c09046b954121ac974c5c22"
+    },
+    "ce-balanced-softmax": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "sampled_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "parameters": 1155,
+      "seconds": 0.25007019395707175,
+      "spec": {
+        "loss": "balanced-softmax"
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "a9ac7d5be81e6dbbcb3b51f84a50b56b542f1797f0977ee8b2ae265cbc01a6c0"
+    },
+    "ce-asymmetric": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "sampled_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "parameters": 1155,
+      "seconds": 0.29792263597482815,
+      "spec": {
+        "loss": "asymmetric"
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "15823df8edd8e7689a66b785b4be326d51446719778d4ef4efd54c4806612db2"
+    },
+    "ce-context": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "sampled_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "parameters": 2307,
+      "seconds": 0.6635320950299501,
+      "spec": {
+        "context": true
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "7f58338bf0da66150342e7879b4d14d9fa358fe12107d9a227cc8563a6ade7c8"
+    },
+    "ce-5k": {
+      "tokens": 5000,
+      "original_counts": [
+        3979,
+        499,
+        522
+      ],
+      "sampled_counts": [
+        3979,
+        499,
+        522
+      ],
+      "parameters": 1155,
+      "seconds": 0.12257230398245156,
+      "spec": {
+        "cap": 5000
+      },
+      "raw_tokens": 5000,
+      "artifact_sha256": "2a83c101e6488a04aae55ee1ce81fad6e8753ebc86c66f684f7d613a4b114305"
+    },
+    "ce-25k": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "sampled_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "parameters": 1155,
+      "seconds": 0.3542123769875616,
+      "spec": {
+        "cap": 25000
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "2e7cb12005a239635d1291339fb2f880d7fe8317df5236cbcf0cabecb7cff1fd"
+    },
+    "ce-100k": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "sampled_counts": [
+        12069,
+        1410,
+        1497
+      ],
+      "parameters": 1155,
+      "seconds": 0.3351786729763262,
+      "spec": {
+        "cap": 100000
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "2e7cb12005a239635d1291339fb2f880d7fe8317df5236cbcf0cabecb7cff1fd"
+    },
+    "typed": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        1587,
+        97,
+        49,
+        637,
+        92,
+        426,
+        11,
+        8
+      ],
+      "sampled_counts": [
+        12069,
+        1587,
+        97,
+        49,
+        637,
+        92,
+        426,
+        11,
+        8
+      ],
+      "parameters": 3465,
+      "seconds": 0.2991960259969346,
+      "spec": {
+        "task": "types"
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "413da6e86b33ccfffe74ba640956957c18d242d628053d6b3d0cfc08043760df"
+    },
+    "bioes-ce": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        300,
+        969,
+        300,
+        18,
+        22,
+        51,
+        22,
+        2,
+        11,
+        4,
+        11,
+        23,
+        135,
+        367,
+        135,
+        0,
+        32,
+        15,
+        32,
+        13,
+        139,
+        145,
+        139,
+        3,
+        3,
+        5,
+        3,
+        0,
+        3,
+        2,
+        3,
+        0
+      ],
+      "sampled_counts": [
+        12069,
+        300,
+        969,
+        300,
+        18,
+        22,
+        51,
+        22,
+        2,
+        11,
+        4,
+        11,
+        23,
+        135,
+        367,
+        135,
+        0,
+        32,
+        15,
+        32,
+        13,
+        139,
+        145,
+        139,
+        3,
+        3,
+        5,
+        3,
+        0,
+        3,
+        2,
+        3,
+        0
+      ],
+      "parameters": 12705,
+      "seconds": 0.6891097080078907,
+      "spec": {
+        "task": "bioes"
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "f2acf2bd82abf333858dc4a4a2c8f6285cf24e18e62a04f39d58814ce1023e89"
+    },
+    "bioes-boundary": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        300,
+        969,
+        300,
+        18,
+        22,
+        51,
+        22,
+        2,
+        11,
+        4,
+        11,
+        23,
+        135,
+        367,
+        135,
+        0,
+        32,
+        15,
+        32,
+        13,
+        139,
+        145,
+        139,
+        3,
+        3,
+        5,
+        3,
+        0,
+        3,
+        2,
+        3,
+        0
+      ],
+      "sampled_counts": [
+        12069,
+        300,
+        969,
+        300,
+        18,
+        22,
+        51,
+        22,
+        2,
+        11,
+        4,
+        11,
+        23,
+        135,
+        367,
+        135,
+        0,
+        32,
+        15,
+        32,
+        13,
+        139,
+        145,
+        139,
+        3,
+        3,
+        5,
+        3,
+        0,
+        3,
+        2,
+        3,
+        0
+      ],
+      "parameters": 12705,
+      "seconds": 0.6712607159861363,
+      "spec": {
+        "task": "bioes",
+        "loss": "boundary"
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "90de085b0d71944e27c0ad24a8fe09b6ead8f6e95bff9e5484bc51245e102084"
+    },
+    "bioes-context": {
+      "tokens": 14976,
+      "original_counts": [
+        12069,
+        300,
+        969,
+        300,
+        18,
+        22,
+        51,
+        22,
+        2,
+        11,
+        4,
+        11,
+        23,
+        135,
+        367,
+        135,
+        0,
+        32,
+        15,
+        32,
+        13,
+        139,
+        145,
+        139,
+        3,
+        3,
+        5,
+        3,
+        0,
+        3,
+        2,
+        3,
+        0
+      ],
+      "sampled_counts": [
+        12069,
+        300,
+        969,
+        300,
+        18,
+        22,
+        51,
+        22,
+        2,
+        11,
+        4,
+        11,
+        23,
+        135,
+        367,
+        135,
+        0,
+        32,
+        15,
+        32,
+        13,
+        139,
+        145,
+        139,
+        3,
+        3,
+        5,
+        3,
+        0,
+        3,
+        2,
+        3,
+        0
+      ],
+      "parameters": 25377,
+      "seconds": 1.1563060089829378,
+      "spec": {
+        "task": "bioes",
+        "context": true
+      },
+      "raw_tokens": 14976,
+      "artifact_sha256": "0fce6368ce9c90e1df957ba62c6c58e7876433f733ef17f5768135a897a411f5"
+    },
+    "verifier-random": {
+      "tokens": 299,
+      "original_counts": [
+        182,
+        117
+      ],
+      "sampled_counts": [
+        182,
+        117
+      ],
+      "parameters": 3096,
+      "seconds": 0.03638112999033183,
+      "documents": 38,
+      "artifact_sha256": "c33342f105d59627445024cc284fa866a6ef72140c1a7111a9bb81abda20a232"
+    },
+    "verifier-hard": {
+      "tokens": 299,
+      "original_counts": [
+        182,
+        117
+      ],
+      "sampled_counts": [
+        182,
+        117
+      ],
+      "parameters": 3096,
+      "seconds": 0.020195979974232614,
+      "documents": 38,
+      "artifact_sha256": "8be170040a5e9f2ca5c30e70c5f71a73d215a1dd701d28249b770094146644ee"
+    }
+  },
+  "datasets": {
+    "tab-train": {
+      "sha256": "4aba41f8ac305ff9e93dd6f0bbc16756e57e9ace396c827931fab70e18d8c6a6",
+      "documents": 112
+    },
+    "spia-train": {
+      "sha256": "27080fd6a075d646d37819dccfeb429302963f7194412f17cb63db3fdc98d656",
+      "documents": 72
+    },
+    "tab-dev": {
+      "sha256": "8c3c7306f46b8d54debeb38ae11d8b0b8bcf4bdccbc3b6f13c12ad7be16893ec",
+      "documents": 32
+    },
+    "spia-dev": {
+      "sha256": "27080fd6a075d646d37819dccfeb429302963f7194412f17cb63db3fdc98d656",
+      "documents": 24
+    }
+  },
+  "resources": {
+    "process_bytes": 265654272,
+    "numpy": "2.4.6"
+  },
+  "reason": "Legacy truncated-token screening stopped on report serialization. Retained as exploratory failure evidence. The complete-document rerun is detection-study.json."
+}

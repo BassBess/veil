@@ -1,0 +1,20 @@
+Veil Full portable preview for Windows x64
+
+1. Right-click the ZIP, choose Extract All, and select a short local folder
+   you can write to. For example, use a folder named Veil in Downloads.
+2. Open the extracted folder and double-click Launch Veil.cmd. Keep all
+   of the extracted files together.
+
+The first launch verifies and installs the two bundled models and
+activates Veil Default v1 for a fresh catalog. Existing active profiles
+and model mappings are preserved. First launch writes about 435 MiB of
+model data to your Windows user profile. Set aside at least 2 GB of
+free space for extraction and setup.
+
+Requires Windows 10 or 11 x64 and Microsoft Edge WebView2 Runtime.
+This private preview is unsigned. Use fictional documents for testing.
+
+If extraction fails, verify the SHA-256 of the downloaded ZIP against
+the accompanying checksum, then extract to a new, shorter local folder.
+If setup reports a VEIL error code, give support that code and the step
+that failed. Keep the existing application data, including the Vault.

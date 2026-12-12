@@ -1,0 +1,64 @@
+.office-panel {
+  color: #233f5b;
+}
+
+.office-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 16px;
+}
+
+.office-choices .view-details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.office-choices .view-details p { flex: 1; }
+
+.office-controls, .office-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.office-panel > .office-controls { margin-bottom: 16px; }
+.office-heading { justify-content: space-between; }
+.office-form { max-width: 620px; }
+.office-form fieldset { border: 0; min-width: 0; padding: 0; margin: 20px 0 0; }
+
+.office-panel label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-weight: 600;
+}
+
+.office-panel label input, .office-panel label textarea {
+  width: 100%;
+  border: 1px solid #b7c8d9;
+  border-radius: 5px;
+  padding: 9px 11px;
+  background: #f9fbfd;
+  color: #193651;
+  font: inherit;
+  font-weight: 400;
+}
+
+.office-panel label textarea { resize: vertical; min-height: 64px; }
+.office-panel .helper-note { margin: -6px 0 16px; color: #4b6076; }
+.office-panel :is(input, textarea, button):focus-visible { outline: 2px solid #285e97; outline-offset: 2px; }
+.office-status { padding: 4px 10px; border-radius: 5px; color: #334a65; background: #edf3f8; }
+.office-online { color: #194578; background: #dfedfc; }
+.office-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 18px 0; }
+.office-details dt { font-weight: 600; }
+.office-details dd { margin: 0; overflow-wrap: anywhere; }
+.office-fingerprint { font-family: monospace; }
+.office-new-invitation { margin-top: 18px; }
+.office-invite-list { padding: 0; list-style: none; }
+.office-invite-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px 0; border-top: 1px solid #dbe5ef; }
+
+@media (max-width: 550px) {
+  .office-details { grid-template-columns: minmax(0, 1fr); }
+}

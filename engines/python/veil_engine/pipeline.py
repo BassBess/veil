@@ -9,10 +9,11 @@ from veil_engine.controller import Budget, Controller
 from veil_engine.detection_options import filter_candidates, validate_options
 from veil_engine.labels import group_label, is_custom
 from veil_engine.profiles import DEFAULT_STEPS, custom_categories, steps_from
-from veil_engine.reconciliation import reconcile, respect_anchors
+from veil_engine.reconciliation import compatible_parent, reconcile, respect_anchors
 from veil_engine.research_trace import ACTIVE, component as trace_component, spans as trace_spans
 from veil_engine.token_decoding import TokenDecoding
 from veil_engine.structured import Exclusions
+from veil_engine.spreadsheet_ids import COMPONENT as SPREADSHEET_IDS
 
 CORE = Step("shared-core", Capability.DETECT)
 CORE_NAME = "Shared detection"
@@ -73,7 +74,7 @@ class ModelComponent:
 
 
 def run_detection(text, entities, language, rules=None, options=None, *, profile=None, store=None,
-                  sessions=None, metrics=None, cancelled=lambda: False, registry=None, core=None):
+                  sessions=None, metrics=None, cancelled=lambda: False, registry=None, core=None, structure=None):
     try:
         size = len(text.encode("utf-8")) if isinstance(text, str) else -1
     except UnicodeError:
@@ -129,7 +130,8 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
     saved = [{**rule, "entity_type": canonical_entity(rule.get("entity_type"))} for rule in rules or []]
     request = Request(text, language, frozenset(enabled), saved + options.get("session_rules", []),
                       controller.checkpoint, controller.infer,
-                      check_worker_memory=controller.check_memory if controller.budget.max_memory_mb else None)
+                      check_worker_memory=controller.check_memory if controller.budget.max_memory_mb else None,
+                      structure=structure)
     try:
         if not enabled:
             controller.checkpoint()
@@ -140,7 +142,8 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
         trace_spans("core_after_policy", baseline)
         regions = {}
         additions = []
-        role_hints = []
+        review_hints = []
+        additive_steps = []
         candidates = baseline
         adjudicated = False
         adjudication = {}
@@ -164,10 +167,13 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
                 continue
             match step.capability:
                 case Capability.DETECT:
+                    if component.append_only:
+                        additive_steps.append(step)
+                        continue
                     arguments = (request, decoders[step.component]) if step.component in decoders else (request,)
                     spans = invoke(step, *arguments)
-                    if step.component == "affiliated-roles-v1":
-                        role_hints.extend(spans)
+                    if step.component in {"affiliated-roles-v1", SPREADSHEET_IDS}:
+                        review_hints.extend(spans)
                     else:
                         additions.extend(spans)
                 case Capability.GENERATE:
@@ -234,12 +240,29 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
         result = select_nonoverlapping([item for item in candidates if not indirect(item)]
                                        + [{**item, "requires_review": True}
                                           for item in candidates if indirect(item)])
-        if role_hints:
-            # Optional role hints must not influence contextual generation, fusion or quick processing.
-            invoke(VERIFY, request, role_hints)
+        for step in additive_steps:
+            proposed = invoke(step, replace(request, observations=tuple(result)))
+            invoke(VERIFY, request, proposed)
             if isinstance(shared, SharedCore):
-                role_hints = respect_anchors(role_hints, *shared.guard)
-            hints, rejected = filter_candidates(text, role_hints, options)
+                proposed = respect_anchors(proposed, *shared.guard)
+            proposed, rejected = filter_candidates(text, proposed, options)
+            result = select_nonoverlapping([item for item in proposed if not item.get("requires_review")]
+                                           + [item for item in proposed if item.get("requires_review")],
+                                           reserved=result)
+            suppressed = merge_suppressions(suppressed, rejected, result)
+        if review_hints:
+            # Apply review suggestions after the regular detection and selection stages.
+            invoke(VERIFY, request, review_hints)
+            if isinstance(shared, SharedCore):
+                review_hints = respect_anchors(review_hints, *shared.guard)
+            hints, rejected = filter_candidates(text, review_hints, options)
+            # Retain an existing ID's geometry and quick-processing eligibility.
+            sheet_ranges = {(h["start"], h["end"]) for h in hints if h.get("source") == SPREADSHEET_IDS}
+            for item in result:
+                code = item["entity_type"]
+                if ((item["start"], item["end"]) in sheet_ranges and item.get("source") != "custom phrase"
+                        and code != "EMPLOYEE_ID" and (code == "ID_NUMBER" or compatible_parent(code) == "ID_NUMBER")):
+                    item["suggested_entity_type"] = "EMPLOYEE_ID"
             result = select_nonoverlapping([{**item, "requires_review": True} for item in hints], reserved=result)
             suppressed = merge_suppressions(suppressed, rejected, result)
         invoke(VERIFY, request, result)

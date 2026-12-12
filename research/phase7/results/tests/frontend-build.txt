@@ -1,0 +1,16 @@
+
+> desktop@0.0.0 build
+> tsc -b && vite build
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 34 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                  0.45 kB │ gzip:   0.29 kB
+dist/assets/ArchivoBlack-Regular-VVh6-99s.ttf   90.98 kB
+dist/assets/ArchivoNarrow-B5x_Oxp6.ttf          93.30 kB
+dist/assets/index-D6nuc5lZ.css                  48.37 kB │ gzip:  11.05 kB
+dist/assets/index-DMjb8KTG.js                  348.33 kB │ gzip: 102.09 kB
+
+✓ built in 1.47s

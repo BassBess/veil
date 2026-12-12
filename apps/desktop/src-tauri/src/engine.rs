@@ -155,6 +155,7 @@ impl EngineState {
         entities: Vec<String>,
         rules: Vec<crate::protection::DetectionRule>,
         options: crate::protection::DetectionOptions,
+        structure: Option<crate::documents::TableLayout>,
     ) -> Result<Value, String> {
         crate::validate_detection_request(&text, &entities)?;
         options.validate()?;
@@ -175,7 +176,7 @@ impl EngineState {
             root,
             json!({
                 "action": "detect", "text": text, "entities": entities,
-                "rules": rules, "language": options.language, "options": options,
+                "rules": rules, "language": options.language, "options": options, "structure": structure,
             }),
             Some(&cancel_path),
         );
@@ -218,10 +219,11 @@ pub(crate) async fn detect_local(
     entities: Vec<String>,
     rules: Vec<crate::protection::DetectionRule>,
     options: crate::protection::DetectionOptions,
+    structure: Option<crate::documents::TableLayout>,
 ) -> Result<Value, String> {
     let root = engine_root(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        state.detect(&root, text, entities, rules, options)
+        state.detect(&root, text, entities, rules, options, structure)
     })
     .await
     .map_err(|_| "The local detection task stopped unexpectedly".to_owned())?
@@ -542,7 +544,7 @@ mod tests {
         };
         let reviewed = state.detect(
             root, text.clone(), vec!["INDIRECT_IDENTIFIER".into(), "EMAIL_ADDRESS".into()],
-            vec![], options(),
+            vec![], options(), None,
         ).unwrap();
         assert_eq!(reviewed["detections"][0]["text"], role);
         assert_eq!(reviewed["detections"][0]["start"], 2);
@@ -550,9 +552,42 @@ mod tests {
         assert_eq!(reviewed["detections"][0]["requires_review"], true);
         assert_eq!(reviewed["detections"][1]["text"], "fixture@example.org");
 
-        let email_only = state.detect(root, text, vec!["EMAIL_ADDRESS".into()], vec![], options()).unwrap();
+        let email_only = state.detect(root, text, vec!["EMAIL_ADDRESS".into()], vec![], options(), None).unwrap();
         assert_eq!(email_only["detections"].as_array().unwrap().len(), 1);
         assert_eq!(email_only["detections"][0]["text"], "fixture@example.org");
+    }
+
+    #[test]
+    #[ignore = "requires the local Python engine and spreadsheet libraries"]
+    fn spreadsheet_review_flows_through_native_import_and_engine() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let state = EngineState::default();
+        let source = crate::docx::DocxState::default();
+        let input = root.join("fictional.csv");
+        std::fs::write(&input, "Name,Employee ID,Stock code\n\"🌱 | Atlas\",ZX-48216,ZX-48216\n").unwrap();
+        let parsed = crate::documents::import_path_with_limit(&input, 1_048_576, &source).unwrap();
+        let profile = state.request(root, json!({"action": "profile_save", "profile": {
+            "schema": 1, "name": "Fictional spreadsheet review", "policy": "static",
+            "legacy_nlp": false, "languages": ["en"], "budget": {},
+            "steps": [
+                {"component": "spreadsheet-staff-ids-v1", "capability": "span_detection"},
+                {"component": "taxonomy-aware", "capability": "detection_fusion"},
+                {"component": "veil-ranking", "capability": "entity_ranking"}
+            ]
+        }})).unwrap();
+        state.request(root, json!({"action": "profile_activate", "id": profile["id"]})).unwrap();
+        let layout = source.table_layout(parsed.source_id.as_deref(), &parsed.text).unwrap();
+        let entities = vec!["EMPLOYEE_ID".into()];
+        let without = state.detect(root, parsed.text.clone(), entities.clone(), vec![], Default::default(), None).unwrap();
+        assert_eq!(without["detections"], json!([]));
+        let result = state.detect(root, parsed.text.clone(), entities, vec![], Default::default(), layout).unwrap();
+        let proposals = result["detections"].as_array().unwrap();
+        assert_eq!(proposals.len(), 1);
+        assert_eq!(proposals[0]["text"], "ZX-48216");
+        assert_eq!(proposals[0]["start"].as_u64().unwrap() as usize,
+            parsed.text.split_once("ZX-48216").unwrap().0.chars().count());
+        assert_eq!(proposals[0]["requires_review"], true);
     }
 
     #[test]
@@ -576,6 +611,7 @@ mod tests {
                 vec!["PERSON".into(), "EMAIL_ADDRESS".into()],
                 vec![],
                 Default::default(),
+                None,
             )
             .unwrap();
         let hits = outcome["detections"].as_array().unwrap();
@@ -646,6 +682,7 @@ mod tests {
             categories.clone(),
             vec![],
             Default::default(),
+            None,
         );
         assert!(incompatible.unwrap_err().contains("does not support"));
         let options = crate::protection::DetectionOptions {
@@ -653,7 +690,7 @@ mod tests {
             ..Default::default()
         };
         let result = reopened
-            .detect(root, text, categories, vec![], options)
+            .detect(root, text, categories, vec![], options, None)
             .unwrap();
         assert_eq!(result["detections"][0]["text"], "mira@example.com");
         assert_eq!(result["detections"][0]["start"], 7);

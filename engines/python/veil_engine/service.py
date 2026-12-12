@@ -67,10 +67,10 @@ def artifact_status(store, model):
 
 
 class Engine:
-    def __init__(self, store, sessions=None):
+    def __init__(self, store, sessions=None, *, registry=None):
         self.store = store
         self.sessions = sessions if sessions is not None else ModelSessions()
-        self.registry = algorithms()
+        self.registry = algorithms() if registry is None else registry
         self.profiles = Profiles(store, self.registry, self.sessions)
         self.last_run = None
         self.runtime_cache = None
@@ -146,7 +146,8 @@ class Engine:
                         result = run_detection(request["text"], request.get("entities"), request.get("language", "en"),
                                                request.get("rules"), request.get("options"),
                                                profile=profile, store=self.store, sessions=self.sessions,
-                                               metrics=metrics, cancelled=cancel, registry=self.registry)
+                                               metrics=metrics, cancelled=cancel, registry=self.registry,
+                                               structure=request.get("structure"))
                 except EngineError as error:
                     self.last_run["status"] = error.code
                     raise

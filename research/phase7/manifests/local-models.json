@@ -1,0 +1,105 @@
+{
+  "status": "available locally",
+  "seed": 7302026,
+  "baseline": "bc857c59acd8595c18e8f52207938b63ec5e562d",
+  "storage": "ignored research/phase7/artifacts",
+  "training": "results/detection-study.json",
+  "historical_seeds": {
+    "previous-tab.npz": 71211,
+    "previous-spia.npz": 71211
+  },
+  "artifacts": {
+    "bioes-boundary.npz": {
+      "sha256": "37d849fbf89214a8eac7079e3930cfb498d8caa4295c0629b1bbbdbf4dcdb86f",
+      "bytes": 51832
+    },
+    "bioes-ce.npz": {
+      "sha256": "60884aacf88e16495251feac248dfb0ff9c3666a26d2668b91338153c3da8d3c",
+      "bytes": 51832
+    },
+    "bioes-context.npz": {
+      "sha256": "c4e31c4fb6d8494287677b4ff9d387faf977adf1371fdd82b250aac731f8417d",
+      "bytes": 102520
+    },
+    "ce-100k.npz": {
+      "sha256": "69f0930e0d51ac1d070e8bf5d890cf4a3048526eadb900bef9bc6c7c06108115",
+      "bytes": 5392
+    },
+    "ce-25k.npz": {
+      "sha256": "278d4fc70ce3e0e872041f011e5268d9b7261fdeb8451f2aab87ae4232ae06d3",
+      "bytes": 5392
+    },
+    "ce-5k.npz": {
+      "sha256": "df93d94678b4b94febb6e08e9a5c981dd3e6d47c5541d8be8d4082598d8eb914",
+      "bytes": 5392
+    },
+    "ce-aggressive.npz": {
+      "sha256": "f867b960ae391a736bdcb7221ed955f5b1ed426c989d27f22871e7c2b8c0d369",
+      "bytes": 5392
+    },
+    "ce-asymmetric.npz": {
+      "sha256": "d4b95b9dd3b3308f2aa4b25252796f6cca10e3846d01658866d73f561878568e",
+      "bytes": 5392
+    },
+    "ce-balanced-batches.npz": {
+      "sha256": "c4711e204e246187c163d9eae0fab29846418601950e1a0d746ca7acfbf353fb",
+      "bytes": 5392
+    },
+    "ce-balanced-softmax.npz": {
+      "sha256": "bcdc5015ec8986fa95aa163c6205b11280441e67ad49199afdf7416a1023f62b",
+      "bytes": 5392
+    },
+    "ce-context.npz": {
+      "sha256": "e04a875d9afec95822a7d9419baf14b60f0a041d1ce5459acfad902108aea98f",
+      "bytes": 10000
+    },
+    "ce-focal.npz": {
+      "sha256": "4f0bfc3ec13f2ffbe69d83704e24b28404fafcc19deb355d876b7004ccafa137",
+      "bytes": 5392
+    },
+    "ce-full.npz": {
+      "sha256": "69f0930e0d51ac1d070e8bf5d890cf4a3048526eadb900bef9bc6c7c06108115",
+      "bytes": 5392
+    },
+    "ce-moderate.npz": {
+      "sha256": "a7a8ed14225d4c1ff813bc800f1c6c38aa9823bfe199d0e69275442e694b22cb",
+      "bytes": 5392
+    },
+    "ce-weighted.npz": {
+      "sha256": "db0a0e19d552d34087a37039ee71707bdda6a92035e1af72ff1228aa9d7228c0",
+      "bytes": 5392
+    },
+    "fusion-learned.npz": {
+      "sha256": "978a281f5732f5b4a2bbff3cb4ef8c678efa4f056a4f314fc79a71f0241f4d15",
+      "bytes": 874
+    },
+    "fusion-preference.npz": {
+      "sha256": "17e3c1c12d57b0002e8062467e549fad629f09079a40b010a39d388750f32d54",
+      "bytes": 874
+    },
+    "joint.npz": {
+      "sha256": "58731d07a85d4ef18a53e1e8c85160d1361239528d8e43954a24a4afa314c9af",
+      "bytes": 85498
+    },
+    "previous-spia.npz": {
+      "sha256": "a37e0badc32f8024f9aefe2c893463259ebbb621880b439a671f6cb6637d9ff3",
+      "bytes": 8682
+    },
+    "previous-tab.npz": {
+      "sha256": "bd368a537cc983dc74d5a434c0c34591846896bcc53cfdd2b82bd67507cc848f",
+      "bytes": 8682
+    },
+    "typed.npz": {
+      "sha256": "62c7fa4f86d485ac7c23148f25f2388d78e641984565fca110736962db77c2d8",
+      "bytes": 14680
+    },
+    "verifier-hard.npz": {
+      "sha256": "9dc71b3e0b77fc4cbd985d03fa09066923c3d34e1b987b1515539f58a8cd8376",
+      "bytes": 13148
+    },
+    "verifier-random.npz": {
+      "sha256": "7e4ca7d256d68d1f0c79b3ddaa2a71d1b70d17559662e0ae6f7d9b988aad110c",
+      "bytes": 13148
+    }
+  }
+}
