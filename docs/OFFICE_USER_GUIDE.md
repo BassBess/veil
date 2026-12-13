@@ -4,20 +4,20 @@
 
 Veil starts in Personal mode. Open **Office** to host an Office or connect to one. Personal documents and the Personal Vault stay on their own path.
 
-Choose **Host an Office**. Select **Only this computer** for a local test or **Devices on my local network** so employees can join. In local-network mode, choose the host address for the network your team uses. Enter it manually if Veil cannot find it. To change the address or port, stop hosting and start with the new settings.
+Choose **Create an Office** or **Start hosting**. Select **Only this computer** for a local test or **Devices on my local network** so employees can join. In local-network mode, choose the host address for the network your team uses. Enter it manually if Veil cannot find it. To change the address or port, stop hosting and start with the new settings.
 
 Open **Team**, create an invitation, and use **Copy both codes** to share the pairing and invitation codes through a trusted channel. Employees choose **Join with an invitation** and enter both codes. Returning employees use **Sign in** with the pairing code and their existing password.
 
-New Office account passwords use exactly 12 ASCII characters, with at least one letter and one digit. Existing passwords still sign in, and Office backup passphrases have their own rules. Find the short guide under **Settings → Help** or **Office → Settings → Using Veil Office**.
+New Office account passwords use exactly 12 ASCII letters and digits, with at least one of each. Existing passwords still sign in, and Office backup passphrases have their own rules. Open **Help** in the main navigation from either mode.
 
 ## Administer an Office
 
-**Documents** opens client, project and document work. Administrators use **Team** for employees and invitations. **Settings** contains the account, security and Office administration controls available to your role. The connection status stays at the top of the Office page.
+**Documents** starts at the client list. Open a client, then a project. The links above the list return to the client or project list. **Browse all** searches across the clients, projects, or documents the current account can access. Administrators use **Team** for employees and invitations. **Settings** contains the account, security and Office administration controls available to your role.
 
-An administrator can rename an Office project from the project list in **Documents**. Its existing assignments, documents and pseudonyms stay attached to the same project.
+Use **Manage access** inside a project to give employees the permissions they need. If you are the host and need to upload or open originals, explicitly grant the appropriate project permissions to your account. Use **Upload document** to share a file. **History** shows the accessible revisions and processed copies. Secondary actions such as renaming, archiving and uploading a revision are under **More** beside an item. Renaming a project keeps its existing assignments, documents and pseudonyms.
 
 - **Office Settings** shows the encrypted database size, document content size, and employees who contacted the host within the last 90 seconds. It also shows the network and certificate verification settings. Administrators can rename the Office and refresh the overview.
-- **Employee invitations** issues and revokes invitations. **Employees** changes roles, suspends accounts, and removes employees. Open a project’s **Project assignments** to give individual employees the permissions they need.
+- **Employee invitations** issues and revokes invitations. **Employees** changes roles, suspends accounts, and removes employees.
 - **Office account** changes the current password. The hosting administrator can create a one-use recovery code. Keep it separately from the host. While hosting is stopped, **Recover administrator password** uses that code under the original OS account.
 - **Activity history** shows timestamps, event types, and signed-in usernames where applicable. Entries cover authentication, employee and grant changes, document actions, publication, and restoration. Failed sign-ins omit the attempted username. The host retains the most recent 10,000 events.
 - **Leave Office** ends the employee session on this desktop. **Stop hosting** shuts down the listener. Returning to Personal also ends the current Office connection or stops the host.

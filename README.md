@@ -1,111 +1,57 @@
 # Veil
 
-A local-first, multilingual data anonymization and
-pseudonymization desktop application.
+Veil is a local-first desktop app for reviewing and replacing personal information in documents. Use **Personal** mode on your own computer or **Office** mode to share documents and project-specific pseudonyms with authorized teammates on your local network.
 
-## Technology Stack
+## Get started
 
-- React + TypeScript — User Interface
-- Tauri + Rust — Desktop Application and Core
-- Python — PII Detection and Machine Learning
-Download and install these five tools:
+- **Windows Office installer.** Open the setup executable supplied with your build. It includes Python and the PDF libraries. A lightweight build may require separate model setup. [Windows installer and build instructions](docs/OFFICE_PACKAGING.md)
+- **Windows Full portable preview.** Extract the whole ZIP and run `Launch Veil.cmd`. Its first launch registers the bundled models and sets up the recommended profile for a fresh catalog. [Portable preview instructions](docs/windows-full-preview.md)
+- **From source.** See [Development](#development) for the toolchain and launch commands.
 
-Tool
+## Personal mode
 
-Download
+1. Open **Anonymize** or **Pseudonymize**. Paste text or import a TXT, PDF, DOCX, CSV, or XLSX file. [Document support and PDF setup](docs/document-import.md)
+2. Choose a document language and the data categories to check. Select **Detect** for suggestions or **Review manually** to mark sensitive text yourself. Check the suggestions and the whole processed copy before sharing.
+3. **Anonymize** applies document-local placeholders. Export the result to keep a copy. **Pseudonymize** uses an unlocked Vault to save reusable project mappings and processed document history. Open **Vault → Document history** to preview permitted restorations. [Vault storage, sign-in, and recovery](docs/database/ARCHITECTURE.md)
 
-Purpose
+Text-derived TXT, PDF, and DOCX exports use the reviewed preview. Formatting-preserving Word export can retain hidden source content. [Word export scope](docs/docx-export.md)
 
-Git
+## Office mode
 
-https://git-scm.com/downloads/win
+Choose **Office → Create an Office** to host, or **Join with an invitation** to connect to a teammate’s host. For two computers on the same local network, the host selects **Devices on my local network** and shares the pairing and invitation codes through a trusted channel.
 
-Download and update Veil
+Use **Team** for invitations and employee accounts. Use **Documents** to open a client and project, then **Manage access** to grant permissions before sharing files. The host needs explicit project permissions to work with original documents too. Employees review and publish processed copies within their assignments. Project-scoped pseudonyms can be reused after an authorized user confirms a match. Personal data stays separate from Office storage.
 
-Python 3.12 (64-bit)
+[Office user guide](docs/OFFICE_USER_GUIDE.md) · [Security and permissions](docs/OFFICE_SECURITY.md) · [Acceptance results](docs/OFFICE_TEST_RESULTS.md)
 
-https://www.python.org/downloads/
+## Models and inference
 
-Run the PII detection engine
+Open **Settings → Inference → Model Library** to see which models are installed, import verified local copies, or download available models. In **Profiles**, install or select the recommended **Veil Default v1** with **Horizon Small INT8** and **Nym Small INT8**, then activate it. Use the **Inference settings** link beside the document input for quick access.
 
-Node.js LTS
+Inference runs on the computer processing the document. English, French, Spanish, and Arabic are available as document language choices, with coverage depending on the active profile and installed components. Manual review remains available without models.
 
-https://nodejs.org/
+[Model and profile guide](docs/modular-privacy-engine.md) · [Language coverage](docs/multilingual-detection.md)
 
-Run the React frontend
+## Latest interface updates
 
-Rust
+- The Vault door opens on the sign-in screen, pauses, and fades into Projects. Locking closes the door. Veil follows the system reduced-motion setting.
+- Anonymize and Pseudonymize use italic helper notes, with clear warnings and instructions. Data categories group short lists together and keep individual choices in longer lists one click away.
+- A short click signals successful detection, anonymization, or pseudonymization.
+- **Help** has a question-mark icon in the main navigation. Leaving Help returns you to the current Office view.
+- Office documents follow the client and project you open. **Browse all** switches between full lists, **Manage access** opens project permissions, and **More** holds secondary document actions.
 
-https://rustup.rs/
+## Development
 
-Compile the Tauri backend
+The desktop uses React and TypeScript, Tauri and Rust, and a private Python engine. Windows development requires Python 3.12 x64, Node.js, Rust with MSVC, Visual Studio Build Tools with C++ and a Windows SDK, and Edge WebView2.
 
-Visual Studio Build Tools
+From the repository root in PowerShell:
 
-https://visualstudio.microsoft.com/visual-cpp-build-tools/
+```powershell
+py -3.12 -m venv engines/python/.venv
+engines/python/.venv/Scripts/python.exe -m pip install -r engines/python/requirements.txt
+Set-Location apps/desktop
+npm.cmd ci
+npm.cmd exec -- tauri dev
+```
 
-Compile native Windows applications
-
-Important installation notes:
-
-For Python, enable Add Python to PATH if the installer offers it.
-
-For Visual Studio Build Tools, select Desktop development with C++ (including MSVC and the Windows SDK).
-
-For Rust, use the default stable MSVC toolchain.
-
-Windows also needs Microsoft Edge WebView2 Runtime, which is normally already installed.
-## Status
-
-Early development. The [Phase 3 report](docs/detection-intelligence-phase-3.md) records the detection changes and benchmark comparisons.
-The [Phase 4 integration report](docs/phase4-model-integration.md) covers Veil Default, verified model variants, and matched regression results.
-The [Phase 5 report](docs/phase5-semantic-correctness.md) covers occurrence review, document-local identity links, and semantic model evaluation.
-
-## Model Library and Profiles
-
-Install optional models from local files, Veil bundles, or public Hugging Face repositories.
-Create a detection profile to choose its languages, components, and inference limits.
-Model installation is explicit and detection runs locally.
-See the [engine guide](docs/modular-privacy-engine.md) for setup and adapter development and the [Phase 2 notes](docs/core-engine-phase-2.md) for taxonomy, migration, and validation.
-
-## NixOS desktop development
-
-`nix develop` exposes the GTK and desktop GSettings schemas used by the native file dialogs.
-On machines with WebKit rendering issues, use `nix develop .#nixos-x11` to select GTK's X11 backend and disable WebKit's dma-buf renderer for the development shell.
-
-The NixOS x86_64 install tree uses the pinned Nix runtime and Bubblewrap workers. An optional experimental GLiNER CPU runtime can run alongside the default ONNX engine. See the installation, isolated Wayland smoke, and encrypted recovery instructions. [Packaging and recovery](docs/phase6-packaging-and-recovery.md) · [Phase 6.1 release gates](docs/phase6-1-foundation-closure.md)
-
-## Multilingual detection
-
-Select English, French, Spanish, or Arabic in **Document language** before
-detecting. Choose the data categories to check and review suggestions before
-processing. Automatically excluded suggestions remain inspectable. See [multilingual setup and limitations](docs/multilingual-detection.md)
-for model installation on each computer and current language coverage.
-
-
-## Local Vault sign-in
-
-The persistent Vault uses SQLCipher. See the [database documentation](docs/database/ARCHITECTURE.md) for migration, recovery, and security details.
-
-Anonymization works without a Vault or a model. Select **Review manually** to mark spans directly. Veil replaces reviewed occurrences with document-local tokens and keeps the result in the workspace until you export it. TXT, PDF and text-derived DOCX use the processed preview. For imported Word files, a separate formatting-preserving option can retain hidden source content. [Word export scope](docs/docx-export.md)
-Pseudonymization requires an unlocked Vault to save reusable identity mappings,
-processed document history, and originals for restoration. Existing history is
-kept until explicitly cleared.
-
-In **Vault → Document history**, open **View occurrences** to inspect the original spelling, category, token, and any confirmed document group for a newly saved document. Select occurrences to preview their restoration individually, including occurrences that share a token. The preview contains identifying text. **Restore original** returns the entire saved canonical text, including for older records. Restoration reproduces text as it entered Veil after import normalization. It cannot reconstruct the original file or recover aliases from an exported document alone. [Vault schema and recovery](docs/database/SCHEMA.md)
-
-In Settings > Vault sign-in, choose one of three modes:
-
-- **Windows Hello / macOS sign-in:** native identity verification each time the Vault is unlocked. Windows uses Hello PIN, fingerprint or face when configured. macOS uses Touch ID or the Mac login password. Cancelling or failing verification keeps the Vault locked.
-- **Separate Vault passphrase:** a passphrase of at least 12 characters, independent of the operating-system login.
-- **No extra Vault password:** automatic opening for the signed-in computer account.
-
-Unlock the existing Vault before changing its mode, then click **Apply Vault setting**. Enabling system sign-in verifies it before saving the change. Removing an existing system sign-in requirement also requires verification. Existing no-extra-password Vaults retain their setting until changed.
-
-All modes keep the Vault encrypted locally. Windows DPAPI and macOS Keychain protect the database key in account modes. In passphrase mode, Argon2id derives a separate key that wraps the database key. Native sign-in adds an application access check. The database key remains accessible through the underlying OS account mechanism. Veil never receives the OS password, PIN or biometric data.
-
-System sign-in requires the OS authentication service to be available. If Windows Hello is not configured, set up a PIN in Windows Settings > Accounts > Sign-in options, or use a Vault passphrase. The macOS implementation requires validation on a Mac before release.
-
-Reset and clear-data controls are in Settings. Resetting the entire Vault requires typing **RESET VAULT** and permanently removes its identities, mappings, rules and history. Exported documents and separate backups are unaffected.
-
-See [unified setup and recovery](docs/UNIFIED.md).
+For Linux x86_64, `nix develop` provides the pinned toolchain and `bash scripts/setup/bootstrap.sh` prepares the engine and runs the core checks. The alternative `nix develop .#nixos-x11` is available for WebKit rendering issues. [Linux setup and research](docs/UNIFIED.md) · [NixOS packaging](docs/phase6-packaging-and-recovery.md) · [Detection research](research/phase7/REPRODUCE.md)

@@ -4,7 +4,7 @@
 
 1. Start hosting in Veil and connect an employee with an Office invitation. Use the same build on the host and employee computers.
 2. In **Office → Shared documents → Clients**, add and open a client, then add and open a project.
-3. Open **Project assignments**. For the fictional test, assign a Member original viewing, original downloading, editing, and archiving permissions. Grant the hosting administrator the relevant project permissions separately if they need to open files. Reviewer access is limited to explicitly granted processed content.
+3. Open the project and choose **Manage access**. For the fictional test, assign a Member original viewing, original downloading, editing, and archiving permissions. Grant the hosting administrator the relevant project permissions separately if they need to open files. Reviewer access is limited to explicitly granted processed content.
 4. From the Member desktop, refresh and open the project. Upload a PDF, DOCX, or UTF-8 TXT file. The limit is 8 MiB per file. A host with the existing Python document runtime validates PDF and DOCX files. Original bytes and extracted text are encrypted separately.
 5. Open **History** to view a text preview or save an authorized revision through the native file picker. Use **Upload revision** to replace a file with the same format. Rename retains the original extension. Archive and recover through **Include archived**.
 6. On the other desktop, use **Refresh** to pick up changes. Open the same revision on both computers, upload competing revisions, and confirm that the stale upload is rejected. Refresh before retrying an edit. For a lost response, retry the same file from the same workspace without changing its requested document version.
