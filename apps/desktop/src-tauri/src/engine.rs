@@ -22,7 +22,17 @@ struct Worker {
 
 impl Worker {
     fn start(mode: &str, root: &Path) -> Result<Self, String> {
-        let mut command = crate::python_command("veil_engine.service")?;
+        let module = "veil_engine.service";
+        #[cfg(all(debug_assertions, target_os = "linux"))]
+        let module = if mode == "serve"
+            && std::env::var("VEIL_DEV_77").as_deref() == Ok("1")
+            && root.join("preview77.enabled").is_file()
+        {
+            "veil_engine.preview_service"
+        } else {
+            module
+        };
+        let mut command = crate::python_command(module)?;
         command.args([mode.as_ref(), root.as_os_str()]);
         if mode == "serve" {
             #[cfg(not(debug_assertions))]
@@ -408,6 +418,80 @@ pub async fn export_engine_profile(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(debug_assertions, target_os = "linux"))]
+    #[test]
+    #[ignore = "requires opt-in and local R13C models"]
+    fn preview77_desktop_profiles_ipc() {
+        assert_eq!(std::env::var("VEIL_DEV_77").unwrap(), "1");
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        std::fs::write(root.join("preview77.enabled"), b"").unwrap();
+        let state = EngineState::default();
+        let status = state.request(root, json!({"action":"status"})).unwrap();
+        assert!(status["active_profile"].is_null());
+        assert_eq!(status["profiles"], json!([]));
+        assert_eq!(status["models"], json!([]));
+        assert_eq!(status["tracer_pack"]["ready"], false);
+        let mut last_id = Value::Null;
+        for mode in ["fast", "accurate"] {
+            let component = format!("veil-{mode}-preview");
+            let mut doc = status["profile_template"].clone();
+            doc["name"] = json!(mode);
+            doc["steps"][0]["component"] = json!("taxonomy-aware");
+            doc["steps"].as_array_mut().unwrap().insert(0,
+                json!({"capability":"span_detection","component":component}));
+            let profile = state.request(root, json!({"action":"profile_save","profile":doc})).unwrap();
+            last_id = profile["id"].clone();
+            state.request(root, json!({"action":"profile_activate","id":profile["id"]})).unwrap();
+            let result = state.detect(root, "📄 Email: alex@example.org".into(),
+                vec!["EMAIL_ADDRESS".into()], vec![], Default::default(), None).unwrap();
+            assert_eq!(result["detections"][0]["text"], "alex@example.org");
+            let status = state.request(root, json!({"action":"status"})).unwrap();
+            assert!(status["last_run"]["metrics"].as_array().unwrap().iter().any(|m|
+                m["component"] == component.as_str() && m["model_calls"] == 1));
+            let example = concat!(
+                "Employee: Daniel Mercer\nEmployee ID: HR-88319\nEmail: daniel.mercer@example.com\n",
+                "Phone: +1 202-555-0147\nAddress: 125 Example Street\n\n",
+                "Bank account number: 1234567890123456\nPayment card: 4242 4242 4242 4242\n\n",
+                "Inventory SKU: HR-88319\nTotal rows processed: 1234567890\n\n",
+                "Daniel Mercer submitted his resignation yesterday."
+            );
+            let repeated = state.detect(root, example.into(),
+                vec!["PERSON".into(), "EMPLOYEE_ID".into(), "ACCOUNT_NUMBER".into(),
+                     "PHONE_NUMBER".into(), "EMAIL_ADDRESS".into(), "CREDIT_CARD".into(),
+                     "BANK_ACCOUNT".into(), "STREET_ADDRESS".into()],
+                vec![], Default::default(), None).unwrap();
+            let hits = repeated["detections"].as_array().unwrap();
+            for (start, name) in example.match_indices("Daniel Mercer") {
+                assert!(hits.iter().any(|s| s["entity_type"] == "PERSON" && s["text"] == name
+                    && s["start"] == start && s["end"] == start + name.len()
+                    && s["requires_review"] != true), "Incomplete name in {mode}: {hits:?}");
+            }
+            for label in ["Inventory SKU: ", "Total rows processed: "] {
+                let start = example.find(label).unwrap() + label.len();
+                let end = start + example[start..].find('\n').unwrap();
+                assert!(!hits.iter().any(|s| s["requires_review"] != true
+                    && s["start"].as_u64().unwrap() < end as u64
+                    && s["end"].as_u64().unwrap() > start as u64));
+            }
+            println!("Two full names and both business controls verified in {mode}");
+            let counts = state.detect(root, "Record count: 2025550147".into(),
+                vec!["ACCOUNT_NUMBER".into(), "PHONE_NUMBER".into()], vec![],
+                Default::default(), None).unwrap();
+            assert!(counts["detections"].as_array().unwrap().iter()
+                .all(|span| span["requires_review"] == true));
+            let error = state.detect(root, "x".repeat(513), vec!["PERSON".into()],
+                vec![], Default::default(), None).unwrap_err();
+            assert!(error.contains("512"));
+            println!("Desktop IPC passed for {mode}");
+        }
+        drop(state);
+        let state = EngineState::default();
+        let status = state.request(root, json!({"action":"status"})).unwrap();
+        assert_eq!(status["profiles"].as_array().unwrap().len(), 2);
+        assert_eq!(status["active_profile"], last_id);
+    }
 
     #[test]
     #[ignore = "requires the local Python engine and its base dependencies"]

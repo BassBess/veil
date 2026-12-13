@@ -17,10 +17,10 @@ export function groupDetections<T extends ReviewItem>(items: T[]): T[][] {
   return [...groups.values()];
 }
 
-export function matchKey(item: Pick<ReviewItem, "entity_type" | "text">): string {
+export function matchKey(item: Pick<ReviewItem, "entity_type" | "text" | "requires_review">): string {
   const value = foldedCategories.has(item.entity_type)
     ? item.text.trim().replace(/\s+/gu, " ").toLowerCase() : item.text.trim();
-  return JSON.stringify([item.entity_type, value]);
+  return JSON.stringify([item.entity_type, value, !!item.requires_review]);
 }
 function currentRange(chars: string[], item: ReviewItem): boolean {
   return !item.needsCorrection && Number.isInteger(item.start) && Number.isInteger(item.end)

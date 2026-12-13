@@ -40,7 +40,8 @@ def open_artifact(root, relative, *, managed=False, append=False):
     flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     flags |= getattr(os, "O_BINARY", 0)
     if os.open in os.supports_dir_fd:
-        directory_flags = flags | os.O_DIRECTORY
+        # Only the final artifact may be opened for writing during resume.
+        directory_flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         parent = os.open(root, directory_flags)
         try:
             check_object(os.fstat(parent), True, managed=managed)

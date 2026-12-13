@@ -14,6 +14,10 @@ export function inferenceReadiness(status: EngineStatus | null, language: string
   if (!profile.languages.includes(language)) {
     return { available: false, detail: "The active profile does not support this document language. Choose another language or profile.", offerSetup: true };
   }
+  const tracer = profile.steps.some(step => step.component === "veil-tracer-79");
+  if (tracer && !status.tracer_pack?.ready) {
+    return { available: false, detail: "Install the shared Tracer package in Profiles or select another profile.", offerSetup: true };
+  }
   const selectedModels = profile.steps.filter((step) => step.component.startsWith("model:"));
   if (selectedModels.some((step) => !status.models.some((model) =>
     model.id === step.component.slice(6) && model.execution_status === "compatible"))) {
@@ -22,6 +26,9 @@ export function inferenceReadiness(status: EngineStatus | null, language: string
   const usesLanguageData = profile.legacy_nlp || profile.steps.some((step) => step.component === "local-traditional-ner");
   if (usesLanguageData && !legacyAvailable) {
     return { available: false, detail: "This profile needs language data that is missing on this computer. Choose another profile or review manually.", offerSetup: true };
+  }
+  if (tracer) {
+    return { available: true, detail: "Tracer preview supports up to 2,600 characters.", offerSetup: false };
   }
   if (selectedModels.length) {
     return { available: true, detail: "", offerSetup: false };

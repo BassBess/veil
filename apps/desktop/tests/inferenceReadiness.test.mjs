@@ -40,3 +40,13 @@ test("a deliberately selected rules profile keeps detection available without li
   assert.equal(inferenceReadiness(status, "en").available, true);
   assert.match(inferenceReadiness(status, "en").detail, /local recognizers/);
 });
+
+test("Tracer requires the shared pack and a matching language", () => {
+  const status = { ...emptyCatalog, active_profile: "fr",
+    profiles: [{ id: "fr", languages: ["fr"], steps: [{ component: "veil-tracer-79" }] }] };
+  assert.equal(inferenceReadiness(status, "fr").available, false);
+  const ready = { ...status, tracer_pack: { ready: true } };
+  assert.equal(inferenceReadiness(ready, "fr").offerSetup, false);
+  assert.equal(inferenceReadiness(ready, "fr").available, true);
+  assert.equal(inferenceReadiness(ready, "ar").available, false);
+});

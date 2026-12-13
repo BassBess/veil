@@ -101,6 +101,7 @@ type Algorithm = {
 };
 type ProfileOption = Pick<Algorithm, "id" | "name" | "description" | "experimental" | "languages">;
 export type EngineStatus = {
+  tracer_pack?: {source: string; ready: boolean};
   active_profile: string | null;
   custom_categories: string[];
   profiles: Profile[];
@@ -269,6 +270,12 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
 
   const active = status?.profiles.find(profile => profile.id === status.active_profile);
   const recommended = status?.recommended_profile;
+  const [choice, setChoice] = useState("");
+  const packs = [
+    {name:"Multilingual", langs:["en","fr","es","ar"], ids:["horizon-small","nym-small"], shared:false},
+    ...["en","fr","es"].map(l => ({name:languages[l], langs:[l], ids:[] as string[], shared:true})),
+    {name:"Arabic", langs:["ar"], ids:["horizon-small","nym-base"], shared:false},
+  ];
   const recommendedMissing = recommended?.models.some(model => !model.installed_id);
   const recommendedNeedsRepair = recommended?.models.some(model => model.installed_id &&
     status?.models.find(item => item.id === model.installed_id)?.execution_status !== "compatible");
@@ -470,7 +477,72 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     {message && <p role="status">{message}</p>}
     {downloadNotice}
     {status && <p className="active-engine-profile"><strong>Active profile</strong> {active?.name || "None selected"}</p>}
-    {recommended && <div className="recommended-profile">
+    {status?.tracer_pack && status.profile_template ? <>
+      <h2>Language profiles</h2>
+      <p className="helper-note">Choose a profile to see its downloads. Shared models install once. Activation is separate.</p>
+      <div className="engine-actions">
+        {packs.map(pack => <button type="button" className="secondary-button" key={pack.name}
+          aria-pressed={choice === pack.name} disabled={busy || downloading}
+          onClick={() => { setChoice(pack.name); setMessage(""); setError(""); }}>{pack.name}</button>)}
+      </div>
+      {packs.filter(pack => pack.name === choice).map(pack => {
+        const list = pack.ids.map(id => status.catalog?.find(m => m.id === id));
+        if (list.some(m => !m)) return <p key={pack.name}>Model catalog unavailable.</p>;
+        const models = list.filter((m): m is CatalogModel => !!m);
+        const missing = models.filter(m => !m.installed_id);
+        const sources = missing.map(m => m.source);
+        const tracer = status.tracer_pack;
+        if (pack.shared && tracer && !tracer.ready) sources.push(tracer.source);
+        const steps: Step[] = [
+          ...(pack.shared ? ["veil-tracer-79"] : models.map(m => "model:" + m.installed_id))
+            .map(component => ({component, capability: "span_detection"})),
+          {component: "contextual-regions", capability: "candidate_generation"},
+          {component: "contextual-linear", capability: "contextual_classification"},
+          {component: "taxonomy-aware", capability: "detection_fusion"},
+          {component: "veil-ranking", capability: "entity_ranking"},
+        ];
+        const name = "Veil " + pack.name;
+        const existing = status.profiles.find(p => p.name === name && !p.legacy_nlp &&
+          p.languages.join() === pack.langs.join() && p.steps.length === steps.length &&
+          p.steps.every((s,i) => s.component === steps[i].component && s.capability === steps[i].capability &&
+            !s.decoder && !s.max_candidates) && p.budget.max_invocations === status.profile_template?.budget.max_invocations &&
+          p.budget.max_memory_mb === status.profile_template?.budget.max_memory_mb &&
+          p.budget.max_latency_ms === status.profile_template?.budget.max_latency_ms);
+        const current = !!existing && existing.id === active?.id;
+        return <div className="recommended-profile" key={pack.name}>
+          <h2>{name} <span>Preview</span></h2>
+          <p>{pack.langs.map(l => languages[l]).join(" · ")}</p>
+          {pack.shared && <p>PII-Tracer · 1.12 GiB shared by English, French and Spanish · {tracer?.ready ? "Installed" : "Required"}. Up to 2,600 characters. Uses verified publisher code and the local research runtime. Resuming this preview restarts the Tracer transfer.</p>}
+          {models.map(m => <p key={m.id}>{displayModelName(m.name)} · {readableSize(m.size)} · {m.installed_id ? "Installed" : "Required"}</p>)}
+          {sources.length ? <button className="primary" disabled={busy || downloading || resumable}
+            onClick={() => void perform(async () => {
+              for (const source of sources) {
+                let job = await invoke<Download>("start_model_download", {source, authorized:true});
+                const id = job.id;
+                setDownload(job);
+                while (job.status === "running" || job.status === "pausing" || job.status === "cancelling") {
+                  await new Promise(resolve => window.setTimeout(resolve, 450));
+                  job = await invoke<Download>("model_download_status");
+                  if (!job || job.id !== id) throw new Error("Download changed. Check Model Library.");
+                  setDownload(job);
+                }
+                if (job.status === "paused" || job.status === "interrupted") return;
+                if (job.status !== "finished") throw new Error(job.error || "Download cancelled.");
+              }
+              setMessage("Models installed. Choose Activate when ready.");
+            })}>Download {pack.shared ? "1.12 GiB" : readableSize(missing.reduce((a,m) => a+m.size,0))}</button>
+          : <button className="primary" disabled={current || busy || downloading}
+              onClick={() => void perform(async () => {
+                if (!status.profile_template) throw new Error("Refresh profiles.");
+                const saved = existing ?? await config<Profile>("profile_save", undefined,
+                  {...status.profile_template, name, languages:pack.langs, steps});
+                if (!saved.id) throw new Error("Unable to save profile.");
+                await config("profile_activate", saved.id);
+                setMessage(name + " activated.");
+              }, true)}>{current ? "Active" : "Activate"}</button>}
+        </div>;
+      })}
+    </> : recommended && <div className="recommended-profile">
       <h2>{recommended.name} v{recommended.version} <span>Recommended</span></h2>
       <p className="helper-note">Supports English, French, Spanish, and Arabic.</p>
       <ul>

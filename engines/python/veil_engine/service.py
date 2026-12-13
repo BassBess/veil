@@ -281,6 +281,7 @@ def serve_requests(engine):
 
 def download_job(root):
     from veil_engine.model_download import discard_download, download, repair
+    from veil_engine.language_pack import SOURCE, install
 
     try:
         request = request_from_stdin()
@@ -301,6 +302,8 @@ def download_job(root):
             else:
                 if request.get("model_id") is not None:
                     model = repair(store, request["model_id"], request["authorized"], checkpoint, progress, job_id=job_id)
+                elif request.get("source") == SOURCE and (store.root / "preview77.enabled").is_file():
+                    model = install(store.root, request["authorized"], checkpoint, progress)
                 else:
                     model = download(store, request["source"], request["authorized"], checkpoint, progress, job_id=job_id)
                 if job_id is not None:
