@@ -512,7 +512,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
         return <div className="recommended-profile" key={pack.name}>
           <h2>{name} <span>Preview</span></h2>
           <p>{pack.langs.map(l => languages[l]).join(" · ")}</p>
-          {pack.shared && <p>PII-Tracer · 1.12 GiB shared by English, French and Spanish · {tracer?.ready ? "Installed" : "Required"}. Up to 2,600 characters. Uses verified publisher code and the local research runtime. Resuming this preview restarts the Tracer transfer.</p>}
+          {pack.shared && <p>PII-Tracer · 1.12 GiB shared by English, French and Spanish · {tracer?.ready ? "Installed" : "Required"}. Long scans can take several minutes. You can cancel while detection is running. Uses verified publisher code and the local research runtime. Resuming this preview restarts the Tracer transfer.</p>}
           {models.map(m => <p key={m.id}>{displayModelName(m.name)} · {readableSize(m.size)} · {m.installed_id ? "Installed" : "Required"}</p>)}
           {sources.length ? <button className="primary" disabled={busy || downloading || resumable}
             onClick={() => void perform(async () => {

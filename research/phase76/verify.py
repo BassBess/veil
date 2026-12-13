@@ -32,22 +32,23 @@ def require(ok, msg):
 class Predictor:
     """Single outstanding request, with cancellation and a bounded reply."""
 
-    def __init__(self, proc):
+    def __init__(self, proc, *, tracer=False):
         self.proc = proc
+        self.tracer = tracer
         self.rows = None
 
-    def receive(self, checkpoint):
-        deadline = time.monotonic() + 170
+    def receive(self, checkpoint, *, timeout=170, max_reply=262144):
+        deadline = None if timeout is None else time.monotonic() + timeout
         buf = bytearray()
         try:
             while True:
                 checkpoint()
-                if time.monotonic() >= deadline:
+                if deadline is not None and time.monotonic() >= deadline:
                     raise EngineError("Worker timed out.", "timeout")
                 if not select.select([self.proc.stdout], [], [], .1)[0]:
                     continue
                 data = os.read(self.proc.stdout.fileno(), 65536)
-                if not data or len(buf) + len(data) > 262144:
+                if not data or len(buf) + len(data) > max_reply:
                     raise EngineError("Invalid worker reply.", "invalid_prediction")
                 buf.extend(data)
                 if b"\n" in data:
@@ -58,11 +59,15 @@ class Predictor:
 
     def __call__(self, text, checkpoint):
         self.rows = None
-        require(0 < len(text) <= self.limit, "Only short fixtures are supported")
+        require(0 < len(text.encode("utf-8")) <= 500_000 if self.tracer else 0 < len(text) <= 512,
+                "Input is outside the preview size limit")
         checkpoint()
         self.proc.stdin.write(json.dumps(text, ensure_ascii=False).encode("utf-8") + b"\n")
         self.proc.stdin.flush()
-        self.rows = self.receive(checkpoint)
+        if self.tracer:
+            self.rows = self.receive(checkpoint, timeout=None, max_reply=16_000_000)
+        else:
+            self.rows = self.receive(checkpoint)
         return self.rows
 
 
@@ -74,8 +79,7 @@ def running(name, pack=None):
         env["VEIL79_PACK"] = str(pack)
     with subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         try:
-            predict = Predictor(proc)
-            predict.limit = 2600 if pack else 512
+            predict = Predictor(proc, tracer=name == "tracer")
             info = predict.receive(lambda: None)
             require(info["ready"] == name, "Wrong worker")
             yield predict, info

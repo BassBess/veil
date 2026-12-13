@@ -1,4 +1,4 @@
-"""Development-only desktop worker for short English synthetic examples."""
+"""Development-only desktop worker for local detection previews."""
 from contextlib import ExitStack
 import importlib.util
 import os
@@ -16,9 +16,16 @@ from veil_engine.service import Engine, serve_requests
 from veil_engine.language_pack import KEY, SOURCE, ready
 from veil_engine.preview_profiles import LocalDetector
 from veil_engine.components import Capability
+from veil_engine.controller import Budget
 
 
 class PreviewEngine(Engine):
+    def enforce_detection_latency(self, profile):
+        if profile and any(s["component"] in {KEY, "veil-accurate-preview"} for s in profile["steps"]):
+            # Preserve explicitly lowered limits on custom profiles.
+            return profile["budget"]["max_latency_ms"] < Budget().max_latency_ms
+        return True
+
     def dispatch(self, request):
         if request.get("action") == "status":
             info = super().dispatch(request)
@@ -30,10 +37,8 @@ class PreviewEngine(Engine):
         steps = self.profiles.get(active)["steps"] if active else []
         preview = any(s["component"] in {"veil-fast-preview", "veil-accurate-preview"} for s in steps)
         pack = any(s["component"] == KEY for s in steps)
-        if pack and len(request["text"]) > 2600:
-            raise EngineError("Language preview accepts up to 2600 characters. No scan completed.", "unsupported_input")
-        if preview and len(request["text"]) > 512:
-            raise EngineError("English preview supports at most 512 characters. No scan completed.",
+        if any(s["component"] == "veil-fast-preview" for s in steps) and len(request["text"]) > 512:
+            raise EngineError("English Fast preview supports at most 512 characters. No scan completed.",
                               "unsupported_input")
         result = super().dispatch(request)
         if preview or (pack and request.get("language", "en") == "en"):

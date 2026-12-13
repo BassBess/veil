@@ -74,7 +74,8 @@ class ModelComponent:
 
 
 def run_detection(text, entities, language, rules=None, options=None, *, profile=None, store=None,
-                  sessions=None, metrics=None, cancelled=lambda: False, registry=None, core=None, structure=None):
+                  sessions=None, metrics=None, cancelled=lambda: False, registry=None, core=None,
+                  structure=None, enforce_latency=True):
     try:
         size = len(text.encode("utf-8")) if isinstance(text, str) else -1
     except UnicodeError:
@@ -113,7 +114,7 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
     registry.register(CORE.component, CORE_NAME, shared,
                       Capability.DETECT, mandatory=True)
     controller = Controller(Budget.parse(profile["budget"]) if profile else Budget(),
-                            registry.resolve(ROUTER), cancelled)
+                            registry.resolve(ROUTER), cancelled, enforce_latency=enforce_latency)
 
     def invoke(step, *args):
         handler = registry.resolve(step)

@@ -38,11 +38,16 @@ def exercise(engine):
         result=call('detect',language=lang,text=text+address,entities=['EMAIL_ADDRESS'])
         assert any(x['text']==address and x['entity_type']=='EMAIL_ADDRESS' for x in result['detections']),lang
         print(lang,'activation and email offsets OK')
-    try:
-        call('detect',language='es',text='x'*2601,entities=['PERSON'])
-        raise AssertionError('Oversize accepted')
-    except EngineError as exc:
-        assert '2600' in str(exc)
+    prefix = 'El informe describe un día tranquilo. ' * 850
+    address = 'robin@example.org'
+    result = call('detect', language='es', text=prefix + address, entities=['EMAIL_ADDRESS'])
+    assert engine.last_run['complete']
+    assert any(m['component'] == pack.KEY and m['model_calls'] == 1
+               for m in engine.last_run['metrics']), 'Tracer did not run'
+    assert any(x['text'] == address and x['start'] == len(prefix)
+               and x['end'] == len(prefix) + len(address)
+               for x in result['detections']), 'Missing email at the end of the long document'
+    print('Long Spanish scan and end-of-document offsets OK')
 def restored(engine):
     status=engine.dispatch({'action':'status'})
     assert len(status['profiles'])==3 and engine.profiles.get(status['active_profile'])['languages']==['es']
