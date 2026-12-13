@@ -1,5 +1,8 @@
+pub(crate) mod backup;
 mod network;
+mod privacy;
 mod store;
+pub(crate) mod workspace;
 
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;
@@ -10,7 +13,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
+use tauri_plugin_dialog::DialogExt;
 use zeroize::Zeroizing;
 
 use network::{Host, Identity, Pairing, Reply, Request};
@@ -107,6 +110,10 @@ pub enum Action {
         password: Zeroizing<String>,
     },
     Start {
+        address: String,
+        password: Zeroizing<String>,
+    },
+    StartRecovered {
         address: String,
         password: Zeroizing<String>,
     },
@@ -227,6 +234,9 @@ impl Office {
                 self.require_personal()?;
                 let listener = network::listener(network::local_address(&address, false)?)?;
                 *self = Self::Host(Host::start(listener, Store::open(path, &password)?)?);
+            }
+            Action::StartRecovered { .. } => {
+                return Err("Choose a staged Office recovery folder.".into());
             }
             Action::Join {
                 pairing,
@@ -425,24 +435,96 @@ impl Office {
 }
 
 #[tauri::command]
+pub fn office_host_addresses() -> Result<Vec<String>, String> {
+    let interfaces = if_addrs::get_if_addrs().map_err(
+        |_| "Could not list network addresses. Enter your private IPv4 address manually.",
+    )?;
+    let mut addresses = interfaces
+        .into_iter()
+        .filter_map(|interface| match interface.ip() {
+            std::net::IpAddr::V4(ip) if ip.is_private() => Some(ip),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    addresses.sort_unstable();
+    addresses.dedup();
+    Ok(addresses
+        .into_iter()
+        .map(|address| address.to_string())
+        .collect())
+}
+
+#[tauri::command]
 pub async fn office_action(
     app: tauri::AppHandle,
     state: tauri::State<'_, OfficeState>,
     action: Action,
 ) -> Result<Status, String> {
-    let path = app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "Could not find the application data directory.")?
+    let default_path = crate::veil_data_directory(&app)?
         .join("office-host")
         .join("bootstrap.v1");
     let state = Arc::clone(&state.0);
     tauri::async_runtime::spawn_blocking(move || {
-        state
+        let mut state = state
             .lock()
-            .map_err(|_| "The Office service is unavailable.")?
-            .perform(&path, action)
+            .map_err(|_| "The Office service is unavailable.")?;
+        if let Action::StartRecovered { address, password } = action {
+            state.require_personal()?;
+            let Some(folder) = app.dialog().file().blocking_pick_folder() else {
+                return state.perform(&default_path, Action::Status);
+            };
+            let folder = folder
+                .into_path()
+                .map_err(|_| "Choose a local Office recovery folder.")?;
+            if !folder.join("storage.v1").join("protected-key").is_file()
+                || !folder.join("storage.v1").join("office.db").is_file()
+            {
+                return Err("Choose the recovered folder created by Veil.".into());
+            }
+            let mut status = state.perform(
+                &folder.join("bootstrap.v1"),
+                Action::Start { address, password },
+            )?;
+            status.has_local_office = Store::exists(&default_path)?;
+            Ok(status)
+        } else {
+            state.perform(&default_path, action)
+        }
     })
     .await
     .map_err(|_| "The Office operation could not complete.")?
+}
+
+#[cfg(windows)]
+pub(super) fn check_installed_runtime(path: &Path) -> Result<(), String> {
+    let address = network::local_address("127.0.0.1:0", true)?;
+    let listener = network::listener(address)?;
+    let (certificate, private_key) = network::certificate()?;
+    let mut random = [0u8; 8];
+    random[3..].copy_from_slice(&store::random::<5>()?);
+    let password = Zeroizing::new(format!("V1{:010X}", u64::from_be_bytes(random)));
+    let office = Store::create(
+        path,
+        "Veil Runtime Probe",
+        "Runtime Probe",
+        "probe",
+        &password,
+        certificate,
+        private_key,
+    )?;
+    let host = Host::start(listener, office)?;
+    let pairing = Pairing::from_code(&host.pairing.code()?, None)?;
+    let Reply::SignedIn { session, .. } = pairing.send(Request::Login {
+        username: "probe".into(),
+        password,
+    })?
+    else {
+        return Err(
+            "The installed Office host could not authenticate its temporary client.".into(),
+        );
+    };
+    if !matches!(pairing.send(Request::Logout { session })?, Reply::SignedOut) {
+        return Err("The installed Office host could not close its temporary session.".into());
+    }
+    Ok(())
 }

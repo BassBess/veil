@@ -69,6 +69,39 @@ impl Repository {
         Ok(id)
     }
 
+    pub fn rename_project(&mut self, project: &str, name: &str) -> Result<String> {
+        if project == "default" {
+            return Err("The General project cannot be renamed".into());
+        }
+        let name = name.trim();
+        let key = protection::project_name_key(name)?;
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .vault()?;
+        let duplicate: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM projects WHERE name_key=?1 AND project_id<>?2)",
+                params![key, project],
+                |r| r.get(0),
+            )
+            .vault()?;
+        if duplicate {
+            return Err("A project with this name already exists".into());
+        }
+        let changed = tx
+            .execute(
+                "UPDATE projects SET name=?1, name_key=?2 WHERE project_id=?3",
+                params![name, key, project],
+            )
+            .vault()?;
+        if changed != 1 {
+            return Err("Project not found. Select an existing project.".into());
+        }
+        tx.commit().vault()?;
+        Ok(name.into())
+    }
+
     pub fn delete_project(&mut self, project: &str, confirmation: &str) -> Result<()> {
         if project == "default" {
             return Err("The General project cannot be deleted".into());

@@ -1,0 +1,374 @@
+use std::collections::HashMap;
+
+use rusqlite::{Connection, OptionalExtension, params};
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+use crate::{
+    office::{
+        privacy::{self, Identity, Mode, Occurrence, Publish, Review, Source, Span},
+        workspace::{Output, Transfer, sha},
+    },
+    protection::identity_key,
+    review::MAX_SOURCE_BYTES,
+};
+
+use super::{
+    Permission, Result, Store, audit,
+    content::{ContentKind, insert_content},
+    db,
+};
+
+const CONFLICT: &str = "This Office document changed. Refresh its history before reviewing again.";
+
+impl Store {
+    fn review_project(&self, actor: &str, source: &Source) -> Result<String> {
+        let project = self.document_project(&source.id)?;
+        self.authorize(actor, &project, Permission::ViewOriginal)?;
+        self.authorize(actor, &project, Permission::EditDocument)?;
+        Ok(project)
+    }
+
+    fn check_source(&self, source: &Source) -> Result<()> {
+        let current: bool = db(self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM documents d JOIN document_revisions r
+               ON r.document_id=d.id WHERE d.id=?1 AND d.version=?2 AND r.revision=?3)",
+            params![source.id, source.version, source.revision],
+            |row| row.get(0),
+        ))?;
+        if current {
+            Ok(())
+        } else {
+            Err(CONFLICT.into())
+        }
+    }
+
+    fn source_bytes(&self, actor: &str, source: &Source) -> Result<Zeroizing<Vec<u8>>> {
+        self.check_source(source)?;
+        let bytes = self.read_content(
+            actor,
+            &source.id,
+            source.revision,
+            ContentKind::Extracted,
+            false,
+        )?;
+        if bytes.len() > MAX_SOURCE_BYTES || bytes.contains(&0) {
+            return Err(
+                "Office review supports up to 500,000 UTF-8 bytes of extracted text.".into(),
+            );
+        }
+        Ok(bytes)
+    }
+
+    pub(in crate::office) fn analysis_source(
+        &self,
+        actor: &str,
+        source: &Source,
+    ) -> Result<Transfer> {
+        self.review_project(actor, source)?;
+        Ok(privacy::text_transfer(
+            self.source_bytes(actor, source)?,
+            "veil-source.txt",
+        ))
+    }
+
+    pub(in crate::office) fn identity_candidates(
+        &self,
+        actor: &str,
+        source: &Source,
+        span: &Span,
+    ) -> Result<Output> {
+        let project = self.review_project(actor, source)?;
+        let bytes = self.source_bytes(actor, source)?;
+        let text = std::str::from_utf8(&bytes).map_err(|_| "Invalid Office source text.")?;
+        let (start, end) = privacy::range(span, &privacy::scalars(text))?;
+        let (category, _) = privacy::category(&span.category)?;
+        let alias = Zeroizing::new(identity_key(category, &text[start..end]));
+        let mut stmt = db(self.conn.prepare(
+            "SELECT DISTINCT m.token FROM identity_aliases a JOIN identities i
+                ON i.project_id=a.project_id AND i.id=a.identity_id
+              JOIN pseudonym_mappings m ON m.project_id=i.project_id AND m.identity_id=i.id
+              WHERE a.project_id=?1 AND a.alias=?2 AND i.category=?3 ORDER BY m.token LIMIT 16",
+        ))?;
+        let mut tokens = db(
+            db(stmt.query_map(params![project, &*alias, category], |r| r.get(0)))?
+                .collect::<rusqlite::Result<Vec<String>>>(),
+        )?;
+        let more = tokens.len() > 15;
+        tokens.truncate(15);
+        Ok(Output::IdentityCandidates { tokens, more })
+    }
+
+    pub(in crate::office) fn prepare_publication(
+        &self,
+        actor: &str,
+        request: &Publish,
+    ) -> Result<Output> {
+        if request.length == 0 || request.length > privacy::REVIEW_BYTES {
+            return Err("The Office review exceeds the allowed size.".into());
+        }
+        self.review_project(actor, &request.source)?;
+        let previous: Option<(Vec<u8>, String, u32)> = db(self.conn.query_row(
+            "SELECT request_hash,document_id,revision FROM privacy_receipts WHERE actor=?1 AND request_id=?2",
+            params![actor, request.request_id.to_string()],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        ).optional())?;
+        if let Some((hash, id, revision)) = previous {
+            if hash == publication_hash(request)
+                && id == request.source.id
+                && revision == request.source.revision
+            {
+                return Ok(Output::Uploaded { id, revision });
+            }
+            return Err("This Office review identifier was already used.".into());
+        }
+        self.check_source(&request.source)?;
+        Ok(Output::ReviewReady)
+    }
+
+    pub(in crate::office) fn finish_publication(
+        &mut self,
+        actor: &str,
+        request: &Publish,
+        body: &[u8],
+    ) -> Result<Output> {
+        let ready = self.prepare_publication(actor, request)?;
+        if !matches!(ready, Output::ReviewReady) {
+            return Ok(ready);
+        }
+        if body.len() != request.length || sha(body) != request.sha256 {
+            return Err("Office review transfer failed its integrity check.".into());
+        }
+        let mut review: Review =
+            serde_json::from_slice(body).map_err(|_| "Invalid Office review.")?;
+        if review.replacements.is_empty() || review.replacements.len() > privacy::REVIEW_ITEMS {
+            return Err("Approve between 1 and 1,000 replacements per Office review.".into());
+        }
+        let source = &request.source;
+        let project = self.review_project(actor, source)?;
+        let bytes = self.source_bytes(actor, source)?;
+        let text = std::str::from_utf8(&bytes).map_err(|_| "Invalid Office source text.")?;
+        let offsets = privacy::scalars(text);
+        review
+            .replacements
+            .sort_unstable_by_key(|row| row.span.start);
+        let tx = db(self.conn.transaction())?;
+        let changed = db(tx.execute(
+            "UPDATE documents SET version=version+1 WHERE id=?1 AND version=?2 AND archived_at IS NULL",
+            params![source.id, source.version],
+        ))?;
+        if changed != 1 {
+            return Err(CONFLICT.into());
+        }
+        clear_source_aliases(&tx, source)?;
+
+        let mut output = Zeroizing::new(String::with_capacity(text.len()));
+        let mut ledger = Vec::new();
+        let mut approved = HashMap::<usize, (String, String, String)>::new();
+        let mut cursor = 0;
+        for row in &review.replacements {
+            let (start, end) = privacy::range(&row.span, &offsets)?;
+            if start < cursor {
+                return Err("Approved Office replacements overlap.".into());
+            }
+            let original = &text[start..end];
+            if original.trim().is_empty() {
+                return Err("Approved Office replacements must contain text.".into());
+            }
+            output.push_str(&text[cursor..start]);
+            cursor = end;
+            let (category, prefix) = privacy::category(&row.span.category)?;
+            let output_start = output.len();
+            match review.mode {
+                Mode::Anonymize => {
+                    if row.identity.is_some() {
+                        return Err("Anonymized output must use placeholders.".into());
+                    }
+                    output.push('[');
+                    output.push_str(prefix);
+                    output.push(']');
+                }
+                Mode::Pseudonymize => {
+                    let (id, token) = match row
+                        .identity
+                        .as_ref()
+                        .ok_or("Confirm each approved identity.")?
+                    {
+                        Identity::New => allocate(&tx, &project, category, prefix)?,
+                        Identity::Existing { token } => {
+                            find_identity(&tx, &project, category, token)?
+                        }
+                        Identity::Earlier { start } => {
+                            let (_, id, token) = approved
+                                .get(start)
+                                .filter(|(kind, _, _)| kind == category)
+                                .ok_or(
+                                    "Link to an earlier approved occurrence of the same category.",
+                                )?;
+                            (id.clone(), token.clone())
+                        }
+                    };
+                    let alias = Zeroizing::new(identity_key(category, original));
+                    db(tx.execute(
+                        "INSERT OR IGNORE INTO identity_aliases VALUES (?1,?2,?3)",
+                        params![project, id, &*alias],
+                    ))?;
+                    db(tx.execute(
+                        "INSERT OR IGNORE INTO privacy_alias_sources VALUES (?1,?2,?3,?4,?5)",
+                        params![project, id, &*alias, source.id, source.revision],
+                    ))?;
+                    output.push_str(&token);
+                    approved.insert(row.span.start, (category.into(), id, token));
+                    ledger.push(Occurrence {
+                        start: output_start,
+                        end: output.len(),
+                        original: original.into(),
+                    });
+                }
+            }
+        }
+        output.push_str(&text[cursor..]);
+
+        db(tx.execute(
+            "DELETE FROM document_content WHERE document_id=?1 AND revision=?2
+             AND kind IN ('processed','restoration')",
+            params![source.id, source.revision],
+        ))?;
+        insert_content(
+            &tx,
+            &source.id,
+            source.revision,
+            ContentKind::Processed,
+            output.as_bytes(),
+        )?;
+        if !ledger.is_empty() {
+            let ledger = Zeroizing::new(
+                serde_json::to_vec(&ledger).map_err(|_| "Invalid restoration record.")?,
+            );
+            insert_content(
+                &tx,
+                &source.id,
+                source.revision,
+                ContentKind::Restoration,
+                &ledger,
+            )?;
+        }
+        db(tx.execute(
+            "INSERT INTO privacy_receipts VALUES (?1,?2,?3,?4,?5)",
+            params![
+                actor,
+                request.request_id.to_string(),
+                &publication_hash(request)[..],
+                source.id,
+                source.revision
+            ],
+        ))?;
+        let event = match review.mode {
+            Mode::Anonymize => "document_anonymized",
+            Mode::Pseudonymize => "document_pseudonymized",
+        };
+        audit(&tx, Some(actor), event)?;
+        db(tx.commit())?;
+        Ok(Output::Uploaded {
+            id: source.id.clone(),
+            revision: source.revision,
+        })
+    }
+
+    pub(in crate::office) fn restore_publication(
+        &self,
+        actor: &str,
+        id: &str,
+        revision: u32,
+    ) -> Result<Transfer> {
+        let project = self.document_project(id)?;
+        self.authorize(actor, &project, Permission::RestoreIdentity)?;
+        let processed = self.read_content(actor, id, revision, ContentKind::Processed, false)?;
+        let ledger = self.checked_content(id, revision, ContentKind::Restoration)?;
+        let entries: Vec<Occurrence> =
+            serde_json::from_slice(&ledger).map_err(|_| "Invalid restoration record.")?;
+        let text = std::str::from_utf8(&processed).map_err(|_| "Invalid processed Office text.")?;
+        let mut restored = Zeroizing::new(Vec::with_capacity(text.len()));
+        let mut cursor = 0;
+        for row in entries {
+            let context = text
+                .get(cursor..row.start)
+                .ok_or("Invalid restoration range.")?;
+            if row.start >= row.end || text.get(row.start..row.end).is_none() {
+                return Err("Invalid restoration range.".into());
+            }
+            restored.extend_from_slice(context.as_bytes());
+            restored.extend_from_slice(row.original.as_bytes());
+            cursor = row.end;
+        }
+        restored.extend_from_slice(&text.as_bytes()[cursor..]);
+        audit(&self.conn, Some(actor), "document_identities_restored")?;
+        Ok(privacy::text_transfer(restored, "veil-restored.txt"))
+    }
+}
+
+fn clear_source_aliases(conn: &Connection, source: &Source) -> Result<()> {
+    db(conn.execute(
+        "DELETE FROM identity_aliases WHERE (project_id,identity_id,alias) IN (
+           SELECT project_id,identity_id,alias FROM privacy_alias_sources where document_id=?1 AND revision=?2
+         ) AND NOT EXISTS (SELECT 1 FROM privacy_alias_sources a WHERE
+           a.project_id=identity_aliases.project_id AND a.identity_id=identity_aliases.identity_id
+           AND a.alias=identity_aliases.alias AND (a.document_id<>?1 OR a.revision<>?2))",
+        params![source.id, source.revision],
+    ))?;
+    db(conn.execute(
+        "DELETE FROM privacy_alias_sources WHERE document_id=?1 AND revision=?2",
+        params![source.id, source.revision],
+    ))?;
+    Ok(())
+}
+
+fn publication_hash(request: &Publish) -> [u8; 32] {
+    let mut data = [0; 40];
+    data[..32].copy_from_slice(&request.sha256);
+    data[32..36].copy_from_slice(&request.source.version.to_le_bytes());
+    data[36..].copy_from_slice(&(request.length as u32).to_le_bytes());
+    sha(&data)
+}
+
+fn find_identity(
+    conn: &Connection,
+    project: &str,
+    category: &str,
+    token: &str,
+) -> Result<(String, String)> {
+    db(conn
+        .query_row(
+            "SELECT i.id,m.token FROM pseudonym_mappings m JOIN identities i
+         ON i.project_id=m.project_id AND i.id=m.identity_id
+         WHERE m.project_id=?1 AND m.token=?2 AND i.category=?3",
+            params![project, token, category],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional())?
+    .ok_or_else(|| "That token is unavailable for this project and category.".into())
+}
+
+fn allocate(
+    conn: &Connection,
+    project: &str,
+    category: &str,
+    prefix: &str,
+) -> Result<(String, String)> {
+    let number: i64 = db(conn.query_row(
+        "INSERT INTO pseudonym_counters VALUES (?1,?2,1)
+         ON CONFLICT(project_id,prefix) DO UPDATE SET last_number=last_number+1 RETURNING last_number",
+        params![project, prefix], |r| r.get(0),
+    ))?;
+    let token = format!("{prefix}_{number:03}");
+    let id = Uuid::new_v4().to_string();
+    db(conn.execute(
+        "INSERT INTO identities VALUES (?1,?2,?3)",
+        params![project, id, category],
+    ))?;
+    db(conn.execute(
+        "INSERT INTO pseudonym_mappings VALUES (?1,?2,?3)",
+        params![project, id, token],
+    ))?;
+    Ok((id, token))
+}

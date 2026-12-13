@@ -284,7 +284,14 @@ fn repository_ordering_constraints_scopes_and_deletion() {
     );
     assert!(conn.execute("INSERT INTO pseudonym_mappings VALUES ('new',?1,'PERSON','duplicate','سارة quill','PERSON_100',1)", [&second]).is_err());
 
-    vault.repo.delete_project(&first, "Étude").unwrap();
+    assert!(vault.repo.rename_project("default", "Another name").is_err());
+    assert!(vault.repo.rename_project(&first, "العربية").is_err());
+    assert_eq!(vault.repo.rename_project(&first, " Case Study ").unwrap(), "Case Study");
+    assert!(vault.repo.create_project("case study".into()).is_err());
+    assert_eq!(vault.repo.rules(&first).unwrap().len(), 2);
+    assert!(vault.repo.projects().unwrap().iter().any(|project| project.id == first && project.name == "Case Study"));
+    assert!(vault.repo.delete_project(&first, "Étude").is_err());
+    vault.repo.delete_project(&first, "Case Study").unwrap();
     for table in [
         "pseudonym_mappings",
         "processing_history",

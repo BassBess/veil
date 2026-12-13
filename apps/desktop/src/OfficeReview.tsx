@@ -1,0 +1,243 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { applyReviewDecision, manualScalarSelection, prepareProcessing, type ReviewItem } from "./reviewActions";
+import { categoryLabels, privacyCategories } from "./taxonomy";
+import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
+import { inferenceReadiness } from "./inferenceReadiness";
+
+export type OfficeSource = { id: string; version: number; revision: number };
+type Mode = "anonymize" | "pseudonymize";
+type Choice = { choice: "new" } | { choice: "existing"; token: string } | { choice: "earlier"; start: number };
+type ReviewRow = ReviewItem & { identity?: Choice };
+type ReviewReply = { detections: Omit<ReviewItem, "id" | "status">[] };
+const pageSize = 20;
+const span = ({ entity_type, start, end }: ReviewItem) => ({ category: entity_type, start, end });
+
+export function OfficeReview({ source, name, entities, onInferenceSetup, onClose, onPublished }: {
+  source: OfficeSource; name: string; entities: string[];
+  onClose: () => void; onPublished: () => void; onInferenceSetup: () => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("pseudonymize");
+  const [language, setLanguage] = useState("en");
+  const [manualCategory, setManualCategory] = useState("PERSON");
+  const [rows, setRows] = useState<ReviewRow[]>([]);
+  const [suggestions, setSuggestions] = useState<Record<string, { tokens: string[]; more: boolean }>>({});
+  const [page, setPage] = useState(0);
+  const [task, setTask] = useState<"detect" | "publish" | "lookup" | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const receipt = useRef<{ key: string; id: string } | null>(null);
+  const engine = useEngineStatus();
+  const readiness = inferenceReadiness(engine.snapshot, language);
+
+  useEffect(() => {
+    let current = true;
+    void invoke<{ result: "text"; text: string }>("office_workspace", { action: { action: "read_source", source } })
+      .then(
+        (result) => { if (current) setText(result.text); },
+        (failure) => { if (current) setError(String(failure)); },
+      );
+    return () => { current = false; };
+  }, [source]);
+
+  const chars = useMemo(() => Array.from(text ?? ""), [text]);
+  const ordered = useMemo(() => [...rows].sort((a, b) => a.start - b.start), [rows]);
+  const accepted = ordered.filter((row) => row.status === "accepted");
+  const pending = rows.filter((row) => row.status === "pending").length;
+  const busy = task !== null;
+
+  async function detect() {
+    setTask("detect"); setError(""); setNotice("");
+    engineStatus.invalidate("detection");
+    try {
+      const response = await invoke<ReviewReply>("office_detect", { source, entities, language });
+      setRows((old) => [
+        ...old,
+        ...response.detections.filter((item) => !old.some((row) => item.start === row.start &&
+          item.end === row.end && item.entity_type === row.entity_type))
+          .map((item): ReviewRow => ({ ...item, id: crypto.randomUUID(), status: "pending" })),
+      ]);
+      setPage(0);
+      setNotice(response.detections.length ? "Review the suggested occurrences before publishing." : "No suggestions. You can mark text manually.");
+    } catch (failure) {
+      setError(String(failure));
+    } finally {
+      setTask(null);
+      void engineStatus.refresh();
+    }
+  }
+
+  function markSelection() {
+    const input = editor.current;
+    const selection = input && manualScalarSelection(input.value, input.selectionStart, input.selectionEnd);
+    setError(""); setNotice("");
+    if (!selection || !selection.text.trim() || selection.end - selection.start > 500) {
+      setError("Select 1 to 500 complete characters in the original text first.");
+      return;
+    }
+    const row: ReviewRow = { ...selection, entity_type: manualCategory,
+      id: crypto.randomUUID(), confidence: null, status: "pending" };
+    const position = ordered.filter((item) => item.start <= row.start).length;
+    setRows([...rows, row]);
+    setPage(Math.floor(position / pageSize));
+  }
+
+  function decide(row: ReviewRow, status: "accepted" | "rejected", findRepeats = false) {
+    const decision = applyReviewDecision(text ?? "", rows, [row.id], status, findRepeats);
+    setRows(decision.items);
+    setError(decision.skipped ? "Ignore the overlapping suggestion before approving this occurrence." : "");
+    setNotice(decision.added ? `${decision.added} additional occurrence(s) added for review.` : "");
+  }
+
+  function choose(row: ReviewRow, identity: Choice | undefined) {
+    setRows((old) => old.map((item) => item.id === row.id ? { ...item, identity } : item));
+  }
+
+  async function findMatches(row: ReviewRow) {
+    setTask("lookup"); setError("");
+    try {
+      const result = await invoke<{ tokens: string[]; more: boolean }>("office_workspace", { action: {
+        action: "request", operation: { action: "identity_candidates", source, span: span(row) },
+      } });
+      setSuggestions((old) => ({ ...old, [row.id]: result }));
+    } catch (failure) {
+      setError(String(failure));
+    } finally {
+      setTask(null);
+    }
+  }
+
+  async function publish() {
+    setError(""); setNotice("");
+    try {
+      if (pending) throw new Error("Approve or ignore every suggestion before publishing.");
+      const selected = prepareProcessing(text ?? "", ordered, false);
+      if (selected.length > 1000) throw new Error("Approve at most 1,000 replacements per review.");
+      if (mode === "pseudonymize") {
+        const approved = new Map(selected.map((row) => [row.start, row]));
+        for (const row of selected) {
+          const identity = row.identity;
+          if (!identity || (identity.choice === "existing" && !identity.token.trim())) {
+            throw new Error("Confirm a new or existing identity for every approved occurrence.");
+          }
+          if (identity.choice === "earlier" && (identity.start >= row.start ||
+              approved.get(identity.start)?.entity_type !== row.entity_type)) {
+            throw new Error("Choose an earlier approved occurrence of the same category.");
+          }
+        }
+      }
+      const review = { mode, replacements: selected.map((row) => ({
+        ...span(row),
+        identity: mode === "pseudonymize" ? row.identity : null,
+      })) };
+      const key = JSON.stringify(review);
+      if (receipt.current?.key !== key) {
+        if (!window.confirm("Publish this copy to authorized project members? It replaces any processed copy for this source revision. Check for remaining identifying information before sharing.")) return;
+        receipt.current = { key, id: crypto.randomUUID() };
+      }
+      setTask("publish");
+      await invoke("office_workspace", { action: { action: "publish_review", source, request_id: receipt.current.id, review } });
+      onPublished();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setTask(null);
+    }
+  }
+
+  return <section className="view-details office-review" aria-label="Office document review" aria-busy={busy}>
+    <div className="office-heading"><div><h2>Review document</h2><p dir="auto">{name} · Revision {source.revision}</p></div>
+      <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>Back to history</button>
+    </div>
+    {error && <p className="error" role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {text === null && !error && <p role="status">Opening the original text…</p>}
+    {text !== null && <fieldset className="office-review-fields" disabled={busy}>
+      <div className="office-controls">
+        <label>Output<select value={mode} onChange={(event) => setMode(event.currentTarget.value as Mode)}>
+          <option value="pseudonymize">Pseudonymize</option><option value="anonymize">Anonymize</option>
+        </select></label>
+        <label>Document language<select value={language} onChange={(event) => setLanguage(event.currentTarget.value)}>
+          <option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="ar">العربية</option>
+        </select></label>
+        <button type="button" className="primary" disabled={!text.trim() || !entities.length || engine.phase !== "ready" || !readiness.available} onClick={() => void detect()}>Detect</button>
+      </div>
+      <p className="helper-note">Veil runs detection on this computer with its active profile and selected built-in categories. Review suggestions in context.</p>
+      {!entities.length && <p>Select built-in categories in Settings or mark text manually.</p>}
+      {engine.phase !== "ready" && task !== "detect" && <p role="status">
+        {engine.error || engineStatusText[engine.phase]} Manual review is available.
+        {["error", "stale"].includes(engine.phase) && <> <button type="button" className="secondary-button" onClick={() => void engineStatus.refresh()}>Check engine</button></>}
+      </p>}
+      {engine.phase === "ready" && readiness.detail && <div role="status">
+        <p>{readiness.detail}</p>
+        {readiness.offerSetup && <button type="button" className="secondary-button" onClick={onInferenceSetup}>Open inference setup</button>}
+      </div>}
+      <label>Original text<textarea ref={editor} rows={8} readOnly value={text} dir="auto" /></label>
+      <div className="office-controls">
+        <label>Manual category<select value={manualCategory} onChange={(event) => setManualCategory(event.currentTarget.value)}>
+          {privacyCategories.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+        <button type="button" className="secondary-button" disabled={!text.trim()} onClick={markSelection}>Mark selected text</button>
+      </div>
+      <h3>Occurrences</h3>
+      <p className="helper-note">{mode === "pseudonymize"
+        ? "Confirm links using the document context. The same spelling can refer to different people."
+        : "Veil uses category placeholders and saves no restoration record for this output."}</p>
+      {rows.length === 0 ? <p>Run detection or mark text to start review.</p> : <ul className="office-review-list">
+        {ordered.slice(page * pageSize, (page + 1) * pageSize).map((row) => {
+          const matches = suggestions[row.id];
+          const earlier = accepted.filter((item) => item.start < row.start && item.entity_type === row.entity_type);
+          return <li key={row.id}>
+            <p><strong>{categoryLabels.get(row.entity_type) ?? row.entity_type}</strong> · {row.status === "rejected" ? "Ignored" : row.status}</p>
+            <p className="office-occurrence" dir="auto">{chars.slice(Math.max(0, row.start - 30), row.start).join("")}<mark>{row.text}</mark>{chars.slice(row.end, row.end + 30).join("")}</p>
+            <div className="office-controls">
+              {row.status !== "accepted" && <button type="button" className="secondary-button" onClick={() => decide(row, "accepted")}>Approve</button>}
+              {row.status !== "rejected" && <button type="button" className="secondary-button" onClick={() => decide(row, "rejected")}>Ignore</button>}
+              {row.status !== "rejected" && <button type="button" className="secondary-button" onClick={() => decide(row, "accepted", true)}>Approve and find repeats</button>}
+            </div>
+            {row.status === "accepted" && mode === "pseudonymize" && <div className="office-review-identity">
+              <label>Identity<select value={row.identity?.choice ?? ""} onChange={(event) => {
+                const choice = event.currentTarget.value;
+                if (choice === "existing") choose(row, { choice, token: "" });
+                else if (choice === "earlier") choose(row, { choice, start: -1 });
+                else choose(row, choice === "new" ? { choice } : undefined);
+              }}>
+                <option value="">Choose an identity</option><option value="new">Create new identity</option>
+                <option value="existing">Use an existing project token</option>
+                {(earlier.length > 0 || row.identity?.choice === "earlier") && <option value="earlier">Link to an earlier occurrence</option>}
+              </select></label>
+              {row.identity?.choice === "existing" && <div className="office-controls">
+                <label>Confirmed token<input spellCheck={false} autoComplete="off" maxLength={80} value={row.identity.token}
+                  onChange={(event) => choose(row, { choice: "existing", token: event.currentTarget.value.trim() })} /></label>
+                <button type="button" className="secondary-button" onClick={() => void findMatches(row)}>Find matches in this project</button>
+                {matches && (matches.tokens.length ? <div className="office-controls" aria-label="Suggested project tokens">
+                  {matches.tokens.map((token) => <button type="button" className="secondary-button" key={token}
+                    onClick={() => choose(row, { choice: "existing", token })}>Use {token}</button>)}
+                  {matches.more && <p>More matches exist. Enter the confirmed token if you know it.</p>}
+                </div> : <p>No matching tokens. Enter a confirmed token to link a spelling variation.</p>)}
+              </div>}
+              {row.identity?.choice === "earlier" && <label>Earlier occurrence<select value={row.identity.start}
+                onChange={(event) => choose(row, { choice: "earlier", start: Number(event.currentTarget.value) })}>
+                <option value={-1}>Select an occurrence</option>
+                {earlier.map((item) => <option key={item.id} value={item.start}>{item.text} · Position {item.start + 1}</option>)}
+              </select></label>}
+            </div>}
+          </li>;
+        })}
+      </ul>}
+      {rows.length > pageSize && <div className="office-controls">
+        <button type="button" className="secondary-button" disabled={!page} onClick={() => setPage(page - 1)}>Previous occurrences</button>
+        <span>Page {page + 1} of {Math.ceil(rows.length / pageSize)}</span>
+        <button type="button" className="secondary-button" disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)}>More occurrences</button>
+      </div>}
+      <p>Review the full text before sharing. Identifying information may remain.</p>
+      <button type="button" className="primary" disabled={!accepted.length || pending > 0} onClick={() => void publish()}>Publish {mode === "pseudonymize" ? "pseudonymized" : "anonymized"} copy</button>
+      {rows.length > 0 && <p>{accepted.length} approved · {pending} pending</p>}
+    </fieldset>}
+    {task === "detect" && <button type="button" className="secondary-button" onClick={() =>
+      void invoke("cancel_detection").catch((failure) => setError(String(failure)))}>Cancel detection</button>}
+    {busy && <p role="status">{task === "detect" ? "Detecting locally…" : task === "publish" ? "Publishing to the Office…" : "Checking project matches…"}</p>}
+  </section>;
+}

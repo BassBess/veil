@@ -28,3 +28,25 @@ The runner accepts no customer files. Its worker is deliberately bounded to shor
 ## 7.7b update
 
 The runner now invokes detect_preview around the Python engine and adds five context probes to the original 17. The wrapper retains ambiguous stock codes, explicitly public invoice references and counts as review suggestions. Ignore neither these suggestions nor missing values in exports. The JSON distinguishes automatic coverage, coverage including review and extra detected categories. This update uses the same test examples that motivated the rules. It is a regression check only. The desktop and unwrapped Engine.dispatch remain unchanged.
+
+## Phase 7.9 Linux desktop preview
+
+The five language choices require a debug Linux build, VEIL_DEV_77=1 and a preview77.enabled marker inside the application privacy-engine directory. The standard build keeps the regular setup flow. Portable Windows builds do not ship this preview runtime. Start with fictional examples only.
+
+English, French and Spanish share a hash-checked PII-Tracer package. They require the existing R13C Python environment and Transformers overlay described above. A fresh clone alone cannot run these profiles. The preview accepts up to 2,600 characters for Tracer. Arabic uses Horizon Small and Nym Base. Multilingual uses both Small variants. Activation is separate from installation. The preview data folder is persistent and separate from normal application data.
+
+From the repository root on the configured research laptop run:
+
+```bash
+nix develop --offline -c bash <<'PREVIEW'
+set -eu
+export VEIL_DEV_77=1 VEIL_DEV_PYTHON="$PWD/engines/python/.venv/bin/python"
+export CARGO_BUILD_JOBS=2 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
+demo="$HOME/veil79-preview-data"
+export XDG_DATA_HOME="$demo/data" XDG_CONFIG_HOME="$demo/config" XDG_CACHE_HOME="$demo/cache" XDG_STATE_HOME="$demo/state"
+mkdir -p "$XDG_DATA_HOME/com.tauri.dev/privacy-engine"
+touch "$XDG_DATA_HOME/com.tauri.dev/privacy-engine/preview77.enabled"
+cd apps/desktop
+./node_modules/.bin/tauri dev --no-watch
+PREVIEW
+```

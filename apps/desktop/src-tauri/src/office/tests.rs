@@ -7,14 +7,18 @@ use std::{
 use super::store::{EmployeeAction, Permission, Role};
 use zeroize::Zeroizing;
 
+use super::workspace::{FileKind, Kind, Operation, Output, Transfer, Upload, sha};
 use super::{
     Action, Client, Office,
     network::{self, Host, Pairing, Reply, Request},
     store::Store,
 };
 
-const ADMIN: &str = "Fictional admin passphrase";
-const MEMBER: &str = "Fictional employee passphrase";
+const ADMIN: &str = "AdminDemo247";
+const MEMBER: &str = "MemberDemo47";
+
+#[path = "privacy_tests.rs"]
+mod privacy_tests;
 
 fn listener() -> TcpListener {
     network::listener(network::local_address("127.0.0.1:0", true).unwrap()).unwrap()
@@ -47,6 +51,460 @@ fn login(name: &str, password: &str) -> Request {
     Request::Login {
         username: name.into(),
         password: Zeroizing::new(password.into()),
+    }
+}
+
+fn connect(pairing: &Pairing, request: Request) -> Zeroizing<String> {
+    match pairing.send(request).unwrap() {
+        Reply::SignedIn { session, .. } => session,
+        _ => panic!("test sign-in failed"),
+    }
+}
+
+fn saved(response: Transfer) -> String {
+    match response.output {
+        Output::Saved { id } => id,
+        _ => panic!("expected saved Office item"),
+    }
+}
+
+fn upload_file(project: &str, document: Option<(&str, u32)>, name: &str, bytes: &[u8]) -> Upload {
+    Upload {
+        project: project.into(),
+        document: document.map(|(id, _)| id.into()),
+        version: document.map(|(_, v)| v),
+        transfer: uuid::Uuid::new_v4(),
+        name: name.into(),
+        length: bytes.len(),
+        sha256: sha(bytes),
+    }
+}
+
+#[test]
+fn office_settings_and_audit_are_admin_only_and_persist() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("host/bootstrap.v1");
+    let host = Host::start(listener(), setup(&path)).unwrap();
+    let pairing = Pairing::from_code(&host.pairing.code().unwrap(), None).unwrap();
+    let admin = connect(&pairing, login("admin", ADMIN));
+    let (_, invitation) = host.invite_as(Role::Member).unwrap();
+    let member = connect(&pairing, register(&invitation, "member"));
+    let administrative = |operation| pairing.work(admin.clone(), operation, None);
+    for operation in [
+        Operation::Settings,
+        Operation::Activity { before: None },
+        Operation::RenameOffice {
+            expected: "Fictional Office".into(),
+            name: "Denied".into(),
+        },
+    ] {
+        assert!(pairing.work(member.clone(), operation, None).is_err());
+    }
+    let overview =
+        serde_json::to_value(administrative(Operation::Settings).unwrap().output).unwrap();
+    assert_eq!(
+        overview["overview"]["active_employees"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(overview["overview"]["database_bytes"].as_u64().unwrap() > 0);
+    assert!(!overview.to_string().contains(member.as_str()));
+    assert!(matches!(
+        pairing.send(Request::Logout { session: member }).unwrap(),
+        Reply::SignedOut
+    ));
+    let updated = administrative(Operation::RenameOffice {
+        expected: "Fictional Office".into(),
+        name: "Updated Office".into(),
+    })
+    .unwrap();
+    let update = serde_json::to_value(updated.output).unwrap();
+    assert_eq!(update["overview"]["name"], "Updated Office");
+    assert_eq!(
+        update["overview"]["active_employees"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(
+        administrative(Operation::RenameOffice {
+            expected: "Fictional Office".into(),
+            name: "Stale edit".into(),
+        })
+        .is_err()
+    );
+    assert!(matches!(
+        pairing.send(login("fake-candidate", "invalid")).unwrap(),
+        Reply::Rejected { .. }
+    ));
+    let history = serde_json::to_value(
+        administrative(Operation::Activity { before: None })
+            .unwrap()
+            .output,
+    )
+    .unwrap();
+    let rows = history["events"].as_array().unwrap();
+    assert_eq!(rows[0]["event"], "authentication_failed");
+    assert!(rows[0]["actor"].is_null());
+    assert!(
+        rows.iter()
+            .any(|row| row["event"] == "office_renamed" && row["actor"] == "admin")
+    );
+    assert!(rows.iter().any(|row| row["event"] == "logout"));
+    assert!(!history.to_string().contains("fake-candidate"));
+    drop(host);
+    assert_eq!(
+        Store::open(&path, ADMIN).unwrap().data.name,
+        "Updated Office"
+    );
+}
+
+#[test]
+fn office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("host/bootstrap.v1");
+    let host = Host::start(listener(), setup(&path)).unwrap();
+    let code = host.pairing.code().unwrap();
+    let first = Pairing::from_code(&code, None).unwrap();
+    let second = Pairing::from_code(&code, None).unwrap();
+    let admin = connect(&first, login("admin", ADMIN));
+    let (_, invite) = host.invite_as(Role::Member).unwrap();
+    let member = connect(&second, register(&invite, "member"));
+    let (_, invite) = host.invite_as(Role::Reviewer).unwrap();
+    let reviewer = connect(&second, register(&invite, "reviewer"));
+    let admin_work = |operation| first.work(admin.clone(), operation, None).unwrap();
+    let client = saved(admin_work(Operation::CreateClient {
+        name: "Example Client".into(),
+    }));
+    let project = saved(admin_work(Operation::CreateProject {
+        client: client.clone(),
+        name: "Fictional matter".into(),
+    }));
+    let browse = |kind, query: &str, archived| Operation::Browse {
+        kind,
+        parent: None,
+        query: query.into(),
+        archived,
+        offset: 0,
+    };
+    for kind in [Kind::Client, Kind::Project, Kind::Document] {
+        assert!(
+            matches!(second.work(member.clone(),browse(kind,"",false),None).unwrap().output,Output::Entries {items,..} if items.is_empty())
+        );
+    }
+    let member_permissions = vec![
+        Permission::ViewOriginal,
+        Permission::DownloadOriginal,
+        Permission::EditDocument,
+        Permission::DeleteDocument,
+    ];
+    for (username, permissions) in [
+        ("admin", member_permissions.clone()),
+        ("member", member_permissions.clone()),
+        ("reviewer", vec![Permission::ViewProcessed]),
+    ] {
+        assert!(matches!(
+            admin_work(Operation::Assign {
+                project: project.clone(),
+                username: username.into(),
+                expected: None,
+                permissions: Some(permissions)
+            })
+            .output,
+            Output::Members { .. }
+        ));
+    }
+    assert!(
+        first
+            .work(
+                admin.clone(),
+                Operation::Assign {
+                    project: project.clone(),
+                    username: "member".into(),
+                    expected: None,
+                    permissions: None
+                },
+                None
+            )
+            .err()
+            .unwrap()
+            .contains("changed")
+    );
+    assert!(
+        matches!(second.work(member.clone(),browse(Kind::Project,"ficT",false),None).unwrap().output,Output::Entries {items,..} if items.len()==1)
+    );
+    let bytes = b"Fictional client note: first revision.";
+    let file = upload_file(&project, None, "Fictional.txt", bytes);
+    second.interrupt_upload(member.clone(), file.clone(), &bytes[..4]);
+    assert!(
+        matches!(admin_work(browse(Kind::Document,"",false)).output,Output::Entries {items,..} if items.is_empty())
+    );
+    assert!(
+        second
+            .work(
+                member.clone(),
+                Operation::Upload { file: file.clone() },
+                Some(&vec![b'x'; bytes.len()])
+            )
+            .is_err()
+    );
+    let id = match second
+        .work(
+            member.clone(),
+            Operation::Upload { file: file.clone() },
+            Some(bytes),
+        )
+        .unwrap()
+        .output
+    {
+        Output::Uploaded { id, revision: 1 } => id,
+        _ => panic!("expected first revision"),
+    };
+    assert!(
+        matches!(second.work(member.clone(),Operation::Upload{file:file.clone()},Some(bytes)).unwrap().output,
+        Output::Uploaded {id:duplicate,revision:1} if duplicate==id)
+    );
+    assert!(
+        matches!(admin_work(browse(Kind::Document,"fictional",false)).output,Output::Entries{items,..}
+        if items.len()==1 && items[0].id==id && items[0].author.as_deref()==Some("member"))
+    );
+    assert!(
+        matches!(second.work(reviewer.clone(),browse(Kind::Document,"Fictional",false),None).unwrap().output,
+        Output::Entries {items,..} if items.is_empty())
+    );
+    assert!(
+        matches!(second.work(reviewer.clone(),Operation::History{id:id.clone(),offset:0},None).unwrap().output,
+        Output::History {revisions,..} if revisions.is_empty())
+    );
+    let download = || Operation::Download {
+        id: id.clone(),
+        revision: 1,
+        kind: FileKind::Original,
+    };
+    assert!(second.work(reviewer.clone(), download(), None).is_err());
+    host.with_store(|store| store.test_processed("admin", &id, 1))
+        .unwrap();
+    assert!(
+        matches!(second.work(reviewer.clone(),browse(Kind::Document,"Fictional",false),None).unwrap().output,
+        Output::Entries {items,..} if items.is_empty())
+    );
+    assert!(
+        matches!(second.work(reviewer.clone(),browse(Kind::Document,"processed",false),None).unwrap().output,
+        Output::Entries {items,..} if items.len()==1 && items[0].id==id && items[0].author.is_none() && items[0].uploaded_at.is_none())
+    );
+    assert!(
+        matches!(second.work(reviewer.clone(),Operation::History{id:id.clone(),offset:0},None).unwrap().output,
+        Output::History {revisions,..} if revisions.len()==1 && revisions[0].processed
+            && !revisions[0].original && revisions[0].author.is_none() && revisions[0].created_at.is_none())
+    );
+    assert_eq!(
+        second
+            .work(
+                reviewer.clone(),
+                Operation::Download {
+                    id: id.clone(),
+                    revision: 1,
+                    kind: FileKind::Processed
+                },
+                None
+            )
+            .unwrap()
+            .bytes
+            .unwrap()
+            .as_slice(),
+        b"Fictional processed output"
+    );
+    assert!(second.work(reviewer, download(), None).is_err());
+    assert_eq!(admin_work(download()).bytes.unwrap().as_slice(), bytes);
+    assert!(
+        matches!(admin_work(Operation::Preview{id:id.clone(),revision:1,kind:FileKind::Original}).output,
+        Output::Preview {text,..} if text.as_bytes()==bytes)
+    );
+    let left = b"Fictional left edit";
+    let right = b"Fictional right edit";
+    let pair = thread::scope(|scope| {
+        let a = scope.spawn(|| {
+            first.work(
+                admin.clone(),
+                Operation::Upload {
+                    file: upload_file(&project, Some((&id, 1)), "Fictional.txt", left),
+                },
+                Some(left),
+            )
+        });
+        let b = scope.spawn(|| {
+            second.work(
+                member.clone(),
+                Operation::Upload {
+                    file: upload_file(&project, Some((&id, 1)), "Fictional.txt", right),
+                },
+                Some(right),
+            )
+        });
+        (a.join().unwrap(), b.join().unwrap())
+    });
+    match pair {
+        (
+            Ok(Transfer {
+                output: Output::Uploaded { revision: 2, .. },
+                ..
+            }),
+            Err(error),
+        )
+        | (
+            Err(error),
+            Ok(Transfer {
+                output: Output::Uploaded { revision: 2, .. },
+                ..
+            }),
+        ) => assert!(error.contains("changed"), "{error}"),
+        _ => panic!("exactly one concurrent revision must be accepted"),
+    }
+    assert!(
+        matches!(admin_work(Operation::History {id:id.clone(),offset:0}).output,
+        Output::History {revisions,..} if revisions.iter().map(|r|r.number).collect::<Vec<_>>()==[2,1])
+    );
+    let _ = admin_work(Operation::UpdateDocument {
+        id: id.clone(),
+        name: "Renamed.txt".into(),
+        version: 2,
+        archived: false,
+    });
+    let _ = admin_work(Operation::UpdateDocument {
+        id: id.clone(),
+        name: "Renamed.txt".into(),
+        version: 3,
+        archived: true,
+    });
+    assert!(first.work(admin.clone(), download(), None).is_err());
+    assert!(
+        matches!(admin_work(browse(Kind::Document,"renamed",true)).output,Output::Entries {items,..}
+        if items.len()==1 && items[0].archived)
+    );
+    let _ = admin_work(Operation::UpdateDocument {
+        id: id.clone(),
+        name: "Renamed.txt".into(),
+        version: 4,
+        archived: false,
+    });
+    let _ = admin_work(Operation::UpdateClient {
+        id: client.clone(),
+        name: "Revised client".into(),
+        version: 1,
+        archived: true,
+    });
+    assert!(first.work(admin.clone(), download(), None).is_err());
+    let _ = admin_work(Operation::UpdateClient {
+        id: client.clone(),
+        name: "Revised client".into(),
+        version: 2,
+        archived: false,
+    });
+    admin_work(Operation::CreateProject {
+        client,
+        name: "Another matter".into(),
+    });
+    let rename = |name: &str| Operation::RenameProject {
+        id: project.clone(),
+        expected: "Fictional matter".into(),
+        name: name.into(),
+    };
+    assert!(
+        second
+            .work(member.clone(), rename("Member rename"), None)
+            .is_err()
+    );
+    assert!(
+        first
+            .work(admin.clone(), rename("Another matter"), None)
+            .is_err()
+    );
+    assert_eq!(saved(admin_work(rename("Updated matter"))), project);
+    assert!(
+        first
+            .work(admin.clone(), rename("Stale rename"), None)
+            .is_err()
+    );
+    drop(host);
+    let host = Host::start(listener(), Store::open(&path, ADMIN).unwrap()).unwrap();
+    let reopened = Pairing::from_code(&code, Some(&host.pairing.address.to_string())).unwrap();
+    let session = connect(&reopened, login("admin", ADMIN));
+    let renamed = reopened
+        .work(
+            session.clone(),
+            Operation::Project {
+                id: project.clone(),
+            },
+            None,
+        )
+        .unwrap();
+    assert!(
+        matches!(renamed.output, Output::Project { item } if item.id == project && item.name == "Updated matter")
+    );
+    assert_eq!(
+        reopened
+            .work(session, download(), None)
+            .unwrap()
+            .bytes
+            .unwrap()
+            .as_slice(),
+        bytes
+    );
+}
+
+#[test]
+#[ignore = "requires the local Python document parser and fictional VEIL_OFFICE_FORMAT_FIXTURES"]
+fn office_pdf_and_docx_through_real_tls() {
+    let temp = tempfile::tempdir().unwrap();
+    let host = Host::start(listener(), setup(&temp.path().join("bootstrap.v1"))).unwrap();
+    let peer = Pairing::from_code(&host.pairing.code().unwrap(), None).unwrap();
+    let session = connect(&peer, login("admin", ADMIN));
+    let call = |op| peer.work(session.clone(), op, None).unwrap();
+    let client = saved(call(Operation::CreateClient {
+        name: "Format Test".into(),
+    }));
+    let project = saved(call(Operation::CreateProject {
+        client,
+        name: "Format Test".into(),
+    }));
+    call(Operation::Assign {
+        project: project.clone(),
+        username: "admin".into(),
+        expected: None,
+        permissions: Some(vec![
+            Permission::EditDocument,
+            Permission::ViewOriginal,
+            Permission::DownloadOriginal,
+        ]),
+    });
+    let dir = std::path::PathBuf::from(std::env::var_os("VEIL_OFFICE_FORMAT_FIXTURES").unwrap());
+    for name in ["fictional.pdf", "fictional.docx"] {
+        let bytes = fs::read(dir.join(name)).unwrap();
+        let file = upload_file(&project, None, name, &bytes);
+        let response = peer
+            .work(session.clone(), Operation::Upload { file }, Some(&bytes))
+            .unwrap();
+        let Output::Uploaded { id, revision } = response.output else {
+            panic!("expected uploaded format")
+        };
+        assert!(
+            matches!(call(Operation::Preview {id:id.clone(),revision,kind:FileKind::Original}).output,
+            Output::Preview {text,..} if text.contains("Fictional format check"))
+        );
+        assert_eq!(
+            call(Operation::Download {
+                id,
+                revision,
+                kind: FileKind::Original
+            })
+            .bytes
+            .unwrap()
+            .as_slice(),
+            bytes
+        );
     }
 }
 
@@ -428,7 +886,7 @@ fn tls_enforces_roles_permissions_and_session_revocation() {
         Reply::SignedIn { session, .. } => session,
         _ => panic!("reactivated employee"),
     };
-    let new_password = "Fictional changed employee password";
+    let new_password = "ReviewDemo91";
     assert!(matches!(
         send(Request::ChangePassword {
             session: session.clone(),

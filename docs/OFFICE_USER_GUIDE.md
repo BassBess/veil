@@ -1,0 +1,36 @@
+# Veil Office user guide
+
+## Personal, host, or join
+
+Veil starts in Personal mode. Open **Office** to host an Office or connect to one. Personal documents and the Personal Vault stay on their own path.
+
+Choose **Host an Office**. Select **Only this computer** for a local test or **Devices on my local network** so employees can join. In local-network mode, choose the host address for the network your team uses. Enter it manually if Veil cannot find it. To change the address or port, stop hosting and start with the new settings.
+
+Open **Team**, create an invitation, and use **Copy both codes** to share the pairing and invitation codes through a trusted channel. Employees choose **Join with an invitation** and enter both codes. Returning employees use **Sign in** with the pairing code and their existing password.
+
+New Office account passwords use exactly 12 ASCII characters, with at least one letter and one digit. Existing passwords still sign in, and Office backup passphrases have their own rules. Find the short guide under **Settings → Help** or **Office → Settings → Using Veil Office**.
+
+## Administer an Office
+
+**Documents** opens client, project and document work. Administrators use **Team** for employees and invitations. **Settings** contains the account, security and Office administration controls available to your role. The connection status stays at the top of the Office page.
+
+An administrator can rename an Office project from the project list in **Documents**. Its existing assignments, documents and pseudonyms stay attached to the same project.
+
+- **Office Settings** shows the encrypted database size, document content size, and employees who contacted the host within the last 90 seconds. It also shows the network and certificate verification settings. Administrators can rename the Office and refresh the overview.
+- **Employee invitations** issues and revokes invitations. **Employees** changes roles, suspends accounts, and removes employees. Open a project’s **Project assignments** to give individual employees the permissions they need.
+- **Office account** changes the current password. The hosting administrator can create a one-use recovery code. Keep it separately from the host. While hosting is stopped, **Recover administrator password** uses that code under the original OS account.
+- **Activity history** shows timestamps, event types, and signed-in usernames where applicable. Entries cover authentication, employee and grant changes, document actions, publication, and restoration. Failed sign-ins omit the attempted username. The host retains the most recent 10,000 events.
+- **Leave Office** ends the employee session on this desktop. **Stop hosting** shuts down the listener. Returning to Personal also ends the current Office connection or stops the host.
+
+See [shared documents](OFFICE_PHASE6.md) and [shared pseudonymization](OFFICE_PHASE7.md) for the document workflow.
+
+## Back up and recover the Office
+
+1. On the hosting computer, open **Backups and recovery**, choose **Create encrypted backup**, enter a separate backup passphrase, then save a new `.veiloffice` file. Keep the file and the passphrase separately. The Office may pause data requests briefly while Veil takes a consistent snapshot.
+2. Choose **Verify backup** and enter the backup passphrase. Veil checks the file integrity and verifies the encrypted database in temporary storage.
+3. To recover, choose **Prepare recovery**. Select the backup file and a folder. Veil creates a uniquely named recovery folder and protects its database key under the current OS account. The live Office stays on its separate storage path.
+4. Stop the original host. Choose **Host recovered Office**, enter the administrator password that was valid when the backup was created, and choose the recovery folder Veil gave you. The original database remains available separately. Accounts must sign in again, administrators need to issue fresh invitations, and any previous administrator recovery code is cleared from the recovered copy.
+
+Backup files preserve the Office identity and document history. Veil uses a separately keyed SQLCipher snapshot and wraps its key with a passphrase-derived key. Verification checks the complete snapshot digest, page authentication, database integrity, and foreign keys. Creating backups is a manual host action. [SQLCipher export and integrity checks](https://www.zetetic.net/sqlcipher/sqlcipher-api/)
+
+The Office panel checks a connected host while visible and makes up to five automatic reconnect attempts after a connection loss. Use **Reconnect** to try again. If the host restarted or revoked your session, use **Sign in again**.

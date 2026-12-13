@@ -9,6 +9,8 @@ import { categoryGroups, categoryStorage, enabledCategories, previousCategorySto
 import { EnginePanel } from "./EnginePanel";
 import { HistoryRestoration } from "./HistoryRestoration";
 import OfficePanel from "./OfficePanel";
+import { inferenceReadiness } from "./inferenceReadiness";
+import { HelpPanel } from "./HelpPanel";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections } from "./rebaseDetections";
@@ -21,6 +23,7 @@ const settingsTabs = [
   { id: "documents", label: "Documents" },
   { id: "security", label: "Vault & Security" },
   { id: "data", label: "Data Management" },
+  { id: "help", label: "Help" },
 ] as const;
 
 const inferenceTabs = [
@@ -209,6 +212,9 @@ function App() {
   const importInFlightRef = useRef(false);
   const [dragging, setDragging] = useState(false);
   const vaultPromptRef = useRef<HTMLDialogElement>(null);
+  const projectRenameDialogRef = useRef<HTMLDialogElement>(null);
+  const projectRenameNameRef = useRef<HTMLInputElement>(null);
+  const [projectRenameError, setProjectRenameError] = useState("");
   const projectDeleteDialogRef = useRef<HTMLDialogElement>(null);
   const projectDeleteNameRef = useRef<HTMLInputElement>(null);
   const [projectDeleteError, setProjectDeleteError] = useState("");
@@ -219,13 +225,36 @@ function App() {
   const dropRegionRef = useRef<HTMLElement>(null);
   const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ exists: false, unlocked: false, account_supported: false, authentication_required: false, code_required: false, needs_migration: false });
   const lockedSafeRef = useRef<HTMLDivElement>(null);
+  const unlockedVaultRef = useRef<HTMLDivElement>(null);
+  const wasVaultUnlocked = useRef(false);
   const animateVaultLock = useRef(false);
   useLayoutEffect(() => {
+    const justUnlocked = vaultStatus.unlocked && !wasVaultUnlocked.current;
+    wasVaultUnlocked.current = vaultStatus.unlocked;
+    const easing = "cubic-bezier(.2,.7,.2,1)";
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const layout = unlockedVaultRef.current;
+    if (justUnlocked && layout) {
+      layout.querySelector<HTMLElement>(".vault-panel-title h2")?.focus({ preventScroll: true });
+      if (reducedMotion) return;
+      layout.animate(
+        [{ opacity: .35, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
+        { duration: 320, easing },
+      );
+      layout.querySelector(".vault-panel-title .vault-wheel")?.animate(
+        [{ transform: "rotate(0)" }, { transform: "rotate(180deg)" }],
+        { duration: 300, easing },
+      );
+      layout.querySelector(".vault-panel-title .vault-door")?.animate(
+        [{ transform: "rotateY(0)" }, { transform: "rotateY(-55deg)" }],
+        { duration: 560, delay: 120, fill: "backwards", easing },
+      );
+      return;
+    }
     if (vaultStatus.unlocked || !animateVaultLock.current) return;
     animateVaultLock.current = false;
     const safe = lockedSafeRef.current;
-    if (!safe || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const easing = "cubic-bezier(.2,.7,.2,1)";
+    if (!safe || reducedMotion) return;
     safe.querySelector(".vault-door")?.animate(
       [{ transform: "rotateY(-55deg)" }, { transform: "rotateY(0)" }],
       { duration: 650, easing },
@@ -254,6 +283,7 @@ function App() {
 
 
   const [workspaceView, updateWorkspaceView] = useState("Anonymize");
+  const [officeInferenceOpen, setOfficeInferenceOpen] = useState(false);
   const personalView = useRef("Anonymize");
   const [officeNotice, setOfficeNotice] = useState("");
   useEffect(() => {
@@ -278,6 +308,7 @@ function App() {
   const engineSnapshot = statusRead.snapshot;
   const activeProfile = engineSnapshot?.profiles.find(profile => profile.id === engineSnapshot.active_profile)?.name ?? "";
   const engineReady = statusRead.phase === "ready";
+  const readiness = inferenceReadiness(engineSnapshot, documentLanguage);
   const [customManualCategory, setCustomManualCategory] = useState("");
   const activeCustomCategories = engineSnapshot?.custom_categories ?? [];
   const customCategories = activeCustomCategories.map(value => ({
@@ -438,6 +469,28 @@ function App() {
       setProjectName("");
       selectProject(id);
     } catch (error) { setVaultError(String(error)); }
+    finally { setVaultBusy(false); }
+  }
+
+  function openProjectRename() {
+    const project = projects.find((entry) => entry.id === projectId);
+    if (!project || !projectRenameNameRef.current) return;
+    setProjectRenameError("");
+    projectRenameNameRef.current.value = project.name;
+    projectRenameDialogRef.current?.showModal();
+    projectRenameNameRef.current.select();
+  }
+
+  async function renameProject(event: React.FormEvent) {
+    event.preventDefault();
+    const name = projectRenameNameRef.current?.value ?? "";
+    setVaultBusy(true);
+    setProjectRenameError("");
+    try {
+      const saved = await invoke<string>("rename_project", { projectId, name });
+      setProjects((current) => current.map((project) => project.id === projectId ? { ...project, name: saved } : project));
+      projectRenameDialogRef.current?.close();
+    } catch (error) { setProjectRenameError(String(error)); }
     finally { setVaultBusy(false); }
   }
 
@@ -988,7 +1041,7 @@ function App() {
   }
 
   async function detectPII() {
-    if (loading || engineBusy || !engineReady || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0) {
+    if (loading || engineBusy || !engineReady || !readiness.available || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0) {
       return;
     }
 
@@ -1048,6 +1101,25 @@ function App() {
     void invalidateOutput();
     setCancellingDetection(true);
     void invoke("cancel_detection").catch(error => { setError(String(error)); setCancellingDetection(false); });
+  }
+
+  function openInferenceSetup() {
+    setInferenceTab("profiles");
+    if (workspaceView === "Office") {
+      setOfficeInferenceOpen(true);
+      return;
+    }
+    setSettingsTab("inference");
+    setWorkspaceView("Settings");
+  }
+
+  function inferenceSettings(visible: boolean) {
+    return <>
+      <SettingsTabs name="Inference" tabs={inferenceTabs} active={inferenceTab} onChange={setInferenceTab} nested />
+      <EnginePanel view={inferenceTab === "models" ? "Model Library" : "Profiles"}
+        visible={visible} busy={engineBusy || loading || !engineReady} onBusy={setEngineBusy}
+        onProfileChanged={invalidateDetectionReview} onShowModels={() => setInferenceTab("models")} statusRead={statusRead} />
+    </>;
   }
 
   async function reviewIdentityLinks() {
@@ -1169,17 +1241,29 @@ function App() {
             <Icon name="users" />Office
           </button>
         </nav>
-        <div className="sidebar-bottom"><span className="local-dot" />{workspaceView === "Office" ? "Office mode" : "Personal · Processed on this device"}</div>
+        <span className={`app-mode-badge ${workspaceView === "Office" ? "app-mode-office" : "app-mode-personal"}`}
+          aria-label={`Current mode: ${workspaceView === "Office" ? "Office" : "Personal"}`}>
+          <span aria-hidden="true" />{workspaceView === "Office" ? "Office" : "Personal"}
+        </span>
         <div className="sidebar-wave" aria-hidden="true" />
       </header>
 
       <main className={`workspace ${workspaceView === "Vault" && vaultStatus.unlocked ? "vault-workspace" : ""}`}>
         {workspaceView === "Office" ? <>
           <header className="intro"><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></header>
-          <OfficePanel onPersonal={(notice) => {
-            setOfficeNotice(notice ?? "");
-            setWorkspaceView(personalView.current);
-          }} />
+          <div hidden={officeInferenceOpen}>
+            <OfficePanel entities={categoryPreferences.selected} onInferenceSetup={openInferenceSetup} onPersonal={(notice) => {
+              setOfficeNotice(notice ?? "");
+              setWorkspaceView(personalView.current);
+            }} />
+          </div>
+          {officeInferenceOpen && <section className="view-details settings-view" aria-label="Office inference setup">
+            <div className="office-heading">
+              <h2>Inference setup</h2>
+              <button className="secondary-button" type="button" onClick={() => setOfficeInferenceOpen(false)}>Back to Office</button>
+            </div>
+            {inferenceSettings(true)}
+          </section>}
         </> : <>
         <header className="intro" hidden={workspaceView === "Vault" && vaultStatus.unlocked}>
           <h1>{workspaceView}</h1>
@@ -1208,7 +1292,7 @@ function App() {
               <p>{vaultStatus.code_required ? "Enter your Vault passphrase. You can change password protection in Settings after unlocking." : vaultProtection === "passphrase" ? "Keep this passphrase to reopen your encrypted Vault." : vaultProtection === "system" ? "Your computer will ask you to verify with Windows Hello or macOS sign-in. VEIL never receives your system password or biometric data." : "Protected by your signed-in account on this computer, with no separate Vault password."}</p>
               <button className="primary" type="submit" disabled={vaultBusy}>{vaultBusy ? "Opening Vault..." : vaultStatus.authentication_required || (!vaultStatus.exists && vaultProtection === "system") ? "Verify with system sign-in" : vaultStatus.exists ? "Unlock Vault" : "Create Vault"}</button>
             </form>
-          </div> : <div className="vault-layout">
+          </div> : <div className="vault-layout" ref={unlockedVaultRef}>
             <aside className="projects-panel" aria-label="Projects">
               <h2><Icon name="folder" />Projects</h2>
               <p>Keep identities and documents separate, with consistent mappings in each project.</p>
@@ -1224,11 +1308,14 @@ function App() {
                 <input aria-label="New project name" placeholder="New project name" value={projectName} maxLength={80} onChange={(event) => setProjectName(event.target.value)} disabled={loading || vaultBusy} required />
                 <button className="primary" disabled={loading || vaultBusy || !projectName.trim()}><Icon name="plus" />Create project</button>
               </form>
-              {projectId !== "default" && <button className="project-delete-link" disabled={loading || vaultBusy || importing} onClick={() => { setProjectDeleteError(""); if (projectDeleteNameRef.current) projectDeleteNameRef.current.value = ""; projectDeleteDialogRef.current?.showModal(); }}><Icon name="trash" />Delete selected project</button>}
+              {projectId !== "default" && <div className="project-actions">
+                <button type="button" className="secondary-button" disabled={loading || vaultBusy || importing} onClick={openProjectRename}>Rename project</button>
+                <button type="button" className="project-delete-link" disabled={loading || vaultBusy || importing} onClick={() => { setProjectDeleteError(""); if (projectDeleteNameRef.current) projectDeleteNameRef.current.value = ""; projectDeleteDialogRef.current?.showModal(); }}><Icon name="trash" />Delete selected project</button>
+              </div>}
             </aside>
             <section className="vault-panel" aria-label={`Vault for ${activeProjectName}`}>
               <header className="vault-panel-header">
-                <div className="vault-panel-title"><div className="vault-mark is-open" aria-hidden="true"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div><h2>Vault</h2></div>
+                <div className="vault-panel-title"><div className="vault-mark is-open" aria-hidden="true"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div><h2 tabIndex={-1}>Vault</h2></div>
                 <label className="vault-project-select"><span className="sr-only">Selected project</span><select aria-label="Selected project" value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>{projects.map((project) => <option key={project.id} value={project.id}>Project: {project.name}</option>)}</select></label>
                 <button className="secondary-button vault-lock-button" disabled={vaultBusy} onClick={lockVault}><Icon name="vault" />Lock Vault</button>
               </header>
@@ -1310,11 +1397,7 @@ function App() {
             </> : <button className="secondary-button" onClick={() => { setVaultTab("phrases"); setWorkspaceView("Vault"); }}>Open Vault to manage phrases</button>}
           </SettingsPanel>
           <SettingsPanel id="inference" visible={settingsTab === "inference"}>
-            <SettingsTabs name="Inference" tabs={inferenceTabs} active={inferenceTab} onChange={setInferenceTab} nested />
-            <EnginePanel view={inferenceTab === "models" ? "Model Library" : "Profiles"}
-              visible={workspaceView === "Settings" && settingsTab === "inference"}
-              busy={engineBusy || loading || !engineReady} onBusy={setEngineBusy}
-              onProfileChanged={invalidateDetectionReview} statusRead={statusRead} />
+            {inferenceSettings(workspaceView === "Settings" && settingsTab === "inference")}
           </SettingsPanel>
           <SettingsPanel id="documents" visible={settingsTab === "documents"}>
             <h2>Document import</h2>
@@ -1358,8 +1441,9 @@ function App() {
             </div>
             </div>
           </SettingsPanel>
-          {settingsTab !== "inference" && vaultError && <div className="error" role="alert">{vaultError}</div>}
-          {settingsTab !== "inference" && settingsMessage && <p role="status">{settingsMessage}</p>}
+          <SettingsPanel id="help" visible={settingsTab === "help"}><HelpPanel /></SettingsPanel>
+          {settingsTab !== "inference" && settingsTab !== "help" && vaultError && <div className="error" role="alert">{vaultError}</div>}
+          {settingsTab !== "inference" && settingsTab !== "help" && settingsMessage && <p role="status">{settingsMessage}</p>}
         </section>
         <div hidden={!documentView}>
         <div className={`mode-indicator ${workspaceView === "Pseudonymize" ? "pseudonymize-mode" : ""}`} role="status" aria-live="polite">
@@ -1368,7 +1452,6 @@ function App() {
             <p>{workspaceView === "Pseudonymize"
               ? "Replace selected personal information and save a mapping in your Vault so you can restore the original text later."
               : "Replace selected personal information with placeholders."}</p>
-            <span className="helper-note">Replacements are based on your review.</span>
           </div>
         </div>
         {vaultStatus.unlocked && workspaceView === "Pseudonymize" && <section className="project-toolbar document-project-toolbar" aria-label="Project">
@@ -1387,7 +1470,8 @@ function App() {
               inputRef.current?.focus();
             }}><Icon name="document" />Paste text</button>
             <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? "Opening / parsing locally…" : "Upload document"}</button>
-            <span className="upload-help">TXT, DOCX, PDF, CSV, XLSX - up to {importLimitMb} MB - local only</span>
+            <span className="upload-help">TXT, DOCX, PDF, CSV, XLSX · Up to {importLimitMb} MB</span>
+            <button className="document-inference-link" type="button" disabled={loading || engineBusy} onClick={openInferenceSetup}>Inference settings</button>
           </div>
           {importedDocument && (
             <div className="file-summary">
@@ -1442,8 +1526,9 @@ function App() {
               {reviewError && <div className="error" role="alert">{reviewError}</div>}
             </div>
           )}
-          <p className="detection-help">Detection runs locally on selected categories. Phone checks cover supported regions automatically. Scores indicate recognizer strength.</p>
+          <p className="detection-help">Detection runs locally on the selected categories. Review the suggestions before applying them.</p>
           {activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
+          {engineReady && readiness.detail && <p className="detection-help" role="status">{readiness.detail}</p>}
           {!engineReady && statusRead.phase !== "detection" && <div role="status">
             <p>{statusRead.error || engineStatusText[statusRead.phase]} Manual review is available.</p>
             {(statusRead.phase === "error" || statusRead.phase === "stale") && <button className="secondary-button"
@@ -1459,7 +1544,7 @@ function App() {
             </details>
             <button className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
               onClick={() => { setAnalyzed(true); inputRef.current?.focus(); }}>Review manually</button>
-            <button className="primary detect-button" onClick={detectPII} disabled={loading || engineBusy || !engineReady || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
+            <button className="primary detect-button" onClick={detectPII} disabled={loading || engineBusy || !engineReady || !readiness.available || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
               {detecting ? "Detecting…" : "Detect"}<Icon name="arrow" />
             </button>
           </div>
@@ -1516,7 +1601,7 @@ function App() {
                   <select aria-label={`Category for ${item.text}`} value={item.entity_type} disabled={loading || editingId !== null} onChange={(event) => updateDetectionCategory(item.id, event.target.value)}>
                     {documentCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
                   </select>
-                  <span className="confidence">{item.confidence === null ? (item.requires_review ? "Suggestion" : "Manual") : item.confidence === 0.5 && item.provenance?.some(id => id === "veil-fast-preview" || id === "veil-accurate-preview") ? "Model suggestion" : `Score ${item.confidence.toFixed(2)}`}</span>
+                  <span className="confidence">{item.confidence === null ? (item.requires_review ? "Suggestion" : "Manual") : item.confidence === 0.5 && item.provenance?.some(id => id === "veil-fast-preview" || id === "veil-accurate-preview" || id === "veil-tracer-79") ? "Model suggestion" : `Score ${item.confidence.toFixed(2)}`}</span>
                   <div className="row-actions">
                     {item.suggested_entity_type === "EMPLOYEE_ID" && item.status === "pending" &&
                       <button className="secondary-button" disabled={loading || editingId !== null || item.needsCorrection}
@@ -1614,6 +1699,18 @@ function App() {
         </div>
         </>}
       </main>
+      <dialog ref={projectRenameDialogRef} className="vault-prompt" aria-labelledby="project-rename-title" onCancel={(event) => { if (vaultBusy) event.preventDefault(); }}>
+        <form onSubmit={renameProject}>
+          <h2 id="project-rename-title">Rename project</h2>
+          <label>Project name<input ref={projectRenameNameRef} maxLength={80} autoComplete="off" required disabled={vaultBusy} /></label>
+          {projectRenameError && <p className="error" role="alert">{projectRenameError}</p>}
+          <div className="data-actions">
+            <button type="button" className="secondary-button" disabled={vaultBusy} onClick={() => projectRenameDialogRef.current?.close()}>Cancel</button>
+            <button type="submit" className="primary" disabled={vaultBusy}>Save name</button>
+          </div>
+        </form>
+      </dialog>
+
       <dialog ref={projectDeleteDialogRef} className="vault-prompt" aria-labelledby="project-delete-title" aria-describedby="project-delete-description" onCancel={(event) => { if (vaultBusy) event.preventDefault(); }}>
         <form onSubmit={deleteProject}>
           <h2 id="project-delete-title">Delete {activeProjectName}?</h2>

@@ -242,6 +242,15 @@ pub fn create_project(name: String, vault: State<'_, VaultState>) -> Result<Stri
 }
 
 #[tauri::command]
+pub fn rename_project(
+    project_id: String,
+    name: String,
+    vault: State<'_, VaultState>,
+) -> Result<String, String> {
+    vault.write(|opened| opened.repo.rename_project(&project_id, &name))
+}
+
+#[tauri::command]
 pub fn delete_project(
     project_id: String,
     confirmation: String,
@@ -572,11 +581,7 @@ impl SessionVault {
 }
 
 fn vault_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "Unable to locate the local vault folder")?
-        .join("identities.vault"))
+    Ok(crate::veil_data_directory(app)?.join("identities.vault"))
 }
 
 #[derive(Serialize)]
@@ -910,7 +915,7 @@ pub fn clear_vault_records(
     vault.write(|opened| opened.repo.clear_history(scope(&project_id)))
 }
 
-fn render_fresh_document(text: &str, format: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn render_fresh_document(text: &str, format: &str) -> Result<Vec<u8>, String> {
     use base64::Engine;
     let action = if format == "pdf" { "export_pdf" } else { "export_fresh_docx" };
     let request = serde_json::json!({"action": action, "text": text});
@@ -1572,9 +1577,22 @@ mod new_workflow_tests {
     #[test]
     #[ignore = "requires the local Python PDF export dependency"]
     fn native_export_bridge_returns_a_real_pdf() {
-        let pdf = super::render_fresh_document("PERSON_001\nEMAIL_001", "pdf").unwrap();
+        let text = "Maya Chen\nmaya.chen@example.org";
+        let review = [("PERSON", "Maya Chen"), ("EMAIL_ADDRESS", "maya.chen@example.org")]
+            .map(|(category, value)| {
+                let start = text.find(value).unwrap();
+                crate::review::ReviewedEntity {
+                    id: category.into(), entity_type: category.into(), text: value.into(),
+                    start, end: start + value.len(),
+                }
+            });
+        let record = super::SessionVault::default().process(text.into(), Vec::from(review), "pseudonymize").unwrap();
+        let pdf = super::render_fresh_document(&record.text, "pdf").unwrap();
         assert!(pdf.starts_with(b"%PDF"));
         assert!(pdf.len() > 500);
+        let reopened = crate::documents::parse_snapshot("fictional.pdf", &pdf, 20 * 1024 * 1024).unwrap();
+        assert!(reopened.text.contains("PERSON_001") && reopened.text.contains("EMAIL_001"));
+        assert!(!reopened.text.contains("Maya Chen") && !reopened.text.contains("maya.chen@example.org"));
     }
 }
 

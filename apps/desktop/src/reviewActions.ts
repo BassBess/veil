@@ -114,7 +114,7 @@ export function applyReviewDecision(
   return { items: [...next, ...additions].sort((a, b) => a.start - b.start), changed, added, skipped };
 }
 
-export function prepareProcessing(source: string, items: ReviewItem[], includePending: boolean, allowPartial = false): ReviewItem[] {
+export function prepareProcessing<T extends ReviewItem>(source: string, items: T[], includePending: boolean, allowPartial = false): T[] {
   const chars = Array.from(source);
   const selected = items.filter(item => item.status === "accepted"
     || (includePending && item.status === "pending" && !item.requires_review && (!item.needsCorrection || !allowPartial)));

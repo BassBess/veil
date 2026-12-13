@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::Path,
@@ -20,11 +20,15 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-// The document workflow will call these host-only methods in Phase 6.
-#[allow(dead_code)]
+pub(super) mod backup;
 mod content;
+mod management;
+mod privacy;
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;
+mod workspace;
+
+pub use management::{OfficeEvent, OfficeOverview};
 
 const MAGIC: &[u8; 8] = b"VEILOFF1";
 const LIMIT: u64 = 1024 * 1024;
@@ -32,7 +36,7 @@ const MAX_ACCOUNTS: u32 = 100;
 const MAX_INVITES: u32 = 100;
 const INVITE_LIFETIME: i64 = 24 * 60 * 60;
 const APP_ID: i64 = 0x564f4643;
-const VERSION: i64 = 1;
+const VERSION: i64 = 3;
 const DENIED: &str = "Office access denied.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -61,7 +65,7 @@ impl Role {
     }
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Permission {
     ViewOriginal,
@@ -74,6 +78,15 @@ pub enum Permission {
 }
 
 impl Permission {
+    const ALL: [Self; 7] = [
+        Self::ViewOriginal,
+        Self::DownloadOriginal,
+        Self::ViewProcessed,
+        Self::EditDocument,
+        Self::RestoreIdentity,
+        Self::DeleteDocument,
+        Self::ManageProjectMembers,
+    ];
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ViewOriginal => "view_original",
@@ -137,6 +150,7 @@ pub(super) struct HostIdentity {
 pub(super) struct Store {
     conn: rusqlite::Connection,
     _lock: File,
+    recent_sessions: HashMap<String, i64>,
 
     pub data: HostIdentity,
 }
@@ -186,7 +200,7 @@ fn label(value: &str) -> Result<String, String> {
     Ok(value.into())
 }
 
-fn password_check(password: &str) -> Result<(), String> {
+fn backup_passphrase_check(password: &str) -> Result<(), String> {
     if password.chars().count() < 12 || password.len() > 256 || password.trim().is_empty() {
         return Err("Use a password of at least 12 characters and at most 256 UTF-8 bytes.".into());
     }
@@ -194,7 +208,13 @@ fn password_check(password: &str) -> Result<(), String> {
 }
 
 fn password_hash(password: &str) -> Result<String, String> {
-    password_check(password)?;
+    if password.len() != 12
+        || !password.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        || !password.bytes().any(|byte| byte.is_ascii_alphabetic())
+        || !password.bytes().any(|byte| byte.is_ascii_digit())
+    {
+        return Err("Use exactly 12 characters with at least one letter and one digit. Use only A–Z, a–z, and 0–9.".into());
+    }
     let salt =
         SaltString::encode_b64(&random::<16>()?).map_err(|_| "Could not encode password salt.")?;
     Argon2::default()
@@ -278,7 +298,7 @@ fn open_legacy(path: &Path, password: &str) -> Result<Data> {
 fn connection(dir: &Path, create: bool, key: &[u8; 32]) -> Result<Connection> {
     let path = dir.join("office.db");
     let options = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let conn = db(Connection::open_with_flags(
+    let mut conn = db(Connection::open_with_flags(
         path,
         if create {
             options | OpenFlags::SQLITE_OPEN_CREATE
@@ -349,8 +369,17 @@ fn connection(dir: &Path, create: bool, key: &[u8; 32]) -> Result<Connection> {
     if !create {
         let id: i64 = db(conn.pragma_query_value(None, "application_id", |r| r.get(0)))?;
         let version: i64 = db(conn.pragma_query_value(None, "user_version", |r| r.get(0)))?;
-        if id != APP_ID || version != VERSION {
+        if id != APP_ID || !(1..=VERSION).contains(&version) {
             return Err("Unsupported Office database version.".into());
+        }
+        if version < VERSION {
+            let tx = db(conn.transaction())?;
+            if version == 1 {
+                db(tx.execute_batch(include_str!("workspace.sql")))?;
+            }
+            db(tx.execute_batch(include_str!("privacy.sql")))?;
+            db(tx.pragma_update(None, "user_version", VERSION))?;
+            db(tx.commit())?;
         }
     }
     Ok(conn)
@@ -374,6 +403,8 @@ fn provision(path: &Path, data: &Data) -> Result<()> {
     let mut conn = connection(stage.path(), true, &key)?;
     let tx = db(conn.transaction())?;
     db(tx.execute_batch(include_str!("schema.sql")))?;
+    db(tx.execute_batch(include_str!("workspace.sql")))?;
+    db(tx.execute_batch(include_str!("privacy.sql")))?;
     db(tx.pragma_update(None, "application_id", APP_ID))?;
     db(tx.pragma_update(None, "user_version", VERSION))?;
     for (username, account) in &data.accounts {
@@ -454,6 +485,7 @@ fn reopen(path: &Path, lock: File) -> Result<Store> {
     Ok(Store {
         conn,
         _lock: lock,
+        recent_sessions: HashMap::new(),
         data,
     })
 }
@@ -752,25 +784,33 @@ impl Store {
             return Err("The Office has reached its active session limit.".into());
         }
         let token = secret()?;
+        let hash = digest(&token);
         db(tx.execute(
             "INSERT INTO sessions VALUES (?1,?2,?3)",
-            params![digest(&token), user, time + 8 * 60 * 60],
+            params![hash, user, time + 8 * 60 * 60],
         ))?;
         audit(&tx, Some(user), "login")?;
         db(tx.commit())?;
+        self.note_session(hash, time);
         Ok(token)
     }
 
-    pub fn session(&self, token: &str) -> Result<Option<String>> {
-        db(self
+    pub fn session(&mut self, token: &str) -> Result<Option<String>> {
+        let time = now();
+        let hash = digest(token);
+        let user = db(self
             .conn
             .query_row(
                 "SELECT u.username FROM sessions s JOIN users u USING(username)
             WHERE s.token_hash=?1 AND s.expires_at>?2 AND u.state='active'",
-                params![digest(token), now()],
+                params![hash, time],
                 |r| r.get(0),
             )
-            .optional())
+            .optional())?;
+        if user.is_some() {
+            self.note_session(hash, time);
+        }
+        Ok(user)
     }
 
     pub fn logout(&mut self, token: &str) -> Result<()> {
