@@ -10,6 +10,8 @@ Create an Office with an administrator password and an address such as `127.0.0.
 
 **Documents** opens client, project and document work. Administrators use **Team** for employees and invitations. **Settings** contains the account, security and Office administration controls available to your role. The connection status stays at the top of the Office page.
 
+An administrator can rename an Office project from the project list in **Documents**. Its existing assignments, documents and pseudonyms stay attached to the same project.
+
 - **Office Settings** shows the encrypted database size, document content size, and employees who contacted the host within the last 90 seconds. It also shows the network and certificate verification settings. Administrators can rename the Office and refresh the overview.
 - **Employee invitations** issues and revokes invitations. **Employees** changes roles, suspends accounts, and removes employees. Open a project’s **Project assignments** to give individual employees the permissions they need.
 - **Office account** changes the current password. The hosting administrator can create a one-use recovery code. Keep it separately from the host. While hosting is stopped, **Recover administrator password** uses that code under the original OS account.

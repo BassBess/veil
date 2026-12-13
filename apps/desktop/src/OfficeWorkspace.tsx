@@ -42,6 +42,7 @@ type Operation =
   | { action: "create_client"; name: string }
   | { action: "update_client" | "update_document"; id: string; name: string; version: number; archived: boolean }
   | { action: "create_project"; client: string; name: string }
+  | { action: "rename_project"; id: string; expected: string; name: string }
   | { action: "project"; id: string }
   | { action: "history"; id: string; offset: number }
   | { action: "preview"; id: string; revision: number; kind: FileKind }
@@ -175,6 +176,8 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
     if (editor === "new") {
       if (view === "client") save({ action: "create_client", name });
       if (view === "project" && client) save({ action: "create_project", client: client.id, name });
+    } else if (view === "project") {
+      save({ action: "rename_project", id: editor.id, expected: editor.name, name });
     } else {
       save({ action: view === "client" ? "update_client" : "update_document", id: editor.id,
         version: editor.version, archived: editor.archived, name });
@@ -300,8 +303,10 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
             <button type="button" className="secondary-button" disabled={busy}
               onClick={() => reviewRevision(item)}>Review latest revision</button>}
           {view === "document" && !item.archived && item.edit && <button type="button" className="secondary-button" disabled={busy} onClick={() => upload(item)}>Upload revision</button>}
-          {((view === "client" && admin) || (view === "document" && item.edit && !item.archived)) &&
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditor(item)}>Rename</button>}
+          {(((view === "client" || view === "project") && admin) || (view === "document" && item.edit && !item.archived)) &&
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditor(item)}>
+              {view === "project" ? "Rename project" : "Rename"}
+            </button>}
           {((view === "client" && admin) || (view === "document" && item.archive)) &&
             <button type="button" className="secondary-button" disabled={busy} onClick={() => archive(item)}>{item.archived ? "Recover" : "Archive"}</button>}
         </div>

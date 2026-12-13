@@ -110,6 +110,33 @@ impl Store {
                 db(tx.commit())?;
                 Output::Saved { id }
             }
+            Operation::RenameProject { id, expected, name } => {
+                self.require_admin(actor)?;
+                let name = label(&name)?;
+                let tx = db(self.conn.transaction())?;
+                let client: String = db(tx.query_row(
+                    "SELECT p.client_id FROM projects p JOIN clients c ON c.id=p.client_id
+                     WHERE p.id=?1 AND p.name=?2 AND p.archived_at IS NULL AND c.archived_at IS NULL",
+                    params![id, expected],
+                    |row| row.get(0),
+                ).optional())?.ok_or(CONFLICT)?;
+                if name != expected {
+                    let duplicate: bool = db(tx.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM projects WHERE client_id=?1 AND name=?2)",
+                        params![client, name],
+                        |row| row.get(0),
+                    ))?;
+                    if duplicate {
+                        return Err(
+                            "A project with this name already exists for this client.".into()
+                        );
+                    }
+                    db(tx.execute("UPDATE projects SET name=?1 WHERE id=?2", params![name, id]))?;
+                    audit(&tx, Some(actor), "project_renamed")?;
+                }
+                db(tx.commit())?;
+                Output::Saved { id }
+            }
             Operation::Project { id } => {
                 let item = db(self.conn.query_row("SELECT p.id,p.client_id,p.name FROM projects p JOIN clients c ON c.id=p.client_id
                     WHERE p.id=?1 AND p.archived_at IS NULL AND c.archived_at IS NULL AND (?2 OR EXISTS

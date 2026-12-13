@@ -60,6 +60,11 @@ pub enum Operation {
         client: String,
         name: String,
     },
+    RenameProject {
+        id: String,
+        expected: String,
+        name: String,
+    },
     Project {
         id: String,
     },

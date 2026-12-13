@@ -298,17 +298,27 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
       onClick={() => void engineStatus.refresh()}>Retry engine status</button>}
   </div>;
 
-  const downloadNotice = download && <div className="engine-download-status" role="status">
-        {downloading ? <>
-          <span>{download.status === "cancelling" ? "Cancelling download…" : download.progress?.file || "Preparing download…"}</span>
-          {download.progress && <span>{readableSize(download.progress.received)}{download.progress.total ? ` of ${readableSize(download.progress.total)}` : ""}</span>}
-          <progress aria-label="Model download progress" max={download.progress?.total || 1}
-            value={download.progress?.total ? download.progress.received : undefined} />
-          <button className="secondary-button" disabled={download.status === "cancelling"}
-            onClick={() => { void invoke("cancel_model_download").catch(error => setError(String(error))); }}>Cancel download</button>
-        </> : download.status === "finished" ? "Model download complete." : download.status === "cancelled"
-          ? "Model download cancelled." : download.error}
-      </div>;
+  const received = download?.progress?.received ?? 0;
+  const total = download?.progress?.total ?? 0;
+  const percentage = total > 0 ? Math.floor(Math.max(0, Math.min(100, 100 * received / total))) : undefined;
+  const downloadNotice = download && (downloading ? <div className="engine-download-status">
+    <div className="engine-download-heading">
+      <strong role="status">{download.status === "cancelling" ? "Cancelling download…"
+        : percentage === 100 ? "Finishing installation…"
+          : download.progress?.file || "Preparing download…"}</strong>
+      {percentage !== undefined && <span className="engine-download-percent" aria-hidden="true">{percentage}%</span>}
+    </div>
+    <progress aria-label="Model download progress" max={100} value={percentage} />
+    <div className="engine-download-controls">
+      <span>{percentage !== undefined ? `${readableSize(received)} of ${readableSize(total)}`
+        : received > 0 ? `${readableSize(received)} downloaded` : "Waiting for download size"}</span>
+      <button type="button" className="secondary-button" disabled={download.status === "cancelling"}
+        onClick={() => { void invoke("cancel_model_download").catch(error => setError(String(error))); }}>Cancel download</button>
+    </div>
+  </div> : <p className={download.status === "failed" ? "error" : undefined} role={download.status === "failed" ? "alert" : "status"}>
+    {download.status === "finished" ? "Model download complete." : download.status === "cancelled"
+      ? "Model download cancelled." : download.error || "Model download failed."}
+  </p>);
 
   return <>
     <section className="inference-panel engine-panel" role="tabpanel" id="inference-panel-models"

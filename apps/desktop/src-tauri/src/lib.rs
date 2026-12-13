@@ -250,6 +250,7 @@ pub fn run() {
             protection::lock_vault,
             protection::list_projects,
             protection::create_project,
+            protection::rename_project,
             protection::delete_project,
             protection::list_saved_identities,
             protection::save_identity,

@@ -398,15 +398,52 @@ fn office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions() {
     });
     assert!(first.work(admin.clone(), download(), None).is_err());
     let _ = admin_work(Operation::UpdateClient {
-        id: client,
+        id: client.clone(),
         name: "Revised client".into(),
         version: 2,
         archived: false,
     });
+    admin_work(Operation::CreateProject {
+        client,
+        name: "Another matter".into(),
+    });
+    let rename = |name: &str| Operation::RenameProject {
+        id: project.clone(),
+        expected: "Fictional matter".into(),
+        name: name.into(),
+    };
+    assert!(
+        second
+            .work(member.clone(), rename("Member rename"), None)
+            .is_err()
+    );
+    assert!(
+        first
+            .work(admin.clone(), rename("Another matter"), None)
+            .is_err()
+    );
+    assert_eq!(saved(admin_work(rename("Updated matter"))), project);
+    assert!(
+        first
+            .work(admin.clone(), rename("Stale rename"), None)
+            .is_err()
+    );
     drop(host);
     let host = Host::start(listener(), Store::open(&path, ADMIN).unwrap()).unwrap();
     let reopened = Pairing::from_code(&code, Some(&host.pairing.address.to_string())).unwrap();
     let session = connect(&reopened, login("admin", ADMIN));
+    let renamed = reopened
+        .work(
+            session.clone(),
+            Operation::Project {
+                id: project.clone(),
+            },
+            None,
+        )
+        .unwrap();
+    assert!(
+        matches!(renamed.output, Output::Project { item } if item.id == project && item.name == "Updated matter")
+    );
     assert_eq!(
         reopened
             .work(session, download(), None)

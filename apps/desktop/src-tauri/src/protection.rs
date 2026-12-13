@@ -242,6 +242,15 @@ pub fn create_project(name: String, vault: State<'_, VaultState>) -> Result<Stri
 }
 
 #[tauri::command]
+pub fn rename_project(
+    project_id: String,
+    name: String,
+    vault: State<'_, VaultState>,
+) -> Result<String, String> {
+    vault.write(|opened| opened.repo.rename_project(&project_id, &name))
+}
+
+#[tauri::command]
 pub fn delete_project(
     project_id: String,
     confirmation: String,

@@ -172,9 +172,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
       </p>}
       {engine.phase === "ready" && readiness.detail && <div role="status">
         <p>{readiness.detail}</p>
-        {readiness.offerSetup && <button type="button" className="secondary-button" onClick={() => {
-          if (!rows.length || window.confirm("Leave this Office review to open inference setup? Unpublished decisions will be cleared.")) onInferenceSetup();
-        }}>Open inference setup</button>}
+        {readiness.offerSetup && <button type="button" className="secondary-button" onClick={onInferenceSetup}>Open inference setup</button>}
       </div>}
       <label>Original text<textarea ref={editor} rows={8} readOnly value={text} dir="auto" /></label>
       <div className="office-controls">

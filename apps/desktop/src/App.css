@@ -959,13 +959,15 @@ textarea:focus { background: white; }
 .project-create h3 { margin: 0 0 3px; font-size: 16px; color: #203e59; }
 .project-create input { min-width: 0; width: 100%; min-height: 44px; padding: 11px 13px; border: 1px solid #c4d4e4; border-radius: 7px; font: inherit; font-size: 13px; }
 .project-create .primary { width: 100%; justify-content: center; min-height: 44px; font-size: 13px; }
-.project-delete-link { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; color: #8f5562; font: inherit; font-size: 12px; margin: 18px auto 0; padding: 7px; cursor: pointer; }
+.project-actions { display: grid; justify-items: center; gap: 6px; margin-top: 12px; }
+.project-delete-link { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; color: #8f5562; font: inherit; font-size: 12px; padding: 7px; cursor: pointer; }
 .project-delete-link svg { width: 16px; height: 16px; }
 .project-delete-link:hover:enabled { text-decoration: underline; }
 .vault-panel { padding: 26px; min-height: 620px; }
 .vault-panel-header { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-bottom: 26px; }
 .vault-panel-title { display: flex; align-items: center; gap: 20px; }
 .vault-panel-title .vault-mark { width: 48px; height: 52px; margin-left: 6px; }
+.vault-panel-title .vault-mark.is-open .vault-wheel { transform: rotate(180deg); }
 .vault-project-select { max-width: 100%; min-width: 0; }
 .vault-project-select select { min-height: 40px; max-width: 260px; padding-block: 9px; font-size: 13px; background-color: #fbfdff; }
 .vault-lock-button { margin-left: auto; font-size: 12px; min-height: 40px; white-space: nowrap; }
@@ -1005,8 +1007,18 @@ textarea:focus { background: white; }
 .engine-actions span, .engine-item span { color: #5c738a; font-size: 13px; }
 .engine-download { margin: 16px 0 12px; }
 .engine-download button { min-height: 44px; }
-.engine-download-status { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: #365775; font-size: 14px; }
-.engine-download-status progress { accent-color: #315f87; }
+.engine-download-status { display: grid; gap: 10px; padding: 14px 16px; margin: 10px 0 16px; border: 1px solid #d3e0ef; border-radius: 9px; background: #f3f7fd; color: #294764; font-size: 14px; }
+.engine-download-heading, .engine-download-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.engine-download-heading strong { min-width: 0; overflow-wrap: anywhere; }
+.engine-download-percent { padding: 2px 8px; border-radius: 10px; background: #deeafb; color: #204f7e; font-weight: 700; font-variant-numeric: tabular-nums; }
+.engine-download-status progress { appearance: none; width: 100%; height: 8px; border: 0; border-radius: 8px; overflow: hidden; accent-color: #315f87; background: #dce7f4; }
+.engine-download-status progress::-webkit-progress-bar { background: transparent; }
+.engine-download-status progress::-webkit-progress-value { background: linear-gradient(90deg, #285583, #4b80b3); border-radius: 8px; }
+.engine-download-status progress::-moz-progress-bar { background: linear-gradient(90deg, #285583, #4b80b3); border-radius: 8px; }
+.engine-download-status progress:indeterminate { background: #dce7f4 linear-gradient(90deg, transparent 0%, #5985b0 50%, transparent 100%) no-repeat; background-size: 42% 100%; animation: model-download-pending 1.5s ease-in-out infinite alternate; }
+@keyframes model-download-pending { from { background-position: 0 0; } to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { .engine-download-status progress:indeterminate { animation: none; } }
+@media (forced-colors: active) { .engine-download-status progress { appearance: auto; } }
 .engine-item { margin: 8px 0; padding: 14px 16px; border: 1px solid #d4e1ec; border-radius: 7px; }
 .engine-item > summary { cursor: pointer; color: #233f5b; }
 .engine-item > summary span { margin-left: 12px; }
