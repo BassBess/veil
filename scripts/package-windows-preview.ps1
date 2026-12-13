@@ -25,6 +25,7 @@ $lock = "engines/python/requirements-windows-x86_64.lock"
 & $python -I -B -m pip --isolated --disable-pip-version-check download --require-hashes --only-binary=:all: --index-url https://pypi.org/simple --dest $wheelhouse -r $lock
 & $python -I -B -m pip --isolated --disable-pip-version-check install --require-hashes --only-binary=:all: --no-compile --no-index --find-links $wheelhouse -r $lock
 & $python -I -B -m pip --isolated --disable-pip-version-check check
+& $python -B scripts/setup/tracer-runtime.py
 Copy-Item -Recurse engines/python/veil_engine "$engine\Lib\site-packages\veil_engine"
 & $python -I -B scripts/restore-windows-classifiers.py
 
