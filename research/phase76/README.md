@@ -29,7 +29,13 @@ The runner accepts no customer files. Its worker is deliberately bounded to shor
 
 The runner now invokes detect_preview around the Python engine and adds five context probes to the original 17. The wrapper retains ambiguous stock codes, explicitly public invoice references and counts as review suggestions. Ignore neither these suggestions nor missing values in exports. The JSON distinguishes automatic coverage, coverage including review and extra detected categories. This update uses the same test examples that motivated the rules. It is a regression check only. The desktop and unwrapped Engine.dispatch remain unchanged.
 
-## Phase 7.9 Linux desktop preview
+## Language profiles in a normal build
+
+The normal desktop launches with five language choices. Multilingual activates the existing Veil Default v1 recipe. Arabic uses Horizon Small and Nym Base. English, French and Spanish share the verified PII-Tracer download. Standard Linux and Windows x64 setup installs the separate CPU runtime. Tracer uses overlapping token windows up to the standard 500,000 UTF-8 byte input limit.
+
+The first desktop development setup and packaging need internet access to fetch the Tracer runtime dependencies. The model weights are a separate in-app download. Inference uses local files.
+
+## Historical Phase 7.9 Linux desktop preview
 
 The five language choices require a debug Linux build, VEIL_DEV_77=1 and a preview77.enabled marker inside the application privacy-engine directory. The standard build keeps the regular setup flow. Portable Windows builds do not ship this preview runtime. Start with fictional examples only.
 

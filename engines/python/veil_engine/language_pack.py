@@ -1,4 +1,4 @@
-"""Pinned development package. Only the download worker can fetch files."""
+"""Pinned Tracer package. Only the download worker can fetch files."""
 import hashlib
 import os
 from pathlib import Path
@@ -18,8 +18,8 @@ def ready(root):
 
 def install(root, authorized, checkpoint, progress):
     from veil_engine.model_download import Hub
-    if authorized is not True or not (root / "preview77.enabled").is_file():
-        raise EngineError("Enable the research preview and authorize installation.")
+    if authorized is not True:
+        raise EngineError("Authorize the Tracer download first.")
     target = root / KEY
     if target.is_symlink():
         raise EngineError("Invalid package path.")
@@ -29,7 +29,7 @@ def install(root, authorized, checkpoint, progress):
         for name, expected in ASSET["sha256"].items():
             checkpoint()
             src = cache / name
-            local = src.is_file() and not src.is_symlink()
+            local = (root / "preview77.enabled").is_file() and src.is_file() and not src.is_symlink()
             stream = src.open("rb") if local else Hub().open(
                 "/" + ASSET["repo"] + "/resolve/" + ASSET["revision"] + "/" + name)
             digest = hashlib.sha256()

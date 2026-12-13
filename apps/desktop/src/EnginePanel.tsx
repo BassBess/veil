@@ -101,7 +101,7 @@ type Algorithm = {
 };
 type ProfileOption = Pick<Algorithm, "id" | "name" | "description" | "experimental" | "languages">;
 export type EngineStatus = {
-  tracer_pack?: {source: string; ready: boolean};
+  tracer_pack?: {source: string; ready: boolean; runtime_ready?: boolean};
   active_profile: string | null;
   custom_categories: string[];
   profiles: Profile[];
@@ -270,15 +270,12 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
 
   const active = status?.profiles.find(profile => profile.id === status.active_profile);
   const recommended = status?.recommended_profile;
-  const [choice, setChoice] = useState("");
+  const [choice, setChoice] = useState("Multilingual");
   const packs = [
     {name:"Multilingual", langs:["en","fr","es","ar"], ids:["horizon-small","nym-small"], shared:false},
     ...["en","fr","es"].map(l => ({name:languages[l], langs:[l], ids:[] as string[], shared:true})),
     {name:"Arabic", langs:["ar"], ids:["horizon-small","nym-base"], shared:false},
   ];
-  const recommendedMissing = recommended?.models.some(model => !model.installed_id);
-  const recommendedNeedsRepair = recommended?.models.some(model => model.installed_id &&
-    status?.models.find(item => item.id === model.installed_id)?.execution_status !== "compatible");
 
   const optionsFor = (capability: string): ProfileOption[] => [
     ...(status?.algorithms ?? []).filter(item => !item.mandatory && item.capabilities.includes(capability)),
@@ -477,7 +474,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     {message && <p role="status">{message}</p>}
     {downloadNotice}
     {status && <p className="active-engine-profile"><strong>Active profile</strong> {active?.name || "None selected"}</p>}
-    {status?.tracer_pack && status.profile_template ? <>
+    {status?.profile_template ? <>
       <h2>Language profiles</h2>
       <p className="helper-note">Choose a profile to see its downloads. Shared models install once. Activation is separate.</p>
       <div className="engine-actions">
@@ -492,6 +489,10 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
         const missing = models.filter(m => !m.installed_id);
         const sources = missing.map(m => m.source);
         const tracer = status.tracer_pack;
+        const needsTracerRuntime = pack.shared && (!tracer || tracer.runtime_ready === false);
+        const multilingual = pack.name === "Multilingual";
+        const needsModelRepair = models.some(m => m.installed_id &&
+          !status.models.some(model => model.id === m.installed_id && model.execution_status === "compatible"));
         if (pack.shared && tracer && !tracer.ready) sources.push(tracer.source);
         const steps: Step[] = [
           ...(pack.shared ? ["veil-tracer-79"] : models.map(m => "model:" + m.installed_id))
@@ -502,19 +503,23 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           {component: "veil-ranking", capability: "entity_ranking"},
         ];
         const name = "Veil " + pack.name;
-        const existing = status.profiles.find(p => p.name === name && !p.legacy_nlp &&
+        const matchingProfile = status.profiles.find(p => p.name === name && !p.legacy_nlp &&
           p.languages.join() === pack.langs.join() && p.steps.length === steps.length &&
           p.steps.every((s,i) => s.component === steps[i].component && s.capability === steps[i].capability &&
             !s.decoder && !s.max_candidates) && p.budget.max_invocations === status.profile_template?.budget.max_invocations &&
           p.budget.max_memory_mb === status.profile_template?.budget.max_memory_mb &&
           p.budget.max_latency_ms === status.profile_template?.budget.max_latency_ms);
-        const current = !!existing && existing.id === active?.id;
+        const existing = multilingual
+          ? status.profiles.find(p => p.id === recommended?.saved_id)
+          : matchingProfile;
+        const current = !!active && (existing?.id === active.id || (multilingual && matchingProfile?.id === active.id));
         return <div className="recommended-profile" key={pack.name}>
-          <h2>{name} <span>Preview</span></h2>
+          <h2>{name}{multilingual && <span>Default v1</span>}</h2>
           <p>{pack.langs.map(l => languages[l]).join(" · ")}</p>
-          {pack.shared && <p>PII-Tracer · 1.12 GiB shared by English, French and Spanish · {tracer?.ready ? "Installed" : "Required"}. Long scans can take several minutes. You can cancel while detection is running. Uses verified publisher code and the local research runtime. Resuming this preview restarts the Tracer transfer.</p>}
+          {pack.shared && <p>PII-Tracer · 1.12 GiB shared by English, French and Spanish · {tracer?.ready ? "Installed" : "Required"}. Long scans can take several minutes. You can cancel while detection is running.</p>}
           {models.map(m => <p key={m.id}>{displayModelName(m.name)} · {readableSize(m.size)} · {m.installed_id ? "Installed" : "Required"}</p>)}
-          {sources.length ? <button className="primary" disabled={busy || downloading || resumable}
+          {needsTracerRuntime ? <p>The Tracer runtime is missing. Run the project setup or reinstall Veil.</p>
+          : sources.length ? <button className="primary" disabled={busy || downloading || resumable}
             onClick={() => void perform(async () => {
               for (const source of sources) {
                 let job = await invoke<Download>("start_model_download", {source, authorized:true});
@@ -531,46 +536,21 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
               }
               setMessage("Models installed. Choose Activate when ready.");
             })}>Download {pack.shared ? "1.12 GiB" : readableSize(missing.reduce((a,m) => a+m.size,0))}</button>
+          : needsModelRepair ? <button type="button" className="secondary-button" onClick={onShowModels}>Check installed models</button>
           : <button className="primary" disabled={current || busy || downloading}
               onClick={() => void perform(async () => {
                 if (!status.profile_template) throw new Error("Refresh profiles.");
-                const saved = existing ?? await config<Profile>("profile_save", undefined,
-                  {...status.profile_template, name, languages:pack.langs, steps});
+                const saved = existing ?? (multilingual
+                  ? await config<Profile>("profile_save_recommended")
+                  : await config<Profile>("profile_save", undefined,
+                    {...status.profile_template, name, languages:pack.langs, steps}));
                 if (!saved.id) throw new Error("Unable to save profile.");
                 await config("profile_activate", saved.id);
                 setMessage(name + " activated.");
               }, true)}>{current ? "Active" : "Activate"}</button>}
         </div>;
       })}
-    </> : recommended && <div className="recommended-profile">
-      <h2>{recommended.name} v{recommended.version} <span>Recommended</span></h2>
-      <p className="helper-note">Supports English, French, Spanish, and Arabic.</p>
-      <ul>
-        {recommended.models.map(model => {
-          const installed = status?.models.find(item => item.id === model.installed_id);
-          return <li key={model.id}>
-            {displayModelName(model.name)} · {readableSize(model.size)} · {installed ? modelStatus[installed.execution_status ?? ""] ?? "Installed" : "Missing"}
-            {!model.installed_id && <> <button type="button" className="secondary-button" disabled={busy || downloading || resumable}
-              onClick={() => void downloadModel(model.source)}>Download</button></>}
-          </li>;
-        })}
-      </ul>
-      {recommendedMissing && <p>Download the listed models, then activate the profile. Model downloads need internet access.</p>}
-      {recommendedNeedsRepair && <button type="button" className="secondary-button" onClick={onShowModels}>Check installed models</button>}
-      {!recommendedMissing && !recommendedNeedsRepair && (recommended.saved_id && active?.id === recommended.saved_id
-        ? <p>Veil Default is active.</p>
-        : <div className="engine-actions">
-          <button className="primary" disabled={busy || downloading} onClick={() => void perform(async () => {
-            const saved = await config<Profile>("profile_save_recommended");
-            await config("profile_activate", saved.id);
-            setMessage("Veil Default activated.");
-          }, true)}>Activate {recommended.name}</button>
-          {!recommended.saved_id && <button className="secondary-button" disabled={busy || downloading} onClick={() => void perform(async () => {
-            await config("profile_save_recommended");
-            setMessage("Veil Default saved.");
-          })}>Save profile</button>}
-        </div>)}
-    </div>}
+    </> : null}
     <div className="engine-actions">
       <button className="primary" disabled={busy || !status?.profile_template}
         onClick={() => setDraft(status?.profile_template ?? null)}>Create profile</button>

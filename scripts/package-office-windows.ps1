@@ -57,6 +57,8 @@ $fontLicenses = Join-Path $repo 'apps/desktop/src/assets/fonts'
 Get-ChildItem -LiteralPath $fontLicenses -Filter '*-OFL.txt' | Copy-Item -Destination $notices -Force
 
 $runtimePython = Join-Path $runtime 'python.exe'
+& $runtimePython -B (Join-Path $repo 'scripts/setup/tracer-runtime.py')
+if ($LASTEXITCODE -ne 0) { throw 'The staged Tracer runtime could not be prepared.' }
 & $runtimePython -I -B -c 'import onnx, onnxruntime, tokenizers, pypdf, docx, spacy, presidio_analyzer; import veil_engine.service'
 if ($LASTEXITCODE -ne 0) { throw 'The staged Windows runtime could not import its required packages.' }
 

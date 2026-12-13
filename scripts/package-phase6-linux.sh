@@ -72,6 +72,11 @@ nix develop .#nixos-x11 --command bash -euc '
   "$installer" -m pip --python "$engine/bin/python" --isolated install --disable-pip-version-check \
     --no-index --find-links "$wheels" --require-hashes --only-binary=:all: --no-compile -r "$lock"
   "$installer" -m pip --python "$engine/bin/python" --isolated check
+  if [[ -n $3 ]]; then
+    "$installer" "$repo/scripts/setup/tracer-runtime.py" --engine-python "$engine/bin/python" --wheelhouse "$wheels"
+  else
+    "$installer" "$repo/scripts/setup/tracer-runtime.py" --engine-python "$engine/bin/python"
+  fi
   site="$engine/lib/python3.12/site-packages"
   mkdir -- "$site/veil_engine"
   install -m 0644 "$repo"/engines/python/veil_engine/{*.py,*.json} "$site/veil_engine/"

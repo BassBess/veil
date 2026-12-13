@@ -9,7 +9,11 @@ import sys
 
 from veil_engine.local_only import offline
 from veil_engine.catalog import LANGUAGES
-from veil_engine.components import EngineError, algorithms
+from veil_engine.components import Capability, EngineError, algorithms
+from veil_engine.controller import Budget
+from veil_engine.language_pack import KEY as TRACER_KEY, SOURCE as TRACER_SOURCE, ready as tracer_ready
+from veil_engine.preview_profiles import LocalDetector, review_business_numbers
+from veil_engine.tracer_runtime import LANGUAGES as TRACER_LANGUAGES, TracerWorker, installed_runtime
 from veil_engine.default_recipe import NAME, RECIPE, profile_template, recommended_profile
 from veil_engine.entity_taxonomy import CATEGORIES
 from veil_engine.model_configuration import (can_reset_mapping, candidates_for, configure,
@@ -71,12 +75,25 @@ class Engine:
         self.store = store
         self.sessions = sessions if sessions is not None else ModelSessions()
         self.registry = algorithms() if registry is None else registry
+        self.tracer = None
+        if registry is None:
+            self.tracer = TracerWorker(store.root)
+            tracer = LocalDetector("accurate", self.tracer)
+            tracer.source = TRACER_KEY
+            tracer.ensure_available = self.tracer.load
+            self.registry.register(TRACER_KEY, "PII-Tracer", tracer, Capability.DETECT,
+                                   languages=TRACER_LANGUAGES)
         self.profiles = Profiles(store, self.registry, self.sessions)
         self.last_run = None
         self.runtime_cache = None
 
+    def tracer_active(self, profile):
+        return bool(self.tracer is not None and profile and
+                    any(step["component"] == TRACER_KEY for step in profile["steps"]))
+
     def enforce_detection_latency(self, profile):
-        return True
+        return (not self.tracer_active(profile)
+                or profile["budget"]["max_latency_ms"] < Budget().max_latency_ms)
 
     def dispatch(self, request):
         match request["action"]:
@@ -118,6 +135,8 @@ class Engine:
                               if {k: v for k, v in doc.items() if k != "id"} == recommended), None)
                 return {"models": models, "catalog": catalog,
                         "profile_template": profile_template(DEFAULT_STEPS),
+                        "tracer_pack": {"source": TRACER_SOURCE, "ready": tracer_ready(self.store.root),
+                                        "runtime_ready": installed_runtime()},
                         "recommended_profile": {**RECIPE, "name": NAME, "saved_id": saved, "models": required},
                         "profiles": profiles, "active_profile": active,
                         "runtime_status": {"onnx": onnx_available(), "gliner": optional["usable"]},
@@ -128,6 +147,10 @@ class Engine:
                         "custom_categories": sorted(custom_categories(profile, self.store)),
                         "algorithms": [core, *(item.describe() for item in self.registry.components.values())],
                         "last_run": self.last_run}
+            case "detection_policy":
+                profile_id = self.profiles.active_id()
+                profile = self.profiles.get(profile_id) if profile_id else None
+                return {"wait_for_completion": not self.enforce_detection_latency(profile)}
             case "detect":
                 profile_id = self.profiles.active_id()
                 metrics = []
@@ -155,6 +178,8 @@ class Engine:
                 except EngineError as error:
                     self.last_run["status"] = error.code
                     raise
+                if self.tracer_active(profile) and request.get("language", "en") == "en":
+                    result["detections"] = review_business_numbers(request["text"], result["detections"])
                 self.last_run.update(complete=True, status="complete")
                 if "adjudication" in result:
                     self.last_run["adjudication"] = result["adjudication"]
@@ -197,7 +222,11 @@ class Engine:
                                  if {k: v for k, v in doc.items() if k != "id"} == profile), None)
                 return existing if existing is not None else self.profiles.save(profile)
             case "profile_activate":
-                return self.profiles.activate(request["id"])
+                activated = self.profiles.activate(request["id"])
+                active = self.profiles.get(request["id"]) if request["id"] else None
+                if self.tracer is not None and not self.tracer_active(active):
+                    self.tracer.close()
+                return activated
             case "profile_delete":
                 self.profiles.delete(request["id"])
             case "profile_export":
@@ -245,7 +274,9 @@ def serve(root, optional_python=None, *, in_process_boundary=True):
     try:
         engine = Engine(Store(root), ModelSessions(
             optional_python=optional_python, in_process_boundary=in_process_boundary))
-        with engine.store, engine.sessions:
+        with engine.store, engine.sessions, ExitStack() as workers:
+            if engine.tracer is not None:
+                workers.callback(engine.tracer.close)
             serve_requests(engine)
     except EngineError as error:
         respond({"error": str(error)})
@@ -306,7 +337,10 @@ def download_job(root):
             else:
                 if request.get("model_id") is not None:
                     model = repair(store, request["model_id"], request["authorized"], checkpoint, progress, job_id=job_id)
-                elif request.get("source") == SOURCE and (store.root / "preview77.enabled").is_file():
+                elif request.get("source") == SOURCE:
+                    if not installed_runtime() and not (store.root / "preview77.enabled").is_file():
+                        raise EngineError("The Tracer runtime is missing. Run the project setup or reinstall Veil.",
+                                          "model_unavailable")
                     model = install(store.root, request["authorized"], checkpoint, progress)
                 else:
                     model = download(store, request["source"], request["authorized"], checkpoint, progress, job_id=job_id)
