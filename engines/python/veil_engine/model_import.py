@@ -12,7 +12,7 @@ from veil_engine.catalog import LANGUAGES
 from veil_engine.components import EngineError
 from veil_engine.model_specs import (MANIFEST, MAX_JSON, MODEL_SUFFIXES, adapter_metadata, adapter_spec,
                                      artifact_path, boundary_package, bounded_string, package_spec, tokenizer_files)
-from veil_engine.model_paths import open_artifact
+from veil_engine.model_paths import check_path, open_artifact
 from veil_engine.model_store import BLOCK_SIZE, MAX_BUNDLE, artifact_size_limit
 from veil_engine import semantic_specs
 
@@ -104,7 +104,7 @@ def raw_metadata(name, version, license_name, directory, files, model_name, lang
 
 
 def copy_artifacts(directory, paths, opener, checkpoint, progress, expected_hashes=None, sizes=None,
-                   *, tokenizers=(), packaged=False, boundary=False):
+                   *, tokenizers=(), packaged=False, boundary=False, resume=None):
     total_bytes = 0
     files = {}
     if not 1 <= len(paths) <= 32 or len({name.casefold() for name in paths}) != len(paths):
@@ -133,32 +133,71 @@ def copy_artifacts(directory, paths, opener, checkpoint, progress, expected_hash
                 raise EngineError(limit_error)
         path = directory / name
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        expected_hash = expected_hashes.get(name) if expected_hashes else None
         size = 0
         digest = hashlib.sha256()
-        with opener(name) as stream, path.open("xb") as output:
-            while block := stream.read(BLOCK_SIZE):
-                checkpoint()
-                size += len(block)
-                total_bytes += len(block)
-                if size > limit:
-                    raise EngineError(limit_error)
-                if total_bytes > total_limit:
-                    raise EngineError("The model exceeds the installation size limit.")
-                output.write(block)
-                digest.update(block)
-                progress(total_bytes, reported_total, name)
-            output.flush()
-            os.fsync(output.fileno())
+        if resume is not None and check_path(path, missing=True):
+            with open_artifact(directory, Path(name), managed=True) as saved:
+                size = os.fstat(saved.fileno()).st_size
+                if expected_hash and expected_size is not None and 0 < size <= expected_size:
+                    while block := saved.read(BLOCK_SIZE):
+                        checkpoint()
+                        digest.update(block)
+            if (not expected_hash or expected_size is None or not 0 < size <= expected_size
+                    or (size == expected_size and digest.hexdigest() != expected_hash)):
+                path.unlink()
+                size, digest = 0, hashlib.sha256()
+            elif size == expected_size:
+                with open_artifact(directory, Path(name), managed=True, append=True) as saved:
+                    os.fsync(saved.fileno())
+        if not size or size != expected_size:
+            if size:
+                progress(total_bytes + size, reported_total, name)
+                source = resume(name, size, expected_size)
+            else:
+                source = unresumed(opener, name)
+            with source as (stream, append):
+                if size and not append:
+                    path.unlink()
+                    size, digest = 0, hashlib.sha256()
+                target = (open_artifact(directory, Path(name), managed=True, append=True)
+                          if append else path.open("xb"))
+                with target as output:
+                    while block := stream.read(BLOCK_SIZE):
+                        checkpoint()
+                        size += len(block)
+                        if size > limit or (expected_size is not None and size > expected_size):
+                            raise EngineError(limit_error if size > limit else "The download exceeded the expected file size.")
+                        if total_bytes + size > total_limit:
+                            raise EngineError("The model exceeds the installation size limit.")
+                        output.write(block)
+                        digest.update(block)
+                        if resume is not None:
+                            output.flush()
+                        progress(total_bytes + size, reported_total, name)
+                    output.flush()
+                    os.fsync(output.fileno())
         sha = digest.hexdigest()
-        expected_hash = expected_hashes.get(name) if expected_hashes else None
+        if resume is not None and expected_size is not None and size < expected_size:
+            raise EngineError("The download ended early. Resume when your connection is ready.", "download_interrupted")
         if (not size or (expected_size is not None and size != expected_size)
                 or (expected_hash is not None and sha != expected_hash)):
             raise EngineError("A model file is empty, incomplete, or has an incorrect checksum.")
         if is_tokenizer and size > LEGACY_TOKENIZER_LIMIT:
             validate_tokenizer(path.read_bytes())
             checkpoint()
+        total_bytes += size
+        if total_bytes > total_limit:
+            raise EngineError("The model exceeds the installation size limit.")
+        progress(total_bytes, reported_total, name)
         files[name] = {"size": size, "sha256": sha}
     return files
+
+
+@contextmanager
+def unresumed(opener, name):
+    with opener(name) as stream:
+        yield stream, False
 
 
 def install_local(store, path):

@@ -232,6 +232,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
   }
 
   const canCreate = admin && (view === "client" || (view === "project" && client && !client.archived));
+  const currentTitle = view === "project" && client ? `Projects for ${client.name}` : project?.name ?? titles[view];
   const historyDoc = list?.items.find((item) => item.id === history?.doc.id) ?? history?.doc;
   if (review) return <OfficeReview {...review} entities={entities} onInferenceSetup={onInferenceSetup} onClose={() => setReview(null)} onPublished={() => {
     setReview(null);
@@ -240,31 +241,28 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
     load();
   }} />;
   return <section className="view-details office-workspace" aria-label="Shared Office documents" aria-busy={busy}>
-    <div className="office-heading"><h2>Shared documents</h2><button type="button" className="secondary-button" disabled={busy}
-      onClick={() => {
-        load();
-        if (history) revisions(historyDoc ?? history.doc, history.offset);
-        setAssignments(null);
-        setEditor(null);
-      }}>Refresh</button></div>
-    <nav className="office-controls office-workspace-nav" aria-label="Office documents">
-      {(["client","project","document"] as const).map((kind) => <button key={kind} type="button" className="secondary-button"
-        aria-current={view === kind ? "page" : undefined} disabled={busy} onClick={() => go(kind)}>{titles[kind]}</button>)}
-    </nav>
+    {parent && <nav className="office-document-path" aria-label="Office document location">
+      <button type="button" disabled={busy} onClick={() => go("client")}>Clients</button>
+      {view === "document" && client && <>
+        <span aria-hidden="true">/</span>
+        <button type="button" disabled={busy} onClick={() => go("project", client)}>{client.name}</button>
+      </>}
+    </nav>}
     <div className="office-heading">
-      <h3>{view === "project" && client ? `Projects for ${client.name}` : view === "document" && project ? project.name : titles[view]}</h3>
+      <h2>{currentTitle}</h2>
       <div className="office-controls">
         {canCreate && <button type="button" className="primary" disabled={busy} onClick={() => setEditor("new")}>
           {view === "client" ? "Add client" : "Add project"}</button>}
         {view === "document" && project?.edit && <button type="button" className="primary" disabled={busy} onClick={() => upload()}>Upload document</button>}
-        {view === "document" && project?.manage && <button type="button" className="secondary-button" disabled={busy}
+        {view === "document" && project?.manage && <button type="button" className={project.edit ? "secondary-button" : "primary"} disabled={busy}
           onClick={() => ask({ action: "members", project: project.id }, (result) => {
             if (result.result === "members") setAssignments(result.items);
-          })}>Project assignments</button>}
+          })}>Manage access</button>}
       </div>
     </div>
-    {view === "project" && admin && !client && <p>Open a client to add a project.</p>}
-    {view === "document" && project && !project.edit && project.manage && <p>Assign yourself or another employee to this project to enable document access.</p>}
+    {view === "client" && <p className="helper-note">Open a client, then a project, to see its shared documents.</p>}
+    {view === "project" && admin && !client && <p className="helper-note">Open a client to add a project.</p>}
+    {view === "document" && project && !project.edit && project.manage && <p>Use Manage access to grant yourself or an employee permission to upload.</p>}
     <form key={`${view}:${parent ?? ""}`} className="office-controls office-search" onSubmit={(event) => {
       event.preventDefault();
       setQuery(String(new FormData(event.currentTarget).get("query") ?? ""));
@@ -276,8 +274,23 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
     }}>
       <label>Search {titles[view].toLowerCase()}<input name="query" maxLength={120} type="search" /></label>
       <button type="submit" className="secondary-button" disabled={busy}>Search</button>
-      {view !== "project" && <label className="office-check"><input type="checkbox" checked={archived} disabled={busy}
-        onChange={(event) => { setArchived(event.currentTarget.checked); setOffset(0); load(); }} /> Include archived</label>}
+      <details className="office-list-options">
+        <summary>View options</summary>
+        <div className="office-controls">
+          <label>Browse all<select value={parent ? "" : view} disabled={busy} onChange={event => go(event.currentTarget.value as Kind)}>
+            {parent && <option value="" disabled>Choose a list</option>}
+            {(["client", "project", "document"] as const).map(kind => <option key={kind} value={kind}>{titles[kind]}</option>)}
+          </select></label>
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => {
+            load();
+            if (history) revisions(historyDoc ?? history.doc, history.offset);
+            setAssignments(null);
+            setEditor(null);
+          }}>Refresh</button>
+          {view !== "project" && <label className="office-check"><input type="checkbox" checked={archived} disabled={busy}
+            onChange={(event) => { setArchived(event.currentTarget.checked); setOffset(0); load(); }} /> Include archived</label>}
+        </div>
+      </details>
     </form>
     {error && <p className="error" role="alert">{error}</p>}
     {listError && <p className="error" role="alert">{listError}</p>}
@@ -291,26 +304,35 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
     </form>}
     {!list && !listError && <p role="status">Loading {titles[view].toLowerCase()}…</p>}
     {list && (list.items.length ? <ul className="office-invite-list">
-      {list.items.map((item) => <li key={item.id}>
+      {list.items.map((item) => {
+        const canUploadRevision = view === "document" && !item.archived && item.edit;
+        const canReview = canUploadRevision && item.original_view && item.revision !== null;
+        const canRename = view === "document" ? canUploadRevision : admin;
+        const canArchive = view === "client" ? admin : view === "document" && item.archive;
+        return <li key={item.id}>
         <div><strong>{item.name}</strong>{item.archived && " · Archived"}
           {item.revision !== null && <div>Revision {item.revision}{item.author && ` · ${item.author}`}{item.uploaded_at !== null && ` · ${date(item.uploaded_at)}`}</div>}
         </div>
         <div className="office-controls">
           {!item.archived && view !== "document" && <button type="button" className="secondary-button" disabled={busy}
             onClick={() => go(view === "client" ? "project" : "document", item)}>{view === "client" ? "Open client" : "Open project"}</button>}
-          {view === "document" && !item.archived && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>History</button>}
-          {view === "document" && !item.archived && item.edit && item.original_view && item.revision !== null &&
+          {view === "document" && !item.archived && !canReview && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>History</button>}
+          {canReview &&
             <button type="button" className="secondary-button" disabled={busy}
               onClick={() => reviewRevision(item)}>Review latest revision</button>}
-          {view === "document" && !item.archived && item.edit && <button type="button" className="secondary-button" disabled={busy} onClick={() => upload(item)}>Upload revision</button>}
-          {(((view === "client" || view === "project") && admin) || (view === "document" && item.edit && !item.archived)) &&
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditor(item)}>
-              {view === "project" ? "Rename project" : "Rename"}
-            </button>}
-          {((view === "client" && admin) || (view === "document" && item.archive)) &&
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => archive(item)}>{item.archived ? "Recover" : "Archive"}</button>}
+          {(canUploadRevision || canRename || canArchive) && <details className="office-row-actions">
+            <summary aria-label={`More actions for ${item.name}`}>More</summary>
+            <div className="office-controls">
+              {canReview && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>History</button>}
+              {canUploadRevision && <button type="button" className="secondary-button" disabled={busy} onClick={() => upload(item)}>Upload revision</button>}
+              {canRename && <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditor(item)}>
+                {view === "project" ? "Rename project" : "Rename"}</button>}
+              {canArchive && <button type="button" className="secondary-button" disabled={busy} onClick={() => archive(item)}>{item.archived ? "Recover" : "Archive"}</button>}
+            </div>
+          </details>}
         </div>
-      </li>)}
+        </li>;
+      })}
     </ul> : <p>{query ? "No results match this search."
       : view === "client" ? (admin ? "Add a client to organize projects." : "Projects assigned to you appear under their clients.")
         : view === "project" ? "There are no projects available here."

@@ -11,10 +11,12 @@ import { HistoryRestoration } from "./HistoryRestoration";
 import OfficePanel from "./OfficePanel";
 import { inferenceReadiness } from "./inferenceReadiness";
 import { HelpPanel } from "./HelpPanel";
+import { Icon } from "./Icon";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections } from "./rebaseDetections";
 import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
+import { prepareCompletionClick } from "./completionSound";
 
 const settingsTabs = [
   { id: "detection", label: "Detection Categories" },
@@ -23,7 +25,6 @@ const settingsTabs = [
   { id: "documents", label: "Documents" },
   { id: "security", label: "Vault & Security" },
   { id: "data", label: "Data Management" },
-  { id: "help", label: "Help" },
 ] as const;
 
 const inferenceTabs = [
@@ -110,8 +111,8 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
   showTotal: boolean;
 }) {
   const total = PRIVACY_CATEGORIES.length + (custom?.length ?? 0);
-  function checkbox(category: { value: string; label: string }, subtype = false) {
-    return <label key={category.value} className={subtype ? "privacy-subtype" : "privacy-category"}>
+  function checkbox(category: { value: string; label: string }) {
+    return <label key={category.value} className="privacy-category">
       <input type="checkbox" disabled={disabled} checked={selected.includes(category.value)}
         onChange={() => toggle(category.value)} />
       <span>{category.label}</span>
@@ -130,11 +131,13 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
     </button>;
   }
 
-  function groupRow(label: string, codes: string[], choices: React.ReactNode) {
+  function groupRow(label: string, entries: { value: string; label: string }[]) {
+    const codes = entries.map(item => item.value);
     return <details className="taxonomy-group" key={label}>
       <summary><strong>{label}</strong><span> · {count(codes)}</span></summary>
-      <header>{controls(label, codes)}</header>
-      <div className="taxonomy-choices">{choices}</div>
+      {codes.length > 1 && <header>{controls(label, codes)}</header>}
+      {label === "Indirect identifiers" && <p className="helper-note taxonomy-note">Distinctive details, such as a rare job title, that could identify someone.</p>}
+      <div className="taxonomy-choices">{entries.map(checkbox)}</div>
     </details>;
   }
 
@@ -146,23 +149,8 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
       <button type="button" className="secondary-button" disabled={disabled || selected.length === 0}
         onClick={() => setAll(false)}>Clear all</button>
     </div>
-    {categoryGroups.map(group => {
-      const entries = PRIVACY_CATEGORIES.filter(category => category.group === group);
-      return groupRow(group, entries.map(item => item.value),
-          entries.filter(category => !category.parent || !entries.some(item => item.value === category.parent))
-            .map(category => {
-              const subtypes = entries.filter(item => item.parent === category.value);
-              return <div key={category.value}>
-                {checkbox(category)}
-                {!!subtypes.length && <details className="taxonomy-subtypes">
-                  <summary>Show {subtypes.length} subtypes</summary>
-                  <div className="taxonomy-subtype-list">{subtypes.map(item => checkbox(item, true))}</div>
-                </details>}
-              </div>;
-            }));
-    })}
-    {!!custom?.length && groupRow("Custom categories", custom.map(item => item.value),
-      custom.map(category => checkbox(category)))}
+    {categoryGroups.map(group => groupRow(group, PRIVACY_CATEGORIES.filter(category => category.group === group)))}
+    {!!custom?.length && groupRow("Custom categories", custom)}
   </div>;
 }
 
@@ -171,29 +159,6 @@ function rangesOverlap(
   second: { start: number; end: number }
 ) {
   return first.start < second.end && first.end > second.start;
-}
-
-type IconName = "document" | "upload" | "home" | "database" | "vault" | "settings" | "arrow" | "plus" | "edit" | "trash" | "folder" | "users" | "search" | "check" | "phrases";
-
-function Icon({ name }: { name: IconName }) {
-  const paths: Record<IconName, React.ReactNode> = {
-    document: <><path d="M14 3H5v18h14V8Z" /><path d="M14 3v5h5M8 12h8M8 16h6" /></>,
-    upload: <><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5" /></>,
-    home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v12h5v-7h4v7h5V9" /></>,
-    database: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0" /></>,
-    vault: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="12" cy="11" r="3" /><path d="M12 14v3" /></>,
-    settings: <><path d="m9 3-1 3-3 1 1 3-2 2 2 2-1 3 3 1 1 3h6l1-3 3-1-1-3 2-2-2-2 1-3-3-1-1-3Z" /><circle cx="12" cy="12" r="3" /></>,
-    arrow: <><path d="M4 12h16m-6-6 6 6-6 6" /></>,
-    plus: <path d="M12 5v14M5 12h14" />,
-    edit: <><path d="m15 4 5 5M4 20l5-1L21 7a2 2 0 0 0-5-5L4 14Z" /></>,
-    folder: <><path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v2" /><path d="M3 8h18l-3 12H2Z" /></>,
-    users: <><circle cx="9" cy="7" r="4" /><path d="M2 21v-3a6 6 0 0 1 12 0v3M17 3a4 4 0 0 1 0 8M18 15a5 5 0 0 1 4 5v1" /></>,
-    search: <><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></>,
-    check: <path d="m5 12 4 4L20 5" />,
-    phrases: <><path d="M5 14h5V6H3v8c0 4 2 5 5 5M17 14h5V6h-7v8c0 4 2 5 5 5" /></>,
-    trash: <><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" /></>,
-  };
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
 function App() {
@@ -214,6 +179,7 @@ function App() {
   const vaultPromptRef = useRef<HTMLDialogElement>(null);
   const projectRenameDialogRef = useRef<HTMLDialogElement>(null);
   const projectRenameNameRef = useRef<HTMLInputElement>(null);
+  const projectCreateRef = useRef<HTMLDetailsElement>(null);
   const [projectRenameError, setProjectRenameError] = useState("");
   const projectDeleteDialogRef = useRef<HTMLDialogElement>(null);
   const projectDeleteNameRef = useRef<HTMLInputElement>(null);
@@ -224,37 +190,27 @@ function App() {
   const protectionConfirmRef = useRef<HTMLInputElement>(null);
   const dropRegionRef = useRef<HTMLElement>(null);
   const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ exists: false, unlocked: false, account_supported: false, authentication_required: false, code_required: false, needs_migration: false });
+  const [vaultRevealing, setVaultRevealing] = useState(false);
+  const [vaultContentsLoading, setVaultContentsLoading] = useState(false);
+  const showVaultProjects = vaultStatus.unlocked && !vaultRevealing;
   const lockedSafeRef = useRef<HTMLDivElement>(null);
   const unlockedVaultRef = useRef<HTMLDivElement>(null);
   const wasVaultUnlocked = useRef(false);
   const animateVaultLock = useRef(false);
   useLayoutEffect(() => {
-    const justUnlocked = vaultStatus.unlocked && !wasVaultUnlocked.current;
-    wasVaultUnlocked.current = vaultStatus.unlocked;
-    const easing = "cubic-bezier(.2,.7,.2,1)";
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const justUnlocked = showVaultProjects && !wasVaultUnlocked.current;
+    wasVaultUnlocked.current = showVaultProjects;
     const layout = unlockedVaultRef.current;
     if (justUnlocked && layout) {
+      layout.closest("main")?.scrollTo({ top: 0, behavior: "instant" });
       layout.querySelector<HTMLElement>(".vault-panel-title h2")?.focus({ preventScroll: true });
-      if (reducedMotion) return;
-      layout.animate(
-        [{ opacity: .35, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
-        { duration: 320, easing },
-      );
-      layout.querySelector(".vault-panel-title .vault-wheel")?.animate(
-        [{ transform: "rotate(0)" }, { transform: "rotate(180deg)" }],
-        { duration: 300, easing },
-      );
-      layout.querySelector(".vault-panel-title .vault-door")?.animate(
-        [{ transform: "rotateY(0)" }, { transform: "rotateY(-55deg)" }],
-        { duration: 560, delay: 120, fill: "backwards", easing },
-      );
       return;
     }
-    if (vaultStatus.unlocked || !animateVaultLock.current) return;
+    if (showVaultProjects || !animateVaultLock.current) return;
     animateVaultLock.current = false;
     const safe = lockedSafeRef.current;
-    if (!safe || reducedMotion) return;
+    if (!safe || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const easing = "cubic-bezier(.2,.7,.2,1)";
     safe.querySelector(".vault-door")?.animate(
       [{ transform: "rotateY(-55deg)" }, { transform: "rotateY(0)" }],
       { duration: 650, easing },
@@ -263,7 +219,7 @@ function App() {
       [{ transform: "rotate(180deg)" }, { transform: "rotate(0)" }],
       { duration: 350, delay: 250, fill: "backwards", easing },
     );
-  }, [vaultStatus.unlocked]);
+  }, [showVaultProjects]);
   const vaultLoadRef = useRef(0);
   const vaultActionEpoch = useRef(0);
   const processingInFlight = useRef(false);
@@ -283,6 +239,7 @@ function App() {
 
 
   const [workspaceView, updateWorkspaceView] = useState("Anonymize");
+  const [helpOpen, setHelpOpen] = useState(false);
   const [officeInferenceOpen, setOfficeInferenceOpen] = useState(false);
   const personalView = useRef("Anonymize");
   const [officeNotice, setOfficeNotice] = useState("");
@@ -297,6 +254,7 @@ function App() {
   }, []);
   function setWorkspaceView(view: string) {
     if (view !== workspaceView) setHistoryRestoration(null);
+    setHelpOpen(false);
     updateWorkspaceView(view);
   }
   const [settingsTab, setSettingsTab] = useState<(typeof settingsTabs)[number]["id"]>("detection");
@@ -413,6 +371,10 @@ function App() {
     const request = ++vaultLoadRef.current;
     return invoke<VaultStatus>("vault_status").then(async (status) => {
       if (request !== vaultLoadRef.current) return;
+      setVaultContentsLoading(status.unlocked);
+      if (status.exists) setVaultProtection(status.code_required ? "passphrase" : status.authentication_required ? "system" : "account");
+      else if (!status.account_supported) setVaultProtection("passphrase");
+      setVaultStatus(status);
       if (status.unlocked) {
         const [records, identities, rules, projectList] = await Promise.all([
           invoke<ProcessedRecord[]>("list_vault_records", { projectId: scopeId }),
@@ -431,21 +393,16 @@ function App() {
         setSavedIdentities([]);
         setHistoryRestoration(null);
       }
-      if (status.exists) setVaultProtection(status.code_required ? "passphrase" : status.authentication_required ? "system" : "account");
-      else if (!status.account_supported) setVaultProtection("passphrase");
-      setVaultStatus(status);
     }).catch((error) => {
       if (request === vaultLoadRef.current) setVaultError(String(error));
+    }).finally(() => {
+      if (request === vaultLoadRef.current) setVaultContentsLoading(false);
     });
   }
 
-  const onVaultOpened = useEffectEvent(() => { void refreshVault(); });
+  const loadVault = useEffectEvent(() => { void refreshVault(); });
   useEffect(() => {
-    let active = true;
-    invoke<VaultStatus>("vault_status").then((status) => {
-      if (active) { setVaultStatus(status); if (!status.account_supported) setVaultProtection("passphrase"); else if (status.exists) setVaultProtection(status.code_required ? "passphrase" : status.authentication_required ? "system" : "account"); if (status.unlocked) onVaultOpened(); }
-    }).catch((error) => { if (active) setVaultError(String(error)); });
-    return () => { active = false; };
+    loadVault();
   }, [projectId]);
 
   function selectProject(id: string) {
@@ -467,6 +424,7 @@ function App() {
     try {
       const id = await invoke<string>("create_project", { name: projectName });
       setProjectName("");
+      if (projectCreateRef.current) projectCreateRef.current.open = false;
       selectProject(id);
     } catch (error) { setVaultError(String(error)); }
     finally { setVaultBusy(false); }
@@ -519,11 +477,25 @@ function App() {
     setVaultError("");
     try {
       await invoke("unlock_vault", { password: needsCode ? password : "", create: !vaultStatus.exists, useAccount: vaultStatus.exists ? !vaultStatus.code_required : vaultProtection !== "passphrase" && vaultStatus.account_supported, requireAuthentication: vaultProtection === "system" });
-      await refreshVault();
+      if (vaultPasswordRef.current) vaultPasswordRef.current.value = "";
+      if (vaultConfirmRef.current) vaultConfirmRef.current.value = "";
+      const animate = lockedSafeRef.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (animate) {
+        setVaultRevealing(true);
+      }
+      setVaultStatus((status) => ({ ...status, exists: true, unlocked: true }));
+      setVaultContentsLoading(true);
+      void refreshVault();
+      if (animate) {
+        // Keep the open safe visible until the Projects view can take its place.
+        await new Promise(resolve => setTimeout(resolve, 620));
+        setVaultRevealing(false);
+      }
     } catch (error) { setVaultError(String(error)); }
     finally {
       if (vaultPasswordRef.current) vaultPasswordRef.current.value = "";
       if (vaultConfirmRef.current) vaultConfirmRef.current.value = "";
+      setVaultRevealing(false);
       setVaultBusy(false);
     }
   }
@@ -548,6 +520,7 @@ function App() {
     try {
       await invoke("lock_vault");
       animateVaultLock.current = true;
+      setVaultStatus((status) => ({ ...status, unlocked: false }));
       setSavedIdentities([]);
       setVaultRecords([]);
       setSavedRules([]);
@@ -1045,6 +1018,7 @@ function App() {
       return;
     }
 
+    const playCompletion = prepareCompletionClick();
     void invalidateOutput();
     const epoch = outputEpoch.current;
     engineStatus.invalidate("detection");
@@ -1085,6 +1059,7 @@ function App() {
       setSuppressed(response.suppressed ?? []);
       setAnalyzed(true);
       setDocumentEdited(false);
+      playCompletion();
     } catch (err) {
       if (epoch === outputEpoch.current) setError(String(err));
       else if (String(err).includes("cancelled")) setError("Detection cancelled.");
@@ -1162,6 +1137,7 @@ function App() {
     }
     const snapshot = JSON.stringify([JSON.stringify([text, nextDetections, workspaceView, projectId,
       documentLanguage, activeProfile]), confirmedIdentityLinks]);
+    const playCompletion = prepareCompletionClick();
     const ready = invalidateOutput();
     setLoading(true);
     setValidation(null);
@@ -1188,6 +1164,7 @@ function App() {
         success: true,
         message: `${result.count} accepted item(s) processed.`,
       });
+      playCompletion();
     } catch (err) {
       if (epoch !== outputEpoch.current) return;
       setValidation({
@@ -1224,14 +1201,15 @@ function App() {
         <nav aria-label="Main navigation">
           {workspaceView !== "Office" && ([{ name: "Anonymize", icon: "home" }, { name: "Pseudonymize", icon: "database" },
             { name: "Vault", icon: "vault" }, { name: "Settings", icon: "settings" }] as const).map(({ name, icon }) => (
-            <button key={name} type="button" value={name} className={`nav-item ${workspaceView === name ? "active" : ""}`}
-              aria-current={workspaceView === name ? "page" : undefined} onClick={navigatePersonal}>
+            <button key={name} type="button" value={name} className={`nav-item ${!helpOpen && workspaceView === name ? "active" : ""}`}
+              aria-current={!helpOpen && workspaceView === name ? "page" : undefined} onClick={navigatePersonal}>
               <Icon name={icon} />{name}
             </button>
           ))}
-          <button type="button" className={`nav-item ${workspaceView === "Office" ? "active" : ""}`}
-            aria-current={workspaceView === "Office" ? "page" : undefined}
+          <button type="button" className={`nav-item ${!helpOpen && workspaceView === "Office" ? "active" : ""}`}
+            aria-current={!helpOpen && workspaceView === "Office" ? "page" : undefined}
             onClick={() => {
+              setHelpOpen(false);
               if (workspaceView === "Office") return;
               personalView.current = workspaceView;
               setOfficeNotice("");
@@ -1239,6 +1217,10 @@ function App() {
               setWorkspaceView("Office");
             }}>
             <Icon name="users" />Office
+          </button>
+          <button type="button" className={`nav-item ${helpOpen ? "active" : ""}`}
+            aria-current={helpOpen ? "page" : undefined} onClick={() => setHelpOpen(true)}>
+            <Icon name="help" />Help
           </button>
         </nav>
         <span className={`app-mode-badge ${workspaceView === "Office" ? "app-mode-office" : "app-mode-personal"}`}
@@ -1248,7 +1230,7 @@ function App() {
         <div className="sidebar-wave" aria-hidden="true" />
       </header>
 
-      <main className={`workspace ${workspaceView === "Vault" && vaultStatus.unlocked ? "vault-workspace" : ""}`}>
+      <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""}`}>
         {workspaceView === "Office" ? <>
           <header className="intro"><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></header>
           <div hidden={officeInferenceOpen}>
@@ -1265,7 +1247,7 @@ function App() {
             {inferenceSettings(true)}
           </section>}
         </> : <>
-        <header className="intro" hidden={workspaceView === "Vault" && vaultStatus.unlocked}>
+        <header className="intro" hidden={workspaceView === "Vault" && showVaultProjects}>
           <h1>{workspaceView}</h1>
           <p>{workspaceView === "Vault" ? "Your saved people, pseudonyms, and processed documents." : workspaceView === "Settings" ? "Configure detection, inference, and local data." : "Inspect your documents and review sensitive information before sharing."}</p>
         </header>
@@ -1278,9 +1260,9 @@ function App() {
           <p className="helper-note">Mappings and documents are shared within this project. Other projects keep separate identities.</p>
         </section>}
 
-        {workspaceView === "Vault" && <section className={vaultStatus.unlocked ? "vault-view" : "view-details"}>
-          {workspaceView === "Vault" && (!vaultStatus.unlocked ? <div className="vault-locked">
-            <div ref={lockedSafeRef} className="vault-display" aria-hidden="true"><div className="vault-mark"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div></div>
+        {workspaceView === "Vault" && <section className={showVaultProjects ? "vault-view" : "view-details"}>
+          {!showVaultProjects ? <div className="vault-locked">
+            <div ref={lockedSafeRef} className="vault-display" aria-hidden="true"><div className={`vault-mark ${vaultRevealing ? "is-open" : ""}`}><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div></div>
             <h2>Your Vault</h2><p>Your projects, identities, and documents, encrypted on this device.</p>
             {vaultError && <div className="error" role="alert">{vaultError}</div>}
             <form className="vault-unlock" onSubmit={unlockVault}>
@@ -1290,7 +1272,8 @@ function App() {
                 {!vaultStatus.exists && <label>Confirm passphrase<input ref={vaultConfirmRef} type="password" autoComplete="new-password" required minLength={12} maxLength={1024} disabled={vaultBusy} /></label>}
               </>}
               <p>{vaultStatus.code_required ? "Enter your Vault passphrase. You can change password protection in Settings after unlocking." : vaultProtection === "passphrase" ? "Keep this passphrase to reopen your encrypted Vault." : vaultProtection === "system" ? "Your computer will ask you to verify with Windows Hello or macOS sign-in. VEIL never receives your system password or biometric data." : "Protected by your signed-in account on this computer, with no separate Vault password."}</p>
-              <button className="primary" type="submit" disabled={vaultBusy}>{vaultBusy ? "Opening Vault..." : vaultStatus.authentication_required || (!vaultStatus.exists && vaultProtection === "system") ? "Verify with system sign-in" : vaultStatus.exists ? "Unlock Vault" : "Create Vault"}</button>
+              <button className="primary" type="submit" disabled={vaultBusy}>{vaultRevealing ? "Vault unlocked" : vaultBusy ? "Opening Vault..." : vaultStatus.authentication_required || (!vaultStatus.exists && vaultProtection === "system") ? "Verify with system sign-in" : vaultStatus.exists ? "Unlock Vault" : "Create Vault"}</button>
+              {vaultRevealing && <span className="sr-only" role="status">Vault unlocked. Opening projects.</span>}
             </form>
           </div> : <div className="vault-layout" ref={unlockedVaultRef}>
             <aside className="projects-panel" aria-label="Projects">
@@ -1301,22 +1284,33 @@ function App() {
                 {projects.filter((project) => project.name.toLowerCase().includes(projectQuery.toLowerCase())).map((project) => <button type="button" key={project.id} className={`project-item ${project.id === projectId ? "selected" : ""}`} aria-current={project.id === projectId ? "true" : undefined} disabled={loading || vaultBusy || importing} onClick={() => selectProject(project.id)}>
                   <Icon name="folder" /><span><strong>{project.name}</strong><small>{project.documents} documents · {project.identities} identities</small></span>{project.id === projectId && <Icon name="check" />}
                 </button>)}
-                {!projects.some((project) => project.name.toLowerCase().includes(projectQuery.toLowerCase())) && <p className="project-no-results">No projects match your search.</p>}
+                {!projects.length && vaultContentsLoading && <p className="project-no-results" role="status">Loading projects…</p>}
+                {!projects.length && !vaultContentsLoading && vaultError && <button type="button" className="secondary-button" disabled={vaultBusy}
+                  onClick={() => { setVaultError(""); void refreshVault(); }}>Retry loading projects</button>}
+                {!vaultContentsLoading && !vaultError && !projects.some((project) => project.name.toLowerCase().includes(projectQuery.toLowerCase())) && <p className="project-no-results">No projects match your search.</p>}
               </div>
-              <form className="project-create" onSubmit={createProject}>
-                <h3>Create new project</h3>
-                <input aria-label="New project name" placeholder="New project name" value={projectName} maxLength={80} onChange={(event) => setProjectName(event.target.value)} disabled={loading || vaultBusy} required />
-                <button className="primary" disabled={loading || vaultBusy || !projectName.trim()}><Icon name="plus" />Create project</button>
-              </form>
-              {projectId !== "default" && <div className="project-actions">
-                <button type="button" className="secondary-button" disabled={loading || vaultBusy || importing} onClick={openProjectRename}>Rename project</button>
-                <button type="button" className="project-delete-link" disabled={loading || vaultBusy || importing} onClick={() => { setProjectDeleteError(""); if (projectDeleteNameRef.current) projectDeleteNameRef.current.value = ""; projectDeleteDialogRef.current?.showModal(); }}><Icon name="trash" />Delete selected project</button>
-              </div>}
+              <details className="project-create-disclosure" ref={projectCreateRef}>
+                <summary><Icon name="plus" />New project</summary>
+                <form className="project-create" onSubmit={createProject}>
+                  <input aria-label="New project name" placeholder="New project name" value={projectName} maxLength={80} onChange={(event) => setProjectName(event.target.value)} disabled={loading || vaultBusy} required />
+                  <button className="primary" disabled={loading || vaultBusy || !projectName.trim()}>Create project</button>
+                </form>
+              </details>
             </aside>
             <section className="vault-panel" aria-label={`Vault for ${activeProjectName}`}>
               <header className="vault-panel-header">
                 <div className="vault-panel-title"><div className="vault-mark is-open" aria-hidden="true"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div><h2 tabIndex={-1}>Vault</h2></div>
-                <label className="vault-project-select"><span className="sr-only">Selected project</span><select aria-label="Selected project" value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>{projects.map((project) => <option key={project.id} value={project.id}>Project: {project.name}</option>)}</select></label>
+                <div className="vault-project-controls">
+                  <span className="vault-project-name">Project · {activeProjectName}</span>
+                  {projectId !== "default" && projects.some(project => project.id === projectId) && <>
+                    <button type="button" className="project-rename-link" aria-label="Rename project" disabled={loading || vaultBusy || importing} onClick={openProjectRename}>Rename</button>
+                    <button type="button" className="project-delete-link" aria-label="Delete project" disabled={loading || vaultBusy || importing} onClick={() => {
+                      setProjectDeleteError("");
+                      if (projectDeleteNameRef.current) projectDeleteNameRef.current.value = "";
+                      projectDeleteDialogRef.current?.showModal();
+                    }}>Delete</button>
+                  </>}
+                </div>
                 <button className="secondary-button vault-lock-button" disabled={vaultBusy} onClick={lockVault}><Icon name="vault" />Lock Vault</button>
               </header>
               <div className="vault-tabs" role="tablist" aria-label="Project contents" onKeyDown={(event) => {
@@ -1374,7 +1368,7 @@ function App() {
                 {settingsMessage && <p role="status">{settingsMessage}</p>}
               </div>}
             </section>
-          </div>)}
+          </div>}
 
         </section>}
         <section className="view-details settings-view" hidden={workspaceView !== "Settings"}>
@@ -1441,9 +1435,8 @@ function App() {
             </div>
             </div>
           </SettingsPanel>
-          <SettingsPanel id="help" visible={settingsTab === "help"}><HelpPanel /></SettingsPanel>
-          {settingsTab !== "inference" && settingsTab !== "help" && vaultError && <div className="error" role="alert">{vaultError}</div>}
-          {settingsTab !== "inference" && settingsTab !== "help" && settingsMessage && <p role="status">{settingsMessage}</p>}
+          {settingsTab !== "inference" && vaultError && <div className="error" role="alert">{vaultError}</div>}
+          {settingsTab !== "inference" && settingsMessage && <p role="status">{settingsMessage}</p>}
         </section>
         <div hidden={!documentView}>
         <div className={`mode-indicator ${workspaceView === "Pseudonymize" ? "pseudonymize-mode" : ""}`} role="status" aria-live="polite">
@@ -1462,22 +1455,21 @@ function App() {
         </section>}
         {workspaceView === "Pseudonymize" && !vaultStatus.unlocked && <div className="vault-lock-note"><Icon name="vault" /><span>Unlock your Vault to pseudonymize documents and reuse saved identities.</span><button className="secondary-button" onClick={() => setWorkspaceView("Vault")}>Open Vault</button></div>}
         <section ref={dropRegionRef} aria-label="Document and detection settings" className={`input-section ${dragging ? "drag-active" : ""}`} id="document">
-          <div className="drop-instruction"><Icon name="upload" /><span>{dragging ? "Drop your document here" : "Drop a document here or choose Upload document"}</span></div>
+          <div className="drop-instruction"><Icon name="upload" /><span>{dragging ? "Drop your document here" : "Drop a file here"}</span></div>
           <div className="input-methods" aria-label="Document input method">
             <button className={`input-method ${!importedDocument ? "selected" : ""}`} aria-pressed={!importedDocument} disabled={loading} onClick={() => {
               setImportedDocument(null);
               setImportError("");
               inputRef.current?.focus();
             }}><Icon name="document" />Paste text</button>
-            <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? "Opening / parsing locally…" : "Upload document"}</button>
+            <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? "Opening document…" : importedDocument ? "Replace document" : "Upload document"}</button>
             <span className="upload-help">TXT, DOCX, PDF, CSV, XLSX · Up to {importLimitMb} MB</span>
             <button className="document-inference-link" type="button" disabled={loading || engineBusy} onClick={openInferenceSetup}>Inference settings</button>
           </div>
           {importedDocument && (
             <div className="file-summary">
               <div><strong>{importedDocument.file_name}</strong><span>{importedDocument.file_type.toUpperCase()}{importedDocument.pages !== null ? ` · ${importedDocument.pages} page(s)` : ""}</span></div>
-              <button className="secondary-button" disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />Replace file</button>
-              <button className="secondary-button" disabled={loading} onClick={removeDocument}><Icon name="trash" />Remove file</button>
+              <button className="document-file-remove" type="button" disabled={loading} onClick={removeDocument}>Remove file</button>
             </div>
           )}
           {importing && <p className="selection-hint" role="status">Choose a document in the local file picker. Its text will be extracted on this device.</p>}
@@ -1528,7 +1520,7 @@ function App() {
           )}
           <p className="detection-help">Detection runs locally on the selected categories. Review the suggestions before applying them.</p>
           {activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
-          {engineReady && readiness.detail && <p className="detection-help" role="status">{readiness.detail}</p>}
+          {engineReady && readiness.detail && <p className="detection-status" role="status">{readiness.detail}</p>}
           {!engineReady && statusRead.phase !== "detection" && <div role="status">
             <p>{statusRead.error || engineStatusText[statusRead.phase]} Manual review is available.</p>
             {(statusRead.phase === "error" || statusRead.phase === "stale") && <button className="secondary-button"
@@ -1699,6 +1691,9 @@ function App() {
         </div>
         </>}
       </main>
+      {helpOpen && <main className="workspace">
+        <section className="view-details help-view"><HelpPanel officeMode={workspaceView === "Office"} /></section>
+      </main>}
       <dialog ref={projectRenameDialogRef} className="vault-prompt" aria-labelledby="project-rename-title" onCancel={(event) => { if (vaultBusy) event.preventDefault(); }}>
         <form onSubmit={renameProject}>
           <h2 id="project-rename-title">Rename project</h2>

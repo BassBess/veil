@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
-use crate::process::{CANCELLED, Pipes};
+use crate::process::Pipes;
+
+pub(crate) mod downloads;
 const MAX_FRAME: usize = 16_000_000;
 const MAX_REQUEST: usize = 5_000_000;
 const PROTOCOL: u64 = 1;
@@ -86,7 +88,7 @@ impl Worker {
 pub struct EngineState {
     worker: Arc<Mutex<Option<Worker>>>,
     detection: Arc<Mutex<Option<PathBuf>>>,
-    download: Arc<Mutex<Option<Download>>>,
+    download: Arc<Mutex<Option<downloads::Download>>>,
 }
 
 #[derive(Serialize)]
@@ -411,126 +413,6 @@ pub async fn export_engine_profile(
     })
     .await
     .map_err(|_| "The profile export task stopped unexpectedly".to_owned())?
-}
-
-#[derive(Clone, Serialize)]
-pub struct Download {
-    id: String,
-    status: &'static str,
-    progress: Option<Value>,
-    error: Option<String>,
-    #[serde(skip)]
-    cancel_path: PathBuf,
-}
-
-#[tauri::command]
-pub fn model_download_status(state: State<'_, EngineState>) -> Result<Option<Download>, String> {
-    Ok(state
-        .download
-        .lock()
-        .map_err(|_| "The model download service is unavailable")?
-        .clone())
-}
-
-#[tauri::command]
-pub fn cancel_model_download(state: State<'_, EngineState>) -> Result<(), String> {
-    let mut current = state
-        .download
-        .lock()
-        .map_err(|_| "The model download service is unavailable")?;
-    if let Some(job) = current.as_mut().filter(|job| job.status == "running") {
-        std::fs::write(&job.cancel_path, []).map_err(|_| "Unable to cancel the model download")?;
-        job.status = "cancelling";
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub fn start_model_download(
-    app: tauri::AppHandle,
-    state: State<'_, EngineState>,
-    source: Option<String>,
-    model_id: Option<String>,
-    authorized: bool,
-) -> Result<Download, String> {
-    let valid_source = source.as_deref().is_some_and(|source| !source.is_empty() && source.len() <= 640);
-    let valid_model = model_id.as_deref().is_some_and(|id| {
-        id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-    });
-    if !authorized || !((valid_source && model_id.is_none()) || (valid_model && source.is_none())) {
-        return Err("Choose a Hugging Face model and authorize its download".into());
-    }
-    let root = engine_root(&app)?;
-    let jobs = state.download.clone();
-    let mut current = jobs
-        .lock()
-        .map_err(|_| "The model download service is unavailable")?;
-    if current
-        .as_ref()
-        .is_some_and(|job| matches!(job.status, "running" | "cancelling"))
-    {
-        return Err("Wait for the current model download to finish".into());
-    }
-    let directory = tempfile::tempdir().map_err(|_| "Unable to prepare the download")?;
-    let cancel_path = directory.path().join("cancel");
-    let initial = Download {
-        id: uuid::Uuid::new_v4().to_string(),
-        status: "running",
-        progress: None,
-        error: None,
-        cancel_path: cancel_path.clone(),
-    };
-    *current = Some(initial.clone());
-    drop(current);
-    tauri::async_runtime::spawn_blocking(move || {
-        let request = json!({"source": source, "model_id": model_id, "authorized": authorized,
-            "cancel_path": cancel_path});
-        let result = run_download(&root, &request, &jobs);
-        if let Ok(mut entry) = jobs.lock() {
-            if let Some(job) = entry.as_mut() {
-                match result {
-                    Ok(_) => job.status = "finished",
-                    Err(error) if error == "Model download cancelled." => job.status = "cancelled",
-                    Err(error) => {
-                        job.status = "failed";
-                        job.error = Some(error);
-                    }
-                }
-            }
-        }
-        drop(directory);
-    });
-    Ok(initial)
-}
-
-fn run_download(
-    root: &Path,
-    request: &Value,
-    jobs: &Mutex<Option<Download>>,
-) -> Result<Value, String> {
-    let worker = Worker::start("download", root)?;
-    let cancel = request["cancel_path"].as_str().map(Path::new);
-    let normalize_cancel = |error: String| {
-        if error == CANCELLED { "Model download cancelled.".into() } else { error }
-    };
-    let deadline = Instant::now() + Duration::from_secs(1800);
-    let mut message = request.clone();
-    message.as_object_mut().ok_or("Invalid download request.")?.remove("cancel_path");
-    worker.send(&message, deadline.min(Instant::now() + Duration::from_secs(20)), cancel)
-        .map_err(normalize_cancel)?;
-    loop {
-        let frame = worker.receive(deadline.min(Instant::now() + Duration::from_secs(90)), cancel)
-            .map_err(normalize_cancel)?;
-        if let Some(progress) = frame.get("progress") {
-            if let Ok(mut entry) = jobs.lock() {
-                if let Some(job) = entry.as_mut() {
-                    job.progress = Some(progress.clone());
-                }
-            }
-        } else {
-            return payload(frame);
-        }
-    }
 }
 
 #[cfg(test)]

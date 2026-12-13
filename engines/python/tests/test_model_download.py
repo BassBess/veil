@@ -1,16 +1,20 @@
 """Hugging Face download policy and verification without a live network."""
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
+import socket
 import tempfile
+import threading
 import unittest
-from urllib.request import Request
+from urllib.parse import urlsplit
+from urllib.request import ProxyHandler, Request, build_opener
 
 from veil_engine.components import EngineError
-from veil_engine.model_download import ModelRedirects, download
+from veil_engine.model_download import Hub, ModelRedirects, discard_download, download
 from veil_engine.model_import import MAX_TOKENIZER
 from veil_engine.model_specs import MANIFEST
-from veil_engine.model_store import MAX_FILE, Store
+from veil_engine.model_store import BLOCK_SIZE, MAX_FILE, Store
 
 REPO = "example/fictional-ner"
 COMMIT = "b" * 40
@@ -139,3 +143,129 @@ class IntegrityTests(unittest.TestCase):
             self.import_model(hub, selected=False)
         self.assertEqual(len(hub.requested), 2)
         self.assertEqual(self.store.installed(), [])
+
+
+class ResumeTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = directory.name
+        self.body = b"fictional model weights\n" * (BLOCK_SIZE // 6)
+        self.digest = hashlib.sha256(self.body).hexdigest()
+        self.id = "d" * 32
+        self.ranges = []
+        self.interrupt = True
+        self.honor_range = True
+        self.bad_range = False
+        fixture = self
+
+        class Server(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                if self.path.startswith("/api/"):
+                    body = json.dumps({
+                        "sha": COMMIT,
+                        "siblings": [{"rfilename": WEIGHTS, "size": len(fixture.body),
+                                      "lfs": {"sha256": fixture.digest}}],
+                    }).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                requested = self.headers.get("Range")
+                fixture.ranges.append(requested)
+                start = int(requested.removeprefix("bytes=").removesuffix("-")) if requested and fixture.honor_range else 0
+                self.send_response(206 if start else 200)
+                if start:
+                    header_start = start + int(fixture.bad_range)
+                    self.send_header("Content-Range", f"bytes {header_start}-{len(fixture.body)-1}/{len(fixture.body)}")
+                self.send_header("Content-Length", str(len(fixture.body) - start))
+                self.end_headers()
+                if fixture.interrupt:
+                    self.wfile.write(fixture.body[:BLOCK_SIZE + 64])
+                    self.wfile.flush()
+                    self.connection.shutdown(socket.SHUT_WR)
+                    self.close_connection = True
+                else:
+                    try:
+                        self.wfile.write(fixture.body[start:])
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Server)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        local = build_opener(ProxyHandler({}))
+        hub = Hub()
+
+        class FixtureOpener:
+            def open(self, request, timeout):
+                url = urlsplit(request.full_url)
+                target = f"http://127.0.0.1:{server.server_address[1]}{url.path}"
+                if url.query:
+                    target += "?" + url.query
+                return local.open(Request(target, headers=dict(request.header_items())), timeout=timeout)
+
+        hub.opener = FixtureOpener()
+        self.hub = hub
+
+    def fetch(self, store, checkpoint=lambda: None, progress=lambda *_: None):
+        return download(store, REPO, True, checkpoint, progress, self.hub, job_id=self.id)
+
+    def interrupted_bytes(self):
+        with Store(self.root) as store:
+            with self.assertRaises(EngineError) as result:
+                self.fetch(store)
+            self.assertEqual(result.exception.code, "download_interrupted")
+            self.assertEqual(store.installed(), [])
+            partial = store.root / ".downloads" / self.id / "payload" / WEIGHTS
+            self.assertTrue(0 < partial.stat().st_size < len(self.body))
+            self.assertEqual(partial.read_bytes(), self.body[:partial.stat().st_size])
+            return partial.stat().st_size
+
+    def test_resumes_after_socket_loss_and_catalog_reopen(self):
+        saved = self.interrupted_bytes()
+        self.interrupt = False
+        with Store(self.root) as reopened:
+            model = self.fetch(reopened)
+            self.assertEqual(model["files"][WEIGHTS], {"size": len(self.body), "sha256": self.digest})
+            self.assertEqual((reopened.models / model["id"] / WEIGHTS).read_bytes(), self.body)
+            discard_download(reopened, self.id)
+            self.assertFalse((reopened.root / ".downloads" / self.id).exists())
+        self.assertEqual(self.ranges, [None, f"bytes={saved}-"])
+
+    def test_pause_checkpoint_resumes_with_full_response_if_range_is_ignored(self):
+        self.interrupt = False
+        paused = False
+
+        def checkpoint():
+            if paused:
+                raise EngineError("Paused by the test.", "download_interrupted")
+
+        def progress(received, *_):
+            nonlocal paused
+            paused = received >= BLOCK_SIZE
+
+        with Store(self.root) as store:
+            with self.assertRaises(EngineError) as stopped:
+                self.fetch(store, checkpoint, progress)
+            self.assertEqual(stopped.exception.code, "download_interrupted")
+            self.assertEqual(store.installed(), [])
+        self.honor_range = False
+        with Store(self.root) as reopened:
+            self.assertEqual(self.fetch(reopened)["files"][WEIGHTS]["sha256"], self.digest)
+        self.assertEqual(self.ranges, [None, f"bytes={BLOCK_SIZE}-"])
+
+    def test_invalid_range_keeps_model_out_of_library(self):
+        self.interrupted_bytes()
+        self.interrupt = False
+        self.bad_range = True
+        with Store(self.root) as reopened:
+            with self.assertRaisesRegex(EngineError, "invalid byte range"):
+                self.fetch(reopened)
+            self.assertEqual(reopened.installed(), [])

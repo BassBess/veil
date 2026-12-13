@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./OfficePanel.css";
 import OfficeWorkspace from "./OfficeWorkspace";
@@ -53,6 +53,17 @@ const reconnectDelays = [2_000, 4_000, 8_000, 16_000, 30_000];
 const sectionLabels: Record<OfficeSection, string> = { documents: "Documents", team: "Team", settings: "Settings" };
 const roleLabels: Record<Role, string> = { admin: "Administrator", member: "Member", reviewer: "Reviewer" };
 
+function pasteOfficeInvitation(event: ClipboardEvent<HTMLTextAreaElement>) {
+  const message = event.clipboardData.getData("text/plain");
+  const pairing = /^Pairing code:[ \t]*(veil-office-v1\.[A-Za-z0-9_-]+)[ \t]*\r?$/mi.exec(message)?.[1];
+  const invitation = /^Invitation code:[ \t]*([A-Za-z0-9_-]{1,100})[ \t]*\r?$/mi.exec(message)?.[1];
+  const invitationField = event.currentTarget.form?.elements.namedItem("invitation");
+  if (!pairing || pairing.length > event.currentTarget.maxLength || !invitation || !(invitationField instanceof HTMLInputElement)) return;
+  event.preventDefault();
+  event.currentTarget.value = pairing;
+  invitationField.value = invitation;
+}
+
 export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: {
   onPersonal: (notice?: string) => void; entities: string[]; onInferenceSetup: () => void;
 }) {
@@ -62,6 +73,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copyNotice, setCopyNotice] = useState("");
+  const [showOtherAddress, setShowOtherAddress] = useState(false);
   const [removeUser, setRemoveUser] = useState<string | null>(null);
   const running = useRef(false);
   const revision = useRef(0);
@@ -114,6 +126,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
 
   function open(next: Screen) {
     setError("");
+    setShowOtherAddress(false);
     setScreen(next);
   }
 
@@ -222,11 +235,10 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
           </div>
         </section>
         <section className="view-details">
-          <h2>Join an Office</h2>
-          <p>Use the codes from your administrator. Returning employees can sign in.</p>
+          <h2>Join your team</h2>
+          <p>Use an invitation from your host or sign in with your existing account.</p>
           <div className="office-controls">
-            <button type="button" className="primary" disabled={busy} onClick={() => open("join")}>Join with an invitation</button>
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => open("login")}>Sign in</button>
+            <button type="button" className="primary" disabled={busy} onClick={() => open("join")}>Connect to an Office</button>
           </div>
         </section>
       </div>}
@@ -273,25 +285,36 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
         }}>
           <fieldset disabled={busy}>
             {(joining || login) && <>
+              {status?.mode !== "signed_out" && <button type="button" className="office-text-action" onClick={() => open(joining ? "login" : "join")}>
+                {joining ? "I already have an account" : "I have a new invitation"}
+              </button>}
+              <p id="office-trust" className="office-field-note">{joining
+                ? "Paste the invitation message your host sent you into Pairing code. If you received two separate codes, enter them in their own fields."
+                : status?.mode === "signed_out" && status.pairing
+                  ? "Your Office code is filled in. Enter your account password."
+                  : "Use the pairing code sent by your host and your existing account details."}</p>
               <label>Pairing code<textarea name="pairing" rows={3} maxLength={8192} required
                 defaultValue={status?.mode === "signed_out" ? status.pairing ?? "" : ""}
+                onPaste={joining ? pasteOfficeInvitation : undefined}
                 aria-describedby="office-trust" autoComplete="off" spellCheck={false} /></label>
-              <p id="office-trust" className="office-field-note">Get the pairing code directly from your administrator to verify the host.</p>
+              {joining && <label>Invitation code<input name="invitation" type="password" required maxLength={100} autoComplete="off" /></label>}
             </>}
             {creating && <label>Office name<input name="name" required maxLength={120} /></label>}
             {(creating || joining) && <label>{creating ? "Administrator display name" : "Display name"}<input name="display_name" required maxLength={120} autoComplete="name" /></label>}
             {!starting && <label>Username<input name="username" required minLength={3} maxLength={48} autoComplete="username"
               defaultValue={status?.mode === "signed_out" ? status.identity?.username : ""} /></label>}
-            {joining && <label>Invitation code<input name="invitation" type="password" required maxLength={100} autoComplete="off" /></label>}
             {creating || joining ? <OfficePasswordFields label={creating ? "Administrator password" : "New password"} />
               : <label>{starting ? "Administrator password" : "Password"}
                 <input name="password" type="password" required maxLength={256} autoComplete="current-password" /></label>}
             {(creating || starting) && <OfficeHostingNetwork />}
-            {(joining || login) && <details className="office-connection-options">
-              <summary>Alternate host address</summary>
-              <label>Address and port<input name="address" autoComplete="off" maxLength={64} placeholder="192.168.1.20:7443" /></label>
-              <p className="office-field-note">Use this if your administrator gave you an updated address.</p>
-            </details>}
+            {(joining || login) && <div className="office-alternate-address">
+              <button type="button" className="office-text-action" aria-expanded={showOtherAddress} aria-controls="office-alternate-address"
+                onClick={() => setShowOtherAddress(!showOtherAddress)}>Use a different network address</button>
+              <div id="office-alternate-address" hidden={!showOtherAddress}>
+                <label>Address and port<input name="address" disabled={!showOtherAddress} autoComplete="off" maxLength={64} placeholder="192.168.1.20:7443" /></label>
+                <p className="office-field-note">Enter the updated address from your host.</p>
+              </div>
+            </div>}
             <div className="office-controls">
               <button type="submit" className="primary">{creating ? "Create and host" : startingRecovered ? "Choose folder and host" : starting ? "Start hosting" : joining ? "Join Office" : "Sign in"}</button>
               <button type="button" className="secondary-button" onClick={() => open("choose")}>Back</button>
@@ -315,6 +338,8 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
             <dt>Host address</dt><dd>{status.address}</dd>
             <dt>Certificate fingerprint</dt><dd className="office-fingerprint">{status.fingerprint}</dd>
           </dl>
+          {status.mode === "connected" && <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => void run({ action: "reconnect" })}>Check connection</button>}
         </details>
         {host && <div className="office-controls">
           {status.mode === "hosting" && currentSection !== "team" && <button type="button" className="primary" disabled={busy}
@@ -322,11 +347,9 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "stop" })}>Stop hosting</button>
         </div>}
         {client && <div className="office-controls">
-          {status.mode === "signed_out"
-            ? <button type="button" className="primary" disabled={busy} onClick={() => open("login")}>Sign in again</button>
-            : <button type="button" className="primary" disabled={busy} onClick={() => void run({ action: "reconnect" })}>
-              {status.mode === "disconnected" ? "Reconnect" : "Check connection"}
-            </button>}
+          {status.mode === "signed_out" && <button type="button" className="primary" disabled={busy} onClick={() => open("login")}>Sign in again</button>}
+          {status.mode === "disconnected" && <button type="button" className="primary" disabled={busy}
+            onClick={() => void run({ action: "reconnect" })}>Reconnect</button>}
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "logout" })}>Leave Office</button>
         </div>}
       </section>}
@@ -363,7 +386,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
         {status.new_invitation && <div className="office-new-invitation">
           <label>Invitation code<input readOnly value={status.new_invitation} spellCheck={false} /></label>
           {status.pairing && <button type="button" className="primary" onClick={() => void copy(
-            `Open Veil → Office → Join with an invitation.\n\nPairing code: ${status.pairing}\nInvitation code: ${status.new_invitation}`, "Employee setup details"
+            `Open Veil → Office → Connect to an Office. Paste this message into Pairing code.\n\nPairing code: ${status.pairing}\nInvitation code: ${status.new_invitation}`, "Employee setup details"
           )}>Copy both codes</button>}
           <button type="button" className="secondary-button" onClick={() => void copy(status.new_invitation ?? "", "Invitation code")}>Copy invitation code</button>
         </div>}

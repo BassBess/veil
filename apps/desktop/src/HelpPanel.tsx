@@ -1,28 +1,54 @@
-export function OfficeHelp() {
-  return <details className="help-topics">
+import { Icon, type IconName } from "./Icon";
+
+function HelpControl({ icon, label, point = false }: { icon?: IconName; label: string; point?: boolean }) {
+  return <span className="help-command">{icon && <Icon name={icon} />}{label}{point && <Icon name="pointer" />}</span>;
+}
+
+export function OfficeHelp({ expanded = false }: { expanded?: boolean }) {
+  return <details className="help-topics" open={expanded || undefined}>
     <summary>Using Veil Office</summary>
-    <ol>
-      <li><strong>Host an Office.</strong> Choose <strong>Host an Office</strong> and select <strong>Devices on my local network</strong> if teammates will connect from other computers.</li>
-      <li><strong>Invite a teammate.</strong> Open <strong>Team</strong>, create an invitation, and share the pairing and invitation codes with them through a trusted channel.</li>
-      <li><strong>Join and share.</strong> The employee selects <strong>Join with an invitation</strong>. Create a client and project in <strong>Documents</strong>, then assign employees before sharing files.</li>
-      <li><strong>Review and publish.</strong> Open a document revision, review each detection, and publish the processed copy. Reuse a project token only after confirming it identifies the same person.</li>
-    </ol>
-    <p>Use <strong>Office Settings</strong> to check recent activity. The host can create an encrypted backup from <strong>Settings → Backups and recovery</strong>.</p>
+    <div className="office-help-guide">
+      <section>
+        <h3>If you host</h3>
+        <ol>
+          <li>Open <HelpControl icon="users" label="Office" point />. Choose <strong>Create an Office</strong> or <strong>Start hosting</strong>, then select <strong>Devices on my local network</strong> to share with teammates.</li>
+          <li>Open <strong>Team</strong>, create an invitation, and send the message from <strong>Copy both codes</strong> directly to the employee. Each invitation is for one person and expires after 24 hours.</li>
+          <li>In <strong>Documents</strong>, add a client and project. Open the project and choose <HelpControl label="Manage access" point /> to assign employees. Give your own account upload or original-document access if you need it.</li>
+        </ol>
+        <p className="helper-note">Leave Veil hosting while people are working. In Office Settings you can check activity and make encrypted backups.</p>
+      </section>
+      <section>
+        <h3>If you’re joining</h3>
+        <ol>
+          <li>Use the same local network as your host. Open <HelpControl icon="users" label="Office" /> and click <HelpControl label="Connect to an Office" point />. Paste the message from your host into <strong>Pairing code</strong>.</li>
+          <li>On your first visit, choose your username and password. If you already have an account, choose <strong>I already have an account</strong> and sign in.</li>
+          <li>Under <strong>Documents</strong>, open your client and project. Use <strong>History</strong> to find published copies. If you see <strong>Review latest revision</strong>, look under <strong>More</strong> for History.</li>
+        </ol>
+        <p className="helper-note">Ask your host about missing files. If you lose the connection, check that they are still hosting, then choose <strong>Reconnect</strong>.</p>
+      </section>
+    </div>
   </details>;
 }
 
-export function HelpPanel() {
+export function HelpPanel({ officeMode }: { officeMode: boolean }) {
   return <>
-    <h2>Help</h2>
+    <header className="help-heading">
+      <span className="help-heading-icon" aria-hidden="true">
+        <span className="help-heading-document"><Icon name="document" /></span>
+        <span className="help-heading-question"><Icon name="help" /></span>
+      </span>
+      <h1>Help</h1>
+    </header>
+    {officeMode && <OfficeHelp expanded />}
     <details className="help-topics">
       <summary>Anonymizing, pseudonymizing, and restoring</summary>
-      <p><strong>Anonymize</strong> replaces selected details with placeholders. <strong>Pseudonymize</strong> can reuse identities within a Vault project and save mappings for restoration.</p>
+      <p><HelpControl icon="home" label="Anonymize" /> replaces selected details with placeholders. <HelpControl icon="database" label="Pseudonymize" /> can reuse identities within a <HelpControl icon="vault" label="Vault" /> project and save mappings for restoration.</p>
       <p>Choose <strong>Detect</strong> for suggestions or <strong>Review manually</strong> to mark text yourself. Check the whole copy before sharing.</p>
     </details>
     <details className="help-topics">
       <summary>Setting up detection models</summary>
-      <p>Open <strong>Inference</strong>, download the two recommended models, then activate <strong>Veil Default</strong>. After setup, detection runs locally.</p>
+      <p>Open <HelpControl icon="settings" label="Settings" /> and choose <strong>Inference</strong>. Download the two recommended models, then activate <strong>Veil Default</strong>. After setup, detection runs locally.</p>
     </details>
-    <OfficeHelp />
+    {!officeMode && <OfficeHelp />}
   </>;
 }
