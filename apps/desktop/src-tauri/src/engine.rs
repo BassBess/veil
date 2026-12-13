@@ -27,6 +27,9 @@ impl Worker {
             {
                 let runtime = command.get_current_dir().and_then(Path::parent)
                     .ok_or("Unable to locate optional runtime resources.")?;
+                #[cfg(windows)]
+                let optional = runtime.join("gliner/Scripts/python.exe");
+                #[cfg(not(windows))]
                 let optional = runtime.join("gliner/bin/python");
                 command.arg(optional);
             }

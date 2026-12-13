@@ -1567,9 +1567,22 @@ mod new_workflow_tests {
     #[test]
     #[ignore = "requires the local Python PDF export dependency"]
     fn native_export_bridge_returns_a_real_pdf() {
-        let pdf = super::render_fresh_document("PERSON_001\nEMAIL_001", "pdf").unwrap();
+        let text = "Maya Chen\nmaya.chen@example.org";
+        let review = [("PERSON", "Maya Chen"), ("EMAIL_ADDRESS", "maya.chen@example.org")]
+            .map(|(category, value)| {
+                let start = text.find(value).unwrap();
+                crate::review::ReviewedEntity {
+                    id: category.into(), entity_type: category.into(), text: value.into(),
+                    start, end: start + value.len(),
+                }
+            });
+        let record = super::SessionVault::default().process(text.into(), Vec::from(review), "pseudonymize").unwrap();
+        let pdf = super::render_fresh_document(&record.text, "pdf").unwrap();
         assert!(pdf.starts_with(b"%PDF"));
         assert!(pdf.len() > 500);
+        let reopened = crate::documents::parse_snapshot("fictional.pdf", &pdf, 20 * 1024 * 1024).unwrap();
+        assert!(reopened.text.contains("PERSON_001") && reopened.text.contains("EMAIL_001"));
+        assert!(!reopened.text.contains("Maya Chen") && !reopened.text.contains("maya.chen@example.org"));
     }
 }
 

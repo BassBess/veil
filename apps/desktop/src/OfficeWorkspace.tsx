@@ -61,8 +61,9 @@ function date(timestamp: number) {
   return new Date(timestamp * 1000).toLocaleString();
 }
 
-export default function OfficeWorkspace({ admin, entities, uploadId, uploaded }: {
-  admin: boolean; entities: string[]; uploadId: (scope: string) => string; uploaded: (id: string) => void;
+export default function OfficeWorkspace({ admin, entities, onInferenceSetup, uploadId, uploaded }: {
+  admin: boolean; entities: string[]; onInferenceSetup: () => void;
+  uploadId: (scope: string) => string; uploaded: (id: string) => void;
 }) {
   const [view, setView] = useState<Kind>("client");
   const [client, setClient] = useState<Entry | null>(null);
@@ -229,7 +230,7 @@ export default function OfficeWorkspace({ admin, entities, uploadId, uploaded }:
 
   const canCreate = admin && (view === "client" || (view === "project" && client && !client.archived));
   const historyDoc = list?.items.find((item) => item.id === history?.doc.id) ?? history?.doc;
-  if (review) return <OfficeReview {...review} entities={entities} onClose={() => setReview(null)} onPublished={() => {
+  if (review) return <OfficeReview {...review} entities={entities} onInferenceSetup={onInferenceSetup} onClose={() => setReview(null)} onPublished={() => {
     setReview(null);
     setHistory(null);
     setNotice("Processed copy published. Open document history to view it.");

@@ -51,7 +51,9 @@ const reconnectDelays = [2_000, 4_000, 8_000, 16_000, 30_000];
 const sectionLabels: Record<OfficeSection, string> = { documents: "Documents", team: "Team", settings: "Settings" };
 const roleLabels: Record<Role, string> = { admin: "Administrator", member: "Member", reviewer: "Reviewer" };
 
-export default function OfficePanel({ onPersonal, entities }: { onPersonal: (notice?: string) => void; entities: string[] }) {
+export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: {
+  onPersonal: (notice?: string) => void; entities: string[]; onInferenceSetup: () => void;
+}) {
   const [screen, setScreen] = useState<Screen>("choose");
   const [section, setSection] = useState<OfficeSection>("documents");
   const [status, setStatus] = useState<Status | null>(null);
@@ -326,7 +328,7 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
             onClick={() => setSection(item)}>{sectionLabels[item]}</button>)}
       </nav>}
       {online && status.identity && <div hidden={currentSection !== "documents"}>
-        <OfficeWorkspace key={`${status.fingerprint}:${status.identity.username}`} admin={status.identity.role === "admin"} entities={entities}
+        <OfficeWorkspace key={`${status.fingerprint}:${status.identity.username}`} admin={status.identity.role === "admin"} entities={entities} onInferenceSetup={onInferenceSetup}
           uploadId={(scope) => {
             const key = `${status.fingerprint}:${status.identity?.username}:${scope}`;
             if (pendingUpload.current?.scope !== key) pendingUpload.current = { scope: key, id: crypto.randomUUID() };

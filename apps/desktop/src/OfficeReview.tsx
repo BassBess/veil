@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { applyReviewDecision, manualScalarSelection, prepareProcessing, type ReviewItem } from "./reviewActions";
 import { categoryLabels, privacyCategories } from "./taxonomy";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
+import { inferenceReadiness } from "./inferenceReadiness";
 
 export type OfficeSource = { id: string; version: number; revision: number };
 type Mode = "anonymize" | "pseudonymize";
@@ -12,9 +13,9 @@ type ReviewReply = { detections: Omit<ReviewItem, "id" | "status">[] };
 const pageSize = 20;
 const span = ({ entity_type, start, end }: ReviewItem) => ({ category: entity_type, start, end });
 
-export function OfficeReview({ source, name, entities, onClose, onPublished }: {
+export function OfficeReview({ source, name, entities, onInferenceSetup, onClose, onPublished }: {
   source: OfficeSource; name: string; entities: string[];
-  onClose: () => void; onPublished: () => void;
+  onClose: () => void; onPublished: () => void; onInferenceSetup: () => void;
 }) {
   const [text, setText] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("pseudonymize");
@@ -29,6 +30,7 @@ export function OfficeReview({ source, name, entities, onClose, onPublished }: {
   const editor = useRef<HTMLTextAreaElement>(null);
   const receipt = useRef<{ key: string; id: string } | null>(null);
   const engine = useEngineStatus();
+  const readiness = inferenceReadiness(engine.snapshot, language);
 
   useEffect(() => {
     let current = true;
@@ -160,7 +162,7 @@ export function OfficeReview({ source, name, entities, onClose, onPublished }: {
         <label>Document language<select value={language} onChange={(event) => setLanguage(event.currentTarget.value)}>
           <option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="ar">العربية</option>
         </select></label>
-        <button type="button" className="primary" disabled={!text.trim() || !entities.length || engine.phase !== "ready"} onClick={() => void detect()}>Detect</button>
+        <button type="button" className="primary" disabled={!text.trim() || !entities.length || engine.phase !== "ready" || !readiness.available} onClick={() => void detect()}>Detect</button>
       </div>
       <p className="helper-note">Veil runs detection on this computer with its active profile and selected built-in categories. Review suggestions in context.</p>
       {!entities.length && <p>Select built-in categories in Settings or mark text manually.</p>}
@@ -168,6 +170,12 @@ export function OfficeReview({ source, name, entities, onClose, onPublished }: {
         {engine.error || engineStatusText[engine.phase]} Manual review is available.
         {["error", "stale"].includes(engine.phase) && <> <button type="button" className="secondary-button" onClick={() => void engineStatus.refresh()}>Check engine</button></>}
       </p>}
+      {engine.phase === "ready" && readiness.detail && <div role="status">
+        <p>{readiness.detail}</p>
+        {readiness.offerSetup && <button type="button" className="secondary-button" onClick={() => {
+          if (!rows.length || window.confirm("Leave this Office review to open inference setup? Unpublished decisions will be cleared.")) onInferenceSetup();
+        }}>Open inference setup</button>}
+      </div>}
       <label>Original text<textarea ref={editor} rows={8} readOnly value={text} dir="auto" /></label>
       <div className="office-controls">
         <label>Manual category<select value={manualCategory} onChange={(event) => setManualCategory(event.currentTarget.value)}>

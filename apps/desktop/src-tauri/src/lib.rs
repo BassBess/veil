@@ -16,7 +16,6 @@ mod protection;
 mod process;
 mod review;
 mod vault_storage;
-#[cfg(debug_assertions)]
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -46,13 +45,14 @@ fn python_command(module: &str) -> Result<Command, String> {
     #[cfg(debug_assertions)]
     let engine_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../engines/python");
     #[cfg(not(debug_assertions))]
-    let engine_dir = std::env::current_exe()
-        .ok().and_then(|path| path.parent().map(|parent| parent.join("../lib/veil/engine")))
-        .and_then(|path| path.canonicalize().ok())
-        .ok_or("The installed Veil Python runtime is missing. Reinstall the Veil package.")?;
+    let engine_dir = packaged_python_root(
+        &std::env::current_exe().map_err(|_| "Could not locate the Veil executable.")?,
+    ).ok_or("The installed Veil Python runtime is missing. Reinstall the Veil package.")?;
 
-    #[cfg(windows)]
+    #[cfg(all(windows, debug_assertions))]
     let relative_python = "Scripts/python.exe";
+    #[cfg(all(windows, not(debug_assertions)))]
+    let relative_python = "python.exe";
     #[cfg(not(windows))]
     let relative_python = "bin/python";
 
@@ -66,6 +66,11 @@ fn python_command(module: &str) -> Result<Command, String> {
         return Err("The Veil Python runtime is missing. Check the engine setup or reinstall Veil.".into());
     }
     let mut command = Command::new(python);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
     command.env("ORT_DISABLE_TELEMETRY", "1")
         .env("HF_HUB_OFFLINE", "1")
         .env("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -79,8 +84,54 @@ fn python_command(module: &str) -> Result<Command, String> {
     command.args(["-E", "-s"]);
     #[cfg(not(debug_assertions))]
     command.args(["-I"]);
+    #[cfg(all(windows, not(debug_assertions)))]
+    {
+        let native = engine_dir.join("native");
+        command.env_remove("WEASYPRINT_DLL_DIRECTORIES").env_remove("FONTCONFIG_FILE").env_remove("FONTCONFIG_PATH");
+        if native.is_dir() {
+            command.env("WEASYPRINT_DLL_DIRECTORIES", &native);
+            let config = native.join("fonts.conf");
+            if config.is_file() {
+                command.env("FONTCONFIG_FILE", config).env("FONTCONFIG_PATH", &native);
+            }
+        }
+    }
     command.args(["-B", "-X", "utf8", "-m", module]).current_dir(engine_dir);
     Ok(command)
+}
+
+#[cfg(any(not(debug_assertions), all(test, windows)))]
+fn packaged_python_root(executable: &std::path::Path) -> Option<PathBuf> {
+    let directory = executable.parent()?;
+    #[cfg(windows)]
+    {
+        let installed = directory.join("lib/veil/engine");
+        if installed.join("python.exe").is_file() {
+            return installed.canonicalize().ok();
+        }
+        if directory.file_name()?.to_str()?.eq_ignore_ascii_case("bin") {
+            let portable = directory.parent()?.join("lib/veil/engine");
+            if portable.join("python.exe").is_file() {
+                return portable.canonicalize().ok();
+            }
+        }
+        None
+    }
+    #[cfg(not(windows))]
+    directory.join("../lib/veil/engine").canonicalize().ok()
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn windows_packaged_python_resolves_installed_and_portable_layouts() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = root.path().join("lib/veil/engine");
+    std::fs::create_dir_all(&engine).unwrap();
+    std::fs::write(engine.join("python.exe"), []).unwrap();
+    let expected = engine.canonicalize().unwrap();
+    assert_eq!(packaged_python_root(&root.path().join("Veil.exe")).unwrap(), expected);
+    assert_eq!(packaged_python_root(&root.path().join("bin/Veil.exe")).unwrap(), expected);
+    assert!(packaged_python_root(&root.path().join("unrelated/Veil.exe")).is_none());
 }
 
 fn engine_command() -> Result<Command, String> {

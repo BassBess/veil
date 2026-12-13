@@ -9,6 +9,7 @@ import { categoryGroups, categoryStorage, enabledCategories, previousCategorySto
 import { EnginePanel } from "./EnginePanel";
 import { HistoryRestoration } from "./HistoryRestoration";
 import OfficePanel from "./OfficePanel";
+import { inferenceReadiness } from "./inferenceReadiness";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections } from "./rebaseDetections";
@@ -276,6 +277,7 @@ function App() {
   const engineSnapshot = statusRead.snapshot;
   const activeProfile = engineSnapshot?.profiles.find(profile => profile.id === engineSnapshot.active_profile)?.name ?? "";
   const engineReady = statusRead.phase === "ready";
+  const readiness = inferenceReadiness(engineSnapshot, documentLanguage);
   const [customManualCategory, setCustomManualCategory] = useState("");
   const activeCustomCategories = engineSnapshot?.custom_categories ?? [];
   const customCategories = activeCustomCategories.map(value => ({
@@ -984,7 +986,7 @@ function App() {
   }
 
   async function detectPII() {
-    if (loading || engineBusy || !engineReady || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0) {
+    if (loading || engineBusy || !engineReady || !readiness.available || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0) {
       return;
     }
 
@@ -1043,6 +1045,12 @@ function App() {
     void invalidateOutput();
     setCancellingDetection(true);
     void invoke("cancel_detection").catch(error => { setError(String(error)); setCancellingDetection(false); });
+  }
+
+  function openInferenceSetup() {
+    setInferenceTab("profiles");
+    setSettingsTab("inference");
+    setWorkspaceView("Settings");
   }
 
   async function reviewIdentityLinks() {
@@ -1171,7 +1179,7 @@ function App() {
       <main className={`workspace ${workspaceView === "Vault" && vaultStatus.unlocked ? "vault-workspace" : ""}`}>
         {workspaceView === "Office" ? <>
           <header className="intro"><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></header>
-          <OfficePanel entities={categoryPreferences.selected} onPersonal={(notice) => {
+          <OfficePanel entities={categoryPreferences.selected} onInferenceSetup={openInferenceSetup} onPersonal={(notice) => {
             setOfficeNotice(notice ?? "");
             setWorkspaceView(personalView.current);
           }} />
@@ -1309,7 +1317,7 @@ function App() {
             <EnginePanel view={inferenceTab === "models" ? "Model Library" : "Profiles"}
               visible={workspaceView === "Settings" && settingsTab === "inference"}
               busy={engineBusy || loading || !engineReady} onBusy={setEngineBusy}
-              onProfileChanged={invalidateDetectionReview} statusRead={statusRead} />
+              onProfileChanged={invalidateDetectionReview} onShowModels={() => setInferenceTab("models")} statusRead={statusRead} />
           </SettingsPanel>
           <SettingsPanel id="documents" visible={settingsTab === "documents"}>
             <h2>Document import</h2>
@@ -1439,6 +1447,10 @@ function App() {
           )}
           <p className="detection-help">Detection runs locally on selected categories. Phone checks cover supported regions automatically. Scores indicate recognizer strength.</p>
           {activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
+          {engineReady && readiness.detail && <div className="detection-readiness" role="status">
+            <p className="detection-help">{readiness.detail}</p>
+            {readiness.offerSetup && <button type="button" className="secondary-button" onClick={openInferenceSetup}>Open inference setup</button>}
+          </div>}
           {!engineReady && statusRead.phase !== "detection" && <div role="status">
             <p>{statusRead.error || engineStatusText[statusRead.phase]} Manual review is available.</p>
             {(statusRead.phase === "error" || statusRead.phase === "stale") && <button className="secondary-button"
@@ -1454,7 +1466,7 @@ function App() {
             </details>
             <button className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
               onClick={() => { setAnalyzed(true); inputRef.current?.focus(); }}>Review manually</button>
-            <button className="primary detect-button" onClick={detectPII} disabled={loading || engineBusy || !engineReady || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
+            <button className="primary detect-button" onClick={detectPII} disabled={loading || engineBusy || !engineReady || !readiness.available || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
               {detecting ? "Detecting…" : "Detect"}<Icon name="arrow" />
             </button>
           </div>

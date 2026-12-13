@@ -72,6 +72,12 @@ The connected Office now separates Documents, Team and Settings. The status head
 
 All 34 frontend tests, lint and the production build passed. Headless Chrome with a fictional desktop bridge verified section navigation, preserved client/project context, the 470 px viewport, and return to mode selection. Native WebView clicks and file dialogs remain manual. The real Office host and database paths are covered separately by the Phase 9 suite.
 
+## Phase 11
+
+Personal and Office review show detection readiness for the selected language, retain manual review, and give a direct path to guided setup for the two pinned Veil Default v1 models. Inference shows when no profile is active and lets users download, save or activate the recommendation explicitly. Windows release resolves the bundled interpreter and native PDF font libraries using the tracked installer and portable layouts. [Windows packaging](OFFICE_PACKAGING.md)
+
+All 38 frontend tests, lint and production build passed. A headless Chrome smoke verified the empty-catalog guidance and both recommended download controls. A disposable catalog confirmed repeated model imports reused the two IDs. The native Windows resolver test, repeated-email review, and fictional PDF bridge test passed. Reopening the exported PDF found both replacement tokens and neither original value. The project venv lacked usable ONNX dependencies. The matching preview interpreter passed verified v1 model and PDF tests over native IPC with its pinned dependencies. No downloads or save dialogs were exercised in this phase.
+
 ## Resume
 
-Stay on `feature/office-mode`. Phase 11 addresses existing Veil readiness, inference, model installation and Windows Python/PDF issues relevant to Office. Inspect the Lite installer behavior and the old Windows preview before changing runtime and model paths. Keep the Phase 9 Office test reference `cargo test --locked --lib office::` in `apps/desktop/src-tauri`.
+Stay on `feature/office-mode`. Phase 12 runs integrated acceptance checks and records actual outcomes. Run Rust with normal Windows account-key access, the frontend suite, and applicable Python tests. Use verified temporary model and document fixtures and repeatable real loopback TLS. Phase 13 follows with a Windows installer and size measurements.
