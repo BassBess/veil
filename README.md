@@ -18,7 +18,7 @@ Text-derived TXT, PDF, and DOCX exports use the reviewed preview. Formatting-pre
 
 ## Office mode
 
-Choose **Office → Create an Office** to host, or **Join with an invitation** to connect to a teammate’s host. For two computers on the same local network, the host selects **Devices on my local network** and shares the pairing and invitation codes through a trusted channel.
+Choose **Office → Create an Office** to host or **Connect to an Office** to use an invitation or sign in. For two computers on the same local network, the host selects **Devices on my local network** and shares the invitation message through a trusted channel. Employees can paste the full message into **Pairing code** to fill in both codes.
 
 Use **Team** for invitations and employee accounts. Use **Documents** to open a client and project, then **Manage access** to grant permissions before sharing files. The host needs explicit project permissions to work with original documents too. Employees review and publish processed copies within their assignments. Project-scoped pseudonyms can be reused after an authorized user confirms a match. Personal data stays separate from Office storage.
 
@@ -35,9 +35,9 @@ Inference runs on the computer processing the document. English, French, Spanish
 ## Latest interface updates
 
 - The Vault door opens on the sign-in screen, pauses, and fades into Projects. Locking closes the door. Veil follows the system reduced-motion setting.
-- Anonymize and Pseudonymize use italic helper notes, with clear warnings and instructions. Data categories group short lists together and keep individual choices in longer lists one click away.
-- A short click signals successful detection, anonymization, or pseudonymization.
-- **Help** has a question-mark icon in the main navigation. Leaving Help returns you to the current Office view.
+- Anonymize and Pseudonymize use italic helper notes, with clear warnings and instructions. Each Data categories group opens straight to its checkboxes.
+- A short mouse click signals successful detection, anonymization, or pseudonymization. Model downloads show progress and sizes in MB.
+- **Help** has a question-mark icon in the main navigation. Illustrated instructions show the controls for hosting and joining. Leaving Help returns you to the current Office view.
 - Office documents follow the client and project you open. **Browse all** switches between full lists, **Manage access** opens project permissions, and **More** holds secondary document actions.
 
 ## Development

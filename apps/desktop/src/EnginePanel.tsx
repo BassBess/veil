@@ -150,9 +150,9 @@ function config<T>(action: string, id?: string, profile?: Omit<Profile, "id">) {
 }
 
 function readableSize(size: number) {
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 ** 2) return `${(size / 1024).toFixed(1)} KiB`;
-  return `${(size / 1024 ** 2).toFixed(1)} MiB`;
+  if (size < 1_000) return `${size} B`;
+  if (size < 1_000_000) return `${(size / 1_000).toFixed(1)} KB`;
+  return `${(size / 1_000_000).toFixed(1)} MB`;
 }
 
 export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onShowModels, statusRead }: {

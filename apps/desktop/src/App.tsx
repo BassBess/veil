@@ -11,6 +11,7 @@ import { HistoryRestoration } from "./HistoryRestoration";
 import OfficePanel from "./OfficePanel";
 import { inferenceReadiness } from "./inferenceReadiness";
 import { HelpPanel } from "./HelpPanel";
+import { Icon } from "./Icon";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections } from "./rebaseDetections";
@@ -129,16 +130,18 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
     </button>;
   }
 
-  function groupRow(label: string, entries: { value: string; label: string }[]) {
+  function groupRow(label: string, entries: { value: string; label: string }[], customGroup = false) {
+    if (entries.length === 1) {
+      return <div className="taxonomy-single" key={label}>
+        {customGroup && <strong>{label}</strong>}
+        {checkbox(entries[0])}
+      </div>;
+    }
     const codes = entries.map(item => item.value);
-    const choices = <div className="taxonomy-choices">{entries.map(checkbox)}</div>;
     return <details className="taxonomy-group" key={label}>
       <summary><strong>{label}</strong><span> · {count(codes)}</span></summary>
-      {codes.length > 1 && <header>{controls(label, codes)}</header>}
-      {codes.length > 4 ? <details className="taxonomy-individual">
-        <summary>Choose individual categories</summary>
-        {choices}
-      </details> : choices}
+      <header>{controls(label, codes)}</header>
+      <div className="taxonomy-choices">{entries.map(checkbox)}</div>
     </details>;
   }
 
@@ -151,7 +154,7 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
         onClick={() => setAll(false)}>Clear all</button>
     </div>
     {categoryGroups.map(group => groupRow(group, PRIVACY_CATEGORIES.filter(category => category.group === group)))}
-    {!!custom?.length && groupRow("Custom categories", custom)}
+    {!!custom?.length && groupRow("Custom categories", custom, true)}
   </div>;
 }
 
@@ -160,30 +163,6 @@ function rangesOverlap(
   second: { start: number; end: number }
 ) {
   return first.start < second.end && first.end > second.start;
-}
-
-type IconName = "document" | "upload" | "home" | "database" | "vault" | "settings" | "help" | "arrow" | "plus" | "edit" | "trash" | "folder" | "users" | "search" | "check" | "phrases";
-
-function Icon({ name }: { name: IconName }) {
-  const paths: Record<IconName, React.ReactNode> = {
-    help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4.3 1.8c-1 .9-1.8 1.3-1.8 2.7m0 3h.01" /></>,
-    document: <><path d="M14 3H5v18h14V8Z" /><path d="M14 3v5h5M8 12h8M8 16h6" /></>,
-    upload: <><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5" /></>,
-    home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v12h5v-7h4v7h5V9" /></>,
-    database: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0" /></>,
-    vault: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="12" cy="11" r="3" /><path d="M12 14v3" /></>,
-    settings: <><path d="m9 3-1 3-3 1 1 3-2 2 2 2-1 3 3 1 1 3h6l1-3 3-1-1-3 2-2-2-2 1-3-3-1-1-3Z" /><circle cx="12" cy="12" r="3" /></>,
-    arrow: <><path d="M4 12h16m-6-6 6 6-6 6" /></>,
-    plus: <path d="M12 5v14M5 12h14" />,
-    edit: <><path d="m15 4 5 5M4 20l5-1L21 7a2 2 0 0 0-5-5L4 14Z" /></>,
-    folder: <><path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v2" /><path d="M3 8h18l-3 12H2Z" /></>,
-    users: <><circle cx="9" cy="7" r="4" /><path d="M2 21v-3a6 6 0 0 1 12 0v3M17 3a4 4 0 0 1 0 8M18 15a5 5 0 0 1 4 5v1" /></>,
-    search: <><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></>,
-    check: <path d="m5 12 4 4L20 5" />,
-    phrases: <><path d="M5 14h5V6H3v8c0 4 2 5 5 5M17 14h5V6h-7v8c0 4 2 5 5 5" /></>,
-    trash: <><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" /></>,
-  };
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
 function App() {
@@ -511,12 +490,12 @@ function App() {
       const lockedPanel = lockedSafeRef.current?.closest(".vault-locked");
       if (lockedPanel && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         setVaultRevealing(true);
-        // Allow the 650 ms door opening to finish, then hold it open for one second.
-        const [status] = await Promise.all([refreshVault(), new Promise(resolve => setTimeout(resolve, 1650))]);
+        // Let the door finish opening, with a short pause before the fade.
+        const [status] = await Promise.all([refreshVault(), new Promise(resolve => setTimeout(resolve, 780))]);
         if (status?.unlocked && lockedPanel.isConnected) {
           await lockedPanel.animate(
             [{ opacity: 1 }, { opacity: 0, transform: "translateY(-4px)" }],
-            { duration: 180, fill: "forwards", easing: "ease-in" },
+            { duration: 150, fill: "forwards", easing: "ease-in" },
           ).finished.catch(() => undefined);
         }
       } else {

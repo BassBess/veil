@@ -767,6 +767,7 @@ textarea { min-height: 230px; padding: 20px; line-height: 1.8; border-radius: 5p
 .brand:hover .vault-wheel { transform: rotate(180deg); }
 .vault-display { min-height: 112px; padding: 28px 0 40px 30px; }
 .vault-display .vault-mark { transform: scale(2.6); }
+.vault-display .is-open .vault-door { transition-duration: .46s; }
 .vault-display .is-open .vault-wheel, .vault-panel-title .is-open .vault-wheel { transform: rotate(180deg); }
 @keyframes vault-turn { from { transform: rotate(0); } to { transform: rotate(180deg); } }
 /* Direct feedback for user interactions. */
@@ -1062,6 +1063,14 @@ textarea:focus { background: white; }
 .help-topics > ol { padding-inline-start: 22px; }
 .help-topics li { margin-block: 4px; line-height: 1.45; font-size: 13px; }
 .help-topics p { margin: 6px 0 12px; font-size: 13px; line-height: 1.45; }
+.office-help-guide { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 325px), 1fr)); gap: 12px 26px; margin-top: 12px; }
+.office-help-guide h3 { margin: 0 0 5px; font-size: 16px; }
+.office-help-guide ol { margin: 0; padding-inline-start: 21px; }
+.help-command { display: inline-flex; gap: 4px; align-items: center; padding: 1px 5px; border-radius: 4px; background: #e9f1fa; color: #244c71; font-weight: 600; vertical-align: middle; }
+.help-command svg { width: 15px; height: 15px; flex-shrink: 0; }
+.help-command .help-pointer { color: #315f8d; }
+.help-topics[open] .help-pointer { animation: help-click .42s ease-out; }
+@keyframes help-click { from { transform: translate(3px, 3px); } 65% { transform: translate(-1px, -1px); } to { transform: translate(0, 0); } }
 @media (max-width: 760px) {
   .sidebar nav { order: 2; }
   .app-mode-badge { order: 1; }
@@ -1111,8 +1120,8 @@ textarea:focus { background: white; }
 .taxonomy-group header { display: flex; align-items: center; justify-content: flex-end; margin: 5px 4px; }
 .taxonomy-group .category-group-toggle { min-height: 28px; padding: 2px 8px; font-size: 12px; }
 .taxonomy-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr)); gap: 5px; padding: 4px 8px 8px; }
-.taxonomy-individual > summary { cursor: pointer; width: fit-content; margin: 0 8px 5px; padding: 4px 0; color: #345976; }
-.taxonomy-individual > summary:focus-visible { outline: 2px solid #315777; outline-offset: 2px; }
+.taxonomy-single { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border-bottom: 1px solid #dce6ee; padding: 3px 8px; }
+.taxonomy-single > strong { color: #243f5a; }
 
 .settings-tabs, .inference-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .settings-tabs { border-bottom: 1px solid #d5dfeb; margin-bottom: 22px; }
@@ -1133,9 +1142,9 @@ textarea:focus { background: white; }
 .settings-panel .run-metrics { overflow-x: auto; }
 .category-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .category-actions span { color: #334f6c; font-size: 13px; font-weight: 600; margin-right: auto; }
-.taxonomy-group .privacy-category { border: 0; min-height: 32px; padding: 5px 8px; }
+.taxonomy-groups .privacy-category { border: 0; min-height: 32px; padding: 5px 8px; }
 .taxonomy-group .privacy-category:not(:has(:checked)) { background: #fff; color: #425b72; }
-.taxonomy-group input[type=checkbox] { accent-color: #315777; }
+.taxonomy-groups input[type=checkbox] { accent-color: #315777; }
 .data-management { border-color: #e2c5c5; }
 .data-management h3 { margin-top: 0; }
 @media (max-width: 900px) {

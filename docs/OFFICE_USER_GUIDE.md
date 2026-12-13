@@ -6,7 +6,7 @@ Veil starts in Personal mode. Open **Office** to host an Office or connect to on
 
 Choose **Create an Office** or **Start hosting**. Select **Only this computer** for a local test or **Devices on my local network** so employees can join. In local-network mode, choose the host address for the network your team uses. Enter it manually if Veil cannot find it. To change the address or port, stop hosting and start with the new settings.
 
-Open **Team**, create an invitation, and use **Copy both codes** to share the pairing and invitation codes through a trusted channel. Employees choose **Join with an invitation** and enter both codes. Returning employees use **Sign in** with the pairing code and their existing password.
+Open **Team**, create an invitation, and use **Copy both codes** to send the message to the employee through a trusted channel. On the employee’s computer, open **Office → Connect to an Office**. Paste the full message into **Pairing code** to fill in both code fields or enter the codes separately. For an existing account, choose **I already have an account** and sign in with the pairing code and your existing password.
 
 New Office account passwords use exactly 12 ASCII letters and digits, with at least one of each. Existing passwords still sign in, and Office backup passphrases have their own rules. Open **Help** in the main navigation from either mode.
 
