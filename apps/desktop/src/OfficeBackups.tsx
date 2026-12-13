@@ -6,7 +6,7 @@ type Reply = { result: "saved" } | {
   result: "verified"; verification: { office: string; database_bytes: number; staged_directory: string | null };
 };
 
-export function OfficeBackups({ hosting, busy }: { hosting: boolean; busy: boolean }) {
+export function OfficeBackups({ hosting, busy, heading = true }: { hosting: boolean; busy: boolean; heading?: boolean }) {
   const [job, setJob] = useState<Job | null>(null);
   const [working, setWorking] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -44,7 +44,7 @@ export function OfficeBackups({ hosting, busy }: { hosting: boolean; busy: boole
   }
 
   return <section className="view-details office-settings" aria-label="Office backups" aria-busy={working}>
-    <h2>Backups and recovery</h2>
+    {heading && <h2>Backups and recovery</h2>}
     <div className="office-controls">
       {hosting && <button type="button" className="secondary-button" disabled={busy || working}
         onClick={() => { setJob("create"); setReply(null); setError(""); }}>Create encrypted backup</button>}

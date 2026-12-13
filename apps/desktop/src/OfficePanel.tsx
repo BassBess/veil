@@ -23,6 +23,7 @@ type Status = {
   recovery_code: string | null;
 };
 type Screen = "choose" | "create" | "start" | "start_recovered" | "join" | "login" | "recover";
+type OfficeSection = "documents" | "team" | "settings";
 type Credentials = { username: string; password: string };
 type Endpoint = { pairing: string; address: string };
 type Action =
@@ -47,9 +48,12 @@ const labels: Record<Mode, string> = {
   signed_out: "Session ended",
 };
 const reconnectDelays = [2_000, 4_000, 8_000, 16_000, 30_000];
+const sectionLabels: Record<OfficeSection, string> = { documents: "Documents", team: "Team", settings: "Settings" };
+const roleLabels: Record<Role, string> = { admin: "Administrator", member: "Member", reviewer: "Reviewer" };
 
 export default function OfficePanel({ onPersonal, entities }: { onPersonal: (notice?: string) => void; entities: string[] }) {
   const [screen, setScreen] = useState<Screen>("choose");
+  const [section, setSection] = useState<OfficeSection>("documents");
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -120,7 +124,10 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
       const next = await invoke<Status>("office_action", { action });
       setStatus(next);
       setRemoveUser(null);
-      if (next.mode === "personal") setScreen("choose");
+      if (next.mode === "personal") {
+        setScreen("choose");
+        setSection("documents");
+      }
       if (leave) onPersonal(next.warning ?? undefined);
     } catch (failure) {
       setError(String(failure));
@@ -169,35 +176,39 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
   const login = screen === "login";
   const recovering = screen === "recover";
   const showForm = (!host && !client && screen !== "choose") || (status?.mode === "signed_out" && login);
+  const choosing = status?.mode === "personal" && screen === "choose";
+  const online = status?.mode === "hosting" || status?.mode === "connected";
+  const administrator = status?.identity?.role === "admin";
+  const currentSection = section === "team" && !administrator ? "documents" : section;
   return (
     <div className="office-panel" aria-busy={busy}>
-      <div className="office-controls">
+      {!choosing && <div className="office-controls office-mode-controls">
         <button type="button" className="secondary-button" disabled={busy}
           onClick={() => status ? void run({ action: "personal" }, true) : onPersonal()}>
-          {host ? "Stop hosting and return to Personal" : client ? "Sign out and return to Personal" : "Return to Personal"}
+          {host ? "Stop hosting and switch to Personal" : client ? "Leave Office and switch to Personal" : "Switch to Personal"}
         </button>
         {busy && <span role="status">Working…</span>}
-      </div>
+      </div>}
       {error && <div className="error" role="alert">{error}</div>}
-      {status?.warning && <div className="error" role="status">{status.warning}</div>}
+      {status?.warning && <p className="office-message" role="status">{status.warning}</p>}
       {!status && !error && <p role="status">Checking Office availability…</p>}
 
-      {status?.mode === "personal" && screen === "choose" && <div className="office-choices">
+      {choosing && <div className="office-choices">
         <section className="view-details">
           <h2>Personal</h2>
-          <p>Work privately with the documents and Vault on this computer.</p>
-          <button type="button" className="secondary-button" disabled={busy} onClick={onPersonal.bind(null, undefined)}>Use Personal</button>
+          <p>Use this computer’s documents and Vault offline.</p>
+          <div className="office-controls">
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => onPersonal()}>Use Personal</button>
+          </div>
         </section>
         <section className="view-details">
-          <h2>{status.has_local_office ? "Host your Office" : "Create an Office"}</h2>
-          <p>Use this computer as the host. Other employees can connect over your local network.</p>
-          <button type="button" className="primary" disabled={busy} onClick={() => open(status.has_local_office ? "start" : "create")}>
-            {status.has_local_office ? "Set up hosting" : "Set up an Office"}
-          </button>
-          {status.has_local_office && <button type="button" className="secondary-button" disabled={busy}
-            onClick={() => open("recover")}>Recover administrator password</button>}
-          <button type="button" className="secondary-button" disabled={busy}
-            onClick={() => open("start_recovered")}>Host recovered Office</button>
+          <h2>{status?.has_local_office ? "Host your Office" : "Create an Office"}</h2>
+          <p>Share project documents and pseudonyms with your team over the local network.</p>
+          <div className="office-controls">
+            <button type="button" className="primary" disabled={busy} onClick={() => open(status?.has_local_office ? "start" : "create")}>
+              {status?.has_local_office ? "Set up hosting" : "Set up an Office"}
+            </button>
+          </div>
         </section>
         <section className="view-details">
           <h2>Join an Office</h2>
@@ -208,7 +219,16 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
           </div>
         </section>
       </div>}
-      {status?.mode === "personal" && screen === "choose" && <OfficeBackups hosting={false} busy={busy} />}
+      {choosing && <details className="office-start-recovery">
+        <summary>Backups and recovery</summary>
+        <OfficeBackups hosting={false} busy={busy} heading={false} />
+        <div className="office-controls">
+          {status?.has_local_office && <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => open("recover")}>Recover administrator password</button>}
+          <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => open("start_recovered")}>Host recovered Office</button>
+        </div>
+      </details>}
 
       {recovering && <section className="view-details">
         <h2>Recover administrator password</h2>
@@ -271,19 +291,22 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
         </form>
       </section>}
 
-      {status?.identity && !showForm && <section className="view-details">
+      {status?.identity && !showForm && <section className="view-details office-identity" aria-label="Office connection">
         <div className="office-heading">
-          <h2>{status.identity.office}</h2>
-          <span className={`office-status ${status.mode === "hosting" || status.mode === "connected" ? "office-online" : ""}`} role="status">
-            {labels[status.mode]}
+          <div><h2>{status.identity.office}</h2>
+            <p>{status.identity.display_name} <span>· {roleLabels[status.identity.role]}</span></p></div>
+          <span className={`office-status ${online ? "office-online" : ""}`} role="status">
+            <span aria-hidden="true" />{labels[status.mode]}
           </span>
         </div>
-        <dl className="office-details">
-          <dt>Signed in as</dt><dd>{status.identity.display_name} ({status.identity.username})</dd>
-          <dt>Role</dt><dd>{status.identity.role}</dd>
-          <dt>Host address</dt><dd>{status.address}</dd>
-          <dt>Certificate fingerprint</dt><dd className="office-fingerprint">{status.fingerprint}</dd>
-        </dl>
+        <details className="office-connection-details">
+          <summary>Connection details</summary>
+          <dl className="office-details">
+            <dt>Username</dt><dd>{status.identity.username}</dd>
+            <dt>Host address</dt><dd>{status.address}</dd>
+            <dt>Certificate fingerprint</dt><dd className="office-fingerprint">{status.fingerprint}</dd>
+          </dl>
+        </details>
         {host && <div className="office-controls">
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "stop" })}>Stop hosting</button>
         </div>}
@@ -297,21 +320,28 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
         </div>}
       </section>}
 
-      {(status?.mode === "hosting" || status?.mode === "connected") && status.identity &&
+      {online && <nav className="office-sections" aria-label="Office sections">
+        {(["documents", ...(administrator ? ["team" as const] : []), "settings"] as const).map((item) =>
+          <button key={item} type="button" aria-current={currentSection === item ? "page" : undefined}
+            onClick={() => setSection(item)}>{sectionLabels[item]}</button>)}
+      </nav>}
+      {online && status.identity && <div hidden={currentSection !== "documents"}>
         <OfficeWorkspace key={`${status.fingerprint}:${status.identity.username}`} admin={status.identity.role === "admin"} entities={entities}
           uploadId={(scope) => {
             const key = `${status.fingerprint}:${status.identity?.username}:${scope}`;
             if (pendingUpload.current?.scope !== key) pendingUpload.current = { scope: key, id: crypto.randomUUID() };
             return pendingUpload.current.id;
           }}
-          uploaded={(id) => { if (pendingUpload.current?.id === id) pendingUpload.current = null; }} />}
+          uploaded={(id) => { if (pendingUpload.current?.id === id) pendingUpload.current = null; }} />
+      </div>}
 
-      {(status?.mode === "hosting" || status?.mode === "connected") && status.identity?.role === "admin" &&
+      {online && administrator && <div hidden={currentSection !== "settings"}>
         <OfficeSettings busy={busy} host={host} address={status.address}
-          onRename={() => void run({ action: host ? "status" : "reconnect" })} />}
-      {status?.mode === "hosting" && <OfficeBackups hosting busy={busy} />}
+          onRename={() => void run({ action: host ? "status" : "reconnect" })} />
+        {host && <OfficeBackups hosting busy={busy} />}
+      </div>}
 
-      {(status?.mode === "hosting" || status?.mode === "connected") && status.identity?.role === "admin" && <section className="view-details office-invitations">
+      {online && administrator && <section className="view-details office-invitations" hidden={currentSection !== "team"}>
         <h2>Employee invitations</h2>
         <p>Share the pairing code and one invitation with the employee. Each invitation expires after 24 hours and works once.</p>
         <label>Pairing code<textarea rows={3} readOnly value={status.pairing ?? ""} spellCheck={false} /></label>
@@ -335,7 +365,7 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
           </li>)}
         </ul>)}
       </section>}
-      {(status?.mode === "hosting" || status?.mode === "connected") && <section className="view-details">
+      {online && <section className="view-details" hidden={currentSection !== "settings"}>
         <h2>Office account</h2>
         <details>
           <summary>Change password</summary>
@@ -368,14 +398,14 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
           </div>}
         </details>}
       </section>}
-      {(status?.mode === "hosting" || status?.mode === "connected") && status.identity?.role === "admin" && <section className="view-details">
+      {online && administrator && <section className="view-details" hidden={currentSection !== "team"}>
         <h2>Employees</h2>
         <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "employees" })}>
           {status.employees ? "Refresh employees" : "Load employees"}
         </button>
         {status.employees && <ul className="office-invite-list">
           {status.employees.map((employee) => <li key={employee.username}>
-            <span>{employee.display_name} ({employee.username}) · {employee.role} · {employee.state}</span>
+            <span>{employee.display_name} ({employee.username}) · {roleLabels[employee.role]} · {employee.state}</span>
             {!employee.host_owner && employee.username !== status.identity?.username && <div className="office-controls">
               <label>Role<select disabled={busy} value={employee.role} onChange={(event) => void run({
                 action: "manage_employee", username: employee.username,

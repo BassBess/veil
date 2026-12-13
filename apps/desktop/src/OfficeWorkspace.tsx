@@ -305,7 +305,11 @@ export default function OfficeWorkspace({ admin, entities, uploadId, uploaded }:
             <button type="button" className="secondary-button" disabled={busy} onClick={() => archive(item)}>{item.archived ? "Recover" : "Archive"}</button>}
         </div>
       </li>)}
-    </ul> : <p>No {titles[view].toLowerCase()} match this view.</p>)}
+    </ul> : <p>{query ? "No results match this search."
+      : view === "client" ? (admin ? "Add a client to organize projects." : "Projects assigned to you appear under their clients.")
+        : view === "project" ? "There are no projects available here."
+          : project?.edit ? "Upload a PDF, DOCX, or TXT to start this project."
+            : "There are no documents available to you here."}</p>)}
     {(offset > 0 || list?.more) && <div className="office-controls">
       <button type="button" className="secondary-button" disabled={busy || offset === 0} onClick={() => { setOffset(offset - pageSize); load(); }}>Previous</button>
       <button type="button" className="secondary-button" disabled={busy || !list?.more} onClick={() => { setOffset(offset + pageSize); load(); }}>Next</button>

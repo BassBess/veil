@@ -66,6 +66,12 @@ The host can create a passphrase-protected encrypted backup, verify it, and reco
 
 Windows Office suite passed 13 tests with zero failures and two ignored. The backup test verified encryption, incorrect passphrase, corruption rejection, cancellation before writing, existing destination protection, a staged reopen with the original identity, and no changes to live access. Existing real loopback tests passed for interrupted transfer, retry and restart. All 34 frontend tests, lint and the production build passed. Native dialogs, physical LAN, and interactive reconnect timing remain manual.
 
+## Phase 10
+
+The connected Office now separates Documents, Team and Settings. The status header shows the Office, employee, role and connection. Certificate details and startup recovery expand on demand. Document navigation remains mounted while changing Office sections. The phase preserves Veil’s typography, palette, existing controls, and Personal navigation.
+
+All 34 frontend tests, lint and the production build passed. Headless Chrome with a fictional desktop bridge verified section navigation, preserved client/project context, the 470 px viewport, and return to mode selection. Native WebView clicks and file dialogs remain manual. The real Office host and database paths are covered separately by the Phase 9 suite.
+
 ## Resume
 
-Stay on `feature/office-mode`. Phase 10 is the Office UI pass. Organize document work, account and administration without touching Personal layout. Preserve the existing Tauri actions and native dialogs. Run frontend lint, build and tests, and keep the Office test reference `cargo test --locked --lib office::` in `apps/desktop/src-tauri`.
+Stay on `feature/office-mode`. Phase 11 addresses existing Veil readiness, inference, model installation and Windows Python/PDF issues relevant to Office. Inspect the Lite installer behavior and the old Windows preview before changing runtime and model paths. Keep the Phase 9 Office test reference `cargo test --locked --lib office::` in `apps/desktop/src-tauri`.
