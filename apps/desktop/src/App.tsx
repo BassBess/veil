@@ -10,6 +10,7 @@ import { EnginePanel } from "./EnginePanel";
 import { HistoryRestoration } from "./HistoryRestoration";
 import OfficePanel from "./OfficePanel";
 import { inferenceReadiness } from "./inferenceReadiness";
+import { HelpPanel } from "./HelpPanel";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections } from "./rebaseDetections";
@@ -22,6 +23,7 @@ const settingsTabs = [
   { id: "documents", label: "Documents" },
   { id: "security", label: "Vault & Security" },
   { id: "data", label: "Data Management" },
+  { id: "help", label: "Help" },
 ] as const;
 
 const inferenceTabs = [
@@ -1234,7 +1236,10 @@ function App() {
             <Icon name="users" />Office
           </button>
         </nav>
-        <div className="sidebar-bottom"><span className="local-dot" />{workspaceView === "Office" ? "Office mode" : "Personal · Processed on this device"}</div>
+        <span className={`app-mode-badge ${workspaceView === "Office" ? "app-mode-office" : "app-mode-personal"}`}
+          aria-label={`Current mode: ${workspaceView === "Office" ? "Office" : "Personal"}`}>
+          <span aria-hidden="true" />{workspaceView === "Office" ? "Office" : "Personal"}
+        </span>
         <div className="sidebar-wave" aria-hidden="true" />
       </header>
 
@@ -1431,8 +1436,9 @@ function App() {
             </div>
             </div>
           </SettingsPanel>
-          {settingsTab !== "inference" && vaultError && <div className="error" role="alert">{vaultError}</div>}
-          {settingsTab !== "inference" && settingsMessage && <p role="status">{settingsMessage}</p>}
+          <SettingsPanel id="help" visible={settingsTab === "help"}><HelpPanel /></SettingsPanel>
+          {settingsTab !== "inference" && settingsTab !== "help" && vaultError && <div className="error" role="alert">{vaultError}</div>}
+          {settingsTab !== "inference" && settingsTab !== "help" && settingsMessage && <p role="status">{settingsMessage}</p>}
         </section>
         <div hidden={!documentView}>
         <div className={`mode-indicator ${workspaceView === "Pseudonymize" ? "pseudonymize-mode" : ""}`} role="status" aria-live="polite">
@@ -1441,7 +1447,6 @@ function App() {
             <p>{workspaceView === "Pseudonymize"
               ? "Replace selected personal information and save a mapping in your Vault so you can restore the original text later."
               : "Replace selected personal information with placeholders."}</p>
-            <span className="helper-note">Replacements are based on your review.</span>
           </div>
         </div>
         {vaultStatus.unlocked && workspaceView === "Pseudonymize" && <section className="project-toolbar document-project-toolbar" aria-label="Project">
@@ -1460,7 +1465,8 @@ function App() {
               inputRef.current?.focus();
             }}><Icon name="document" />Paste text</button>
             <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? "Opening / parsing locally…" : "Upload document"}</button>
-            <span className="upload-help">TXT, DOCX, PDF, CSV, XLSX - up to {importLimitMb} MB - local only</span>
+            <span className="upload-help">TXT, DOCX, PDF, CSV, XLSX · Up to {importLimitMb} MB</span>
+            <button className="document-inference-link" type="button" disabled={loading || engineBusy} onClick={openInferenceSetup}>Inference settings</button>
           </div>
           {importedDocument && (
             <div className="file-summary">
@@ -1515,12 +1521,9 @@ function App() {
               {reviewError && <div className="error" role="alert">{reviewError}</div>}
             </div>
           )}
-          <p className="detection-help">Detection runs locally on selected categories. Phone checks cover supported regions automatically. Scores indicate recognizer strength.</p>
+          <p className="detection-help">Detection runs locally on the selected categories. Review the suggestions before applying them.</p>
           {activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
-          {engineReady && readiness.detail && <div className="detection-readiness" role="status">
-            <p className="detection-help">{readiness.detail}</p>
-            {readiness.offerSetup && <button type="button" className="secondary-button" onClick={openInferenceSetup}>Open inference setup</button>}
-          </div>}
+          {engineReady && readiness.detail && <p className="detection-help" role="status">{readiness.detail}</p>}
           {!engineReady && statusRead.phase !== "detection" && <div role="status">
             <p>{statusRead.error || engineStatusText[statusRead.phase]} Manual review is available.</p>
             {(statusRead.phase === "error" || statusRead.phase === "stale") && <button className="secondary-button"

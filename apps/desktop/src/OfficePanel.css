@@ -108,7 +108,11 @@
 }
 
 .office-panel label textarea { resize: vertical; min-height: 64px; }
-.office-panel .helper-note { margin: -6px 0 16px; color: #4b6076; font-style: italic; }
+.office-panel .helper-note, .office-panel .office-field-note { margin: 4px 0 10px; color: #4b6076; font-size: 13px; line-height: 1.45; }
+.office-setup-help { margin-bottom: 12px; }
+.office-host-network, .office-connection-options { margin: 8px 0 12px; }
+.office-host-network summary, .office-connection-options summary { margin-bottom: 8px; cursor: pointer; font-weight: 600; }
+.office-form select { width: 100%; padding: 9px 11px; border: 1px solid #b7c8d9; border-radius: 5px; background: #f9fbfd; color: #193651; font: inherit; }
 .office-panel :is(input, textarea, button, select, summary):focus-visible { outline: 2px solid #285e97; outline-offset: 2px; }
 .office-status {
   display: inline-flex;

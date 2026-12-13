@@ -227,6 +227,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             office::office_action,
+            office::office_host_addresses,
             office::workspace::office_workspace,
             office::workspace::office_detect,
             office::backup::office_backup,

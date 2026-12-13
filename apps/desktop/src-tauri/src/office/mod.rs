@@ -435,6 +435,26 @@ impl Office {
 }
 
 #[tauri::command]
+pub fn office_host_addresses() -> Result<Vec<String>, String> {
+    let interfaces = if_addrs::get_if_addrs().map_err(
+        |_| "Could not list network addresses. Enter your private IPv4 address manually.",
+    )?;
+    let mut addresses = interfaces
+        .into_iter()
+        .filter_map(|interface| match interface.ip() {
+            std::net::IpAddr::V4(ip) if ip.is_private() => Some(ip),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    addresses.sort_unstable();
+    addresses.dedup();
+    Ok(addresses
+        .into_iter()
+        .map(|address| address.to_string())
+        .collect())
+}
+
+#[tauri::command]
 pub async fn office_action(
     app: tauri::AppHandle,
     state: tauri::State<'_, OfficeState>,
@@ -480,7 +500,9 @@ pub(super) fn check_installed_runtime(path: &Path) -> Result<(), String> {
     let address = network::local_address("127.0.0.1:0", true)?;
     let listener = network::listener(address)?;
     let (certificate, private_key) = network::certificate()?;
-    let password = Zeroizing::new(store::secret()?);
+    let mut random = [0u8; 8];
+    random[3..].copy_from_slice(&store::random::<5>()?);
+    let password = Zeroizing::new(format!("V1{:010X}", u64::from_be_bytes(random)));
     let office = Store::create(
         path,
         "Veil Runtime Probe",

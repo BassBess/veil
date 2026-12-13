@@ -1044,7 +1044,25 @@ textarea:focus { background: white; }
 .profile-form .engine-disclosure > .engine-option { display: flex; align-items: flex-start; margin: 0; padding: 6px 4px; }
 .profile-form .engine-disclosure > .engine-option:has(:checked) { background: #edf5f7; }
 .profile-form .engine-disclosure > .engine-option input { margin-top: 3px; }
-.helper-note, .input-section .detection-help, .upload-help { color: #425b72; font-style: italic; }
+.helper-note, .input-section .detection-help, .upload-help { color: #425b72; font-size: 13px; line-height: 1.45; }
+.input-methods .upload-help { margin: 0; padding: 0; }
+.input-section .detection-help { margin: 6px 0; }
+.mode-indicator p { margin-block: 0; }
+.document-inference-link { margin-inline-start: auto; padding: 5px 2px; border: 0; background: transparent; color: #27557f; font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.document-inference-link:disabled { opacity: .55; cursor: default; }
+.document-inference-link:focus-visible { outline: 2px solid #315777; outline-offset: 3px; }
+.app-mode-badge { position: relative; z-index: 1; margin-inline-start: auto; display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border: 1px solid #ffffff38; border-radius: 20px; color: #eef5fc; background: #ffffff0d; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.app-mode-badge > span { width: 8px; height: 8px; border-radius: 50%; background: #a7c8ff; }
+.app-mode-office > span { background: #8ee0bf; }
+.help-topics { margin: 10px 0; color: #284763; }
+.help-topics > summary { width: fit-content; font-weight: 600; cursor: pointer; }
+.help-topics > ol { padding-inline-start: 22px; }
+.help-topics li { margin-block: 4px; line-height: 1.45; font-size: 13px; }
+.help-topics p { margin: 6px 0 12px; font-size: 13px; line-height: 1.45; }
+@media (max-width: 760px) {
+  .sidebar nav { order: 2; }
+  .app-mode-badge { order: 1; }
+}
 .detect-toolbar .secondary-button { background: transparent; border-color: #d5e0ea; color: #344f69; }
 .detect-toolbar .detect-button { font-weight: 700; }
 .taxonomy-group > summary:focus-visible, .engine-disclosure > summary:focus-visible { outline: 2px solid #315777; outline-offset: 2px; }

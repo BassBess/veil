@@ -1,7 +1,45 @@
 use super::{content::ContentKind, *};
 
-const PASSWORD: &str = "Fictional office password";
-const REPLACEMENT: &str = "Fictional replacement password";
+const PASSWORD: &str = "OfficeDemo39";
+const REPLACEMENT: &str = "NewOffice739";
+
+#[test]
+fn new_passwords_require_letters_and_digits_but_existing_passwords_work() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bootstrap.v1");
+    let mut office = create(&path);
+    for invalid in [
+        "OnlyLettersx",
+        "123456789012",
+        "Short123",
+        "LongerOffice123",
+        "OfficeDem!39",
+    ] {
+        assert!(password_hash(invalid).is_err());
+    }
+    let legacy = "Fictional existing office passphrase";
+    let salt = SaltString::encode_b64(&random::<16>().unwrap()).unwrap();
+    let hash = Argon2::default()
+        .hash_password(legacy.as_bytes(), &salt)
+        .unwrap()
+        .to_string();
+    office
+        .conn
+        .execute(
+            "UPDATE users SET password_hash=?1 WHERE username='host'",
+            [hash],
+        )
+        .unwrap();
+    assert_eq!(office.verify("host", legacy).unwrap(), "host");
+    assert!(
+        office
+            .change_password("host", legacy, "123456789012")
+            .is_err()
+    );
+    assert_eq!(office.verify("host", legacy).unwrap(), "host");
+    office.change_password("host", legacy, REPLACEMENT).unwrap();
+    assert_eq!(office.verify("host", REPLACEMENT).unwrap(), "host");
+}
 
 fn create(path: &Path) -> Store {
     let (certificate, key) = super::super::network::certificate().unwrap();

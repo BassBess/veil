@@ -37,6 +37,7 @@ base64 = "0.22"
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 rusqlite = { version = "=0.43.0", features = ["bundled-sqlcipher-vendored-openssl", "hooks"] }
+if-addrs = "0.15"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

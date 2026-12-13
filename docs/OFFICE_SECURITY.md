@@ -1,6 +1,7 @@
 # Office authentication and authorization
 
 - The pinned TLS 1.3 pairing flow continues to verify the host certificate before sending credentials. Argon2id hashes passwords with individual salts. The host rate-limits sign-in, registration and remote password verification globally and by normalized username.
+- The host enforces the 12-character letter-and-digit rule on new account passwords, including changes and recovery. Existing password hashes still verify using the original sign-in path. Office backup passphrases and Personal Vault passphrases use their existing policies.
 - Invitations expire after 24 hours. A transaction creates the account and consumes its invitation. Admins can issue Member or Reviewer invitations, then assign roles separately.
 - Sessions are bearer tokens retained by the native client. The database stores token hashes and an eight-hour expiry. Logout, suspension, removal, password changes and role changes invalidate applicable sessions. Restart clears all prior sessions.
 - Admin account controls run on the server. The primary hosting administrator must remain active and keep the Admin role. Removed accounts lose credentials, memberships and sessions while preserving author references.

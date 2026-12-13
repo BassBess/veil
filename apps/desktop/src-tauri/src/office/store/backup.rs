@@ -18,7 +18,8 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use super::{
-    APP_ID, Result, Store, VERSION, audit, connection, db, key, now, password_check, random,
+    APP_ID, Result, Store, VERSION, audit, backup_passphrase_check, connection, db, key, now,
+    random,
 };
 
 const MAGIC: &[u8; 8] = b"VEILOBK1";
@@ -181,7 +182,7 @@ impl Store {
         passphrase: &str,
         cancel: &Arc<AtomicBool>,
     ) -> Result<()> {
-        password_check(passphrase)?;
+        backup_passphrase_check(passphrase)?;
         check_cancel(cancel)?;
         let parent = path.parent().ok_or("Choose an Office backup folder.")?;
         let source = self
@@ -379,7 +380,7 @@ mod tests {
 
     #[test]
     fn encrypted_backup_verifies_and_restores_into_isolated_storage() {
-        const ADMIN: &str = "Fictional host password";
+        const ADMIN: &str = "BackupDemo18";
         const PASSPHRASE: &str = "Fictional independent recovery phrase";
         let temp = tempfile::tempdir().unwrap();
         let office_root = temp.path().join("live");

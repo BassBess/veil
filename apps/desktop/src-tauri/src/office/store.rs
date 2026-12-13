@@ -200,7 +200,7 @@ fn label(value: &str) -> Result<String, String> {
     Ok(value.into())
 }
 
-fn password_check(password: &str) -> Result<(), String> {
+fn backup_passphrase_check(password: &str) -> Result<(), String> {
     if password.chars().count() < 12 || password.len() > 256 || password.trim().is_empty() {
         return Err("Use a password of at least 12 characters and at most 256 UTF-8 bytes.".into());
     }
@@ -208,7 +208,13 @@ fn password_check(password: &str) -> Result<(), String> {
 }
 
 fn password_hash(password: &str) -> Result<String, String> {
-    password_check(password)?;
+    if password.len() != 12
+        || !password.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        || !password.bytes().any(|byte| byte.is_ascii_alphabetic())
+        || !password.bytes().any(|byte| byte.is_ascii_digit())
+    {
+        return Err("Use exactly 12 characters with at least one letter and one digit. Use only A–Z, a–z, and 0–9.".into());
+    }
     let salt =
         SaltString::encode_b64(&random::<16>()?).map_err(|_| "Could not encode password salt.")?;
     Argon2::default()

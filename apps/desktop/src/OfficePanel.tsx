@@ -4,6 +4,8 @@ import "./OfficePanel.css";
 import OfficeWorkspace from "./OfficeWorkspace";
 import { OfficeSettings } from "./OfficeSettings";
 import { OfficeBackups } from "./OfficeBackups";
+import { OfficeHelp } from "./HelpPanel";
+import { OfficeHostingNetwork, OfficePasswordFields } from "./OfficeSetup";
 
 type Mode = "personal" | "hosting" | "host_stopped" | "connected" | "disconnected" | "signed_out";
 type Role = "admin" | "member" | "reviewer";
@@ -148,11 +150,18 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
       setError("The passwords do not match.");
       return;
     }
+    const isHosting = screen === "create" || screen === "start" || screen === "start_recovered";
+    const lanAddress = form.has("host_ip") ? read("host_ip").trim() : read("host_adapter");
+    const hostAddress = read("host_scope") === "lan" ? lanAddress : "127.0.0.1";
+    if (isHosting && !hostAddress) {
+      setError("Choose this computer’s network address before hosting.");
+      return;
+    }
     for (const name of ["password", "confirm", "invitation"]) {
       const field = event.currentTarget.elements.namedItem(name);
       if (field instanceof HTMLInputElement) field.value = "";
     }
-    const address = read("address");
+    const address = isHosting ? `${hostAddress}:${read("port") || "7443"}` : read("address");
     const username = read("username");
     const display_name = read("display_name");
     const pairing = read("pairing");
@@ -187,7 +196,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
       {!choosing && <div className="office-controls office-mode-controls">
         <button type="button" className="secondary-button" disabled={busy}
           onClick={() => status ? void run({ action: "personal" }, true) : onPersonal()}>
-          {host ? "Stop hosting and switch to Personal" : client ? "Leave Office and switch to Personal" : "Switch to Personal"}
+          {host ? "Stop and switch to Personal" : "Switch to Personal"}
         </button>
         {busy && <span role="status">Working…</span>}
       </div>}
@@ -204,23 +213,24 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
           </div>
         </section>
         <section className="view-details">
-          <h2>{status?.has_local_office ? "Host your Office" : "Create an Office"}</h2>
-          <p>Share project documents and pseudonyms with your team over the local network.</p>
+          <h2>Host an Office</h2>
+          <p>{status?.has_local_office ? "Start your saved Office and invite teammates." : "Create a shared space for your team on this computer."}</p>
           <div className="office-controls">
             <button type="button" className="primary" disabled={busy} onClick={() => open(status?.has_local_office ? "start" : "create")}>
-              {status?.has_local_office ? "Set up hosting" : "Set up an Office"}
+              {status?.has_local_office ? "Start hosting" : "Create an Office"}
             </button>
           </div>
         </section>
         <section className="view-details">
           <h2>Join an Office</h2>
-          <p>Get a pairing code and an invitation directly from your Office administrator.</p>
+          <p>Use the codes from your administrator. Returning employees can sign in.</p>
           <div className="office-controls">
-            <button type="button" className="primary" disabled={busy} onClick={() => open("join")}>Use invitation</button>
+            <button type="button" className="primary" disabled={busy} onClick={() => open("join")}>Join with an invitation</button>
             <button type="button" className="secondary-button" disabled={busy} onClick={() => open("login")}>Sign in</button>
           </div>
         </section>
       </div>}
+      {choosing && <div className="office-setup-help"><OfficeHelp /></div>}
       {choosing && <details className="office-start-recovery">
         <summary>Backups and recovery</summary>
         <OfficeBackups hosting={false} busy={busy} heading={false} />
@@ -245,8 +255,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
         }}>
           <fieldset disabled={busy}>
             <label>Recovery code<input type="password" name="code" required maxLength={120} autoComplete="off" /></label>
-            <label>New password<input type="password" name="password" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
-            <label>Confirm password<input type="password" name="confirm" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
+            <OfficePasswordFields />
             <div className="office-controls">
               <button type="submit" className="primary">Recover password</button>
               <button type="button" className="secondary-button" onClick={() => open("choose")}>Back</button>
@@ -258,35 +267,33 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
       {showForm && !recovering && <section className="view-details">
         <h2>{creating ? "Create an Office" : startingRecovered ? "Host recovered Office" : starting ? "Host your Office" : joining ? "Join an Office" : "Sign in to an Office"}</h2>
         {startingRecovered && <p>Stop the original host before using the recovered copy on your network.</p>}
-        <form key={screen} className="office-form" onSubmit={submit}>
+        <form key={screen} className="office-form" onSubmit={submit} onInvalidCapture={(event) => {
+          const details = (event.target as HTMLElement).closest("details");
+          if (details) details.open = true;
+        }}>
           <fieldset disabled={busy}>
             {(joining || login) && <>
               <label>Pairing code<textarea name="pairing" rows={3} maxLength={8192} required
                 defaultValue={status?.mode === "signed_out" ? status.pairing ?? "" : ""}
                 aria-describedby="office-trust" autoComplete="off" spellCheck={false} /></label>
-              <p id="office-trust" className="helper-note">Use a code you received from your administrator through a trusted channel. It identifies the host before Veil sends your credentials.</p>
+              <p id="office-trust" className="office-field-note">Get the pairing code directly from your administrator to verify the host.</p>
             </>}
-            <label>{creating || starting ? "Host IPv4 address and port" : "Override address and port (optional)"}
-              <input name="address" autoComplete="off" maxLength={64} required={creating || starting}
-                defaultValue={creating || starting ? "127.0.0.1:7443" : ""}
-                placeholder="192.168.1.20:7443" aria-describedby="office-address-help" /></label>
-            <p id="office-address-help" className="helper-note">{creating || starting
-              ? "Use 127.0.0.1 for testing on this computer. For other computers, use this host’s private IPv4 address."
-              : "Leave this blank to use the address in the pairing code."}</p>
             {creating && <label>Office name<input name="name" required maxLength={120} /></label>}
             {(creating || joining) && <label>{creating ? "Administrator display name" : "Display name"}<input name="display_name" required maxLength={120} autoComplete="name" /></label>}
             {!starting && <label>Username<input name="username" required minLength={3} maxLength={48} autoComplete="username"
               defaultValue={status?.mode === "signed_out" ? status.identity?.username : ""} /></label>}
             {joining && <label>Invitation code<input name="invitation" type="password" required maxLength={100} autoComplete="off" /></label>}
-            <label>{starting ? "Office administrator password" : "Password"}
-              <input name="password" type="password" required minLength={creating || joining ? 12 : undefined} maxLength={256}
-                autoComplete={creating || joining ? "new-password" : "current-password"} /></label>
-            {(creating || joining) && <>
-              <p className="helper-note">Use at least 12 characters. {creating && "You’ll need this password to host the Office again."}</p>
-              <label>Confirm password<input name="confirm" type="password" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
-            </>}
+            {creating || joining ? <OfficePasswordFields label={creating ? "Administrator password" : "New password"} />
+              : <label>{starting ? "Administrator password" : "Password"}
+                <input name="password" type="password" required maxLength={256} autoComplete="current-password" /></label>}
+            {(creating || starting) && <OfficeHostingNetwork />}
+            {(joining || login) && <details className="office-connection-options">
+              <summary>Alternate host address</summary>
+              <label>Address and port<input name="address" autoComplete="off" maxLength={64} placeholder="192.168.1.20:7443" /></label>
+              <p className="office-field-note">Use this if your administrator gave you an updated address.</p>
+            </details>}
             <div className="office-controls">
-              <button type="submit" className="primary">{creating ? "Create and start hosting" : startingRecovered ? "Choose folder and host" : starting ? "Start hosting" : joining ? "Register and connect" : "Sign in"}</button>
+              <button type="submit" className="primary">{creating ? "Create and host" : startingRecovered ? "Choose folder and host" : starting ? "Start hosting" : joining ? "Join Office" : "Sign in"}</button>
               <button type="button" className="secondary-button" onClick={() => open("choose")}>Back</button>
             </div>
           </fieldset>
@@ -310,6 +317,8 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
           </dl>
         </details>
         {host && <div className="office-controls">
+          {status.mode === "hosting" && currentSection !== "team" && <button type="button" className="primary" disabled={busy}
+            onClick={() => setSection("team")}>Invite employees</button>}
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "stop" })}>Stop hosting</button>
         </div>}
         {client && <div className="office-controls">
@@ -345,19 +354,25 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
 
       {online && administrator && <section className="view-details office-invitations" hidden={currentSection !== "team"}>
         <h2>Employee invitations</h2>
-        <p>Share the pairing code and one invitation with the employee. Each invitation expires after 24 hours and works once.</p>
-        <label>Pairing code<textarea rows={3} readOnly value={status.pairing ?? ""} spellCheck={false} /></label>
+        <p>Create an invitation for each employee. It works once and expires after 24 hours.</p>
         <div className="office-controls">
-          <button type="button" className="secondary-button" disabled={busy || !status.pairing}
-            onClick={() => void copy(status.pairing ?? "", "Pairing code")}>Copy pairing code</button>
           <button type="button" className="primary" disabled={busy} onClick={() => void run({ action: "invite_role", role: "member" })}>Invite member</button>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "invite_role", role: "reviewer" })}>Invite reviewer</button>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "invitations" })}>{status.invitations ? "Refresh invitations" : "Load invitations"}</button>
         </div>
         {status.new_invitation && <div className="office-new-invitation">
-          <label>New invitation code<input readOnly value={status.new_invitation} spellCheck={false} /></label>
+          <label>Invitation code<input readOnly value={status.new_invitation} spellCheck={false} /></label>
+          {status.pairing && <button type="button" className="primary" onClick={() => void copy(
+            `Open Veil → Office → Join with an invitation.\n\nPairing code: ${status.pairing}\nInvitation code: ${status.new_invitation}`, "Employee setup details"
+          )}>Copy both codes</button>}
           <button type="button" className="secondary-button" onClick={() => void copy(status.new_invitation ?? "", "Invitation code")}>Copy invitation code</button>
         </div>}
+        <details className="office-connection-options">
+          <summary>Office pairing code</summary>
+          <label>Pairing code<textarea rows={3} readOnly value={status.pairing ?? ""} spellCheck={false} /></label>
+          <button type="button" className="secondary-button" disabled={busy || !status.pairing}
+            onClick={() => void copy(status.pairing ?? "", "Pairing code")}>Copy pairing code</button>
+        </details>
         {copyNotice && <p role="status">{copyNotice}</p>}
         {status.invitations && (status.invitations.length === 0 ? <p>No outstanding invitations.</p> : <ul className="office-invite-list">
           {status.invitations.map((invite) => <li key={invite.id}>
@@ -381,8 +396,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
           }}>
             <fieldset disabled={busy}>
               <label>Current password<input type="password" name="old" required maxLength={256} autoComplete="current-password" /></label>
-              <label>New password<input type="password" name="new" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
-              <label>Confirm password<input type="password" name="confirm" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
+              <OfficePasswordFields name="new" />
               {host && <p className="helper-note">Changing the host administrator password stops hosting. Start it again with the new password.</p>}
               <button className="primary" type="submit">Change password</button>
             </fieldset>
@@ -399,6 +413,9 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
             {copyNotice && <p role="status">{copyNotice}</p>}
           </div>}
         </details>}
+      </section>}
+      {online && <section className="view-details office-setup-help" hidden={currentSection !== "settings"} aria-label="Office help">
+        <OfficeHelp />
       </section>}
       {online && administrator && <section className="view-details" hidden={currentSection !== "team"}>
         <h2>Employees</h2>

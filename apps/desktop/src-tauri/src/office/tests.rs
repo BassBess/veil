@@ -14,8 +14,8 @@ use super::{
     store::Store,
 };
 
-const ADMIN: &str = "Fictional admin passphrase";
-const MEMBER: &str = "Fictional employee passphrase";
+const ADMIN: &str = "AdminDemo247";
+const MEMBER: &str = "MemberDemo47";
 
 #[path = "privacy_tests.rs"]
 mod privacy_tests;
@@ -886,7 +886,7 @@ fn tls_enforces_roles_permissions_and_session_revocation() {
         Reply::SignedIn { session, .. } => session,
         _ => panic!("reactivated employee"),
     };
-    let new_password = "Fictional changed employee password";
+    let new_password = "ReviewDemo91";
     assert!(matches!(
         send(Request::ChangePassword {
             session: session.clone(),

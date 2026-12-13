@@ -4,7 +4,11 @@
 
 Veil starts in Personal mode. Open **Office** to host an Office or connect to one. Personal documents and the Personal Vault stay on their own path.
 
-Create an Office with an administrator password and an address such as `127.0.0.1:7443` for a test on one computer. For a local network, use the host computer’s private IPv4 address and an available port. To change the address or port, stop hosting and start again with the new address. Share the pairing code through an already trusted channel and issue a single-use invitation for each new employee. The employee chooses **Join an Office**, enters the pairing code and invitation, and creates an account. A returning employee uses **Sign in** with the pairing code and their password.
+Choose **Host an Office**. Select **Only this computer** for a local test or **Devices on my local network** so employees can join. In local-network mode, choose the host address for the network your team uses. Enter it manually if Veil cannot find it. To change the address or port, stop hosting and start with the new settings.
+
+Open **Team**, create an invitation, and use **Copy both codes** to share the pairing and invitation codes through a trusted channel. Employees choose **Join with an invitation** and enter both codes. Returning employees use **Sign in** with the pairing code and their existing password.
+
+New Office account passwords use exactly 12 ASCII characters, with at least one letter and one digit. Existing passwords still sign in, and Office backup passphrases have their own rules. Find the short guide under **Settings → Help** or **Office → Settings → Using Veil Office**.
 
 ## Administer an Office
 
