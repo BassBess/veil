@@ -1063,8 +1063,32 @@ textarea:focus { background: white; }
 .help-topics { margin: 10px 0; color: #284763; }
 .help-view { max-width: 980px; }
 .help-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
-.help-heading-icon { display: grid; place-items: center; width: 43px; height: 43px; flex-shrink: 0; color: #2b5a84; background: #e7f1fb; border-radius: 10px; animation: help-icon-arrive .65s ease-out both; }
-.help-heading-icon svg { width: 28px; height: 28px; }
+.help-heading-icon {
+  position: relative;
+  width: 58px;
+  height: 50px;
+  flex-shrink: 0;
+  color: #2b5a84;
+  background: #e7f1fb;
+  border-radius: 12px;
+  animation: help-icon-arrive .65s ease-out both;
+}
+.help-heading-document { position: absolute; display: grid; left: 7px; top: 5px; }
+.help-heading-document svg { width: 36px; height: 36px; fill: #fff; }
+.help-heading-question {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: 4px;
+  bottom: 4px;
+  width: 24px;
+  height: 24px;
+  color: #fff;
+  background: #2b5a84;
+  border: 2px solid #e7f1fb;
+  border-radius: 50%;
+}
+.help-heading-question svg { width: 18px; height: 18px; }
 @keyframes help-icon-arrive {
   from { transform: translateY(5px) rotate(-8deg); opacity: .65; }
   65% { transform: translateY(-2px) rotate(3deg); }
