@@ -33,11 +33,8 @@ export function OfficeHelp({ expanded = false }: { expanded?: boolean }) {
 export function HelpPanel({ officeMode }: { officeMode: boolean }) {
   return <>
     <header className="help-heading">
+      <span className="help-heading-icon"><Icon name="help" /></span>
       <h1>Help</h1>
-      <div className="help-companion" aria-hidden="true">
-        <div className="help-companion-paper"><i /><i /></div>
-        <div className="help-companion-check"><Icon name="check" /></div>
-      </div>
     </header>
     {officeMode && <OfficeHelp expanded />}
     <details className="help-topics">
