@@ -1063,8 +1063,13 @@ textarea:focus { background: white; }
 .help-topics { margin: 10px 0; color: #284763; }
 .help-view { max-width: 980px; }
 .help-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
-.help-heading-icon { display: grid; place-items: center; width: 43px; height: 43px; flex-shrink: 0; color: #2b5a84; background: #e7f1fb; border-radius: 10px; }
+.help-heading-icon { display: grid; place-items: center; width: 43px; height: 43px; flex-shrink: 0; color: #2b5a84; background: #e7f1fb; border-radius: 10px; animation: help-icon-arrive .65s ease-out both; }
 .help-heading-icon svg { width: 28px; height: 28px; }
+@keyframes help-icon-arrive {
+  from { transform: translateY(5px) rotate(-8deg); opacity: .65; }
+  65% { transform: translateY(-2px) rotate(3deg); }
+  to { transform: translateY(0) rotate(0); opacity: 1; }
+}
 .help-view h1 { margin: 0; font-size: 30px; color: #213d59; }
 .help-view .help-topics { padding: 14px 0 18px; border-top: 1px solid #d9e5ef; margin: 0; }
 .help-topics > summary { width: fit-content; font-weight: 600; cursor: pointer; }
