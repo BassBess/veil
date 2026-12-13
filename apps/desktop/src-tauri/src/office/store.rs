@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::Path,
@@ -21,10 +21,13 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 mod content;
+mod management;
 mod privacy;
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;
 mod workspace;
+
+pub use management::{OfficeEvent, OfficeOverview};
 
 const MAGIC: &[u8; 8] = b"VEILOFF1";
 const LIMIT: u64 = 1024 * 1024;
@@ -146,6 +149,7 @@ pub(super) struct HostIdentity {
 pub(super) struct Store {
     conn: rusqlite::Connection,
     _lock: File,
+    recent_sessions: HashMap<String, i64>,
 
     pub data: HostIdentity,
 }
@@ -474,6 +478,7 @@ fn reopen(path: &Path, lock: File) -> Result<Store> {
     Ok(Store {
         conn,
         _lock: lock,
+        recent_sessions: HashMap::new(),
         data,
     })
 }
@@ -772,25 +777,33 @@ impl Store {
             return Err("The Office has reached its active session limit.".into());
         }
         let token = secret()?;
+        let hash = digest(&token);
         db(tx.execute(
             "INSERT INTO sessions VALUES (?1,?2,?3)",
-            params![digest(&token), user, time + 8 * 60 * 60],
+            params![hash, user, time + 8 * 60 * 60],
         ))?;
         audit(&tx, Some(user), "login")?;
         db(tx.commit())?;
+        self.note_session(hash, time);
         Ok(token)
     }
 
-    pub fn session(&self, token: &str) -> Result<Option<String>> {
-        db(self
+    pub fn session(&mut self, token: &str) -> Result<Option<String>> {
+        let time = now();
+        let hash = digest(token);
+        let user = db(self
             .conn
             .query_row(
                 "SELECT u.username FROM sessions s JOIN users u USING(username)
             WHERE s.token_hash=?1 AND s.expires_at>?2 AND u.state='active'",
-                params![digest(token), now()],
+                params![hash, time],
                 |r| r.get(0),
             )
-            .optional())
+            .optional())?;
+        if user.is_some() {
+            self.note_session(hash, time);
+        }
+        Ok(user)
     }
 
     pub fn logout(&mut self, token: &str) -> Result<()> {

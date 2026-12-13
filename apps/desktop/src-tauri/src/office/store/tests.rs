@@ -284,7 +284,7 @@ fn administrator_recovery_is_single_use_and_fails_closed_without_os_key() {
     Store::recover(&path, &token, REPLACEMENT).unwrap();
     assert!(Store::recover(&path, &token, PASSWORD).is_err());
     assert!(Store::open(&path, PASSWORD).is_err());
-    let office = Store::open(&path, REPLACEMENT).unwrap();
+    let mut office = Store::open(&path, REPLACEMENT).unwrap();
     assert!(office.session(&session).unwrap().is_none());
     drop(office);
     fs::write(temp.path().join("storage.v1/protected-key"), b"invalid").unwrap();

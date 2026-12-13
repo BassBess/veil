@@ -1,6 +1,6 @@
 # Veil Office progress
 
-Phase 7 was implemented on `feature/office-mode`, starting from Phase 6 at `00b352b`.
+Phase 8 builds on the pushed Phase 7 checkpoint at `92f9fe5` on `feature/office-mode`.
 
 - **Phase 1 — audit complete.** Started from a clean working tree. No repository or parent `AGENTS.md` was found. The architecture records the Personal Vault, Tauri, Python, import, export and model boundaries.
 - **Phase 2 — modes.** Existing Personal navigation opens by default. The Office panel creates or starts a host, manages invitations, registers and signs in employees, and shows connectivity. A client can check or reconnect with its existing session and sign in again after a host restart. Returning to Personal ends the Office connection or stops the listener.
@@ -54,6 +54,12 @@ Office employees can analyze an authorized source with the existing local engine
 
 Windows verification passed 108 Rust tests with zero failures and 14 ignored. One of those ignored tests passed separately, from a host-authorized Maya Chen snapshot through local Python detection, shared publication, and authorized restoration. The processed text contained `PERSON_001` and `EMAIL_001` and neither original value. Real loopback clients also verified project isolation, matching and correcting aliases, distinct identities with the same name, safe concurrency, retry, and restart. All 34 frontend tests, lint, TypeScript production build, and Office Rust formatting passed. The first sandboxed Rust run could not use account-key protection. The run with normal Windows account access passed. Native GUI clicks, file dialogs, and a physical LAN remain manual checks.
 
+## Phase 8
+
+Office Settings provides administrator-only overview and rename operations, actual database and document-storage sizes, recent employee activity, and paginated audit history. Employee, invitation, role, project assignment, password, network and administrator recovery controls remain available. The host never serves document contents or credentials through the management operations. Backup file operations and their audit events belong to Phase 9. [Office user guide](OFFICE_USER_GUIDE.md)
+
+Windows Office suite passed 12 tests with zero failures and two ignored. The new real TLS test verifies management authorization, recent session removal, stale edits, rename persistence and audit redaction. An initial run exposed a SQLCipher page-size read issue in the overview. The verified code measures the database file directly. All 34 frontend tests, lint and the production build passed. Physical LAN and native desktop interaction remain manual.
+
 ## Resume
 
-Stay on `feature/office-mode`. Phase 8 is Office management. Reuse the existing host settings, employee and project controls, and privacy-conscious audit events. Add management views and authenticated host operations for remaining information, activity, storage and security settings. Backup and recovery integration follows the reliability scope. Run the Office tests with `cargo test --locked --lib office::` from `apps/desktop/src-tauri` with normal Windows account-key access.
+Stay on `feature/office-mode`. Phase 9 is reliability and backups. Reuse the host’s exclusive storage lock, SQLCipher checks, native dialogs and Office Settings. Validate any recovery in staging and preserve the live Office. Continue with connection loss, safe retry and storage checks. Run `cargo test --locked --lib office::` from `apps/desktop/src-tauri` with normal Windows account-key access.

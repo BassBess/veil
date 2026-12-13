@@ -174,6 +174,19 @@ impl Store {
             Operation::Restore { id, revision } => {
                 return self.restore_publication(actor, &id, revision);
             }
+            Operation::Settings => Output::Settings {
+                overview: self.overview(actor)?,
+            },
+            Operation::RenameOffice { expected, name } => {
+                self.rename_office(actor, &expected, &name)?;
+                Output::Settings {
+                    overview: self.overview(actor)?,
+                }
+            }
+            Operation::Activity { before } => {
+                let (events, next) = self.activity(actor, before)?;
+                Output::Activity { events, next }
+            }
         };
         Ok(output.into())
     }

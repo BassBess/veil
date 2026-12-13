@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./OfficePanel.css";
 import OfficeWorkspace from "./OfficeWorkspace";
+import { OfficeSettings } from "./OfficeSettings";
 
 type Mode = "personal" | "hosting" | "host_stopped" | "connected" | "disconnected" | "signed_out";
 type Role = "admin" | "member" | "reviewer";
@@ -277,7 +278,7 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
             : <button type="button" className="primary" disabled={busy} onClick={() => void run({ action: "reconnect" })}>
               {status.mode === "disconnected" ? "Reconnect" : "Check connection"}
             </button>}
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "logout" })}>Sign out</button>
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "logout" })}>Leave Office</button>
         </div>}
       </section>}
 
@@ -289,6 +290,10 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
             return pendingUpload.current.id;
           }}
           uploaded={(id) => { if (pendingUpload.current?.id === id) pendingUpload.current = null; }} />}
+
+      {(status?.mode === "hosting" || status?.mode === "connected") && status.identity?.role === "admin" &&
+        <OfficeSettings busy={busy} host={host} address={status.address}
+          onRename={() => void run({ action: host ? "status" : "reconnect" })} />}
 
       {(status?.mode === "hosting" || status?.mode === "connected") && status.identity?.role === "admin" && <section className="view-details office-invitations">
         <h2>Employee invitations</h2>

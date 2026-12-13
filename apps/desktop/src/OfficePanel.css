@@ -83,3 +83,6 @@
 .office-occurrence { white-space: pre-wrap; overflow-wrap: anywhere; }
 .office-occurrence mark { background: #dfedfc; color: #194578; }
 .office-review-identity { padding: 10px 12px; background: #f0f5fa; }
+.office-settings details { margin-top: 14px; }
+.office-settings details > summary { margin-bottom: 8px; font-weight: 600; }
+.office-settings h3 { margin-top: 16px; }

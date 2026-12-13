@@ -81,6 +81,88 @@ fn upload_file(project: &str, document: Option<(&str, u32)>, name: &str, bytes: 
 }
 
 #[test]
+fn office_settings_and_audit_are_admin_only_and_persist() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("host/bootstrap.v1");
+    let host = Host::start(listener(), setup(&path)).unwrap();
+    let pairing = Pairing::from_code(&host.pairing.code().unwrap(), None).unwrap();
+    let admin = connect(&pairing, login("admin", ADMIN));
+    let (_, invitation) = host.invite_as(Role::Member).unwrap();
+    let member = connect(&pairing, register(&invitation, "member"));
+    let administrative = |operation| pairing.work(admin.clone(), operation, None);
+    for operation in [
+        Operation::Settings,
+        Operation::Activity { before: None },
+        Operation::RenameOffice {
+            expected: "Fictional Office".into(),
+            name: "Denied".into(),
+        },
+    ] {
+        assert!(pairing.work(member.clone(), operation, None).is_err());
+    }
+    let overview =
+        serde_json::to_value(administrative(Operation::Settings).unwrap().output).unwrap();
+    assert_eq!(
+        overview["overview"]["active_employees"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(overview["overview"]["database_bytes"].as_u64().unwrap() > 0);
+    assert!(!overview.to_string().contains(member.as_str()));
+    assert!(matches!(
+        pairing.send(Request::Logout { session: member }).unwrap(),
+        Reply::SignedOut
+    ));
+    let updated = administrative(Operation::RenameOffice {
+        expected: "Fictional Office".into(),
+        name: "Updated Office".into(),
+    })
+    .unwrap();
+    let update = serde_json::to_value(updated.output).unwrap();
+    assert_eq!(update["overview"]["name"], "Updated Office");
+    assert_eq!(
+        update["overview"]["active_employees"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(
+        administrative(Operation::RenameOffice {
+            expected: "Fictional Office".into(),
+            name: "Stale edit".into(),
+        })
+        .is_err()
+    );
+    assert!(matches!(
+        pairing.send(login("fake-candidate", "invalid")).unwrap(),
+        Reply::Rejected { .. }
+    ));
+    let history = serde_json::to_value(
+        administrative(Operation::Activity { before: None })
+            .unwrap()
+            .output,
+    )
+    .unwrap();
+    let rows = history["events"].as_array().unwrap();
+    assert_eq!(rows[0]["event"], "authentication_failed");
+    assert!(rows[0]["actor"].is_null());
+    assert!(
+        rows.iter()
+            .any(|row| row["event"] == "office_renamed" && row["actor"] == "admin")
+    );
+    assert!(rows.iter().any(|row| row["event"] == "logout"));
+    assert!(!history.to_string().contains("fake-candidate"));
+    drop(host);
+    assert_eq!(
+        Store::open(&path, ADMIN).unwrap().data.name,
+        "Updated Office"
+    );
+}
+
+#[test]
 fn office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("host/bootstrap.v1");

@@ -109,6 +109,14 @@ pub enum Operation {
         id: String,
         revision: u32,
     },
+    Settings,
+    RenameOffice {
+        expected: String,
+        name: String,
+    },
+    Activity {
+        before: Option<i64>,
+    },
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -178,6 +186,13 @@ pub enum Output {
     },
     Text {
         text: String,
+    },
+    Settings {
+        overview: super::store::OfficeOverview,
+    },
+    Activity {
+        events: Vec<super::store::OfficeEvent>,
+        next: Option<i64>,
     },
     File {
         name: String,
