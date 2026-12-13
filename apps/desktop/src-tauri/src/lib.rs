@@ -138,6 +138,31 @@ fn engine_command() -> Result<Command, String> {
     process::local_worker(python_command("veil_engine.bridge")?, None, None, false)
 }
 
+pub(crate) fn veil_data_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let directory = app.path().app_data_dir().map_err(|_| "Could not locate Veil application data.")?;
+    #[cfg(windows)]
+    if app.config().identifier == "org.veilapp.desktop" {
+        return Ok(directory.with_file_name("com.tauri.dev"));
+    }
+    Ok(directory)
+}
+
+#[cfg(windows)]
+pub fn check_windows_runtime() -> Result<(), String> {
+    let scratch = tempfile::tempdir().map_err(|_| "Could not prepare runtime check storage.")?;
+    engine::check_installed_runtime(&scratch.path().join("models"))?;
+    let sample = "Fictional runtime check PERSON_001 EMAIL_001";
+    for format in ["pdf", "docx"] {
+        let file = protection::render_fresh_document(sample, format)?;
+        let reopened = documents::parse_snapshot(&format!("runtime-check.{format}"), &file, 20 * 1024 * 1024)
+            .map_err(|error| error.message().to_owned())?;
+        if reopened.text.trim() != sample {
+            return Err(format!("The installed {format} runtime changed the probe text."));
+        }
+    }
+    office::check_installed_runtime(&scratch.path().join("office/bootstrap.v1"))
+}
+
 #[tauri::command]
 async fn detect_pii(
     app: tauri::AppHandle,

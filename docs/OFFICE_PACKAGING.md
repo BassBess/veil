@@ -10,4 +10,31 @@ A lightweight package can provide the application and its runtimes with an empty
 
 The existing `%LOCALAPPDATA%\VeilPreviewBuild54c16cb` was read as a reference. It uses the portable executable layout, private CPython, an included native font stack and verified Horizon Small and Nym Small model seeds. The tracked resolver and readiness controls work independently of the preview location. No preview files or models belong in Git.
 
-The native Windows installer, installed-size measurements and installer smoke checks are tracked under Phase 13 in [Office progress](OFFICE_PROGRESS.md).
+## Build a Windows x64 setup executable
+
+Use a Windows Rust/MSVC build environment with the desktop npm dependencies installed and a trusted private CPython runtime containing the project’s Windows Python packages, the CPU ONNX stack, and Pango DLLs. Use a runtime directory with `python.exe`, `DLLs`, `Lib/site-packages`, and `native`. The script stages a fresh copy, overlays tracked Veil engine modules, checks package imports, and builds a current-user Tauri NSIS installer. It keeps the runtime and notice files inside the package and generates a size and SHA-256 report.
+
+```powershell
+.\scripts\package-office-windows.ps1 `
+  -RuntimeDirectory C:\build-inputs\python-runtime `
+  -NoticesDirectory C:\build-inputs\notices `
+  -OutputDirectory C:\build-output\Veil-Office
+```
+
+The lightweight installer uses the Windows WebView2 runtime already available on most supported Windows systems. It downloads the WebView2 bootstrapper if necessary. Add `-OfflineWebView` to embed the offline WebView2 installer. For an offline model setup, import verified local model packages with **Settings → Inference** before activating Veil Default v1. The installer contains no downloadable model weights and does not need Node.js, a system Python, a separate database, or a separate Office service on the employee computer. [Tauri Windows installation modes](https://v2.tauri.app/distribute/windows-installer/)
+
+The Windows installer uses the stable bundle identifier `org.veilapp.desktop`. It keeps using the repository’s existing Windows application data folder, `%APPDATA%\com.tauri.dev`, for the Personal Vault, Office storage and model catalog. The earlier preview’s executable and application-data namespace remain separate.
+
+Run `Veil.exe --check-runtime` from the portable folder or `app.exe --check-runtime` from the installed files. The check uses temporary fictional data to exercise the embedded Python engine, reopen freshly rendered PDF and DOCX files, and sign in to a short-lived loopback Office host. Keep the portable folder intact beside `Veil.exe`.
+
+## Verified Windows x64 build
+
+The local unsigned setup executable is `apps/desktop/src-tauri/target/veil-office-windows-0.1.0/Veil-Office-Setup.exe`. It is **138,793,297 bytes (132.36 MiB)**. The portable application payload is **503,766,205 bytes (480.43 MiB)** before shared WebView2 and downloaded models.
+
+SHA-256
+
+```text
+11125a0c3b6cb169a539759fb48dc422e39982242ffffc371b6a5b0ceb98bc7f
+```
+
+The release build completed and the final NSIS archive passed 7-Zip extraction. Its application payload matched the measured portable size. Running the extracted `app.exe --check-runtime` passed with the PATH restricted to Windows system directories and deliberately invalid ambient Python and Pango paths. The setup wizard, an installed upgrade and native file dialogs remain manual checks. The earlier preview directory was used read-only as a source for the runtime and notices.

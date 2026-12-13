@@ -42,6 +42,20 @@ fn check_cancel(cancel: &AtomicBool) -> Result<()> {
     }
 }
 
+fn cancellable<T>(
+    conn: &mut Connection,
+    cancel: &Arc<AtomicBool>,
+    operation: impl FnOnce(&Connection) -> Result<T>,
+) -> Result<T> {
+    let flag = Arc::clone(cancel);
+    db(conn.progress_handler(10_000, Some(move || flag.load(Ordering::Relaxed))))?;
+    let result = operation(conn);
+    let cleared = db(conn.progress_handler(0, None::<fn() -> bool>));
+    check_cancel(cancel)?;
+    cleared?;
+    result
+}
+
 fn ensure_space(path: &Path, bytes: u64) -> Result<()> {
     #[cfg(windows)]
     {
@@ -105,26 +119,20 @@ fn export_snapshot(
         params![file_name, password],
     )
     .map_err(|_| "Could not attach encrypted Office backup storage.")?;
-    let flag = Arc::clone(cancel);
-    conn.progress_handler(10_000, Some(move || flag.load(Ordering::Relaxed)));
-    let export = conn.query_row("SELECT sqlcipher_export('office_copy')", [], |_| Ok(()));
-    conn.progress_handler(0, None::<fn() -> bool>);
-    let result = (|| {
-        check_cancel(cancel)?;
-        export.map_err(|_| "Could not export the encrypted Office snapshot.")?;
+    let result = cancellable(conn, cancel, |conn| {
+        conn.query_row("SELECT sqlcipher_export('office_copy')", [], |_| Ok(()))
+            .map_err(|_| "Could not export the encrypted Office snapshot.")?;
         db(conn.execute_batch(&format!(
             "PRAGMA office_copy.application_id={APP_ID}; PRAGMA office_copy.user_version={VERSION};"
         )))?;
         Ok(())
-    })();
+    });
     let detach = db(conn.execute_batch("DETACH DATABASE office_copy"));
     result.and(detach)
 }
 
 fn verify_connection(conn: &mut Connection, cancel: &Arc<AtomicBool>) -> Result<String> {
-    let flag = Arc::clone(cancel);
-    conn.progress_handler(10_000, Some(move || flag.load(Ordering::Relaxed)));
-    let result = (|| {
+    cancellable(conn, cancel, |conn| {
         let integrity: String = db(conn.pragma_query_value(None, "integrity_check", |r| r.get(0)))?;
         let mut foreign = db(conn.prepare("PRAGMA foreign_key_check"))?;
         let mut cipher = db(conn.prepare("PRAGMA cipher_integrity_check"))?;
@@ -135,10 +143,7 @@ fn verify_connection(conn: &mut Connection, cancel: &Arc<AtomicBool>) -> Result<
             return Err("The encrypted Office backup failed its database integrity checks.".into());
         }
         db(conn.query_row("SELECT name FROM offices WHERE id=1", [], |r| r.get(0)))
-    })();
-    conn.progress_handler(0, None::<fn() -> bool>);
-    check_cancel(cancel)?;
-    result
+    })
 }
 
 fn transfer(

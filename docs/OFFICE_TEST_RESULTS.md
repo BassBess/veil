@@ -11,6 +11,7 @@
 | Rust formatting | Office modules passed. Repository-wide formatting reports pre-existing differences in files such as `database/bootstrap.rs` and `database/connection.rs`. |
 | Python unittest discovery with the Windows development environment | 226 tests ran, with 16 skips and 8 reported errors. Seven errors were legacy-language cases missing French, Spanish or Arabic development assets. The remaining mixed Unicode PDF case failed its output-verification check. |
 | Headless Chrome with a fictional desktop bridge | Office navigation retained project context. Narrow layout and Lite readiness passed. |
+| Windows x64 release and NSIS archive | Build and extraction passed. The executable extracted from the installer passed its private Python, PDF/DOCX round trip, encrypted Office storage and loopback TLS probe. The setup wizard was not run. |
 
 In the mixed Unicode PDF fixture, the Windows font stack omitted an emoji joiner in extracted PDF text. Veil rejected the changed output. TXT and DOCX remain available for that fixture. The exact sample and checks are in `test_pdf_renders_unicode_wraps_and_fails_for_missing_glyph`.
 

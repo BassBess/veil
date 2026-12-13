@@ -24,6 +24,8 @@ Document content keys include document ID, revision and content kind. Original b
 
 Schema version 3 adds project-scoped counters, a lookup index for confirmed aliases, the source revisions that confirmed each alias, and idempotent publication receipts. The host allocates tokens, applies reviewed replacements and commits the processed text, reversible occurrence record, alias confirmations and audit event in one transaction. The restoration record points to individual replacement positions in the processed text. The same token spelling may appear in different projects, and several identities may share an alias within a project. [Shared pseudonymization](OFFICE_PHASE7.md)
 
+Backup metadata records the time, creating administrator and snapshot digest. Archive files are encrypted separately from the live database. A recovery folder contains its own `storage.v1` tree and OS-protected key. [Backup and recovery](OFFICE_USER_GUIDE.md#back-up-and-recover-the-office)
+
 ## Bootstrap migration
 
 Starting a Phase 3 Office verifies its original password, reads the authenticated bootstrap and provisions the current schema in a sibling staging directory. One transaction carries across the Office name, administrator, employee password hashes, live invitations and TLS identity. Existing employees become Members. SQLite closes before the host publishes the directory containing both the database and protected key. After the host reopens and authenticates the new database, it removes the old bootstrap containing the previous TLS private key. An unreadable published database fails closed. Schema upgrades check the application ID and apply all pending migrations in one transaction.

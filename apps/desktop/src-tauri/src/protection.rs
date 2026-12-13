@@ -572,11 +572,7 @@ impl SessionVault {
 }
 
 fn vault_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "Unable to locate the local vault folder")?
-        .join("identities.vault"))
+    Ok(crate::veil_data_directory(app)?.join("identities.vault"))
 }
 
 #[derive(Serialize)]
@@ -910,7 +906,7 @@ pub fn clear_vault_records(
     vault.write(|opened| opened.repo.clear_history(scope(&project_id)))
 }
 
-fn render_fresh_document(text: &str, format: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn render_fresh_document(text: &str, format: &str) -> Result<Vec<u8>, String> {
     use base64::Engine;
     let action = if format == "pdf" { "export_pdf" } else { "export_fresh_docx" };
     let request = serde_json::json!({"action": action, "text": text});

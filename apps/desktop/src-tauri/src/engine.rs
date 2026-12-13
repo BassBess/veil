@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, TryLockError};
 use std::time::{Duration, Instant};
-use tauri::{Manager, State};
+use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::process::{CANCELLED, Pipes};
@@ -87,11 +87,16 @@ pub enum StatusRead {
 }
 
 fn engine_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "Unable to locate the local application folder")?
-        .join("privacy-engine"))
+    Ok(crate::veil_data_directory(app)?.join("privacy-engine"))
+}
+
+#[cfg(windows)]
+pub(crate) fn check_installed_runtime(path: &Path) -> Result<(), String> {
+    let status = EngineState::default().request(path, json!({"action": "status"}))?;
+    if status["runtime_capabilities"]["onnx"]["usable"] != true {
+        return Err("The installed Veil ONNX runtime could not start.".into());
+    }
+    Ok(())
 }
 
 fn payload(mut frame: Value) -> Result<Value, String> {

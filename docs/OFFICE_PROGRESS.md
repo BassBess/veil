@@ -1,6 +1,6 @@
 # Veil Office progress
 
-Phase 8 builds on the pushed Phase 7 checkpoint at `92f9fe5` on `feature/office-mode`.
+This file records the Office implementation and verification through Phase 13 on `feature/office-mode`.
 
 - **Phase 1 — audit complete.** Started from a clean working tree. No repository or parent `AGENTS.md` was found. The architecture records the Personal Vault, Tauri, Python, import, export and model boundaries.
 - **Phase 2 — modes.** Existing Personal navigation opens by default. The Office panel creates or starts a host, manages invitations, registers and signs in employees, and shows connectivity. A client can check or reconnect with its existing session and sign in again after a host restart. Returning to Personal ends the Office connection or stops the listener.
@@ -82,6 +82,10 @@ All 38 frontend tests, lint and production build passed. A headless Chrome smoke
 
 The Windows acceptance runner creates fictional PDF/DOCX fixtures and exercises the real TLS host with independent clients, SQLCipher, local detection, shared mappings and staged backups. The full Rust suite passed 111 tests with 14 ignored. The runner’s two ignored format and detection cases passed separately. All 38 frontend tests, lint, build and Office formatting passed. The full Python run reported eight errors from missing legacy French, Spanish and Arabic dependencies and the Windows mixed-Unicode PDF verification case. The report contains these limitations and a two-computer checklist. [Acceptance results](OFFICE_TEST_RESULTS.md) · [Demo](OFFICE_DEMO.md)
 
+## Phase 13
+
+Built the unified Windows x64 release and current-user NSIS setup. The installed desktop uses a private Python, ONNX, and Pango stack. The package uses the existing application data root for Office, the Personal Vault, and models. Its installer archive and extracted executable passed a native runtime probe. The source packaging script stages clean output with current Veil modules and generates the size and checksum report. During the release review, backup cancellation now handles errors while installing and clearing the SQLite progress callback. The isolated recovery test passed after that fix. [Windows packaging and measurements](OFFICE_PACKAGING.md)
+
 ## Resume
 
-Stay on `feature/office-mode`. Phase 13 prepares a unified Windows installer or verified build with private CPython, Pango, and a guided model setup. Build in a separate path, keep the earlier preview intact, and measure the actual installer and install tree. Record packaging and startup checks in [Windows packaging](OFFICE_PACKAGING.md).
+Stay on `feature/office-mode`. Use the [two-computer checklist](OFFICE_TEST_RESULTS.md#two-computer-checklist) to verify the setup wizard, Windows file dialogs and physical LAN. For an installed upgrade test, start from a disposable copy of existing Office and Personal data and verify that all data still opens. The remaining development issues are the optional legacy language assets and the Windows mixed-Unicode PDF verification case recorded in the acceptance report.

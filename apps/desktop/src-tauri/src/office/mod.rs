@@ -13,7 +13,6 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 use zeroize::Zeroizing;
 
@@ -441,10 +440,7 @@ pub async fn office_action(
     state: tauri::State<'_, OfficeState>,
     action: Action,
 ) -> Result<Status, String> {
-    let default_path = app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "Could not find the application data directory.")?
+    let default_path = crate::veil_data_directory(&app)?
         .join("office-host")
         .join("bootstrap.v1");
     let state = Arc::clone(&state.0);
@@ -477,4 +473,36 @@ pub async fn office_action(
     })
     .await
     .map_err(|_| "The Office operation could not complete.")?
+}
+
+#[cfg(windows)]
+pub(super) fn check_installed_runtime(path: &Path) -> Result<(), String> {
+    let address = network::local_address("127.0.0.1:0", true)?;
+    let listener = network::listener(address)?;
+    let (certificate, private_key) = network::certificate()?;
+    let password = Zeroizing::new(store::secret()?);
+    let office = Store::create(
+        path,
+        "Veil Runtime Probe",
+        "Runtime Probe",
+        "probe",
+        &password,
+        certificate,
+        private_key,
+    )?;
+    let host = Host::start(listener, office)?;
+    let pairing = Pairing::from_code(&host.pairing.code()?, None)?;
+    let Reply::SignedIn { session, .. } = pairing.send(Request::Login {
+        username: "probe".into(),
+        password,
+    })?
+    else {
+        return Err(
+            "The installed Office host could not authenticate its temporary client.".into(),
+        );
+    };
+    if !matches!(pairing.send(Request::Logout { session })?, Reply::SignedOut) {
+        return Err("The installed Office host could not close its temporary session.".into());
+    }
+    Ok(())
 }
