@@ -1,19 +1,20 @@
-export function OfficeHelp() {
-  return <details className="help-topics">
+export function OfficeHelp({ expanded = false }: { expanded?: boolean }) {
+  return <details className="help-topics" open={expanded || undefined}>
     <summary>Using Veil Office</summary>
     <ol>
-      <li><strong>Host an Office.</strong> Choose <strong>Host an Office</strong> and select <strong>Devices on my local network</strong> if teammates will connect from other computers.</li>
-      <li><strong>Invite a teammate.</strong> Open <strong>Team</strong>, create an invitation, and share the pairing and invitation codes with them through a trusted channel.</li>
-      <li><strong>Join and share.</strong> The employee selects <strong>Join with an invitation</strong>. Create a client and project in <strong>Documents</strong>, then assign employees before sharing files.</li>
-      <li><strong>Review and publish.</strong> Open a document revision, review each detection, and publish the processed copy. Reuse a project token only after confirming it identifies the same person.</li>
+      <li><strong>Host.</strong> Choose <strong>Create an Office</strong> or <strong>Start hosting</strong>. Choose <strong>Devices on my local network</strong> if teammates will connect from another computer.</li>
+      <li><strong>Invite.</strong> Open <strong>Team</strong>, create an invitation, and share both codes through a trusted channel. The employee chooses <strong>Join with an invitation</strong> and enters the codes.</li>
+      <li><strong>Share.</strong> In <strong>Documents</strong>, add a client and a project. Open the project, choose <strong>Manage access</strong>, and grant the permissions each employee needs. The host needs the appropriate project permissions to upload or read originals too.</li>
+      <li><strong>Review.</strong> Open a document revision, review the detections, and publish a processed copy. Use <strong>History</strong> to view published copies.</li>
     </ol>
-    <p>Use <strong>Office Settings</strong> to check recent activity. The host can create an encrypted backup from <strong>Settings → Backups and recovery</strong>.</p>
+    <p className="helper-note">Office Settings includes activity history and encrypted backups for the host.</p>
   </details>;
 }
 
-export function HelpPanel() {
+export function HelpPanel({ officeMode }: { officeMode: boolean }) {
   return <>
-    <h2>Help</h2>
+    <h1>Help</h1>
+    {officeMode && <OfficeHelp expanded />}
     <details className="help-topics">
       <summary>Anonymizing, pseudonymizing, and restoring</summary>
       <p><strong>Anonymize</strong> replaces selected details with placeholders. <strong>Pseudonymize</strong> can reuse identities within a Vault project and save mappings for restoration.</p>
@@ -23,6 +24,6 @@ export function HelpPanel() {
       <summary>Setting up detection models</summary>
       <p>Open <strong>Inference</strong>, download the two recommended models, then activate <strong>Veil Default</strong>. After setup, detection runs locally.</p>
     </details>
-    <OfficeHelp />
+    {!officeMode && <OfficeHelp />}
   </>;
 }

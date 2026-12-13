@@ -15,6 +15,7 @@ import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStat
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections } from "./rebaseDetections";
 import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
+import { prepareCompletionClick } from "./completionSound";
 
 const settingsTabs = [
   { id: "detection", label: "Detection Categories" },
@@ -23,7 +24,6 @@ const settingsTabs = [
   { id: "documents", label: "Documents" },
   { id: "security", label: "Vault & Security" },
   { id: "data", label: "Data Management" },
-  { id: "help", label: "Help" },
 ] as const;
 
 const inferenceTabs = [
@@ -109,8 +109,8 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
   showTotal: boolean;
 }) {
   const total = PRIVACY_CATEGORIES.length + (custom?.length ?? 0);
-  function checkbox(category: { value: string; label: string }, subtype = false) {
-    return <label key={category.value} className={subtype ? "privacy-subtype" : "privacy-category"}>
+  function checkbox(category: { value: string; label: string }) {
+    return <label key={category.value} className="privacy-category">
       <input type="checkbox" disabled={disabled} checked={selected.includes(category.value)}
         onChange={() => toggle(category.value)} />
       <span>{category.label}</span>
@@ -129,11 +129,16 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
     </button>;
   }
 
-  function groupRow(label: string, codes: string[], choices: React.ReactNode) {
+  function groupRow(label: string, entries: { value: string; label: string }[]) {
+    const codes = entries.map(item => item.value);
+    const choices = <div className="taxonomy-choices">{entries.map(checkbox)}</div>;
     return <details className="taxonomy-group" key={label}>
       <summary><strong>{label}</strong><span> · {count(codes)}</span></summary>
-      <header>{controls(label, codes)}</header>
-      <div className="taxonomy-choices">{choices}</div>
+      {codes.length > 1 && <header>{controls(label, codes)}</header>}
+      {codes.length > 4 ? <details className="taxonomy-individual">
+        <summary>Choose individual categories</summary>
+        {choices}
+      </details> : choices}
     </details>;
   }
 
@@ -145,23 +150,8 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
       <button type="button" className="secondary-button" disabled={disabled || selected.length === 0}
         onClick={() => setAll(false)}>Clear all</button>
     </div>
-    {categoryGroups.map(group => {
-      const entries = PRIVACY_CATEGORIES.filter(category => category.group === group);
-      return groupRow(group, entries.map(item => item.value),
-          entries.filter(category => !category.parent || !entries.some(item => item.value === category.parent))
-            .map(category => {
-              const subtypes = entries.filter(item => item.parent === category.value);
-              return <div key={category.value}>
-                {checkbox(category)}
-                {!!subtypes.length && <details className="taxonomy-subtypes">
-                  <summary>Show {subtypes.length} subtypes</summary>
-                  <div className="taxonomy-subtype-list">{subtypes.map(item => checkbox(item, true))}</div>
-                </details>}
-              </div>;
-            }));
-    })}
-    {!!custom?.length && groupRow("Custom categories", custom.map(item => item.value),
-      custom.map(category => checkbox(category)))}
+    {categoryGroups.map(group => groupRow(group, PRIVACY_CATEGORIES.filter(category => category.group === group)))}
+    {!!custom?.length && groupRow("Custom categories", custom)}
   </div>;
 }
 
@@ -172,10 +162,11 @@ function rangesOverlap(
   return first.start < second.end && first.end > second.start;
 }
 
-type IconName = "document" | "upload" | "home" | "database" | "vault" | "settings" | "arrow" | "plus" | "edit" | "trash" | "folder" | "users" | "search" | "check" | "phrases";
+type IconName = "document" | "upload" | "home" | "database" | "vault" | "settings" | "help" | "arrow" | "plus" | "edit" | "trash" | "folder" | "users" | "search" | "check" | "phrases";
 
 function Icon({ name }: { name: IconName }) {
   const paths: Record<IconName, React.ReactNode> = {
+    help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4.3 1.8c-1 .9-1.8 1.3-1.8 2.7m0 3h.01" /></>,
     document: <><path d="M14 3H5v18h14V8Z" /><path d="M14 3v5h5M8 12h8M8 16h6" /></>,
     upload: <><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5" /></>,
     home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v12h5v-7h4v7h5V9" /></>,
@@ -223,13 +214,15 @@ function App() {
   const protectionConfirmRef = useRef<HTMLInputElement>(null);
   const dropRegionRef = useRef<HTMLElement>(null);
   const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ exists: false, unlocked: false, account_supported: false, authentication_required: false, code_required: false, needs_migration: false });
+  const [vaultRevealing, setVaultRevealing] = useState(false);
+  const showVaultProjects = vaultStatus.unlocked && !vaultRevealing;
   const lockedSafeRef = useRef<HTMLDivElement>(null);
   const unlockedVaultRef = useRef<HTMLDivElement>(null);
   const wasVaultUnlocked = useRef(false);
   const animateVaultLock = useRef(false);
   useLayoutEffect(() => {
-    const justUnlocked = vaultStatus.unlocked && !wasVaultUnlocked.current;
-    wasVaultUnlocked.current = vaultStatus.unlocked;
+    const justUnlocked = showVaultProjects && !wasVaultUnlocked.current;
+    wasVaultUnlocked.current = showVaultProjects;
     const easing = "cubic-bezier(.2,.7,.2,1)";
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const layout = unlockedVaultRef.current;
@@ -240,17 +233,9 @@ function App() {
         [{ opacity: .35, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
         { duration: 320, easing },
       );
-      layout.querySelector(".vault-panel-title .vault-wheel")?.animate(
-        [{ transform: "rotate(0)" }, { transform: "rotate(180deg)" }],
-        { duration: 300, easing },
-      );
-      layout.querySelector(".vault-panel-title .vault-door")?.animate(
-        [{ transform: "rotateY(0)" }, { transform: "rotateY(-55deg)" }],
-        { duration: 560, delay: 120, fill: "backwards", easing },
-      );
       return;
     }
-    if (vaultStatus.unlocked || !animateVaultLock.current) return;
+    if (showVaultProjects || !animateVaultLock.current) return;
     animateVaultLock.current = false;
     const safe = lockedSafeRef.current;
     if (!safe || reducedMotion) return;
@@ -262,7 +247,7 @@ function App() {
       [{ transform: "rotate(180deg)" }, { transform: "rotate(0)" }],
       { duration: 350, delay: 250, fill: "backwards", easing },
     );
-  }, [vaultStatus.unlocked]);
+  }, [showVaultProjects]);
   const vaultLoadRef = useRef(0);
   const vaultActionEpoch = useRef(0);
   const processingInFlight = useRef(false);
@@ -282,6 +267,7 @@ function App() {
 
 
   const [workspaceView, updateWorkspaceView] = useState("Anonymize");
+  const [helpOpen, setHelpOpen] = useState(false);
   const [officeInferenceOpen, setOfficeInferenceOpen] = useState(false);
   const personalView = useRef("Anonymize");
   const [officeNotice, setOfficeNotice] = useState("");
@@ -296,6 +282,7 @@ function App() {
   }, []);
   function setWorkspaceView(view: string) {
     if (view !== workspaceView) setHistoryRestoration(null);
+    setHelpOpen(false);
     updateWorkspaceView(view);
   }
   const [settingsTab, setSettingsTab] = useState<(typeof settingsTabs)[number]["id"]>("detection");
@@ -433,6 +420,7 @@ function App() {
       if (status.exists) setVaultProtection(status.code_required ? "passphrase" : status.authentication_required ? "system" : "account");
       else if (!status.account_supported) setVaultProtection("passphrase");
       setVaultStatus(status);
+      return status;
     }).catch((error) => {
       if (request === vaultLoadRef.current) setVaultError(String(error));
     });
@@ -518,11 +506,27 @@ function App() {
     setVaultError("");
     try {
       await invoke("unlock_vault", { password: needsCode ? password : "", create: !vaultStatus.exists, useAccount: vaultStatus.exists ? !vaultStatus.code_required : vaultProtection !== "passphrase" && vaultStatus.account_supported, requireAuthentication: vaultProtection === "system" });
-      await refreshVault();
+      if (vaultPasswordRef.current) vaultPasswordRef.current.value = "";
+      if (vaultConfirmRef.current) vaultConfirmRef.current.value = "";
+      const lockedPanel = lockedSafeRef.current?.closest(".vault-locked");
+      if (lockedPanel && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setVaultRevealing(true);
+        // Allow the 650 ms door opening to finish, then hold it open for one second.
+        const [status] = await Promise.all([refreshVault(), new Promise(resolve => setTimeout(resolve, 1650))]);
+        if (status?.unlocked && lockedPanel.isConnected) {
+          await lockedPanel.animate(
+            [{ opacity: 1 }, { opacity: 0, transform: "translateY(-4px)" }],
+            { duration: 180, fill: "forwards", easing: "ease-in" },
+          ).finished.catch(() => undefined);
+        }
+      } else {
+        await refreshVault();
+      }
     } catch (error) { setVaultError(String(error)); }
     finally {
       if (vaultPasswordRef.current) vaultPasswordRef.current.value = "";
       if (vaultConfirmRef.current) vaultConfirmRef.current.value = "";
+      setVaultRevealing(false);
       setVaultBusy(false);
     }
   }
@@ -1044,6 +1048,7 @@ function App() {
       return;
     }
 
+    const playCompletion = prepareCompletionClick();
     void invalidateOutput();
     const epoch = outputEpoch.current;
     engineStatus.invalidate("detection");
@@ -1084,6 +1089,7 @@ function App() {
       setSuppressed(response.suppressed ?? []);
       setAnalyzed(true);
       setDocumentEdited(false);
+      playCompletion();
     } catch (err) {
       if (epoch === outputEpoch.current) setError(String(err));
       else if (String(err).includes("cancelled")) setError("Detection cancelled.");
@@ -1161,6 +1167,7 @@ function App() {
     }
     const snapshot = JSON.stringify([JSON.stringify([text, nextDetections, workspaceView, projectId,
       documentLanguage, activeProfile]), confirmedIdentityLinks]);
+    const playCompletion = prepareCompletionClick();
     const ready = invalidateOutput();
     setLoading(true);
     setValidation(null);
@@ -1187,6 +1194,7 @@ function App() {
         success: true,
         message: `${result.count} accepted item(s) processed.`,
       });
+      playCompletion();
     } catch (err) {
       if (epoch !== outputEpoch.current) return;
       setValidation({
@@ -1223,14 +1231,15 @@ function App() {
         <nav aria-label="Main navigation">
           {workspaceView !== "Office" && ([{ name: "Anonymize", icon: "home" }, { name: "Pseudonymize", icon: "database" },
             { name: "Vault", icon: "vault" }, { name: "Settings", icon: "settings" }] as const).map(({ name, icon }) => (
-            <button key={name} type="button" value={name} className={`nav-item ${workspaceView === name ? "active" : ""}`}
-              aria-current={workspaceView === name ? "page" : undefined} onClick={navigatePersonal}>
+            <button key={name} type="button" value={name} className={`nav-item ${!helpOpen && workspaceView === name ? "active" : ""}`}
+              aria-current={!helpOpen && workspaceView === name ? "page" : undefined} onClick={navigatePersonal}>
               <Icon name={icon} />{name}
             </button>
           ))}
-          <button type="button" className={`nav-item ${workspaceView === "Office" ? "active" : ""}`}
-            aria-current={workspaceView === "Office" ? "page" : undefined}
+          <button type="button" className={`nav-item ${!helpOpen && workspaceView === "Office" ? "active" : ""}`}
+            aria-current={!helpOpen && workspaceView === "Office" ? "page" : undefined}
             onClick={() => {
+              setHelpOpen(false);
               if (workspaceView === "Office") return;
               personalView.current = workspaceView;
               setOfficeNotice("");
@@ -1238,6 +1247,10 @@ function App() {
               setWorkspaceView("Office");
             }}>
             <Icon name="users" />Office
+          </button>
+          <button type="button" className={`nav-item ${helpOpen ? "active" : ""}`}
+            aria-current={helpOpen ? "page" : undefined} onClick={() => setHelpOpen(true)}>
+            <Icon name="help" />Help
           </button>
         </nav>
         <span className={`app-mode-badge ${workspaceView === "Office" ? "app-mode-office" : "app-mode-personal"}`}
@@ -1247,7 +1260,7 @@ function App() {
         <div className="sidebar-wave" aria-hidden="true" />
       </header>
 
-      <main className={`workspace ${workspaceView === "Vault" && vaultStatus.unlocked ? "vault-workspace" : ""}`}>
+      <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""}`}>
         {workspaceView === "Office" ? <>
           <header className="intro"><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></header>
           <div hidden={officeInferenceOpen}>
@@ -1264,7 +1277,7 @@ function App() {
             {inferenceSettings(true)}
           </section>}
         </> : <>
-        <header className="intro" hidden={workspaceView === "Vault" && vaultStatus.unlocked}>
+        <header className="intro" hidden={workspaceView === "Vault" && showVaultProjects}>
           <h1>{workspaceView}</h1>
           <p>{workspaceView === "Vault" ? "Your saved people, pseudonyms, and processed documents." : workspaceView === "Settings" ? "Configure detection, inference, and local data." : "Inspect your documents and review sensitive information before sharing."}</p>
         </header>
@@ -1277,9 +1290,9 @@ function App() {
           <p className="helper-note">Mappings and documents are shared within this project. Other projects keep separate identities.</p>
         </section>}
 
-        {workspaceView === "Vault" && <section className={vaultStatus.unlocked ? "vault-view" : "view-details"}>
-          {workspaceView === "Vault" && (!vaultStatus.unlocked ? <div className="vault-locked">
-            <div ref={lockedSafeRef} className="vault-display" aria-hidden="true"><div className="vault-mark"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div></div>
+        {workspaceView === "Vault" && <section className={showVaultProjects ? "vault-view" : "view-details"}>
+          {!showVaultProjects ? <div className="vault-locked">
+            <div ref={lockedSafeRef} className="vault-display" aria-hidden="true"><div className={`vault-mark ${vaultRevealing ? "is-open" : ""}`}><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div></div>
             <h2>Your Vault</h2><p>Your projects, identities, and documents, encrypted on this device.</p>
             {vaultError && <div className="error" role="alert">{vaultError}</div>}
             <form className="vault-unlock" onSubmit={unlockVault}>
@@ -1289,7 +1302,8 @@ function App() {
                 {!vaultStatus.exists && <label>Confirm passphrase<input ref={vaultConfirmRef} type="password" autoComplete="new-password" required minLength={12} maxLength={1024} disabled={vaultBusy} /></label>}
               </>}
               <p>{vaultStatus.code_required ? "Enter your Vault passphrase. You can change password protection in Settings after unlocking." : vaultProtection === "passphrase" ? "Keep this passphrase to reopen your encrypted Vault." : vaultProtection === "system" ? "Your computer will ask you to verify with Windows Hello or macOS sign-in. VEIL never receives your system password or biometric data." : "Protected by your signed-in account on this computer, with no separate Vault password."}</p>
-              <button className="primary" type="submit" disabled={vaultBusy}>{vaultBusy ? "Opening Vault..." : vaultStatus.authentication_required || (!vaultStatus.exists && vaultProtection === "system") ? "Verify with system sign-in" : vaultStatus.exists ? "Unlock Vault" : "Create Vault"}</button>
+              <button className="primary" type="submit" disabled={vaultBusy}>{vaultRevealing ? "Vault unlocked" : vaultBusy ? "Opening Vault..." : vaultStatus.authentication_required || (!vaultStatus.exists && vaultProtection === "system") ? "Verify with system sign-in" : vaultStatus.exists ? "Unlock Vault" : "Create Vault"}</button>
+              {vaultRevealing && <span className="sr-only" role="status">Vault unlocked. Opening projects.</span>}
             </form>
           </div> : <div className="vault-layout" ref={unlockedVaultRef}>
             <aside className="projects-panel" aria-label="Projects">
@@ -1373,7 +1387,7 @@ function App() {
                 {settingsMessage && <p role="status">{settingsMessage}</p>}
               </div>}
             </section>
-          </div>)}
+          </div>}
 
         </section>}
         <section className="view-details settings-view" hidden={workspaceView !== "Settings"}>
@@ -1440,9 +1454,8 @@ function App() {
             </div>
             </div>
           </SettingsPanel>
-          <SettingsPanel id="help" visible={settingsTab === "help"}><HelpPanel /></SettingsPanel>
-          {settingsTab !== "inference" && settingsTab !== "help" && vaultError && <div className="error" role="alert">{vaultError}</div>}
-          {settingsTab !== "inference" && settingsTab !== "help" && settingsMessage && <p role="status">{settingsMessage}</p>}
+          {settingsTab !== "inference" && vaultError && <div className="error" role="alert">{vaultError}</div>}
+          {settingsTab !== "inference" && settingsMessage && <p role="status">{settingsMessage}</p>}
         </section>
         <div hidden={!documentView}>
         <div className={`mode-indicator ${workspaceView === "Pseudonymize" ? "pseudonymize-mode" : ""}`} role="status" aria-live="polite">
@@ -1527,7 +1540,7 @@ function App() {
           )}
           <p className="detection-help">Detection runs locally on the selected categories. Review the suggestions before applying them.</p>
           {activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
-          {engineReady && readiness.detail && <p className="detection-help" role="status">{readiness.detail}</p>}
+          {engineReady && readiness.detail && <p className="detection-status" role="status">{readiness.detail}</p>}
           {!engineReady && statusRead.phase !== "detection" && <div role="status">
             <p>{statusRead.error || engineStatusText[statusRead.phase]} Manual review is available.</p>
             {(statusRead.phase === "error" || statusRead.phase === "stale") && <button className="secondary-button"
@@ -1698,6 +1711,9 @@ function App() {
         </div>
         </>}
       </main>
+      {helpOpen && <main className="workspace">
+        <section className="view-details help-view"><HelpPanel officeMode={workspaceView === "Office"} /></section>
+      </main>}
       <dialog ref={projectRenameDialogRef} className="vault-prompt" aria-labelledby="project-rename-title" onCancel={(event) => { if (vaultBusy) event.preventDefault(); }}>
         <form onSubmit={renameProject}>
           <h2 id="project-rename-title">Rename project</h2>

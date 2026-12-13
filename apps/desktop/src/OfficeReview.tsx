@@ -4,6 +4,7 @@ import { applyReviewDecision, manualScalarSelection, prepareProcessing, type Rev
 import { categoryLabels, privacyCategories } from "./taxonomy";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { inferenceReadiness } from "./inferenceReadiness";
+import { prepareCompletionClick } from "./completionSound";
 
 export type OfficeSource = { id: string; version: number; revision: number };
 type Mode = "anonymize" | "pseudonymize";
@@ -49,6 +50,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
   const busy = task !== null;
 
   async function detect() {
+    const playCompletion = prepareCompletionClick();
     setTask("detect"); setError(""); setNotice("");
     engineStatus.invalidate("detection");
     try {
@@ -61,6 +63,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
       ]);
       setPage(0);
       setNotice(response.detections.length ? "Review the suggested occurrences before publishing." : "No suggestions. You can mark text manually.");
+      playCompletion();
     } catch (failure) {
       setError(String(failure));
     } finally {
@@ -137,8 +140,10 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
         if (!window.confirm("Publish this copy to authorized project members? It replaces any processed copy for this source revision. Check for remaining identifying information before sharing.")) return;
         receipt.current = { key, id: crypto.randomUUID() };
       }
+      const playCompletion = prepareCompletionClick();
       setTask("publish");
       await invoke("office_workspace", { action: { action: "publish_review", source, request_id: receipt.current.id, review } });
+      playCompletion();
       onPublished();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));

@@ -767,6 +767,7 @@ textarea { min-height: 230px; padding: 20px; line-height: 1.8; border-radius: 5p
 .brand:hover .vault-wheel { transform: rotate(180deg); }
 .vault-display { min-height: 112px; padding: 28px 0 40px 30px; }
 .vault-display .vault-mark { transform: scale(2.6); }
+.vault-display .is-open .vault-wheel, .vault-panel-title .is-open .vault-wheel { transform: rotate(180deg); }
 @keyframes vault-turn { from { transform: rotate(0); } to { transform: rotate(180deg); } }
 /* Direct feedback for user interactions. */
 button.vault-mark { display: block; padding: 0; cursor: pointer; transition: box-shadow .2s, border-color .2s; }
@@ -1044,9 +1045,10 @@ textarea:focus { background: white; }
 .profile-form .engine-disclosure > .engine-option { display: flex; align-items: flex-start; margin: 0; padding: 6px 4px; }
 .profile-form .engine-disclosure > .engine-option:has(:checked) { background: #edf5f7; }
 .profile-form .engine-disclosure > .engine-option input { margin-top: 3px; }
-.helper-note, .input-section .detection-help, .upload-help { color: #425b72; font-size: 13px; line-height: 1.45; }
+.helper-note, .input-section .detection-help, .upload-help, .input-section .detection-status { color: #425b72; font-size: 13px; line-height: 1.45; }
+.helper-note, .input-section .detection-help, .upload-help { font-style: italic; }
 .input-methods .upload-help { margin: 0; padding: 0; }
-.input-section .detection-help { margin: 6px 0; }
+.input-section :is(.detection-help, .detection-status) { margin: 6px 0; }
 .mode-indicator p { margin-block: 0; }
 .document-inference-link { margin-inline-start: auto; padding: 5px 2px; border: 0; background: transparent; color: #27557f; font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .document-inference-link:disabled { opacity: .55; cursor: default; }
@@ -1055,6 +1057,7 @@ textarea:focus { background: white; }
 .app-mode-badge > span { width: 8px; height: 8px; border-radius: 50%; background: #a7c8ff; }
 .app-mode-office > span { background: #8ee0bf; }
 .help-topics { margin: 10px 0; color: #284763; }
+.help-view h1 { margin: 0 0 18px; font-size: 27px; color: #213d59; }
 .help-topics > summary { width: fit-content; font-weight: 600; cursor: pointer; }
 .help-topics > ol { padding-inline-start: 22px; }
 .help-topics li { margin-block: 4px; line-height: 1.45; font-size: 13px; }
@@ -1107,11 +1110,9 @@ textarea:focus { background: white; }
 .taxonomy-group > summary span { color: #435c73; font-variant-numeric: tabular-nums; }
 .taxonomy-group header { display: flex; align-items: center; justify-content: flex-end; margin: 5px 4px; }
 .taxonomy-group .category-group-toggle { min-height: 28px; padding: 2px 8px; font-size: 12px; }
-.taxonomy-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); gap: 6px; }
-.taxonomy-subtypes { margin: 5px 0 4px 10px; font-size: 12px; }
-.taxonomy-subtypes summary { cursor: pointer; }
-.taxonomy-subtype-list { display: grid; gap: 6px; padding-top: 5px; }
-.privacy-subtype { display: flex; align-items: baseline; gap: 6px; }
+.taxonomy-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr)); gap: 5px; padding: 4px 8px 8px; }
+.taxonomy-individual > summary { cursor: pointer; width: fit-content; margin: 0 8px 5px; padding: 4px 0; color: #345976; }
+.taxonomy-individual > summary:focus-visible { outline: 2px solid #315777; outline-offset: 2px; }
 
 .settings-tabs, .inference-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .settings-tabs { border-bottom: 1px solid #d5dfeb; margin-bottom: 22px; }
@@ -1134,8 +1135,6 @@ textarea:focus { background: white; }
 .category-actions span { color: #334f6c; font-size: 13px; font-weight: 600; margin-right: auto; }
 .taxonomy-group .privacy-category { border: 0; min-height: 32px; padding: 5px 8px; }
 .taxonomy-group .privacy-category:not(:has(:checked)) { background: #fff; color: #425b72; }
-.privacy-subtype { border-radius: 4px; padding: 3px 5px; color: #536981; }
-.privacy-subtype:has(:checked) { background: #eaf1f8; color: #213f60; }
 .taxonomy-group input[type=checkbox] { accent-color: #315777; }
 .data-management { border-color: #e2c5c5; }
 .data-management h3 { margin-top: 0; }
