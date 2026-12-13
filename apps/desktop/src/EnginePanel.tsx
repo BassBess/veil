@@ -114,7 +114,7 @@ export type EngineStatus = {
 };
 type Download = {
   id: string;
-  status: "running" | "cancelling" | "finished" | "cancelled" | "failed";
+  status: "running" | "pausing" | "paused" | "interrupted" | "cancelling" | "finished" | "cancelled" | "failed";
   progress: { received: number; total: number | null; file: string } | null;
   error: string | null;
 };
@@ -175,7 +175,9 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
   const [error, setError] = useState("");
   const [pollError, setPollError] = useState("");
   const [message, setMessage] = useState("");
-  const downloading = download?.status === "running" || download?.status === "cancelling";
+  const [changingDownload, setChangingDownload] = useState(false);
+  const downloading = download?.status === "running" || download?.status === "pausing" || download?.status === "cancelling";
+  const resumable = download?.status === "paused" || download?.status === "interrupted";
 
   useEffect(() => {
     if (!visible && !downloading) return;
@@ -194,7 +196,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
             void engineStatus.refresh();
           }
         }
-        const running = job?.status === "running" || job?.status === "cancelling";
+        const running = job?.status === "running" || job?.status === "pausing" || job?.status === "cancelling";
         if (running || visible) timer = window.setTimeout(() => void poll(), running ? 350 : 1000);
       } catch (error) {
         if (alive) {
@@ -245,6 +247,24 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
       setModelEditor(null);
       setDownload(job);
     });
+  }
+
+  async function changeDownload(action: "pause" | "resume" | "cancel") {
+    if (!download || changingDownload) return;
+    setChangingDownload(true);
+    setError("");
+    try {
+      if (action === "resume") {
+        setDownload(await invoke<Download>("resume_model_download", { id: download.id }));
+      } else {
+        await invoke(`${action}_model_download`, { id: download.id });
+        setDownload(await invoke<Download | null>("model_download_status"));
+      }
+    } catch (failure) {
+      setError(String(failure));
+    } finally {
+      setChangingDownload(false);
+    }
   }
 
   const active = status?.profiles.find(profile => profile.id === status.active_profile);
@@ -301,9 +321,12 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
   const received = download?.progress?.received ?? 0;
   const total = download?.progress?.total ?? 0;
   const percentage = total > 0 ? Math.floor(Math.max(0, Math.min(100, 100 * received / total))) : undefined;
-  const downloadNotice = download && (downloading ? <div className="engine-download-status">
+  const downloadNotice = download && (downloading || resumable ? <div className="engine-download-status">
     <div className="engine-download-heading">
       <strong role="status">{download.status === "cancelling" ? "Cancelling download…"
+        : download.status === "pausing" ? "Pausing download…"
+        : download.status === "paused" ? "Download paused"
+        : download.status === "interrupted" ? "Download interrupted"
         : percentage === 100 ? "Finishing installation…"
           : download.progress?.file || "Preparing download…"}</strong>
       {percentage !== undefined && <span className="engine-download-percent" aria-hidden="true">{percentage}%</span>}
@@ -312,9 +335,17 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     <div className="engine-download-controls">
       <span>{percentage !== undefined ? `${readableSize(received)} of ${readableSize(total)}`
         : received > 0 ? `${readableSize(received)} downloaded` : "Waiting for download size"}</span>
-      <button type="button" className="secondary-button" disabled={download.status === "cancelling"}
-        onClick={() => { void invoke("cancel_model_download").catch(error => setError(String(error))); }}>Cancel download</button>
+      <div className="engine-download-actions">
+        {resumable ? <button type="button" className="primary" disabled={changingDownload}
+          onClick={() => void changeDownload("resume")}>Resume download</button>
+          : <button type="button" className="secondary-button" disabled={changingDownload || download.status !== "running" || percentage === 100}
+            onClick={() => void changeDownload("pause")}>Pause</button>}
+        <button type="button" className="secondary-button" disabled={changingDownload || download.status === "pausing" || download.status === "cancelling"}
+          onClick={() => void changeDownload("cancel")}>Cancel download</button>
+      </div>
     </div>
+    {resumable && (download.error ? <p role="alert">{download.error}</p>
+      : <p className="helper-note">Veil saved the download. Resume when you’re ready.</p>)}
   </div> : <p className={download.status === "failed" ? "error" : undefined} role={download.status === "failed" ? "alert" : "status"}>
     {download.status === "finished" ? "Model download complete." : download.status === "cancelled"
       ? "Model download cancelled." : download.error || "Model download failed."}
@@ -381,7 +412,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
               setMessage("Label mapping saved.");
             })} />}
           <div className="engine-actions">
-            {model.source && <button className="secondary-button" disabled={busy || required || downloading}
+            {model.source && <button className="secondary-button" disabled={busy || required || downloading || resumable}
               onClick={() => void repairModel(model)}>Repair from Hugging Face</button>}
             {model.configurable && <button className="secondary-button" disabled={busy || required || downloading}
               onClick={() => void perform(async () => {
@@ -411,7 +442,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           </dl>
           {displayModelName(model.name) === glinerName ? <p className="helper-note">{glinerNote}</p>
             : model.experimental && <p className="helper-note">Optional runtime. Review suggestions before applying replacements.</p>}
-          {!model.installed_id && <button className="secondary-button" disabled={busy || downloading}
+          {!model.installed_id && <button className="secondary-button" disabled={busy || downloading || resumable}
             onClick={() => void downloadModel(model.source)}>Download and install {readableSize(model.size)}</button>}
         </details>)}
       </details>}
@@ -426,9 +457,9 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
         void downloadModel(source.trim());
       }}>
         <label>Hugging Face URL or repository ID
-          <input value={source} onChange={event => setSource(event.target.value)} placeholder="owner/repository" maxLength={640} disabled={busy || downloading} />
+          <input value={source} onChange={event => setSource(event.target.value)} placeholder="owner/repository" maxLength={640} disabled={busy || downloading || resumable} />
         </label>
-        <button className="primary" type="submit" disabled={busy || downloading || !source.trim()}>Download and install</button>
+        <button className="primary" type="submit" disabled={busy || downloading || resumable || !source.trim()}>Download and install</button>
       </form>
       </details>
     </section>
@@ -447,7 +478,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           const installed = status?.models.find(item => item.id === model.installed_id);
           return <li key={model.id}>
             {displayModelName(model.name)} · {readableSize(model.size)} · {installed ? modelStatus[installed.execution_status ?? ""] ?? "Installed" : "Missing"}
-            {!model.installed_id && <> <button type="button" className="secondary-button" disabled={busy || downloading}
+            {!model.installed_id && <> <button type="button" className="secondary-button" disabled={busy || downloading || resumable}
               onClick={() => void downloadModel(model.source)}>Download</button></>}
           </li>;
         })}

@@ -1,9 +1,10 @@
 """Explicit, anonymous downloads of model data. This module receives no documents."""
 from contextlib import contextmanager
+from http.client import IncompleteRead, RemoteDisconnected
 from pathlib import Path
 import hashlib
 import re
-from shutil import disk_usage
+from shutil import disk_usage, rmtree
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -12,7 +13,8 @@ from veil_engine.components import EngineError
 from veil_engine.model_import import MAX_TOKENIZER, copy_artifacts, open_local, raw_metadata, read_json
 from veil_engine.model_configuration import resolved_metadata
 from veil_engine.model_library import matching_model, pinned_variant
-from veil_engine.model_store import MAX_BUNDLE
+from veil_engine.model_paths import check_path, lease, open_artifact
+from veil_engine.model_store import MAX_BUNDLE, STAGE_NAME
 from veil_engine.model_specs import (HASH, MANIFEST, MODEL_SUFFIXES, artifact_path, boundary_package,
                                      bounded_string, package_spec, tokenizer_files)
 from veil_engine import semantic_specs
@@ -89,20 +91,89 @@ class Hub:
         self.opener = build_opener(ProxyHandler({}), ModelRedirects())
 
     @contextmanager
-    def open(self, path):
+    def open(self, path, *, offset=0):
         try:
-            request = Request(f"https://{HUB_HOST}{path}", headers={"User-Agent": "Veil Model Library"})
+            headers = {"User-Agent": "Veil Model Library", "Accept-Encoding": "identity"}
+            if offset:
+                headers["Range"] = f"bytes={offset}-"
+            request = Request(f"https://{HUB_HOST}{path}", headers=headers)
             with self.opener.open(request, timeout=15) as response:
                 yield response
         except HTTPError as error:
             if error.code in (401, 403, 404):
                 raise EngineError("The public Hugging Face repository or model file is unavailable.") from None
+            if error.code in (408, 429) or 500 <= error.code < 600:
+                raise EngineError(f"Hugging Face returned HTTP {error.code}. Resume the download later.",
+                                  "download_interrupted") from None
             raise EngineError(f"Hugging Face returned HTTP {error.code}. Try again later.") from None
-        except (URLError, TimeoutError):
-            raise EngineError("Could not complete the Hugging Face download. Check your connection.") from None
+        except (URLError, TimeoutError, IncompleteRead, RemoteDisconnected, ConnectionError):
+            raise EngineError("The model download was interrupted. Check your connection and resume when ready.",
+                              "download_interrupted") from None
 
 
-def download(store, source, authorized, checkpoint, progress, hub=None):
+def transfer_directory(store, job_id):
+    if not isinstance(job_id, str) or not STAGE_NAME.fullmatch(job_id):
+        raise EngineError("Invalid model download identifier.")
+    directory = store.root / ".downloads"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    check_path(directory, directory=True)
+    return directory / job_id
+
+
+def discard_download(store, job_id):
+    stage = transfer_directory(store, job_id)
+    with lease(store.locks / f"download-{job_id}", exclusive=True):
+        if check_path(stage, directory=True, missing=True):
+            store.check_tree(stage)
+            rmtree(stage)
+
+
+@contextmanager
+def transfer_stage(store, job_id, source_key):
+    if job_id is None:
+        with store.stage() as stage:
+            yield Path(stage)
+        return
+    stage = transfer_directory(store, job_id)
+    with lease(store.locks / f"download-{job_id}", exclusive=True):
+        identity = hashlib.sha256(source_key.encode()).hexdigest().encode()
+        key = stage / "revision"
+        if check_path(stage, directory=True, missing=True):
+            store.check_tree(stage)
+            matches = False
+            if check_path(key, missing=True):
+                with open_artifact(stage, Path("revision"), managed=True) as stream:
+                    matches = stream.read(65) == identity
+            if not matches:
+                rmtree(stage)
+        stage.mkdir(mode=0o700, exist_ok=True)
+        if not check_path(key, missing=True):
+            with key.open("xb") as stream:
+                stream.write(identity)
+        payload = stage / "payload"
+        payload.mkdir(mode=0o700, exist_ok=True)
+        check_path(payload, directory=True)
+        yield payload
+
+
+def open_artifacts(hub, repo, revision):
+    def open_file(name):
+        return hub.open(f"/{repo}/resolve/{revision}/{quote(name, safe='/')}")
+
+    @contextmanager
+    def resume_file(name, offset, size):
+        with hub.open(f"/{repo}/resolve/{revision}/{quote(name, safe='/')}", offset=offset) as stream:
+            if stream.status == 200:
+                yield stream, False
+            elif stream.status == 206 and stream.headers.get("Content-Range") == f"bytes {offset}-{size - 1}/{size}":
+                yield stream, True
+            else:
+                raise EngineError("The download server returned an invalid byte range. Start the download again.")
+
+    return open_file, resume_file
+
+
+def download(store, source, authorized, checkpoint, progress, hub=None, *, job_id=None):
     if authorized is not True:
         raise EngineError("Authorize the model download first.")
     try:
@@ -144,17 +215,14 @@ def download(store, source, authorized, checkpoint, progress, hub=None):
                 store.verify_orphan(store.models / model_id, current["files"], checkpoint)
                 return current
 
-    def open_file(name):
-        return hub.open(f"/{repo}/resolve/{commit}/{quote(name, safe='/')}")
-
+    open_file, resume_file = open_artifacts(hub, repo, commit)
     entries = hub_entries(info)
     sizes = {name: item.get("size") if type(item.get("size")) is int else None
              for name, item in entries.items()}
     card = info.get("cardData")
     card = card if isinstance(card, dict) else {}
     compatibility_note = None
-    with store.stage() as stage:
-        directory = Path(stage)
+    with transfer_stage(store, job_id, source_key) as directory:
         if pinned:
             metadata, hashes = package_spec(pinned["manifest"])
             names = list(hashes)
@@ -184,14 +252,22 @@ def download(store, source, authorized, checkpoint, progress, hub=None):
             hashes = None
         if not names:
             raise EngineError("The repository has no supported model artifacts or inspectable metadata.")
-        if sum(sizes[name] or 0 for name in names) > disk_usage(directory).free:
-            raise EngineError("There is not enough local space for this model download.")
         checkpoint()
         verified_hashes = hub_hashes(entries, names, hashes or {})
+        remaining = 0
+        for name in names:
+            artifact_path(name)
+            required = sizes[name] or 0
+            if job_id is not None and name in verified_hashes and check_path(directory / name, missing=True):
+                required = max(0, required - (directory / name).stat().st_size)
+            remaining += required
+        if remaining > disk_usage(directory).free:
+            raise EngineError("Free local storage before resuming this model download.", "download_interrupted")
         files = copy_artifacts(directory, names, open_file, checkpoint, progress,
                                verified_hashes, {name: sizes[name] for name in names},
                                tokenizers=tokenizer_files(metadata) if hashes is not None else (),
-                               packaged=hashes is not None, boundary=hashes is not None and boundary_package(metadata))
+                               packaged=hashes is not None, boundary=hashes is not None and boundary_package(metadata),
+                               resume=resume_file if job_id is not None else None)
         if hashes is None:
             license_name = card.get("license")
             try:
@@ -252,14 +328,14 @@ def matches_file(directory, name, entry, checkpoint):
         raise
 
 
-def repair(store, model_id, authorized, checkpoint, progress, hub=None):
+def repair(store, model_id, authorized, checkpoint, progress, hub=None, *, job_id=None):
     if authorized is not True:
         raise EngineError("Authorize the model repair download first.")
     with store.model_lease(model_id, exclusive=True, checkpoint=checkpoint):
-        return repair_locked(store, model_id, checkpoint, progress, hub)
+        return repair_locked(store, model_id, checkpoint, progress, hub, job_id)
 
 
-def repair_locked(store, model_id, checkpoint, progress, hub):
+def repair_locked(store, model_id, checkpoint, progress, hub, job_id):
     old = store.model(model_id)
     store.require_inactive(model_id)
     source = old.get("source", {})
@@ -297,14 +373,12 @@ def repair_locked(store, model_id, checkpoint, progress, hub):
     missing = [name for name in names if name not in current or not matches_file(root, name, current[name], checkpoint)]
     checkpoint()
 
-    def open_file(name):
-        return hub.open(f"/{repo}/resolve/{revision}/{quote(name, safe='/')}")
-
-    with store.stage() as stage:
-        staged = Path(stage)
+    open_file, resume_file = open_artifacts(hub, repo, revision)
+    with transfer_stage(store, job_id, f"repair:{model_id}:{revision}:{old.get('generation', 0)}") as staged:
         restored = (copy_artifacts(staged, missing, open_file, checkpoint, progress, expected,
                                    {name: sizes[name] for name in missing}, tokenizers=tokenizer_files(old),
-                                   packaged=source.get("kind") == "package", boundary=boundary)
+                                   packaged=source.get("kind") == "package", boundary=boundary,
+                                   resume=resume_file if job_id is not None else None)
                     if missing else {})
         files = {**current, **restored}
         size = sum(entry["size"] for entry in files.values())

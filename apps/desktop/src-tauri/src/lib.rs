@@ -222,7 +222,7 @@ pub fn run() {
         .manage(office::backup::BackupState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
-                let _ = engine::cancel_model_download(window.state::<engine::EngineState>());
+                engine::downloads::pause_on_close(&window.state::<engine::EngineState>());
                 let _ = engine::cancel_detection(window.state::<engine::EngineState>());
             }
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
@@ -244,9 +244,11 @@ pub fn run() {
             engine::engine_status,
             engine::import_engine_file,
             engine::export_engine_profile,
-            engine::start_model_download,
-            engine::cancel_model_download,
-            engine::model_download_status,
+            engine::downloads::start_model_download,
+            engine::downloads::pause_model_download,
+            engine::downloads::resume_model_download,
+            engine::downloads::cancel_model_download,
+            engine::downloads::model_download_status,
             protection::set_vault_protection,
             protection::save_detection_rules,
             protection::list_detection_rules,

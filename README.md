@@ -30,6 +30,8 @@ Open **Settings → Inference → Model Library** to see which models are instal
 
 Inference runs on the computer processing the document. English, French, Spanish, and Arabic are available as document language choices, with coverage depending on the active profile and installed components. Manual review remains available without models.
 
+In the Model Library, choose **Pause** to keep unfinished progress. After a connection loss or app restart, choose **Resume download** when you are online again. Veil continues files that have a known checksum and support resuming. If a file cannot be safely resumed, Veil downloads that file again. **Cancel download** clears the unfinished files for that download.
+
 [Model and profile guide](docs/modular-privacy-engine.md) · [Language coverage](docs/multilingual-detection.md)
 
 ## Latest interface updates

@@ -280,27 +280,38 @@ def serve_requests(engine):
 
 
 def download_job(root):
-    from veil_engine.model_download import download, repair
+    from veil_engine.model_download import discard_download, download, repair
 
     try:
         request = request_from_stdin()
+        job_id = request.get("job_id")
         cancel = Path(request["cancel_path"]) if request.get("cancel_path") else None
 
         def checkpoint():
             if cancel is not None and cancel.exists():
-                raise EngineError("Model download cancelled.")
+                raise EngineError("The model download was paused.", "download_interrupted")
 
         def progress(received, total, file):
             respond({"progress": {"received": received, "total": total, "file": file}})
 
         with Store(root) as store:
-            if request.get("model_id") is not None:
-                result = repair(store, request["model_id"], request["authorized"], checkpoint, progress)
+            if request.get("discard") is True:
+                discard_download(store, job_id)
+                result = job_id
             else:
-                result = download(store, request["source"], request["authorized"], checkpoint, progress)
-        respond({"result": result["id"]})
+                if request.get("model_id") is not None:
+                    model = repair(store, request["model_id"], request["authorized"], checkpoint, progress, job_id=job_id)
+                else:
+                    model = download(store, request["source"], request["authorized"], checkpoint, progress, job_id=job_id)
+                if job_id is not None:
+                    discard_download(store, job_id)
+                result = model["id"]
+        respond({"result": result})
     except EngineError as error:
-        respond({"error": str(error)})
+        respond({"error": str(error), "code": error.code})
+    except OSError:
+        respond({"error": "The model download could not write to local storage. Check free space and try again.",
+                 "code": "download_interrupted"})
     except Exception:
         respond({"error": "The model download could not complete. Check the connection and local storage."})
 
@@ -310,6 +321,9 @@ if __name__ == "__main__":
     if mode == "serve":
         serve(root, Path(options[0]) if options else None, in_process_boundary=not options)
     elif mode == "download":
+        download_job(root)
+    elif mode == "download_cleanup":
+        offline()
         download_job(root)
     elif mode == "import":
         offline()

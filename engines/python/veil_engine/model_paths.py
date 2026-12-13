@@ -31,12 +31,13 @@ def check_path(path, *, directory=False, missing=False, managed=True):
 
 
 @contextmanager
-def open_artifact(root, relative, *, managed=False):
+def open_artifact(root, relative, *, managed=False, append=False):
     """Open beneath a checked directory, pinning each directory during traversal on POSIX."""
     root = Path(root)
     if relative.is_absolute() or not relative.parts or ".." in relative.parts:
         raise EngineError(UNSAFE, "invalid_model_path")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    flags = os.O_WRONLY | os.O_APPEND if append else os.O_RDONLY
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     flags |= getattr(os, "O_BINARY", 0)
     if os.open in os.supports_dir_fd:
         directory_flags = flags | os.O_DIRECTORY
@@ -60,8 +61,10 @@ def open_artifact(root, relative, *, managed=False):
         path /= relative.name
         check_path(path, managed=managed)
         fd = os.open(path, flags)
-    with os.fdopen(fd, "rb") as stream:
+    with os.fdopen(fd, "ab" if append else "rb") as stream:
         check_object(os.fstat(stream.fileno()), False, managed=managed)
+        if append and not os.path.samestat(os.fstat(stream.fileno()), (root / relative).lstat()):
+            raise EngineError(UNSAFE, "invalid_model_path")
         yield stream
 
 
