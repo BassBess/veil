@@ -63,6 +63,23 @@ pub(crate) fn open_document(path: &Path, max_file_bytes: u64) -> Result<File, Do
             "Choose a TXT, DOCX, PDF, CSV, or XLSX document.",
         ));
     }
+    let (file, metadata) = open_regular_file(path)?;
+    if metadata.len() > max_file_bytes {
+        return Err(DocumentError::new(
+            "file_too_large",
+            &format!(
+                "The file exceeds your {} MB import limit. Change it in Settings (maximum 100 MB).",
+                max_file_bytes / (1024 * 1024)
+            ),
+        ));
+    }
+    if metadata.len() == 0 {
+        return Err(DocumentError::new("empty_file", "The selected file is empty."));
+    }
+    Ok(file)
+}
+
+pub(crate) fn open_regular_file(path: &Path) -> Result<(File, std::fs::Metadata), DocumentError> {
     if std::fs::symlink_metadata(path).is_ok_and(|m| !m.is_file()) {
         return Err(DocumentError::new("invalid_file", "Select a regular document file. Symbolic links are unsupported."));
     }
@@ -97,22 +114,14 @@ pub(crate) fn open_document(path: &Path, max_file_bytes: u64) -> Result<File, Do
             "Select a regular document file.",
         ));
     }
-    if metadata.len() > max_file_bytes {
-        return Err(DocumentError::new(
-            "file_too_large",
-            &format!(
-                "The file exceeds your {} MB import limit. Change it in Settings (maximum 100 MB).",
-                max_file_bytes / (1024 * 1024)
-            ),
-        ));
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if metadata.file_attributes() & 0x400 != 0 {
+            return Err(DocumentError::new("invalid_file", "Select a regular file without a reparse point."));
+        }
     }
-    if metadata.len() == 0 {
-        return Err(DocumentError::new(
-            "empty_file",
-            "The selected file is empty.",
-        ));
-    }
-    Ok(file)
+    Ok((file, metadata))
 }
 
 #[cfg(test)]

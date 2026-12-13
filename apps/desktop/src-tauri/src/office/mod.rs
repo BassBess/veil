@@ -1,3 +1,4 @@
+pub(crate) mod backup;
 mod network;
 mod privacy;
 mod store;
@@ -13,6 +14,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
+use tauri_plugin_dialog::DialogExt;
 use zeroize::Zeroizing;
 
 use network::{Host, Identity, Pairing, Reply, Request};
@@ -109,6 +111,10 @@ pub enum Action {
         password: Zeroizing<String>,
     },
     Start {
+        address: String,
+        password: Zeroizing<String>,
+    },
+    StartRecovered {
         address: String,
         password: Zeroizing<String>,
     },
@@ -229,6 +235,9 @@ impl Office {
                 self.require_personal()?;
                 let listener = network::listener(network::local_address(&address, false)?)?;
                 *self = Self::Host(Host::start(listener, Store::open(path, &password)?)?);
+            }
+            Action::StartRecovered { .. } => {
+                return Err("Choose a staged Office recovery folder.".into());
             }
             Action::Join {
                 pairing,
@@ -432,7 +441,7 @@ pub async fn office_action(
     state: tauri::State<'_, OfficeState>,
     action: Action,
 ) -> Result<Status, String> {
-    let path = app
+    let default_path = app
         .path()
         .app_data_dir()
         .map_err(|_| "Could not find the application data directory.")?
@@ -440,10 +449,31 @@ pub async fn office_action(
         .join("bootstrap.v1");
     let state = Arc::clone(&state.0);
     tauri::async_runtime::spawn_blocking(move || {
-        state
+        let mut state = state
             .lock()
-            .map_err(|_| "The Office service is unavailable.")?
-            .perform(&path, action)
+            .map_err(|_| "The Office service is unavailable.")?;
+        if let Action::StartRecovered { address, password } = action {
+            state.require_personal()?;
+            let Some(folder) = app.dialog().file().blocking_pick_folder() else {
+                return state.perform(&default_path, Action::Status);
+            };
+            let folder = folder
+                .into_path()
+                .map_err(|_| "Choose a local Office recovery folder.")?;
+            if !folder.join("storage.v1").join("protected-key").is_file()
+                || !folder.join("storage.v1").join("office.db").is_file()
+            {
+                return Err("Choose the recovered folder created by Veil.".into());
+            }
+            let mut status = state.perform(
+                &folder.join("bootstrap.v1"),
+                Action::Start { address, password },
+            )?;
+            status.has_local_office = Store::exists(&default_path)?;
+            Ok(status)
+        } else {
+            state.perform(&default_path, action)
+        }
     })
     .await
     .map_err(|_| "The Office operation could not complete.")?

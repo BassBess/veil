@@ -15,3 +15,14 @@ Create an Office with an administrator password and an address such as `127.0.0.
 - **Leave Office** ends the employee session on this desktop. **Stop hosting** shuts down the listener. Returning to Personal also ends the current Office connection or stops the host.
 
 See [shared documents](OFFICE_PHASE6.md) and [shared pseudonymization](OFFICE_PHASE7.md) for the document workflow.
+
+## Back up and recover the Office
+
+1. On the hosting computer, open **Backups and recovery**, choose **Create encrypted backup**, enter a separate backup passphrase, then save a new `.veiloffice` file. Keep the file and the passphrase separately. The Office may pause data requests briefly while Veil takes a consistent snapshot.
+2. Choose **Verify backup** and enter the backup passphrase. Veil checks the file integrity and verifies the encrypted database in temporary storage.
+3. To recover, choose **Prepare recovery**. Select the backup file and a folder. Veil creates a uniquely named recovery folder and protects its database key under the current OS account. The live Office stays on its separate storage path.
+4. Stop the original host. Choose **Host recovered Office**, enter the administrator password that was valid when the backup was created, and choose the recovery folder Veil gave you. The original database remains available separately. Accounts must sign in again, administrators need to issue fresh invitations, and any previous administrator recovery code is cleared from the recovered copy.
+
+Backup files preserve the Office identity and document history. Veil uses a separately keyed SQLCipher snapshot and wraps its key with a passphrase-derived key. Verification checks the complete snapshot digest, page authentication, database integrity, and foreign keys. Creating backups is a manual host action. [SQLCipher export and integrity checks](https://www.zetetic.net/sqlcipher/sqlcipher-api/)
+
+The Office panel checks a connected host while visible and makes up to five automatic reconnect attempts after a connection loss. Use **Reconnect** to try again. If the host restarted or revoked your session, use **Sign in again**.

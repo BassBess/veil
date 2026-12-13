@@ -136,6 +136,7 @@ pub fn run() {
         .manage(docx::DocxState::default())
         .manage(engine::EngineState::default())
         .manage(office::OfficeState::default())
+        .manage(office::backup::BackupState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
                 let _ = engine::cancel_model_download(window.state::<engine::EngineState>());
@@ -152,6 +153,7 @@ pub fn run() {
             office::office_action,
             office::workspace::office_workspace,
             office::workspace::office_detect,
+            office::backup::office_backup,
             detect_pii,
             engine::cancel_detection,
             engine::engine_configuration,

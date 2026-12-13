@@ -60,6 +60,12 @@ Office Settings provides administrator-only overview and rename operations, actu
 
 Windows Office suite passed 12 tests with zero failures and two ignored. The new real TLS test verifies management authorization, recent session removal, stale edits, rename persistence and audit redaction. An initial run exposed a SQLCipher page-size read issue in the overview. The verified code measures the database file directly. All 34 frontend tests, lint and the production build passed. Physical LAN and native desktop interaction remain manual.
 
+## Phase 9
+
+The host can create a passphrase-protected encrypted backup, verify it, and recover it into a newly staged folder. The desktop can host a recovered folder through a separate action. Recovery preserves the Office identity, independent storage and project history while invalidating old sessions, invitations and recovery codes. Backup files use a separately keyed SQLCipher snapshot and are published without overwriting an existing file. Backup jobs check available disk space, support cancellation, and write generic activity events. The connection panel retries temporary loss with bounded backoff while visible. Backup creation is manual. [Backup and recovery walkthrough](OFFICE_USER_GUIDE.md#back-up-and-recover-the-office)
+
+Windows Office suite passed 13 tests with zero failures and two ignored. The backup test verified encryption, incorrect passphrase, corruption rejection, cancellation before writing, existing destination protection, a staged reopen with the original identity, and no changes to live access. Existing real loopback tests passed for interrupted transfer, retry and restart. All 34 frontend tests, lint and the production build passed. Native dialogs, physical LAN, and interactive reconnect timing remain manual.
+
 ## Resume
 
-Stay on `feature/office-mode`. Phase 9 is reliability and backups. Reuse the host’s exclusive storage lock, SQLCipher checks, native dialogs and Office Settings. Validate any recovery in staging and preserve the live Office. Continue with connection loss, safe retry and storage checks. Run `cargo test --locked --lib office::` from `apps/desktop/src-tauri` with normal Windows account-key access.
+Stay on `feature/office-mode`. Phase 10 is the Office UI pass. Organize document work, account and administration without touching Personal layout. Preserve the existing Tauri actions and native dialogs. Run frontend lint, build and tests, and keep the Office test reference `cargo test --locked --lib office::` in `apps/desktop/src-tauri`.

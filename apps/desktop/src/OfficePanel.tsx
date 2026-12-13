@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import "./OfficePanel.css";
 import OfficeWorkspace from "./OfficeWorkspace";
 import { OfficeSettings } from "./OfficeSettings";
+import { OfficeBackups } from "./OfficeBackups";
 
 type Mode = "personal" | "hosting" | "host_stopped" | "connected" | "disconnected" | "signed_out";
 type Role = "admin" | "member" | "reviewer";
@@ -21,7 +22,7 @@ type Status = {
   employees: Employee[] | null;
   recovery_code: string | null;
 };
-type Screen = "choose" | "create" | "start" | "join" | "login" | "recover";
+type Screen = "choose" | "create" | "start" | "start_recovered" | "join" | "login" | "recover";
 type Credentials = { username: string; password: string };
 type Endpoint = { pairing: string; address: string };
 type Action =
@@ -32,7 +33,7 @@ type Action =
   | { action: "manage_employee"; username: string; change: EmployeeChange }
   | { action: "change_password"; old: string; new: string }
   | { action: "recover"; code: string; password: string }
-  | { action: "start"; address: string; password: string }
+  | { action: "start" | "start_recovered"; address: string; password: string }
   | ({ action: "create"; address: string; name: string; display_name: string } & Credentials)
   | ({ action: "join"; display_name: string; invitation: string } & Credentials & Endpoint)
   | ({ action: "login" } & Credentials & Endpoint);
@@ -45,6 +46,7 @@ const labels: Record<Mode, string> = {
   disconnected: "Disconnected",
   signed_out: "Session ended",
 };
+const reconnectDelays = [2_000, 4_000, 8_000, 16_000, 30_000];
 
 export default function OfficePanel({ onPersonal, entities }: { onPersonal: (notice?: string) => void; entities: string[] }) {
   const [screen, setScreen] = useState<Screen>("choose");
@@ -69,29 +71,37 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
   }, []);
 
   useEffect(() => {
-    if (status?.mode !== "connected") return;
+    const mode = status?.mode;
+    if (mode !== "connected" && mode !== "disconnected") return;
     let current = true;
-    let checking = false;
-    const timer = window.setInterval(() => {
-      if (checking || running.current || document.visibilityState !== "visible") return;
-      checking = true;
+    let attempt = 0;
+    let timer: number;
+    function schedule() {
+      const delay = mode === "connected" ? 20_000 : reconnectDelays[attempt];
+      if (current && delay !== undefined) timer = window.setTimeout(() => void check(), delay);
+    }
+    async function check() {
+      if (!current) return;
+      if (running.current || document.visibilityState !== "visible") { schedule(); return; }
+      if (mode === "disconnected") attempt += 1;
       const checkRevision = revision.current;
-      void invoke<Status>("office_action", { action: { action: "reconnect" } })
-        .then((next) => {
-          if (current && revision.current === checkRevision) setStatus((prev) => ({
+      try {
+        const next = await invoke<Status>("office_action", { action: { action: "reconnect" } });
+        if (current && revision.current === checkRevision) setStatus((prev) => ({
             ...next,
             employees: next.mode === "connected" ? prev?.employees ?? null : null,
             invitations: next.mode === "connected" ? prev?.invitations ?? null : null,
-          }));
-        })
-        .catch(() => {
-          if (current && revision.current === checkRevision) setStatus((prev) => prev && {
+        }));
+      } catch {
+        if (current && revision.current === checkRevision) setStatus((prev) => prev && {
             ...prev, mode: "disconnected", warning: "Could not check the Office connection. Try reconnecting.",
-          });
-        })
-        .finally(() => { checking = false; });
-    }, 20_000);
-    return () => { current = false; window.clearInterval(timer); };
+        });
+      } finally {
+        schedule();
+      }
+    }
+    schedule();
+    return () => { current = false; window.clearTimeout(timer); };
   }, [status?.mode]);
 
   function open(next: Screen) {
@@ -138,7 +148,7 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
     const display_name = read("display_name");
     const pairing = read("pairing");
     if (screen === "create") void run({ action: screen, address, username, display_name, password, name: read("name") });
-    if (screen === "start") void run({ action: screen, address, password });
+    if (screen === "start" || screen === "start_recovered") void run({ action: screen, address, password });
     if (screen === "join") void run({ action: screen, address, username, password, display_name, pairing, invitation: read("invitation") });
     if (screen === "login") void run({ action: screen, address, username, password, pairing });
   }
@@ -153,7 +163,8 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
   }
 
   const creating = screen === "create";
-  const starting = screen === "start";
+  const startingRecovered = screen === "start_recovered";
+  const starting = screen === "start" || startingRecovered;
   const joining = screen === "join";
   const login = screen === "login";
   const recovering = screen === "recover";
@@ -185,6 +196,8 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
           </button>
           {status.has_local_office && <button type="button" className="secondary-button" disabled={busy}
             onClick={() => open("recover")}>Recover administrator password</button>}
+          <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => open("start_recovered")}>Host recovered Office</button>
         </section>
         <section className="view-details">
           <h2>Join an Office</h2>
@@ -195,6 +208,7 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
           </div>
         </section>
       </div>}
+      {status?.mode === "personal" && screen === "choose" && <OfficeBackups hosting={false} busy={busy} />}
 
       {recovering && <section className="view-details">
         <h2>Recover administrator password</h2>
@@ -220,7 +234,8 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
       </section>}
 
       {showForm && !recovering && <section className="view-details">
-        <h2>{creating ? "Create an Office" : starting ? "Host your Office" : joining ? "Join an Office" : "Sign in to an Office"}</h2>
+        <h2>{creating ? "Create an Office" : startingRecovered ? "Host recovered Office" : starting ? "Host your Office" : joining ? "Join an Office" : "Sign in to an Office"}</h2>
+        {startingRecovered && <p>Stop the original host before using the recovered copy on your network.</p>}
         <form key={screen} className="office-form" onSubmit={submit}>
           <fieldset disabled={busy}>
             {(joining || login) && <>
@@ -249,7 +264,7 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
               <label>Confirm password<input name="confirm" type="password" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
             </>}
             <div className="office-controls">
-              <button type="submit" className="primary">{creating ? "Create and start hosting" : starting ? "Start hosting" : joining ? "Register and connect" : "Sign in"}</button>
+              <button type="submit" className="primary">{creating ? "Create and start hosting" : startingRecovered ? "Choose folder and host" : starting ? "Start hosting" : joining ? "Register and connect" : "Sign in"}</button>
               <button type="button" className="secondary-button" onClick={() => open("choose")}>Back</button>
             </div>
           </fieldset>
@@ -294,6 +309,7 @@ export default function OfficePanel({ onPersonal, entities }: { onPersonal: (not
       {(status?.mode === "hosting" || status?.mode === "connected") && status.identity?.role === "admin" &&
         <OfficeSettings busy={busy} host={host} address={status.address}
           onRename={() => void run({ action: host ? "status" : "reconnect" })} />}
+      {status?.mode === "hosting" && <OfficeBackups hosting busy={busy} />}
 
       {(status?.mode === "hosting" || status?.mode === "connected") && status.identity?.role === "admin" && <section className="view-details office-invitations">
         <h2>Employee invitations</h2>
