@@ -1299,7 +1299,17 @@ function App() {
             <section className="vault-panel" aria-label={`Vault for ${activeProjectName}`}>
               <header className="vault-panel-header">
                 <div className="vault-panel-title"><div className="vault-mark is-open" aria-hidden="true"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div><h2 tabIndex={-1}>Vault</h2></div>
-                <span className="vault-project-name">Project · {activeProjectName}</span>
+                <div className="vault-project-controls">
+                  <span className="vault-project-name">Project · {activeProjectName}</span>
+                  {projectId !== "default" && projects.some(project => project.id === projectId) && <>
+                    <button type="button" className="project-rename-link" aria-label="Rename project" disabled={loading || vaultBusy || importing} onClick={openProjectRename}>Rename</button>
+                    <button type="button" className="project-delete-link" aria-label="Delete project" disabled={loading || vaultBusy || importing} onClick={() => {
+                      setProjectDeleteError("");
+                      if (projectDeleteNameRef.current) projectDeleteNameRef.current.value = "";
+                      projectDeleteDialogRef.current?.showModal();
+                    }}>Delete</button>
+                  </>}
+                </div>
                 <button className="secondary-button vault-lock-button" disabled={vaultBusy} onClick={lockVault}><Icon name="vault" />Lock Vault</button>
               </header>
               <div className="vault-tabs" role="tablist" aria-label="Project contents" onKeyDown={(event) => {
@@ -1414,13 +1424,6 @@ function App() {
           </SettingsPanel>
           <SettingsPanel id="data" visible={settingsTab === "data"}>
             <h2>Data management</h2>
-            {vaultStatus.unlocked && projectId !== "default" && projects.some(project => project.id === projectId) && <section className="settings-form">
-              <h3>Manage {activeProjectName}</h3>
-              <div className="data-actions">
-                <button type="button" className="secondary-button" disabled={loading || vaultBusy || importing} onClick={openProjectRename}>Rename project</button>
-                <button type="button" className="project-delete-link" disabled={loading || vaultBusy || importing} onClick={() => { setProjectDeleteError(""); if (projectDeleteNameRef.current) projectDeleteNameRef.current.value = ""; projectDeleteDialogRef.current?.showModal(); }}>Delete project</button>
-              </div>
-            </section>}
             <div className="settings-form data-management">
               <h3>Clear data</h3>
               <p>Clear the current workspace, clear history for the selected project, or reset the entire Vault. Each action asks for confirmation.</p>

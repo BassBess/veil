@@ -37,7 +37,7 @@ In the Model Library, choose **Pause** to keep unfinished progress. After a conn
 ## Latest interface updates
 
 - The Vault door opens on the sign-in screen, pauses briefly, then the Projects view slides into place. Locking closes the door. Veil follows the system reduced-motion setting.
-- To rename or delete a Personal project, unlock the Vault and select that project in **Settings → Data Management**.
+- To rename or delete a Personal project, select it in the Vault. **Rename** and **Delete** appear beside its name for projects you created.
 - Anonymize and Pseudonymize use italic helper notes, with clear warnings and instructions. Each Data categories group opens straight to its checkboxes.
 - A short mouse click signals successful detection, anonymization, or pseudonymization. Model downloads show progress and sizes in MB.
 - **Help** has a question-mark icon in the main navigation. Illustrated instructions show the controls for hosting and joining. Leaving Help returns you to the current Office view.

@@ -966,8 +966,11 @@ textarea:focus { background: white; }
 .project-create { display: grid; gap: 8px; margin-top: 10px; }
 .project-create input { min-width: 0; width: 100%; min-height: 44px; padding: 11px 13px; border: 1px solid #c4d4e4; border-radius: 7px; font: inherit; font-size: 13px; }
 .project-create .primary { width: 100%; justify-content: center; min-height: 44px; font-size: 13px; }
-.project-delete-link { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; color: #8f5562; font: inherit; font-size: 12px; padding: 7px; cursor: pointer; }
-.project-delete-link:hover:enabled { text-decoration: underline; }
+.vault-project-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.project-rename-link, .project-delete-link { border: 0; background: transparent; color: #27557f; font: inherit; font-size: 13px; padding: 5px 2px; cursor: pointer; }
+.project-delete-link { color: #8f4555; }
+:is(.project-rename-link, .project-delete-link):hover:enabled { text-decoration: underline; }
+:is(.project-rename-link, .project-delete-link):disabled { opacity: .55; cursor: default; }
 .vault-panel { padding: 26px; min-height: 620px; }
 .vault-panel-header { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-bottom: 26px; }
 .vault-panel-title { display: flex; align-items: center; gap: 20px; }
