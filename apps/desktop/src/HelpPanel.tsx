@@ -22,9 +22,9 @@ export function OfficeHelp({ expanded = false }: { expanded?: boolean }) {
         <ol>
           <li>Use the same local network as your host. Open <HelpControl icon="users" label="Office" /> and click <HelpControl label="Connect to an Office" point />. Paste the message from your host into <strong>Pairing code</strong>.</li>
           <li>On your first visit, choose your username and password. If you already have an account, choose <strong>I already have an account</strong> and sign in.</li>
-          <li>Under <strong>Documents</strong>, open your client and project. Use <strong>History</strong> to find published copies. Ask your host to check your project access if a client or file is missing.</li>
+          <li>Under <strong>Documents</strong>, open your client and project. Use <strong>History</strong> to find published copies. If you see <strong>Review latest revision</strong>, look under <strong>More</strong> for History.</li>
         </ol>
-        <p className="helper-note">If you lose the connection, check that your host is still running Veil, then choose <strong>Reconnect</strong>.</p>
+        <p className="helper-note">Ask your host about missing files. If you lose the connection, check that they are still hosting, then choose <strong>Reconnect</strong>.</p>
       </section>
     </div>
   </details>;
@@ -32,7 +32,13 @@ export function OfficeHelp({ expanded = false }: { expanded?: boolean }) {
 
 export function HelpPanel({ officeMode }: { officeMode: boolean }) {
   return <>
-    <h1>Help</h1>
+    <header className="help-heading">
+      <h1>Help</h1>
+      <div className="help-companion" aria-hidden="true">
+        <div className="help-companion-paper"><i /><i /></div>
+        <div className="help-companion-check"><Icon name="check" /></div>
+      </div>
+    </header>
     {officeMode && <OfficeHelp expanded />}
     <details className="help-topics">
       <summary>Anonymizing, pseudonymizing, and restoring</summary>

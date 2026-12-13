@@ -151,6 +151,8 @@
 .office-document-path button:disabled { cursor: default; opacity: .6; }
 .office-row-actions > summary { padding: 6px 3px; font-size: 13px; color: #27557f; cursor: pointer; }
 .office-row-actions > .office-controls { margin-top: 6px; }
+.office-list-options > summary { padding: 9px 4px; color: #27557f; font-size: 13px; cursor: pointer; }
+.office-list-options > .office-controls { align-items: flex-end; padding: 4px 0 8px; }
 .office-search, .office-edit { align-items: flex-end; }
 .office-search label, .office-edit label { margin: 0; }
 .office-panel label.office-check { display: flex; align-items: center; gap: 8px; margin: 6px 0; }

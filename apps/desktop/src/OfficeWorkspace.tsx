@@ -274,18 +274,23 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
     }}>
       <label>Search {titles[view].toLowerCase()}<input name="query" maxLength={120} type="search" /></label>
       <button type="submit" className="secondary-button" disabled={busy}>Search</button>
-      <label>Browse all<select value={parent ? "" : view} disabled={busy} onChange={event => go(event.currentTarget.value as Kind)}>
-        {parent && <option value="" disabled>Choose a list</option>}
-        {(["client", "project", "document"] as const).map(kind => <option key={kind} value={kind}>{titles[kind]}</option>)}
-      </select></label>
-      <button type="button" className="secondary-button" disabled={busy} onClick={() => {
-        load();
-        if (history) revisions(historyDoc ?? history.doc, history.offset);
-        setAssignments(null);
-        setEditor(null);
-      }}>Refresh</button>
-      {view !== "project" && <label className="office-check"><input type="checkbox" checked={archived} disabled={busy}
-        onChange={(event) => { setArchived(event.currentTarget.checked); setOffset(0); load(); }} /> Include archived</label>}
+      <details className="office-list-options">
+        <summary>View options</summary>
+        <div className="office-controls">
+          <label>Browse all<select value={parent ? "" : view} disabled={busy} onChange={event => go(event.currentTarget.value as Kind)}>
+            {parent && <option value="" disabled>Choose a list</option>}
+            {(["client", "project", "document"] as const).map(kind => <option key={kind} value={kind}>{titles[kind]}</option>)}
+          </select></label>
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => {
+            load();
+            if (history) revisions(historyDoc ?? history.doc, history.offset);
+            setAssignments(null);
+            setEditor(null);
+          }}>Refresh</button>
+          {view !== "project" && <label className="office-check"><input type="checkbox" checked={archived} disabled={busy}
+            onChange={(event) => { setArchived(event.currentTarget.checked); setOffset(0); load(); }} /> Include archived</label>}
+        </div>
+      </details>
     </form>
     {error && <p className="error" role="alert">{error}</p>}
     {listError && <p className="error" role="alert">{listError}</p>}
@@ -301,6 +306,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
     {list && (list.items.length ? <ul className="office-invite-list">
       {list.items.map((item) => {
         const canUploadRevision = view === "document" && !item.archived && item.edit;
+        const canReview = canUploadRevision && item.original_view && item.revision !== null;
         const canRename = view === "document" ? canUploadRevision : admin;
         const canArchive = view === "client" ? admin : view === "document" && item.archive;
         return <li key={item.id}>
@@ -310,13 +316,14 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
         <div className="office-controls">
           {!item.archived && view !== "document" && <button type="button" className="secondary-button" disabled={busy}
             onClick={() => go(view === "client" ? "project" : "document", item)}>{view === "client" ? "Open client" : "Open project"}</button>}
-          {view === "document" && !item.archived && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>History</button>}
-          {view === "document" && !item.archived && item.edit && item.original_view && item.revision !== null &&
+          {view === "document" && !item.archived && !canReview && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>History</button>}
+          {canReview &&
             <button type="button" className="secondary-button" disabled={busy}
               onClick={() => reviewRevision(item)}>Review latest revision</button>}
           {(canUploadRevision || canRename || canArchive) && <details className="office-row-actions">
             <summary aria-label={`More actions for ${item.name}`}>More</summary>
             <div className="office-controls">
+              {canReview && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>History</button>}
               {canUploadRevision && <button type="button" className="secondary-button" disabled={busy} onClick={() => upload(item)}>Upload revision</button>}
               {canRename && <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditor(item)}>
                 {view === "project" ? "Rename project" : "Rename"}</button>}

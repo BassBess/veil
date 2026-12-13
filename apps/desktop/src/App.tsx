@@ -183,6 +183,7 @@ function App() {
   const vaultPromptRef = useRef<HTMLDialogElement>(null);
   const projectRenameDialogRef = useRef<HTMLDialogElement>(null);
   const projectRenameNameRef = useRef<HTMLInputElement>(null);
+  const projectCreateRef = useRef<HTMLDetailsElement>(null);
   const [projectRenameError, setProjectRenameError] = useState("");
   const projectDeleteDialogRef = useRef<HTMLDialogElement>(null);
   const projectDeleteNameRef = useRef<HTMLInputElement>(null);
@@ -433,6 +434,7 @@ function App() {
     try {
       const id = await invoke<string>("create_project", { name: projectName });
       setProjectName("");
+      if (projectCreateRef.current) projectCreateRef.current.open = false;
       selectProject(id);
     } catch (error) { setVaultError(String(error)); }
     finally { setVaultBusy(false); }
@@ -1295,20 +1297,25 @@ function App() {
                 </button>)}
                 {!projects.some((project) => project.name.toLowerCase().includes(projectQuery.toLowerCase())) && <p className="project-no-results">No projects match your search.</p>}
               </div>
-              <form className="project-create" onSubmit={createProject}>
-                <h3>Create new project</h3>
+              <details className="project-disclosure" ref={projectCreateRef}>
+                <summary>New project</summary>
+                <form className="project-create" onSubmit={createProject}>
                 <input aria-label="New project name" placeholder="New project name" value={projectName} maxLength={80} onChange={(event) => setProjectName(event.target.value)} disabled={loading || vaultBusy} required />
                 <button className="primary" disabled={loading || vaultBusy || !projectName.trim()}><Icon name="plus" />Create project</button>
-              </form>
-              {projectId !== "default" && <div className="project-actions">
-                <button type="button" className="secondary-button" disabled={loading || vaultBusy || importing} onClick={openProjectRename}>Rename project</button>
-                <button type="button" className="project-delete-link" disabled={loading || vaultBusy || importing} onClick={() => { setProjectDeleteError(""); if (projectDeleteNameRef.current) projectDeleteNameRef.current.value = ""; projectDeleteDialogRef.current?.showModal(); }}><Icon name="trash" />Delete selected project</button>
-              </div>}
+                </form>
+              </details>
+              {projectId !== "default" && <details className="project-disclosure">
+                <summary>Project actions</summary>
+                <div className="project-actions">
+                  <button type="button" className="secondary-button" disabled={loading || vaultBusy || importing} onClick={openProjectRename}>Rename project</button>
+                  <button type="button" className="project-delete-link" disabled={loading || vaultBusy || importing} onClick={() => { setProjectDeleteError(""); if (projectDeleteNameRef.current) projectDeleteNameRef.current.value = ""; projectDeleteDialogRef.current?.showModal(); }}><Icon name="trash" />Delete selected project</button>
+                </div>
+              </details>}
             </aside>
             <section className="vault-panel" aria-label={`Vault for ${activeProjectName}`}>
               <header className="vault-panel-header">
                 <div className="vault-panel-title"><div className="vault-mark is-open" aria-hidden="true"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div><h2 tabIndex={-1}>Vault</h2></div>
-                <label className="vault-project-select"><span className="sr-only">Selected project</span><select aria-label="Selected project" value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>{projects.map((project) => <option key={project.id} value={project.id}>Project: {project.name}</option>)}</select></label>
+                <span className="vault-project-name">Project · {activeProjectName}</span>
                 <button className="secondary-button vault-lock-button" disabled={vaultBusy} onClick={lockVault}><Icon name="vault" />Lock Vault</button>
               </header>
               <div className="vault-tabs" role="tablist" aria-label="Project contents" onKeyDown={(event) => {
@@ -1453,22 +1460,21 @@ function App() {
         </section>}
         {workspaceView === "Pseudonymize" && !vaultStatus.unlocked && <div className="vault-lock-note"><Icon name="vault" /><span>Unlock your Vault to pseudonymize documents and reuse saved identities.</span><button className="secondary-button" onClick={() => setWorkspaceView("Vault")}>Open Vault</button></div>}
         <section ref={dropRegionRef} aria-label="Document and detection settings" className={`input-section ${dragging ? "drag-active" : ""}`} id="document">
-          <div className="drop-instruction"><Icon name="upload" /><span>{dragging ? "Drop your document here" : "Drop a document here or choose Upload document"}</span></div>
+          <div className="drop-instruction"><Icon name="upload" /><span>{dragging ? "Drop your document here" : "Drop a file here"}</span></div>
           <div className="input-methods" aria-label="Document input method">
             <button className={`input-method ${!importedDocument ? "selected" : ""}`} aria-pressed={!importedDocument} disabled={loading} onClick={() => {
               setImportedDocument(null);
               setImportError("");
               inputRef.current?.focus();
             }}><Icon name="document" />Paste text</button>
-            <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? "Opening / parsing locally…" : "Upload document"}</button>
+            <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? "Opening document…" : importedDocument ? "Replace document" : "Upload document"}</button>
             <span className="upload-help">TXT, DOCX, PDF, CSV, XLSX · Up to {importLimitMb} MB</span>
             <button className="document-inference-link" type="button" disabled={loading || engineBusy} onClick={openInferenceSetup}>Inference settings</button>
           </div>
           {importedDocument && (
             <div className="file-summary">
               <div><strong>{importedDocument.file_name}</strong><span>{importedDocument.file_type.toUpperCase()}{importedDocument.pages !== null ? ` · ${importedDocument.pages} page(s)` : ""}</span></div>
-              <button className="secondary-button" disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />Replace file</button>
-              <button className="secondary-button" disabled={loading} onClick={removeDocument}><Icon name="trash" />Remove file</button>
+              <button className="document-file-remove" type="button" disabled={loading} onClick={removeDocument}>Remove file</button>
             </div>
           )}
           {importing && <p className="selection-hint" role="status">Choose a document in the local file picker. Its text will be extracted on this device.</p>}
