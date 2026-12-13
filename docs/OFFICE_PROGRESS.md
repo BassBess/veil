@@ -78,6 +78,10 @@ Personal and Office review show detection readiness for the selected language, r
 
 All 38 frontend tests, lint and production build passed. A headless Chrome smoke verified the empty-catalog guidance and both recommended download controls. A disposable catalog confirmed repeated model imports reused the two IDs. The native Windows resolver test, repeated-email review, and fictional PDF bridge test passed. Reopening the exported PDF found both replacement tokens and neither original value. The project venv lacked usable ONNX dependencies. The matching preview interpreter passed verified v1 model and PDF tests over native IPC with its pinned dependencies. No downloads or save dialogs were exercised in this phase.
 
+## Phase 12
+
+The Windows acceptance runner creates fictional PDF/DOCX fixtures and exercises the real TLS host with independent clients, SQLCipher, local detection, shared mappings and staged backups. The full Rust suite passed 111 tests with 14 ignored. The runner’s two ignored format and detection cases passed separately. All 38 frontend tests, lint, build and Office formatting passed. The full Python run reported eight errors from missing legacy French, Spanish and Arabic dependencies and the Windows mixed-Unicode PDF verification case. The report contains these limitations and a two-computer checklist. [Acceptance results](OFFICE_TEST_RESULTS.md) · [Demo](OFFICE_DEMO.md)
+
 ## Resume
 
-Stay on `feature/office-mode`. Phase 12 runs integrated acceptance checks and records actual outcomes. Run Rust with normal Windows account-key access, the frontend suite, and applicable Python tests. Use verified temporary model and document fixtures and repeatable real loopback TLS. Phase 13 follows with a Windows installer and size measurements.
+Stay on `feature/office-mode`. Phase 13 prepares a unified Windows installer or verified build with private CPython, Pango, and a guided model setup. Build in a separate path, keep the earlier preview intact, and measure the actual installer and install tree. Record packaging and startup checks in [Windows packaging](OFFICE_PACKAGING.md).
