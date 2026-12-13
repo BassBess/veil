@@ -108,6 +108,7 @@ export type EngineStatus = {
   catalog?: CatalogModel[];
   profile_template?: Profile;
   recommended_profile?: { id: string; version: number; name: string; saved_id: string | null; models: CatalogModel[] };
+  runtime_capabilities?: { legacy: { languages: Record<string, boolean> } };
   algorithms: Algorithm[];
   last_run: { complete: boolean; status?: string; language?: string; metrics: Metric[] } | null;
 };
@@ -154,12 +155,13 @@ function readableSize(size: number) {
   return `${(size / 1024 ** 2).toFixed(1)} MiB`;
 }
 
-export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, statusRead }: {
+export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onShowModels, statusRead }: {
   view: "Model Library" | "Profiles";
   visible: boolean;
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onProfileChanged: () => void;
+  onShowModels: () => void;
   statusRead: StatusSnapshot<EngineStatus>;
 }) {
   const { snapshot: status, phase } = statusRead;
@@ -174,10 +176,9 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
   const [pollError, setPollError] = useState("");
   const [message, setMessage] = useState("");
   const downloading = download?.status === "running" || download?.status === "cancelling";
-  const libraryVisible = visible && view === "Model Library";
 
   useEffect(() => {
-    if (!libraryVisible && !downloading) return;
+    if (!visible && !downloading) return;
     let alive = true;
     let timer: number | undefined;
     async function poll() {
@@ -194,7 +195,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
           }
         }
         const running = job?.status === "running" || job?.status === "cancelling";
-        if (running || libraryVisible) timer = window.setTimeout(() => void poll(), running ? 350 : 1000);
+        if (running || visible) timer = window.setTimeout(() => void poll(), running ? 350 : 1000);
       } catch (error) {
         if (alive) {
           setPollError(String(error));
@@ -204,7 +205,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
     }
     void poll();
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [libraryVisible, downloading]);
+  }, [visible, downloading]);
 
   async function perform(action: () => Promise<unknown>, changed = false) {
     if (busy) return;
@@ -248,6 +249,9 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
 
   const active = status?.profiles.find(profile => profile.id === status.active_profile);
   const recommended = status?.recommended_profile;
+  const recommendedMissing = recommended?.models.some(model => !model.installed_id);
+  const recommendedNeedsRepair = recommended?.models.some(model => model.installed_id &&
+    status?.models.find(item => item.id === model.installed_id)?.execution_status !== "compatible");
 
   const optionsFor = (capability: string): ProfileOption[] => [
     ...(status?.algorithms ?? []).filter(item => !item.mandatory && item.capabilities.includes(capability)),
@@ -294,17 +298,27 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
       onClick={() => void engineStatus.refresh()}>Retry engine status</button>}
   </div>;
 
-  const downloadNotice = download && <div className="engine-download-status" role="status">
-        {downloading ? <>
-          <span>{download.status === "cancelling" ? "Cancelling download…" : download.progress?.file || "Preparing download…"}</span>
-          {download.progress && <span>{readableSize(download.progress.received)}{download.progress.total ? ` of ${readableSize(download.progress.total)}` : ""}</span>}
-          <progress aria-label="Model download progress" max={download.progress?.total || 1}
-            value={download.progress?.total ? download.progress.received : undefined} />
-          <button className="secondary-button" disabled={download.status === "cancelling"}
-            onClick={() => { void invoke("cancel_model_download").catch(error => setError(String(error))); }}>Cancel download</button>
-        </> : download.status === "finished" ? "Model download complete." : download.status === "cancelled"
-          ? "Model download cancelled." : download.error}
-      </div>;
+  const received = download?.progress?.received ?? 0;
+  const total = download?.progress?.total ?? 0;
+  const percentage = total > 0 ? Math.floor(Math.max(0, Math.min(100, 100 * received / total))) : undefined;
+  const downloadNotice = download && (downloading ? <div className="engine-download-status">
+    <div className="engine-download-heading">
+      <strong role="status">{download.status === "cancelling" ? "Cancelling download…"
+        : percentage === 100 ? "Finishing installation…"
+          : download.progress?.file || "Preparing download…"}</strong>
+      {percentage !== undefined && <span className="engine-download-percent" aria-hidden="true">{percentage}%</span>}
+    </div>
+    <progress aria-label="Model download progress" max={100} value={percentage} />
+    <div className="engine-download-controls">
+      <span>{percentage !== undefined ? `${readableSize(received)} of ${readableSize(total)}`
+        : received > 0 ? `${readableSize(received)} downloaded` : "Waiting for download size"}</span>
+      <button type="button" className="secondary-button" disabled={download.status === "cancelling"}
+        onClick={() => { void invoke("cancel_model_download").catch(error => setError(String(error))); }}>Cancel download</button>
+    </div>
+  </div> : <p className={download.status === "failed" ? "error" : undefined} role={download.status === "failed" ? "alert" : "status"}>
+    {download.status === "finished" ? "Model download complete." : download.status === "cancelled"
+      ? "Model download cancelled." : download.error || "Model download failed."}
+  </p>);
 
   return <>
     <section className="inference-panel engine-panel" role="tabpanel" id="inference-panel-models"
@@ -423,22 +437,36 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, sta
     {error && <div className="error" role="alert">{error}</div>}
     {statusNotice}
     {message && <p role="status">{message}</p>}
-    {downloading && downloadNotice}
-    {status && <p className="active-engine-profile"><strong>Active profile</strong> {active?.name || "Veil’s existing detection"}</p>}
+    {downloadNotice}
+    {status && <p className="active-engine-profile"><strong>Active profile</strong> {active?.name || "None selected"}</p>}
     {recommended && <div className="recommended-profile">
       <h2>{recommended.name} v{recommended.version} <span>Recommended</span></h2>
       <p className="helper-note">Supports English, French, Spanish, and Arabic.</p>
       <ul>
-        {recommended.models.map(model => <li key={model.id}>
-          {displayModelName(model.name)} · {readableSize(model.size)} · {model.installed_id ? "Installed" : "Missing"}
-        </li>)}
+        {recommended.models.map(model => {
+          const installed = status?.models.find(item => item.id === model.installed_id);
+          return <li key={model.id}>
+            {displayModelName(model.name)} · {readableSize(model.size)} · {installed ? modelStatus[installed.execution_status ?? ""] ?? "Installed" : "Missing"}
+            {!model.installed_id && <> <button type="button" className="secondary-button" disabled={busy || downloading}
+              onClick={() => void downloadModel(model.source)}>Download</button></>}
+          </li>;
+        })}
       </ul>
-      {recommended.models.some(model => !model.installed_id) ? <p>Install the missing variants in Model Library.</p>
-        : recommended.saved_id ? <p>{active?.id === recommended.saved_id ? "Active profile" : "Saved. Select Activate below when ready."}</p>
-          : <button className="secondary-button" disabled={busy} onClick={() => void perform(async () => {
+      {recommendedMissing && <p>Download the listed models, then activate the profile. Model downloads need internet access.</p>}
+      {recommendedNeedsRepair && <button type="button" className="secondary-button" onClick={onShowModels}>Check installed models</button>}
+      {!recommendedMissing && !recommendedNeedsRepair && (recommended.saved_id && active?.id === recommended.saved_id
+        ? <p>Veil Default is active.</p>
+        : <div className="engine-actions">
+          <button className="primary" disabled={busy || downloading} onClick={() => void perform(async () => {
+            const saved = await config<Profile>("profile_save_recommended");
+            await config("profile_activate", saved.id);
+            setMessage("Veil Default activated.");
+          }, true)}>Activate {recommended.name}</button>
+          {!recommended.saved_id && <button className="secondary-button" disabled={busy || downloading} onClick={() => void perform(async () => {
             await config("profile_save_recommended");
             setMessage("Veil Default saved.");
-          })}>Save {recommended.name}</button>}
+          })}>Save profile</button>}
+        </div>)}
     </div>}
     <div className="engine-actions">
       <button className="primary" disabled={busy || !status?.profile_template}

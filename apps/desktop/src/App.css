@@ -959,13 +959,15 @@ textarea:focus { background: white; }
 .project-create h3 { margin: 0 0 3px; font-size: 16px; color: #203e59; }
 .project-create input { min-width: 0; width: 100%; min-height: 44px; padding: 11px 13px; border: 1px solid #c4d4e4; border-radius: 7px; font: inherit; font-size: 13px; }
 .project-create .primary { width: 100%; justify-content: center; min-height: 44px; font-size: 13px; }
-.project-delete-link { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; color: #8f5562; font: inherit; font-size: 12px; margin: 18px auto 0; padding: 7px; cursor: pointer; }
+.project-actions { display: grid; justify-items: center; gap: 6px; margin-top: 12px; }
+.project-delete-link { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; color: #8f5562; font: inherit; font-size: 12px; padding: 7px; cursor: pointer; }
 .project-delete-link svg { width: 16px; height: 16px; }
 .project-delete-link:hover:enabled { text-decoration: underline; }
 .vault-panel { padding: 26px; min-height: 620px; }
 .vault-panel-header { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-bottom: 26px; }
 .vault-panel-title { display: flex; align-items: center; gap: 20px; }
 .vault-panel-title .vault-mark { width: 48px; height: 52px; margin-left: 6px; }
+.vault-panel-title .vault-mark.is-open .vault-wheel { transform: rotate(180deg); }
 .vault-project-select { max-width: 100%; min-width: 0; }
 .vault-project-select select { min-height: 40px; max-width: 260px; padding-block: 9px; font-size: 13px; background-color: #fbfdff; }
 .vault-lock-button { margin-left: auto; font-size: 12px; min-height: 40px; white-space: nowrap; }
@@ -1005,8 +1007,18 @@ textarea:focus { background: white; }
 .engine-actions span, .engine-item span { color: #5c738a; font-size: 13px; }
 .engine-download { margin: 16px 0 12px; }
 .engine-download button { min-height: 44px; }
-.engine-download-status { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: #365775; font-size: 14px; }
-.engine-download-status progress { accent-color: #315f87; }
+.engine-download-status { display: grid; gap: 10px; padding: 14px 16px; margin: 10px 0 16px; border: 1px solid #d3e0ef; border-radius: 9px; background: #f3f7fd; color: #294764; font-size: 14px; }
+.engine-download-heading, .engine-download-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.engine-download-heading strong { min-width: 0; overflow-wrap: anywhere; }
+.engine-download-percent { padding: 2px 8px; border-radius: 10px; background: #deeafb; color: #204f7e; font-weight: 700; font-variant-numeric: tabular-nums; }
+.engine-download-status progress { appearance: none; width: 100%; height: 8px; border: 0; border-radius: 8px; overflow: hidden; accent-color: #315f87; background: #dce7f4; }
+.engine-download-status progress::-webkit-progress-bar { background: transparent; }
+.engine-download-status progress::-webkit-progress-value { background: linear-gradient(90deg, #285583, #4b80b3); border-radius: 8px; }
+.engine-download-status progress::-moz-progress-bar { background: linear-gradient(90deg, #285583, #4b80b3); border-radius: 8px; }
+.engine-download-status progress:indeterminate { background: #dce7f4 linear-gradient(90deg, transparent 0%, #5985b0 50%, transparent 100%) no-repeat; background-size: 42% 100%; animation: model-download-pending 1.5s ease-in-out infinite alternate; }
+@keyframes model-download-pending { from { background-position: 0 0; } to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { .engine-download-status progress:indeterminate { animation: none; } }
+@media (forced-colors: active) { .engine-download-status progress { appearance: auto; } }
 .engine-item { margin: 8px 0; padding: 14px 16px; border: 1px solid #d4e1ec; border-radius: 7px; }
 .engine-item > summary { cursor: pointer; color: #233f5b; }
 .engine-item > summary span { margin-left: 12px; }
@@ -1032,7 +1044,25 @@ textarea:focus { background: white; }
 .profile-form .engine-disclosure > .engine-option { display: flex; align-items: flex-start; margin: 0; padding: 6px 4px; }
 .profile-form .engine-disclosure > .engine-option:has(:checked) { background: #edf5f7; }
 .profile-form .engine-disclosure > .engine-option input { margin-top: 3px; }
-.helper-note, .input-section .detection-help, .upload-help { color: #425b72; font-style: italic; }
+.helper-note, .input-section .detection-help, .upload-help { color: #425b72; font-size: 13px; line-height: 1.45; }
+.input-methods .upload-help { margin: 0; padding: 0; }
+.input-section .detection-help { margin: 6px 0; }
+.mode-indicator p { margin-block: 0; }
+.document-inference-link { margin-inline-start: auto; padding: 5px 2px; border: 0; background: transparent; color: #27557f; font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.document-inference-link:disabled { opacity: .55; cursor: default; }
+.document-inference-link:focus-visible { outline: 2px solid #315777; outline-offset: 3px; }
+.app-mode-badge { position: relative; z-index: 1; margin-inline-start: auto; display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border: 1px solid #ffffff38; border-radius: 20px; color: #eef5fc; background: #ffffff0d; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.app-mode-badge > span { width: 8px; height: 8px; border-radius: 50%; background: #a7c8ff; }
+.app-mode-office > span { background: #8ee0bf; }
+.help-topics { margin: 10px 0; color: #284763; }
+.help-topics > summary { width: fit-content; font-weight: 600; cursor: pointer; }
+.help-topics > ol { padding-inline-start: 22px; }
+.help-topics li { margin-block: 4px; line-height: 1.45; font-size: 13px; }
+.help-topics p { margin: 6px 0 12px; font-size: 13px; line-height: 1.45; }
+@media (max-width: 760px) {
+  .sidebar nav { order: 2; }
+  .app-mode-badge { order: 1; }
+}
 .detect-toolbar .secondary-button { background: transparent; border-color: #d5e0ea; color: #344f69; }
 .detect-toolbar .detect-button { font-weight: 700; }
 .taxonomy-group > summary:focus-visible, .engine-disclosure > summary:focus-visible { outline: 2px solid #315777; outline-offset: 2px; }

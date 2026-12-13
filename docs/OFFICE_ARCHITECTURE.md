@@ -33,3 +33,13 @@ Each desktop starts in Personal mode. The host must explicitly bind a specific p
 ## Phases 4–5
 
 New and migrated Windows Offices use a host-owned SQLCipher database with a DPAPI-protected key. The migration keeps the Office certificate, accounts and unused invitations. Employee account administration and explicit project permissions run in the authenticated Rust service. The Personal storage and Python paths remain separate. [Database and migration](OFFICE_DATABASE.md) · [Authentication and authorization](OFFICE_SECURITY.md)
+
+## Phases 6–7
+
+```text
+Office desktop  ← authorized extracted text ─  TLS host and encrypted Office database
+     ↓                                                    ↑
+local Python engine → occurrence review ─ confirmed replacements and source version
+```
+
+The host creates the published copy from its stored source, allocates scoped tokens atomically, and serves processed text or authorized restoration on demand. The employee desktop runs the existing Python engine using its own active profile. [Document sharing](OFFICE_PHASE6.md) · [Shared pseudonymization](OFFICE_PHASE7.md)

@@ -16,7 +16,6 @@ mod protection;
 mod process;
 mod review;
 mod vault_storage;
-#[cfg(debug_assertions)]
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -45,23 +44,15 @@ fn validate_detection_request(text: &str, entities: &[String]) -> Result<(), Str
 fn python_command(module: &str) -> Result<Command, String> {
     #[cfg(debug_assertions)]
     let engine_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../engines/python");
-    #[cfg(all(windows, not(debug_assertions)))]
-    let portable = std::env::current_exe().ok().and_then(|path| path.parent().map(|parent| parent.join("py")))
-        .filter(|path| path.is_dir());
-    #[cfg(all(windows, not(debug_assertions)))]
-    let installed_portable = portable.is_some();
     #[cfg(not(debug_assertions))]
-    let engine_dir = std::env::current_exe()
-        .ok().and_then(|path| path.parent().map(|parent| parent.join("../lib/veil/engine")))
-        .and_then(|path| path.canonicalize().ok());
-    #[cfg(all(windows, not(debug_assertions)))]
-    let engine_dir = portable.or(engine_dir);
-    #[cfg(not(debug_assertions))]
-    let engine_dir = engine_dir.filter(|path| path.is_dir())
-        .ok_or("The installed Veil Python runtime is missing. Extract the complete Veil package.")?;
+    let engine_dir = packaged_python_root(
+        &std::env::current_exe().map_err(|_| "Could not locate the Veil executable.")?,
+    ).ok_or("The installed Veil Python runtime is missing. Reinstall or extract the complete Veil package.")?;
 
-    #[cfg(windows)]
+    #[cfg(all(windows, debug_assertions))]
     let relative_python = "Scripts/python.exe";
+    #[cfg(all(windows, not(debug_assertions)))]
+    let relative_python = "python.exe";
     #[cfg(not(windows))]
     let relative_python = "bin/python";
 
@@ -70,19 +61,14 @@ fn python_command(module: &str) -> Result<Command, String> {
         .filter(|path| path.is_absolute()).unwrap_or_else(|| engine_dir.join(".venv").join(relative_python));
     #[cfg(not(debug_assertions))]
     let python = engine_dir.join(relative_python);
-    #[cfg(all(windows, not(debug_assertions)))]
-    let python = if installed_portable { engine_dir.join("python.exe") } else { python };
-
     if !python.is_file() {
         return Err("The Veil Python runtime is missing. Check the engine setup or reinstall Veil.".into());
     }
     let mut command = Command::new(python);
-    #[cfg(all(windows, not(debug_assertions)))]
-    if installed_portable {
-        let native = engine_dir.join("native");
-        command.env("WEASYPRINT_DLL_DIRECTORIES", &native)
-            .env("FONTCONFIG_FILE", "fonts.conf")
-            .env("FONTCONFIG_PATH", &native);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     command.env("ORT_DISABLE_TELEMETRY", "1")
         .env("HF_HUB_OFFLINE", "1")
@@ -97,12 +83,91 @@ fn python_command(module: &str) -> Result<Command, String> {
     command.args(["-E", "-s"]);
     #[cfg(not(debug_assertions))]
     command.args(["-I"]);
+    #[cfg(all(windows, not(debug_assertions)))]
+    {
+        let native = engine_dir.join("native");
+        command.env_remove("WEASYPRINT_DLL_DIRECTORIES").env_remove("FONTCONFIG_FILE").env_remove("FONTCONFIG_PATH");
+        if native.is_dir() {
+            command.env("WEASYPRINT_DLL_DIRECTORIES", &native);
+            let config = native.join("fonts.conf");
+            if config.is_file() {
+                command.env("FONTCONFIG_FILE", config).env("FONTCONFIG_PATH", &native);
+            }
+        }
+    }
     command.args(["-B", "-X", "utf8", "-m", module]).current_dir(engine_dir);
     Ok(command)
 }
 
+#[cfg(any(not(debug_assertions), all(test, windows)))]
+fn packaged_python_root(executable: &std::path::Path) -> Option<PathBuf> {
+    let directory = executable.parent()?;
+    #[cfg(windows)]
+    {
+        let full_package = directory.join("py");
+        if full_package.join("python.exe").is_file() {
+            return full_package.canonicalize().ok();
+        }
+        let installed = directory.join("lib/veil/engine");
+        if installed.join("python.exe").is_file() {
+            return installed.canonicalize().ok();
+        }
+        if directory.file_name()?.to_str()?.eq_ignore_ascii_case("bin") {
+            let portable = directory.parent()?.join("lib/veil/engine");
+            if portable.join("python.exe").is_file() {
+                return portable.canonicalize().ok();
+            }
+        }
+        None
+    }
+    #[cfg(not(windows))]
+    directory.join("../lib/veil/engine").canonicalize().ok()
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn windows_packaged_python_resolves_installed_and_portable_layouts() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = root.path().join("lib/veil/engine");
+    std::fs::create_dir_all(&engine).unwrap();
+    std::fs::write(engine.join("python.exe"), []).unwrap();
+    let expected = engine.canonicalize().unwrap();
+    assert_eq!(packaged_python_root(&root.path().join("Veil.exe")).unwrap(), expected);
+    assert_eq!(packaged_python_root(&root.path().join("bin/Veil.exe")).unwrap(), expected);
+    assert!(packaged_python_root(&root.path().join("unrelated/Veil.exe")).is_none());
+    let full_package = root.path().join("py");
+    std::fs::create_dir(&full_package).unwrap();
+    std::fs::write(full_package.join("python.exe"), []).unwrap();
+    assert_eq!(packaged_python_root(&root.path().join("Veil.exe")).unwrap(), full_package.canonicalize().unwrap());
+}
+
 fn engine_command() -> Result<Command, String> {
     process::local_worker(python_command("veil_engine.bridge")?, None, None, false)
+}
+
+pub(crate) fn veil_data_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let directory = app.path().app_data_dir().map_err(|_| "Could not locate Veil application data.")?;
+    #[cfg(windows)]
+    if app.config().identifier == "org.veilapp.desktop" {
+        return Ok(directory.with_file_name("com.tauri.dev"));
+    }
+    Ok(directory)
+}
+
+#[cfg(windows)]
+pub fn check_windows_runtime() -> Result<(), String> {
+    let scratch = tempfile::tempdir().map_err(|_| "Could not prepare runtime check storage.")?;
+    engine::check_installed_runtime(&scratch.path().join("models"))?;
+    let sample = "Fictional runtime check PERSON_001 EMAIL_001";
+    for format in ["pdf", "docx"] {
+        let file = protection::render_fresh_document(sample, format)?;
+        let reopened = documents::parse_snapshot(&format!("runtime-check.{format}"), &file, 20 * 1024 * 1024)
+            .map_err(|error| error.message().to_owned())?;
+        if reopened.text.trim() != sample {
+            return Err(format!("The installed {format} runtime changed the probe text."));
+        }
+    }
+    office::check_installed_runtime(&scratch.path().join("office/bootstrap.v1"))
 }
 
 #[tauri::command]
@@ -154,6 +219,7 @@ pub fn run() {
         .manage(docx::DocxState::default())
         .manage(engine::EngineState::default())
         .manage(office::OfficeState::default())
+        .manage(office::backup::BackupState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
                 let _ = engine::cancel_model_download(window.state::<engine::EngineState>());
@@ -168,6 +234,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             office::office_action,
+            office::office_host_addresses,
+            office::workspace::office_workspace,
+            office::workspace::office_detect,
+            office::backup::office_backup,
             detect_pii,
             engine::cancel_detection,
             engine::engine_configuration,
@@ -188,6 +258,7 @@ pub fn run() {
             protection::lock_vault,
             protection::list_projects,
             protection::create_project,
+            protection::rename_project,
             protection::delete_project,
             protection::list_saved_identities,
             protection::save_identity,

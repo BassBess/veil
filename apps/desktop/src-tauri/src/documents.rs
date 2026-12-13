@@ -15,6 +15,7 @@ pub struct DocumentError {
     message: String,
 }
 impl DocumentError {
+    pub(crate) fn message(&self) -> &str { &self.message }
     pub(crate) fn new(code: &str, message: &str) -> Self {
         Self {
             code: code.into(),
@@ -67,7 +68,7 @@ fn validate_file(path: &Path) -> Result<(), DocumentError> {
     open_document(path, MAX_FILE_BYTES).map(drop)
 }
 
-fn open_document(path: &Path, max_file_bytes: u64) -> Result<File, DocumentError> {
+pub(crate) fn open_document(path: &Path, max_file_bytes: u64) -> Result<File, DocumentError> {
     let extension = path
         .extension()
         .and_then(|value| value.to_str())
@@ -79,6 +80,23 @@ fn open_document(path: &Path, max_file_bytes: u64) -> Result<File, DocumentError
             "Choose a TXT, DOCX, PDF, CSV, or XLSX document.",
         ));
     }
+    let (file, metadata) = open_regular_file(path)?;
+    if metadata.len() > max_file_bytes {
+        return Err(DocumentError::new(
+            "file_too_large",
+            &format!(
+                "The file exceeds your {} MB import limit. Change it in Settings (maximum 100 MB).",
+                max_file_bytes / (1024 * 1024)
+            ),
+        ));
+    }
+    if metadata.len() == 0 {
+        return Err(DocumentError::new("empty_file", "The selected file is empty."));
+    }
+    Ok(file)
+}
+
+pub(crate) fn open_regular_file(path: &Path) -> Result<(File, std::fs::Metadata), DocumentError> {
     if std::fs::symlink_metadata(path).is_ok_and(|m| !m.is_file()) {
         return Err(DocumentError::new("invalid_file", "Select a regular document file. Symbolic links are unsupported."));
     }
@@ -113,22 +131,14 @@ fn open_document(path: &Path, max_file_bytes: u64) -> Result<File, DocumentError
             "Select a regular document file.",
         ));
     }
-    if metadata.len() > max_file_bytes {
-        return Err(DocumentError::new(
-            "file_too_large",
-            &format!(
-                "The file exceeds your {} MB import limit. Change it in Settings (maximum 100 MB).",
-                max_file_bytes / (1024 * 1024)
-            ),
-        ));
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if metadata.file_attributes() & 0x400 != 0 {
+            return Err(DocumentError::new("invalid_file", "Select a regular file without a reparse point."));
+        }
     }
-    if metadata.len() == 0 {
-        return Err(DocumentError::new(
-            "empty_file",
-            "The selected file is empty.",
-        ));
-    }
-    Ok(file)
+    Ok((file, metadata))
 }
 
 #[cfg(test)]
@@ -136,7 +146,7 @@ fn parse_path(path: &Path) -> Result<ParsedDocument, DocumentError> {
     import_path_with_limit(path, MAX_FILE_BYTES, &crate::docx::DocxState::default())
 }
 
-fn parse_snapshot(
+pub(crate) fn parse_snapshot(
     file_name: &str,
     data: &[u8],
     max_file_bytes: u64,

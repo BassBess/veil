@@ -1,7 +1,45 @@
 use super::{content::ContentKind, *};
 
-const PASSWORD: &str = "Fictional office password";
-const REPLACEMENT: &str = "Fictional replacement password";
+const PASSWORD: &str = "OfficeDemo39";
+const REPLACEMENT: &str = "NewOffice739";
+
+#[test]
+fn new_passwords_require_letters_and_digits_but_existing_passwords_work() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bootstrap.v1");
+    let mut office = create(&path);
+    for invalid in [
+        "OnlyLettersx",
+        "123456789012",
+        "Short123",
+        "LongerOffice123",
+        "OfficeDem!39",
+    ] {
+        assert!(password_hash(invalid).is_err());
+    }
+    let legacy = "Fictional existing office passphrase";
+    let salt = SaltString::encode_b64(&random::<16>().unwrap()).unwrap();
+    let hash = Argon2::default()
+        .hash_password(legacy.as_bytes(), &salt)
+        .unwrap()
+        .to_string();
+    office
+        .conn
+        .execute(
+            "UPDATE users SET password_hash=?1 WHERE username='host'",
+            [hash],
+        )
+        .unwrap();
+    assert_eq!(office.verify("host", legacy).unwrap(), "host");
+    assert!(
+        office
+            .change_password("host", legacy, "123456789012")
+            .is_err()
+    );
+    assert_eq!(office.verify("host", legacy).unwrap(), "host");
+    office.change_password("host", legacy, REPLACEMENT).unwrap();
+    assert_eq!(office.verify("host", REPLACEMENT).unwrap(), "host");
+}
 
 fn create(path: &Path) -> Store {
     let (certificate, key) = super::super::network::certificate().unwrap();
@@ -17,7 +55,65 @@ fn create(path: &Path) -> Store {
     .unwrap()
 }
 
+#[test]
+fn migrates_v1_relational_database_without_replacing_its_rows_or_pairing() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bootstrap.v1");
+    let office = create(&path);
+    let pairing = office.data.certificate.clone();
+    office
+        .conn
+        .execute_batch(
+            "DROP TABLE privacy_receipts;
+        DROP TABLE privacy_alias_sources;
+        DROP TABLE pseudonym_counters;
+        DROP INDEX identity_alias_lookup;
+        DROP TABLE upload_receipts;
+        ALTER TABLE clients DROP COLUMN version;
+        ALTER TABLE documents DROP COLUMN version;
+        PRAGMA user_version=1;
+        INSERT INTO clients(id,name) VALUES ('legacy','Legacy client');",
+        )
+        .unwrap();
+    drop(office);
+    let migrated = Store::open(&path, PASSWORD).unwrap();
+    assert_eq!(migrated.data.certificate, pairing);
+    assert_eq!(
+        migrated
+            .conn
+            .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        migrated
+            .conn
+            .query_row(
+                "SELECT name,version FROM clients WHERE id='legacy'",
+                [],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?))
+            )
+            .unwrap(),
+        ("Legacy client".into(), 1)
+    );
+}
+
 impl Store {
+    pub(in crate::office) fn test_processed(
+        &mut self,
+        actor: &str,
+        id: &str,
+        revision: u32,
+    ) -> Result<()> {
+        self.put_content(
+            actor,
+            id,
+            revision,
+            ContentKind::Processed,
+            b"Fictional processed output",
+        )
+    }
+
     pub(in crate::office) fn test_assign(&self, user: &str) {
         self.conn
             .execute_batch(
@@ -226,7 +322,7 @@ fn administrator_recovery_is_single_use_and_fails_closed_without_os_key() {
     Store::recover(&path, &token, REPLACEMENT).unwrap();
     assert!(Store::recover(&path, &token, PASSWORD).is_err());
     assert!(Store::open(&path, PASSWORD).is_err());
-    let office = Store::open(&path, REPLACEMENT).unwrap();
+    let mut office = Store::open(&path, REPLACEMENT).unwrap();
     assert!(office.session(&session).unwrap().is_none());
     drop(office);
     fs::write(temp.path().join("storage.v1/protected-key"), b"invalid").unwrap();

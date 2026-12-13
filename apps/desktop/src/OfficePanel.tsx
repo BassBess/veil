@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./OfficePanel.css";
+import OfficeWorkspace from "./OfficeWorkspace";
+import { OfficeSettings } from "./OfficeSettings";
+import { OfficeBackups } from "./OfficeBackups";
+import { OfficeHelp } from "./HelpPanel";
+import { OfficeHostingNetwork, OfficePasswordFields } from "./OfficeSetup";
 
 type Mode = "personal" | "hosting" | "host_stopped" | "connected" | "disconnected" | "signed_out";
 type Role = "admin" | "member" | "reviewer";
@@ -19,7 +24,8 @@ type Status = {
   employees: Employee[] | null;
   recovery_code: string | null;
 };
-type Screen = "choose" | "create" | "start" | "join" | "login" | "recover";
+type Screen = "choose" | "create" | "start" | "start_recovered" | "join" | "login" | "recover";
+type OfficeSection = "documents" | "team" | "settings";
 type Credentials = { username: string; password: string };
 type Endpoint = { pairing: string; address: string };
 type Action =
@@ -30,7 +36,7 @@ type Action =
   | { action: "manage_employee"; username: string; change: EmployeeChange }
   | { action: "change_password"; old: string; new: string }
   | { action: "recover"; code: string; password: string }
-  | { action: "start"; address: string; password: string }
+  | { action: "start" | "start_recovered"; address: string; password: string }
   | ({ action: "create"; address: string; name: string; display_name: string } & Credentials)
   | ({ action: "join"; display_name: string; invitation: string } & Credentials & Endpoint)
   | ({ action: "login" } & Credentials & Endpoint);
@@ -43,9 +49,15 @@ const labels: Record<Mode, string> = {
   disconnected: "Disconnected",
   signed_out: "Session ended",
 };
+const reconnectDelays = [2_000, 4_000, 8_000, 16_000, 30_000];
+const sectionLabels: Record<OfficeSection, string> = { documents: "Documents", team: "Team", settings: "Settings" };
+const roleLabels: Record<Role, string> = { admin: "Administrator", member: "Member", reviewer: "Reviewer" };
 
-export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: string) => void }) {
+export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: {
+  onPersonal: (notice?: string) => void; entities: string[]; onInferenceSetup: () => void;
+}) {
   const [screen, setScreen] = useState<Screen>("choose");
+  const [section, setSection] = useState<OfficeSection>("documents");
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -53,6 +65,7 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
   const [removeUser, setRemoveUser] = useState<string | null>(null);
   const running = useRef(false);
   const revision = useRef(0);
+  const pendingUpload = useRef<{ scope: string; id: string } | null>(null);
   const host = status?.mode === "hosting" || status?.mode === "host_stopped";
   const client = status?.mode === "connected" || status?.mode === "disconnected" || status?.mode === "signed_out";
 
@@ -66,29 +79,37 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
   }, []);
 
   useEffect(() => {
-    if (status?.mode !== "connected") return;
+    const mode = status?.mode;
+    if (mode !== "connected" && mode !== "disconnected") return;
     let current = true;
-    let checking = false;
-    const timer = window.setInterval(() => {
-      if (checking || running.current || document.visibilityState !== "visible") return;
-      checking = true;
+    let attempt = 0;
+    let timer: number;
+    function schedule() {
+      const delay = mode === "connected" ? 20_000 : reconnectDelays[attempt];
+      if (current && delay !== undefined) timer = window.setTimeout(() => void check(), delay);
+    }
+    async function check() {
+      if (!current) return;
+      if (running.current || document.visibilityState !== "visible") { schedule(); return; }
+      if (mode === "disconnected") attempt += 1;
       const checkRevision = revision.current;
-      void invoke<Status>("office_action", { action: { action: "reconnect" } })
-        .then((next) => {
-          if (current && revision.current === checkRevision) setStatus((prev) => ({
+      try {
+        const next = await invoke<Status>("office_action", { action: { action: "reconnect" } });
+        if (current && revision.current === checkRevision) setStatus((prev) => ({
             ...next,
             employees: next.mode === "connected" ? prev?.employees ?? null : null,
             invitations: next.mode === "connected" ? prev?.invitations ?? null : null,
-          }));
-        })
-        .catch(() => {
-          if (current && revision.current === checkRevision) setStatus((prev) => prev && {
+        }));
+      } catch {
+        if (current && revision.current === checkRevision) setStatus((prev) => prev && {
             ...prev, mode: "disconnected", warning: "Could not check the Office connection. Try reconnecting.",
-          });
-        })
-        .finally(() => { checking = false; });
-    }, 20_000);
-    return () => { current = false; window.clearInterval(timer); };
+        });
+      } finally {
+        schedule();
+      }
+    }
+    schedule();
+    return () => { current = false; window.clearTimeout(timer); };
   }, [status?.mode]);
 
   function open(next: Screen) {
@@ -107,7 +128,10 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
       const next = await invoke<Status>("office_action", { action });
       setStatus(next);
       setRemoveUser(null);
-      if (next.mode === "personal") setScreen("choose");
+      if (next.mode === "personal") {
+        setScreen("choose");
+        setSection("documents");
+      }
       if (leave) onPersonal(next.warning ?? undefined);
     } catch (failure) {
       setError(String(failure));
@@ -126,16 +150,23 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
       setError("The passwords do not match.");
       return;
     }
+    const isHosting = screen === "create" || screen === "start" || screen === "start_recovered";
+    const lanAddress = form.has("host_ip") ? read("host_ip").trim() : read("host_adapter");
+    const hostAddress = read("host_scope") === "lan" ? lanAddress : "127.0.0.1";
+    if (isHosting && !hostAddress) {
+      setError("Choose this computer’s network address before hosting.");
+      return;
+    }
     for (const name of ["password", "confirm", "invitation"]) {
       const field = event.currentTarget.elements.namedItem(name);
       if (field instanceof HTMLInputElement) field.value = "";
     }
-    const address = read("address");
+    const address = isHosting ? `${hostAddress}:${read("port") || "7443"}` : read("address");
     const username = read("username");
     const display_name = read("display_name");
     const pairing = read("pairing");
     if (screen === "create") void run({ action: screen, address, username, display_name, password, name: read("name") });
-    if (screen === "start") void run({ action: screen, address, password });
+    if (screen === "start" || screen === "start_recovered") void run({ action: screen, address, password });
     if (screen === "join") void run({ action: screen, address, username, password, display_name, pairing, invitation: read("invitation") });
     if (screen === "login") void run({ action: screen, address, username, password, pairing });
   }
@@ -150,48 +181,66 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
   }
 
   const creating = screen === "create";
-  const starting = screen === "start";
+  const startingRecovered = screen === "start_recovered";
+  const starting = screen === "start" || startingRecovered;
   const joining = screen === "join";
   const login = screen === "login";
   const recovering = screen === "recover";
   const showForm = (!host && !client && screen !== "choose") || (status?.mode === "signed_out" && login);
+  const choosing = status?.mode === "personal" && screen === "choose";
+  const online = status?.mode === "hosting" || status?.mode === "connected";
+  const administrator = status?.identity?.role === "admin";
+  const currentSection = section === "team" && !administrator ? "documents" : section;
   return (
     <div className="office-panel" aria-busy={busy}>
-      <div className="office-controls">
+      {!choosing && <div className="office-controls office-mode-controls">
         <button type="button" className="secondary-button" disabled={busy}
           onClick={() => status ? void run({ action: "personal" }, true) : onPersonal()}>
-          {host ? "Stop hosting and return to Personal" : client ? "Sign out and return to Personal" : "Return to Personal"}
+          {host ? "Stop and switch to Personal" : "Switch to Personal"}
         </button>
         {busy && <span role="status">Working…</span>}
-      </div>
+      </div>}
       {error && <div className="error" role="alert">{error}</div>}
-      {status?.warning && <div className="error" role="status">{status.warning}</div>}
+      {status?.warning && <p className="office-message" role="status">{status.warning}</p>}
       {!status && !error && <p role="status">Checking Office availability…</p>}
 
-      {status?.mode === "personal" && screen === "choose" && <div className="office-choices">
+      {choosing && <div className="office-choices">
         <section className="view-details">
           <h2>Personal</h2>
-          <p>Work privately with the documents and Vault on this computer.</p>
-          <button type="button" className="secondary-button" disabled={busy} onClick={onPersonal.bind(null, undefined)}>Use Personal</button>
+          <p>Use this computer’s documents and Vault offline.</p>
+          <div className="office-controls">
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => onPersonal()}>Use Personal</button>
+          </div>
         </section>
         <section className="view-details">
-          <h2>{status.has_local_office ? "Host your Office" : "Create an Office"}</h2>
-          <p>Use this computer as the host. Other employees can connect over your local network.</p>
-          <button type="button" className="primary" disabled={busy} onClick={() => open(status.has_local_office ? "start" : "create")}>
-            {status.has_local_office ? "Set up hosting" : "Set up an Office"}
-          </button>
-          {status.has_local_office && <button type="button" className="secondary-button" disabled={busy}
-            onClick={() => open("recover")}>Recover administrator password</button>}
+          <h2>Host an Office</h2>
+          <p>{status?.has_local_office ? "Start your saved Office and invite teammates." : "Create a shared space for your team on this computer."}</p>
+          <div className="office-controls">
+            <button type="button" className="primary" disabled={busy} onClick={() => open(status?.has_local_office ? "start" : "create")}>
+              {status?.has_local_office ? "Start hosting" : "Create an Office"}
+            </button>
+          </div>
         </section>
         <section className="view-details">
           <h2>Join an Office</h2>
-          <p>Get a pairing code and an invitation directly from your Office administrator.</p>
+          <p>Use the codes from your administrator. Returning employees can sign in.</p>
           <div className="office-controls">
-            <button type="button" className="primary" disabled={busy} onClick={() => open("join")}>Use invitation</button>
+            <button type="button" className="primary" disabled={busy} onClick={() => open("join")}>Join with an invitation</button>
             <button type="button" className="secondary-button" disabled={busy} onClick={() => open("login")}>Sign in</button>
           </div>
         </section>
       </div>}
+      {choosing && <div className="office-setup-help"><OfficeHelp /></div>}
+      {choosing && <details className="office-start-recovery">
+        <summary>Backups and recovery</summary>
+        <OfficeBackups hosting={false} busy={busy} heading={false} />
+        <div className="office-controls">
+          {status?.has_local_office && <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => open("recover")}>Recover administrator password</button>}
+          <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => open("start_recovered")}>Host recovered Office</button>
+        </div>
+      </details>}
 
       {recovering && <section className="view-details">
         <h2>Recover administrator password</h2>
@@ -206,8 +255,7 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
         }}>
           <fieldset disabled={busy}>
             <label>Recovery code<input type="password" name="code" required maxLength={120} autoComplete="off" /></label>
-            <label>New password<input type="password" name="password" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
-            <label>Confirm password<input type="password" name="confirm" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
+            <OfficePasswordFields />
             <div className="office-controls">
               <button type="submit" className="primary">Recover password</button>
               <button type="button" className="secondary-button" onClick={() => open("choose")}>Back</button>
@@ -217,56 +265,60 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
       </section>}
 
       {showForm && !recovering && <section className="view-details">
-        <h2>{creating ? "Create an Office" : starting ? "Host your Office" : joining ? "Join an Office" : "Sign in to an Office"}</h2>
-        <form key={screen} className="office-form" onSubmit={submit}>
+        <h2>{creating ? "Create an Office" : startingRecovered ? "Host recovered Office" : starting ? "Host your Office" : joining ? "Join an Office" : "Sign in to an Office"}</h2>
+        {startingRecovered && <p>Stop the original host before using the recovered copy on your network.</p>}
+        <form key={screen} className="office-form" onSubmit={submit} onInvalidCapture={(event) => {
+          const details = (event.target as HTMLElement).closest("details");
+          if (details) details.open = true;
+        }}>
           <fieldset disabled={busy}>
             {(joining || login) && <>
               <label>Pairing code<textarea name="pairing" rows={3} maxLength={8192} required
                 defaultValue={status?.mode === "signed_out" ? status.pairing ?? "" : ""}
                 aria-describedby="office-trust" autoComplete="off" spellCheck={false} /></label>
-              <p id="office-trust" className="helper-note">Use a code you received from your administrator through a trusted channel. It identifies the host before Veil sends your credentials.</p>
+              <p id="office-trust" className="office-field-note">Get the pairing code directly from your administrator to verify the host.</p>
             </>}
-            <label>{creating || starting ? "Host IPv4 address and port" : "Override address and port (optional)"}
-              <input name="address" autoComplete="off" maxLength={64} required={creating || starting}
-                defaultValue={creating || starting ? "127.0.0.1:7443" : ""}
-                placeholder="192.168.1.20:7443" aria-describedby="office-address-help" /></label>
-            <p id="office-address-help" className="helper-note">{creating || starting
-              ? "Use 127.0.0.1 for testing on this computer. For other computers, use this host’s private IPv4 address."
-              : "Leave this blank to use the address in the pairing code."}</p>
             {creating && <label>Office name<input name="name" required maxLength={120} /></label>}
             {(creating || joining) && <label>{creating ? "Administrator display name" : "Display name"}<input name="display_name" required maxLength={120} autoComplete="name" /></label>}
             {!starting && <label>Username<input name="username" required minLength={3} maxLength={48} autoComplete="username"
               defaultValue={status?.mode === "signed_out" ? status.identity?.username : ""} /></label>}
             {joining && <label>Invitation code<input name="invitation" type="password" required maxLength={100} autoComplete="off" /></label>}
-            <label>{starting ? "Office administrator password" : "Password"}
-              <input name="password" type="password" required minLength={creating || joining ? 12 : undefined} maxLength={256}
-                autoComplete={creating || joining ? "new-password" : "current-password"} /></label>
-            {(creating || joining) && <>
-              <p className="helper-note">Use at least 12 characters. {creating && "You’ll need this password to host the Office again."}</p>
-              <label>Confirm password<input name="confirm" type="password" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
-            </>}
+            {creating || joining ? <OfficePasswordFields label={creating ? "Administrator password" : "New password"} />
+              : <label>{starting ? "Administrator password" : "Password"}
+                <input name="password" type="password" required maxLength={256} autoComplete="current-password" /></label>}
+            {(creating || starting) && <OfficeHostingNetwork />}
+            {(joining || login) && <details className="office-connection-options">
+              <summary>Alternate host address</summary>
+              <label>Address and port<input name="address" autoComplete="off" maxLength={64} placeholder="192.168.1.20:7443" /></label>
+              <p className="office-field-note">Use this if your administrator gave you an updated address.</p>
+            </details>}
             <div className="office-controls">
-              <button type="submit" className="primary">{creating ? "Create and start hosting" : starting ? "Start hosting" : joining ? "Register and connect" : "Sign in"}</button>
+              <button type="submit" className="primary">{creating ? "Create and host" : startingRecovered ? "Choose folder and host" : starting ? "Start hosting" : joining ? "Join Office" : "Sign in"}</button>
               <button type="button" className="secondary-button" onClick={() => open("choose")}>Back</button>
             </div>
           </fieldset>
         </form>
       </section>}
 
-      {status?.identity && !showForm && <section className="view-details">
+      {status?.identity && !showForm && <section className="view-details office-identity" aria-label="Office connection">
         <div className="office-heading">
-          <h2>{status.identity.office}</h2>
-          <span className={`office-status ${status.mode === "hosting" || status.mode === "connected" ? "office-online" : ""}`} role="status">
-            {labels[status.mode]}
+          <div><h2>{status.identity.office}</h2>
+            <p>{status.identity.display_name} <span>· {roleLabels[status.identity.role]}</span></p></div>
+          <span className={`office-status ${online ? "office-online" : ""}`} role="status">
+            <span aria-hidden="true" />{labels[status.mode]}
           </span>
         </div>
-        <dl className="office-details">
-          <dt>Signed in as</dt><dd>{status.identity.display_name} ({status.identity.username})</dd>
-          <dt>Role</dt><dd>{status.identity.role}</dd>
-          <dt>Host address</dt><dd>{status.address}</dd>
-          <dt>Certificate fingerprint</dt><dd className="office-fingerprint">{status.fingerprint}</dd>
-        </dl>
+        <details className="office-connection-details">
+          <summary>Connection details</summary>
+          <dl className="office-details">
+            <dt>Username</dt><dd>{status.identity.username}</dd>
+            <dt>Host address</dt><dd>{status.address}</dd>
+            <dt>Certificate fingerprint</dt><dd className="office-fingerprint">{status.fingerprint}</dd>
+          </dl>
+        </details>
         {host && <div className="office-controls">
+          {status.mode === "hosting" && currentSection !== "team" && <button type="button" className="primary" disabled={busy}
+            onClick={() => setSection("team")}>Invite employees</button>}
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "stop" })}>Stop hosting</button>
         </div>}
         {client && <div className="office-controls">
@@ -275,25 +327,52 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
             : <button type="button" className="primary" disabled={busy} onClick={() => void run({ action: "reconnect" })}>
               {status.mode === "disconnected" ? "Reconnect" : "Check connection"}
             </button>}
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "logout" })}>Sign out</button>
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "logout" })}>Leave Office</button>
         </div>}
       </section>}
 
-      {(status?.mode === "hosting" || status?.mode === "connected") && status.identity?.role === "admin" && <section className="view-details office-invitations">
+      {online && <nav className="office-sections" aria-label="Office sections">
+        {(["documents", ...(administrator ? ["team" as const] : []), "settings"] as const).map((item) =>
+          <button key={item} type="button" aria-current={currentSection === item ? "page" : undefined}
+            onClick={() => setSection(item)}>{sectionLabels[item]}</button>)}
+      </nav>}
+      {online && status.identity && <div hidden={currentSection !== "documents"}>
+        <OfficeWorkspace key={`${status.fingerprint}:${status.identity.username}`} admin={status.identity.role === "admin"} entities={entities} onInferenceSetup={onInferenceSetup}
+          uploadId={(scope) => {
+            const key = `${status.fingerprint}:${status.identity?.username}:${scope}`;
+            if (pendingUpload.current?.scope !== key) pendingUpload.current = { scope: key, id: crypto.randomUUID() };
+            return pendingUpload.current.id;
+          }}
+          uploaded={(id) => { if (pendingUpload.current?.id === id) pendingUpload.current = null; }} />
+      </div>}
+
+      {online && administrator && <div hidden={currentSection !== "settings"}>
+        <OfficeSettings busy={busy} host={host} address={status.address}
+          onRename={() => void run({ action: host ? "status" : "reconnect" })} />
+        {host && <OfficeBackups hosting busy={busy} />}
+      </div>}
+
+      {online && administrator && <section className="view-details office-invitations" hidden={currentSection !== "team"}>
         <h2>Employee invitations</h2>
-        <p>Share the pairing code and one invitation with the employee. Each invitation expires after 24 hours and works once.</p>
-        <label>Pairing code<textarea rows={3} readOnly value={status.pairing ?? ""} spellCheck={false} /></label>
+        <p>Create an invitation for each employee. It works once and expires after 24 hours.</p>
         <div className="office-controls">
-          <button type="button" className="secondary-button" disabled={busy || !status.pairing}
-            onClick={() => void copy(status.pairing ?? "", "Pairing code")}>Copy pairing code</button>
           <button type="button" className="primary" disabled={busy} onClick={() => void run({ action: "invite_role", role: "member" })}>Invite member</button>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "invite_role", role: "reviewer" })}>Invite reviewer</button>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "invitations" })}>{status.invitations ? "Refresh invitations" : "Load invitations"}</button>
         </div>
         {status.new_invitation && <div className="office-new-invitation">
-          <label>New invitation code<input readOnly value={status.new_invitation} spellCheck={false} /></label>
+          <label>Invitation code<input readOnly value={status.new_invitation} spellCheck={false} /></label>
+          {status.pairing && <button type="button" className="primary" onClick={() => void copy(
+            `Open Veil → Office → Join with an invitation.\n\nPairing code: ${status.pairing}\nInvitation code: ${status.new_invitation}`, "Employee setup details"
+          )}>Copy both codes</button>}
           <button type="button" className="secondary-button" onClick={() => void copy(status.new_invitation ?? "", "Invitation code")}>Copy invitation code</button>
         </div>}
+        <details className="office-connection-options">
+          <summary>Office pairing code</summary>
+          <label>Pairing code<textarea rows={3} readOnly value={status.pairing ?? ""} spellCheck={false} /></label>
+          <button type="button" className="secondary-button" disabled={busy || !status.pairing}
+            onClick={() => void copy(status.pairing ?? "", "Pairing code")}>Copy pairing code</button>
+        </details>
         {copyNotice && <p role="status">{copyNotice}</p>}
         {status.invitations && (status.invitations.length === 0 ? <p>No outstanding invitations.</p> : <ul className="office-invite-list">
           {status.invitations.map((invite) => <li key={invite.id}>
@@ -303,7 +382,7 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
           </li>)}
         </ul>)}
       </section>}
-      {(status?.mode === "hosting" || status?.mode === "connected") && <section className="view-details">
+      {online && <section className="view-details" hidden={currentSection !== "settings"}>
         <h2>Office account</h2>
         <details>
           <summary>Change password</summary>
@@ -317,8 +396,7 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
           }}>
             <fieldset disabled={busy}>
               <label>Current password<input type="password" name="old" required maxLength={256} autoComplete="current-password" /></label>
-              <label>New password<input type="password" name="new" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
-              <label>Confirm password<input type="password" name="confirm" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
+              <OfficePasswordFields name="new" />
               {host && <p className="helper-note">Changing the host administrator password stops hosting. Start it again with the new password.</p>}
               <button className="primary" type="submit">Change password</button>
             </fieldset>
@@ -336,14 +414,17 @@ export default function OfficePanel({ onPersonal }: { onPersonal: (notice?: stri
           </div>}
         </details>}
       </section>}
-      {(status?.mode === "hosting" || status?.mode === "connected") && status.identity?.role === "admin" && <section className="view-details">
+      {online && <section className="view-details office-setup-help" hidden={currentSection !== "settings"} aria-label="Office help">
+        <OfficeHelp />
+      </section>}
+      {online && administrator && <section className="view-details" hidden={currentSection !== "team"}>
         <h2>Employees</h2>
         <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "employees" })}>
           {status.employees ? "Refresh employees" : "Load employees"}
         </button>
         {status.employees && <ul className="office-invite-list">
           {status.employees.map((employee) => <li key={employee.username}>
-            <span>{employee.display_name} ({employee.username}) · {employee.role} · {employee.state}</span>
+            <span>{employee.display_name} ({employee.username}) · {roleLabels[employee.role]} · {employee.state}</span>
             {!employee.host_owner && employee.username !== status.identity?.username && <div className="office-controls">
               <label>Role<select disabled={busy} value={employee.role} onChange={(event) => void run({
                 action: "manage_employee", username: employee.username,

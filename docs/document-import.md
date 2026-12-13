@@ -51,7 +51,7 @@ formatting-preserving export.
    & $python -m weasyprint --info
    ```
 
-   If MSYS2 is installed elsewhere, use its `ucrt64\bin` directory. Launch `npm.cmd exec -- tauri dev` from `apps\desktop` in the same PowerShell session so Veil's bridge inherits the setting. Restart any running Veil instance after changing the setting. [WeasyPrint's Windows installation guide](https://doc.courtbouillon.org/weasyprint/v70.0/first_steps.html#windows)
+   If MSYS2 is installed elsewhere, use its `ucrt64\bin` directory. Launch `npm.cmd exec -- tauri dev` from `apps\desktop` in the same PowerShell session so Veil's bridge inherits the setting. Restart any running Veil instance after changing the setting. Windows release builds instead load their own Pango dependencies from the installed runtime folder. [WeasyPrint's Windows installation guide](https://doc.courtbouillon.org/weasyprint/v70.0/first_steps.html#windows) · [Veil Windows packaging](OFFICE_PACKAGING.md)
 
 3. Create a one-page PDF with selectable text from this fictional sample.
 
