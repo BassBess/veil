@@ -40,6 +40,7 @@ type Detection = {
   start: number;
   end: number;
   confidence: number;
+  provenance?: string[];
   requires_review?: boolean;
   suggested_entity_type?: string;
 };
@@ -1515,7 +1516,7 @@ function App() {
                   <select aria-label={`Category for ${item.text}`} value={item.entity_type} disabled={loading || editingId !== null} onChange={(event) => updateDetectionCategory(item.id, event.target.value)}>
                     {documentCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
                   </select>
-                  <span className="confidence">{item.confidence === null ? (item.requires_review ? "Suggestion" : "Manual") : `Score ${item.confidence.toFixed(2)}`}</span>
+                  <span className="confidence">{item.confidence === null ? (item.requires_review ? "Suggestion" : "Manual") : item.confidence === 0.5 && item.provenance?.some(id => id === "veil-fast-preview" || id === "veil-accurate-preview") ? "Model suggestion" : `Score ${item.confidence.toFixed(2)}`}</span>
                   <div className="row-actions">
                     {item.suggested_entity_type === "EMPLOYEE_ID" && item.status === "pending" &&
                       <button className="secondary-button" disabled={loading || editingId !== null || item.needsCorrection}

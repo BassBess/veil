@@ -297,7 +297,11 @@ def download_job(root):
             if request.get("model_id") is not None:
                 result = repair(store, request["model_id"], request["authorized"], checkpoint, progress)
             else:
-                result = download(store, request["source"], request["authorized"], checkpoint, progress)
+                from veil_engine.language_pack import SOURCE, install
+                if request["source"] == SOURCE and (store.root / "preview77.enabled").is_file():
+                    result = install(store.root, request["authorized"], checkpoint, progress)
+                else:
+                    result = download(store, request["source"], request["authorized"], checkpoint, progress)
         respond({"result": result["id"]})
     except EngineError as error:
         respond({"error": str(error)})

@@ -152,3 +152,11 @@ test("manual selection uses UTF-16 input, requires whole graphemes, and publishe
   assert.deepEqual(manualScalarSelection(value, 2, 9), { start: 1, end: 6, text: "e\u0301👩‍🔬" });
   assert.deepEqual(manualScalarSelection(value, 9, 11), { start: 6, end: 8, text: "مَ" });
 });
+
+test("an employee ID and a review-only SKU have separate review groups", () => {
+  const text = "Employee ID: HR-88319\nInventory SKU: HR-88319";
+  const employee = item(text, "HR-88319", "1", "EMPLOYEE_ID");
+  const stock = {...item(text, "HR-88319", "2", "EMPLOYEE_ID", "pending", employee.end), requires_review:true};
+  assert.equal(groupDetections([employee, stock]).length, 2);
+  assert.deepEqual(prepareProcessing(text, [employee, stock], true).map(x => x.start), [employee.start]);
+});
