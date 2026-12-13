@@ -33,7 +33,7 @@ The runner now invokes detect_preview around the Python engine and adds five con
 
 The five language choices require a debug Linux build, VEIL_DEV_77=1 and a preview77.enabled marker inside the application privacy-engine directory. The standard build keeps the regular setup flow. Portable Windows builds do not ship this preview runtime. Start with fictional examples only.
 
-English, French and Spanish share a hash-checked PII-Tracer package. They require the existing R13C Python environment and Transformers overlay described above. A fresh clone alone cannot run these profiles. The preview accepts up to 2,600 characters for Tracer. Arabic uses Horizon Small and Nym Base. Multilingual uses both Small variants. Activation is separate from installation. The preview data folder is persistent and separate from normal application data.
+English, French and Spanish share a hash-checked PII-Tracer package. They require the existing R13C Python environment and Transformers overlay described above. A fresh clone alone cannot run these profiles. Tracer scans the full input within the standard 500,000 UTF-8 byte limit using overlapping token windows. With the default latency budget, it runs until completion or cancellation. Long CPU scans may take several minutes. Arabic uses Horizon Small and Nym Base. Multilingual uses both Small variants. Activation is separate from installation. The preview data folder is persistent and separate from normal application data.
 
 From the repository root on the configured research laptop run:
 

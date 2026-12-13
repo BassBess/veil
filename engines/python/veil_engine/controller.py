@@ -75,10 +75,11 @@ class Metric:
 
 
 class Controller:
-    def __init__(self, budget, route, cancelled=lambda: False):
+    def __init__(self, budget, route, cancelled=lambda: False, *, enforce_latency=True):
         self.budget = budget
         self.route = route
         self.cancelled = cancelled
+        self.enforce_latency = enforce_latency
         self.start = monotonic()
         self.invocations = 0
         self.metrics = {}
@@ -87,7 +88,7 @@ class Controller:
     def checkpoint(self):
         if self.cancelled():
             raise EngineError("Detection was cancelled.", "cancelled")
-        if (monotonic() - self.start) * 1000 > self.budget.max_latency_ms:
+        if self.enforce_latency and (monotonic() - self.start) * 1000 > self.budget.max_latency_ms:
             raise EngineError("Detection exceeded the profile latency budget.", "timeout")
         if self.budget.max_memory_mb:
             self.check_memory()

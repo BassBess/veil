@@ -28,7 +28,7 @@ export function inferenceReadiness(status: EngineStatus | null, language: string
     return { available: false, detail: "This profile needs language data that is missing on this computer. Choose another profile or review manually.", offerSetup: true };
   }
   if (tracer) {
-    return { available: true, detail: "Tracer preview supports up to 2,600 characters.", offerSetup: false };
+    return { available: true, detail: "", offerSetup: false };
   }
   if (selectedModels.length) {
     return { available: true, detail: "", offerSetup: false };

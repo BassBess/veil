@@ -142,7 +142,9 @@ def main(name):
         print(json.dumps(hello), file=stdout, flush=True)
         for line in sys.stdin.buffer:
             text = json.loads(line)
-            require(isinstance(text, str) and 0 < len(text) <= (2600 if os.environ.get("VEIL79_PACK") else 512), "Outside preview limit")
+            require(isinstance(text, str), "Invalid preview text")
+            require(0 < len(text.encode("utf-8")) <= 500_000 if name == "tracer" else 0 < len(text) <= 512,
+                    "Outside preview limit")
             print(json.dumps(detect(text)), file=stdout, flush=True)
 
 

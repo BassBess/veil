@@ -75,6 +75,9 @@ class Engine:
         self.last_run = None
         self.runtime_cache = None
 
+    def enforce_detection_latency(self, profile):
+        return True
+
     def dispatch(self, request):
         match request["action"]:
             case "status":
@@ -147,7 +150,8 @@ class Engine:
                                                request.get("rules"), request.get("options"),
                                                profile=profile, store=self.store, sessions=self.sessions,
                                                metrics=metrics, cancelled=cancel, registry=self.registry,
-                                               structure=request.get("structure"))
+                                               structure=request.get("structure"),
+                                               enforce_latency=self.enforce_detection_latency(profile))
                 except EngineError as error:
                     self.last_run["status"] = error.code
                     raise

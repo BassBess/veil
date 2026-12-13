@@ -159,19 +159,19 @@ impl Pipes {
     }
 
     pub fn send(&self, bytes: Vec<u8>, deadline: Instant, cancel: Option<&Path>) -> Result<(), String> {
-        check(deadline, cancel)?;
+        check(Some(deadline), cancel)?;
         let (ack, result) = mpsc::sync_channel(1);
         self.input.as_ref().ok_or(STOPPED)?.try_send((bytes, ack)).map_err(|_| STOPPED)?;
-        receive(&result, deadline, cancel)?.map_err(str::to_owned)
+        receive(&result, Some(deadline), cancel)?.map_err(str::to_owned)
     }
 
-    pub fn receive(&self, deadline: Instant, cancel: Option<&Path>) -> Result<Vec<u8>, String> {
-        receive(self.output.as_ref().ok_or(STOPPED)?, deadline, cancel)?.map_err(str::to_owned)
+    pub fn receive(&self, deadline: impl Into<Option<Instant>>, cancel: Option<&Path>) -> Result<Vec<u8>, String> {
+        receive(self.output.as_ref().ok_or(STOPPED)?, deadline.into(), cancel)?.map_err(str::to_owned)
     }
 
     fn finish(&mut self, deadline: Instant) -> Result<(), String> {
         loop {
-            check(deadline, None)?;
+            check(Some(deadline), None)?;
             match self.child.try_wait().map_err(|_| STOPPED)? {
                 Some(status) => {
                     self.reaped = true;
@@ -183,15 +183,15 @@ impl Pipes {
     }
 }
 
-fn check(deadline: Instant, cancel: Option<&Path>) -> Result<Duration, String> {
+fn check(deadline: Option<Instant>, cancel: Option<&Path>) -> Result<Duration, String> {
     if cancel.is_some_and(Path::exists) {
         return Err(CANCELLED.into());
     }
-    let remaining = deadline.saturating_duration_since(Instant::now());
+    let remaining = deadline.map_or(POLL, |time| time.saturating_duration_since(Instant::now()));
     if remaining.is_zero() { Err(TIMEOUT.into()) } else { Ok(remaining) }
 }
 
-fn receive<T>(channel: &Receiver<T>, deadline: Instant, cancel: Option<&Path>) -> Result<T, String> {
+fn receive<T>(channel: &Receiver<T>, deadline: Option<Instant>, cancel: Option<&Path>) -> Result<T, String> {
     loop {
         let remaining = check(deadline, cancel)?;
         match channel.recv_timeout(remaining.min(POLL)) {
@@ -285,6 +285,7 @@ mod tests {
         let pipes = Pipes::spawn(command, 8, true).unwrap();
         let cancelled = tempfile::NamedTempFile::new().unwrap();
         assert_eq!(pipes.receive(Instant::now() + Duration::from_secs(1), Some(cancelled.path())).unwrap_err(), CANCELLED);
+        assert_eq!(pipes.receive(None::<Instant>, Some(cancelled.path())).unwrap_err(), CANCELLED);
         drop(pipes);
         let mut command = Command::new("/bin/sh");
         command.args(["-c", "printf 'ok\\n'"]);

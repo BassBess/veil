@@ -18,6 +18,7 @@ const ENGINE_TIMEOUT: Duration = Duration::from_secs(180);
 struct Worker {
     pipes: Pipes,
     sequence: u64,
+    preview: bool,
 }
 
 impl Worker {
@@ -55,7 +56,7 @@ impl Worker {
             command.env_remove("HF_HUB_OFFLINE");
         }
         let command = crate::process::local_worker(command, Some(root), None, mode == "download")?;
-        Ok(Self { pipes: Pipes::spawn(command, MAX_FRAME, true)?, sequence: 0 })
+        Ok(Self { pipes: Pipes::spawn(command, MAX_FRAME, true)?, sequence: 0, preview: module == "veil_engine.preview_service" })
     }
 
     fn send(&self, request: &Value, deadline: Instant, cancellation: Option<&Path>) -> Result<(), String> {
@@ -67,7 +68,7 @@ impl Worker {
         self.pipes.send(frame, deadline, cancellation)
     }
 
-    fn receive(&self, deadline: Instant, cancellation: Option<&Path>) -> Result<Value, String> {
+    fn receive(&self, deadline: impl Into<Option<Instant>>, cancellation: Option<&Path>) -> Result<Value, String> {
         let frame = self.pipes.receive(deadline, cancellation)?;
         serde_json::from_slice(&frame).map_err(|_| "Invalid response from the local engine".into())
     }
@@ -76,7 +77,14 @@ impl Worker {
         self.sequence = self.sequence.checked_add(1).ok_or("Local engine sequence exhausted.")?;
         request["request_id"] = self.sequence.into();
         self.send(&request, deadline, cancellation)?;
-        let reply = self.receive(deadline, cancellation)?;
+        // Preview detection manages its processing budget in Python. Keep
+        // the normal request send deadline and the native cancellation path.
+        let wait_until = if self.preview && request["action"] == "detect" && cancellation.is_some() {
+            None
+        } else {
+            Some(deadline)
+        };
+        let reply = self.receive(wait_until, cancellation)?;
         if reply["request_id"] != self.sequence || reply["protocol"] != PROTOCOL {
             return Err("The local engine returned an incompatible or stale response.".into());
         }
