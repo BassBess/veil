@@ -181,14 +181,19 @@ try {
     true`);
 
   await click("Pseudonymize", "nav");
-  await evaluate(`fill('[aria-label="Original document"]', fixture.source)`);
-  await until(`[...document.querySelectorAll('.document-action-bar button')].some(el => el.textContent.trim() === 'Detect' && !el.disabled)`);
-  await click("Detect", ".document-action-bar");
+  await until("q('.embedded-document').hidden && !!q('#document .document-input textarea')");
+  await evaluate(`fill('[aria-label="Document input"]', fixture.source)`);
+  await until(`[...document.querySelectorAll('.detect-toolbar button')].some(el => el.textContent.trim() === 'Detect' && !el.disabled)`);
+  await click("Detect", ".detect-toolbar");
   await until(`document.querySelectorAll('.document-mirror .pending').length === 3 && q('#document-review') !== null`);
   assert.equal(await evaluate(`getComputedStyle(q('#document-review')).position`), "static");
   await click("Accept pending (3)", ".document-review");
   await click("Pseudonymize accepted", ".document-action-bar");
   await until(`result()?.includes("PERSON_002")`);
+  const viewerHeight = await evaluate("q('.document-workspace').offsetHeight");
+  await click("Expand document view", ".document-view-controls");
+  assert.ok(await evaluate("q('.document-workspace').offsetHeight") > viewerHeight);
+  await click("Reduce document view", ".document-view-controls");
   await exportAs("Export TXT", "txt");
   assert.match(await evaluate(`fixture.exports[0].text`), /PERSON_001 met PERSON_002/);
 
@@ -235,7 +240,7 @@ try {
   await click("Save pseudonym", ".document-context");
   await until(`result()?.startsWith("🧪 Rowan Quinn met PERSON_002.\\nRowan Quinn returned the blue ledger.")`);
 
-  await click("Original only", ".document-view-controls");
+  await click("Original", ".document-view-controls");
   const [from, to] = JSON.parse(await evaluate(`(() => {
     const range = phraseRange("blue ledger");
     return JSON.stringify([true, false].map(start => {
@@ -262,7 +267,7 @@ try {
   await control("\uE007");
   await until(`q('.document-context strong')?.textContent === 'Mira Vale' && document.activeElement.textContent === 'Close'`);
   await evaluate(`fill('.review-toolbar input', 'Mira Vale')`);
-  await click("Pseudonymized only", ".document-view-controls");
+  await click("Pseudonymized", ".document-view-controls");
   await until(`q('[data-pane="original"]').hidden && !q('.document-context') && !q('.review-toolbar')`);
   assert.equal(await evaluate(`!q('#document-review').textContent.includes('Mira Vale')
     && !q('#document-review').textContent.includes('Jules Vale')
@@ -280,9 +285,9 @@ try {
   await until(`result()?.match(/Robin Quill/g)?.length === 2 && result()?.includes("PERSON_002")`);
 
   await command("browsingContext.setViewport", { context, viewport: { width: 500, height: 740 } });
-  await until(`!q('.document-view-controls').textContent.includes('Both')`);
+  await until(`q('.document-view-controls').textContent.includes('Side by side')`);
   assert.equal(await evaluate(`getComputedStyle(q('#document-review')).position`), "absolute");
-  await click("Original only", ".document-view-controls");
+  await click("Original", ".document-view-controls");
   await evaluate(`original().scrollTop = original().scrollHeight`);
   await click("Mira Vale", ".document-review");
   await until(`q('.document-context strong')?.textContent === 'Mira Vale'`);
@@ -295,7 +300,7 @@ try {
   await control("\uE007");
   await until(`q('.document-context')?.textContent.includes('overlaps “Mira Vale”')`);
   assert.equal(await evaluate(`q('.document-context button[type="submit"]').disabled`), true);
-  await click("Pseudonymized only", ".document-view-controls");
+  await click("Pseudonymized", ".document-view-controls");
   await until(`!q('.document-context') && q('[data-pane="original"]').hidden`);
   assert.equal(await evaluate(`!q('#document-review').textContent.includes('Mira Vale')`), true);
   await click("Close review", ".document-review");
@@ -308,7 +313,7 @@ try {
       /Robin Quill met PERSON_002[.]\nRobin Quill returned the Project Lantern[.]/);
   }
 
-  await click("Original only", ".document-view-controls");
+  await click("Original", ".document-view-controls");
   await evaluate(`setCaret(fixture.source.indexOf("Mira"), fixture.source.indexOf("Mira") + 4)`);
   await control("\uE007");
   await until(`q('.document-context')?.textContent.includes('overlaps “Mira Vale”')`);
@@ -319,7 +324,8 @@ try {
   await until(`q('.document-mirror .pending')?.textContent === "Mira"`);
   await click("Accept", ".document-context");
   await click("Pseudonymize accepted", ".document-action-bar");
-  await click("Pseudonymized only", ".document-view-controls");
+  await until("!!q('.document-reading')");
+  await click("Pseudonymized", ".document-view-controls");
   await until(`result()?.startsWith("🧪 GIVEN_001 Vale met PERSON_002.")`);
 
   await click("Anonymize", "nav");

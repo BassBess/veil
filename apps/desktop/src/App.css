@@ -1214,3 +1214,24 @@ textarea:focus { background: white; }
 .project-toolbar.document-project-toolbar {
   margin-bottom: 16px;
 }
+
+.mode-indicator-pseudonym {
+  border-color: #c4dce2;
+  border-left-color: #387d8b;
+  background: linear-gradient(105deg, #dff1f3, #fff 90%);
+  color: #204455;
+}
+.mode-indicator-pseudonym > svg { color: #387d8b; }
+.document-vault-control { margin-block-end: 12px; }
+.document-vault-control p { margin: 0; }
+.document-vault-control label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.embedded-document { min-width: 0; }
+.embedded-document:not([hidden]) { margin-block-start: 16px; }
+.completion-sound-setting { display: flex; align-items: center; gap: 8px; margin-block-end: 24px; }
+@media (prefers-reduced-motion: no-preference) {
+  .detect-button[aria-busy="true"] .scope-scan-line { animation: scope-scan 1s ease-in-out infinite alternate; }
+}
+@keyframes scope-scan {
+  from { transform: translateY(-4px); }
+  to { transform: translateY(4px); }
+}

@@ -69,7 +69,8 @@ export function DocumentWorkspace({ ref, text, items, output, stale, busy, corre
   correction: ReactNode;
 }) {
   const narrow = useSyncExternalStore(watchWidth, isNarrow);
-  const [view, setView] = useState<View>("both");
+  const [view, setView] = useState<View>("original");
+  const [expanded, setExpanded] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [opened, setOpened] = useState<{ id: string; pane: Pane } | null>(null);
   const [adding, setAdding] = useState<TextSelection | null>(null);
@@ -90,7 +91,7 @@ export function DocumentWorkspace({ ref, text, items, output, stale, busy, corre
   const projection = useMemo(() => documentProjection(text, items, output), [text, items, output]);
   const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
   const categoryLabel = useMemo(() => new Map(categories.map(category => [category.value, category.label])), [categories]);
-  const effectiveView = narrow && view === "both" ? "original" : view;
+  const effectiveView = view;
   const resultOnly = effectiveView === "result";
   const active = opened ? byId.get(opened.id) : undefined;
   const assigned = active ? projection.assigned.get(active.id) : undefined;
@@ -154,7 +155,8 @@ export function DocumentWorkspace({ ref, text, items, output, stale, busy, corre
     review() { setReviewOpen(true); },
     resetContext,
     showResult() {
-      if (narrow && view === "both") changeView("result");
+      if (narrow) changeView("result");
+      else changeView("both");
     },
   }));
 
@@ -255,7 +257,7 @@ export function DocumentWorkspace({ ref, text, items, output, stale, busy, corre
     }
   }, [addingSelection]);
 
-  return <section className="document-workspace" ref={root} aria-label="Document workspace"
+  return <section className="document-workspace" ref={root} aria-label="Document workspace" data-expanded={expanded} data-result-only={resultOnly}
     onKeyDown={event => {
       if (event.key !== "Escape" || event.nativeEvent.isComposing || composing.current) return;
       if (visibleActive || addingSelection) dismissOccurrence();
@@ -278,9 +280,15 @@ export function DocumentWorkspace({ ref, text, items, output, stale, busy, corre
       </div>
       <div className="document-view-bar">
         <div className="document-view-controls" role="group" aria-label="Document view">
-          {!narrow && <button type="button" aria-pressed={effectiveView === "both"} onClick={() => changeView("both")}>Both</button>}
-          <button type="button" aria-pressed={effectiveView === "original"} onClick={() => changeView("original")}>Original only</button>
-          <button type="button" aria-pressed={resultOnly} onClick={() => changeView("result")}>Pseudonymized only</button>
+          <button type="button" aria-pressed={effectiveView === "original"} onClick={() => changeView("original")}>Original</button>
+          {output && <>
+            <button type="button" aria-pressed={resultOnly} onClick={() => changeView("result")}>Pseudonymized</button>
+            <button type="button" aria-pressed={effectiveView === "both"} onClick={() => changeView("both")}><Icon name="split" />Side by side</button>
+          </>}
+          <button type="button" aria-pressed={expanded} onClick={() => setExpanded(current => !current)}>
+            <Icon name="expand" />
+            {expanded ? "Reduce document view" : "Expand document view"}
+          </button>
         </div>
         {stale && <p className="document-stale" role="status">Result needs a refresh. Pseudonymize again to export.</p>}
       </div>

@@ -1,4 +1,4 @@
-export type IconName = "document" | "upload" | "home" | "database" | "vault" | "settings" | "help" | "pointer" | "arrow" | "plus" | "edit" | "trash" | "folder" | "users" | "search" | "check" | "phrases";
+export type IconName = "document" | "upload" | "home" | "database" | "vault" | "settings" | "help" | "pointer" | "arrow" | "plus" | "edit" | "trash" | "folder" | "users" | "search" | "check" | "phrases" | "scope" | "split" | "expand";
 
 export function Icon({ name }: { name: IconName }) {
   const paths: Record<IconName, React.ReactNode> = {
@@ -16,6 +16,9 @@ export function Icon({ name }: { name: IconName }) {
     folder: <><path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v2" /><path d="M3 8h18l-3 12H2Z" /></>,
     users: <><circle cx="9" cy="7" r="4" /><path d="M2 21v-3a6 6 0 0 1 12 0v3M17 3a4 4 0 0 1 0 8M18 15a5 5 0 0 1 4 5v1" /></>,
     search: <><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></>,
+    scope: <><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4" /><path className="scope-scan-line" d="M7 12h10" /></>,
+    split: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M12 5v14" /></>,
+    expand: <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />,
     check: <path d="m5 12 4 4L20 5" />,
     phrases: <><path d="M5 14h5V6H3v8c0 4 2 5 5 5M17 14h5V6h-7v8c0 4 2 5 5 5" /></>,
     trash: <><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" /></>,

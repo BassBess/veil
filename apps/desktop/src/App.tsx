@@ -16,7 +16,7 @@ import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStat
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections, type SourceEdit } from "./rebaseDetections";
 import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
-import { prepareCompletionClick } from "./completionSound";
+import { completionSoundEnabled, prepareCompletionClick, setCompletionSoundEnabled } from "./completionSound";
 import { DocumentMenu, DocumentWorkspace, type DocumentWorkspaceHandle } from "./DocumentWorkspace";
 import type { Replacement } from "./documentProjection";
 
@@ -264,6 +264,7 @@ function App() {
     setHelpOpen(false);
     updateWorkspaceView(view);
   }
+  const [soundEnabled, setSoundEnabled] = useState(completionSoundEnabled);
   const [settingsTab, setSettingsTab] = useState<(typeof settingsTabs)[number]["id"]>("detection");
   const [inferenceTab, setInferenceTab] = useState<(typeof inferenceTabs)[number]["id"]>("profiles");
   const [engineBusy, setEngineBusy] = useState(false);
@@ -918,8 +919,7 @@ function App() {
     if (loading) return;
     setImportedDocument(null);
     replaceDocumentText("");
-    if (pseudonymizing) documentWorkspace.current?.reveal();
-    else inputRef.current?.focus();
+    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   function addManualDetection() {
@@ -1559,7 +1559,7 @@ function App() {
         <div className="sidebar-wave" aria-hidden="true" />
       </header>
 
-      <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""} ${pseudonymizing ? "pseudonym-workspace" : ""}`}>
+      <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""}`}>
         {workspaceView === "Office" ? <>
           <header className="intro"><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></header>
           <div hidden={officeInferenceOpen}>
@@ -1576,7 +1576,7 @@ function App() {
             {inferenceSettings(true)}
           </section>}
         </> : <>
-        <header className="intro" hidden={pseudonymizing || (workspaceView === "Vault" && showVaultProjects)}>
+        <header className="intro" hidden={workspaceView === "Vault" && showVaultProjects}>
           <h1>{workspaceView}</h1>
           <p>{workspaceView === "Vault" ? "Your saved people, pseudonyms, and processed documents." : workspaceView === "Settings" ? "Configure detection, inference, and local data." : "Inspect your documents and review sensitive information before sharing."}</p>
         </header>
@@ -1723,6 +1723,11 @@ function App() {
             {inferenceSettings(workspaceView === "Settings" && settingsTab === "inference")}
           </SettingsPanel>
           <SettingsPanel id="documents" visible={settingsTab === "documents"}>
+            <h2>Sound effects</h2>
+            <label className="completion-sound-setting"><input type="checkbox" checked={soundEnabled} onChange={event => {
+              setSoundEnabled(event.target.checked);
+              setCompletionSoundEnabled(event.target.checked);
+            }} /> Play a sound when detection or processing completes</label>
             <h2>Document import</h2>
             <div className="settings-form">
               <label>Maximum file size <select aria-label="Maximum document file size" value={importLimitMb} disabled={loading || importing} onChange={event => setImportLimitMb(Number(event.target.value))}>
@@ -1767,90 +1772,28 @@ function App() {
           {settingsTab !== "inference" && vaultError && <div className="error" role="alert">{vaultError}</div>}
           {settingsTab !== "inference" && settingsMessage && <p role="status">{settingsMessage}</p>}
         </section>
-        {pseudonymizing && <section ref={dropRegionRef} className="personal-document" id="document" data-dragging={dragging}>
-          <DocumentWorkspace ref={documentWorkspace} text={text} items={detections} output={currentPreview?.record}
-            stale={resultNeedsRefresh || (!!processed && !currentPreview)} busy={loading}
-            correcting={!!editingDetection} pending={unresolvedCount}
-            categories={documentCategories} onDecision={updateReviewStatus} onCategory={updateDetectionCategory}
-            onSavePseudonym={saveWorkspacePseudonym} onText={updateText}
-            selection={manualSelection} selectionError={manualError}
-            onSelection={setWorkspaceSelection} onAdd={addWorkspaceSelection}
-            onHideSource={() => { cancelEdit(); setManualError(""); setReviewQuery(""); }}
-            reviewList={reviewList} occurrenceActions={occurrenceActions} correction={correctionPanel}
-            toolbar={<>
-              <button type="button" className="secondary-button" disabled={loading} onClick={() => void uploadDocument()}>
-                <Icon name="folder" />{importing ? "Opening…" : "Open"}
-              </button>
-              <button type="button" className={acceptedCount ? "secondary-button" : "primary"}
-                onClick={detectPII} disabled={detectDisabled}><Icon name="search" />{detecting ? "Detecting…" : "Detect"}</button>
-              <button type="button" className={acceptedCount ? "primary" : "secondary-button"} disabled={processingDisabled || !acceptedCount}
-                onClick={() => void validateAcceptedDetections()}>
-                {acceptedCount ? "Pseudonymize accepted" : "Pseudonymize"}
-              </button>
-              {currentPreview && !loading ? <DocumentMenu label="Export">{fileExportActions}</DocumentMenu>
-                : <button type="button" className="secondary-button" disabled>Export</button>}
-              <DocumentMenu label="Options">
-                <button type="button" className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
-                  onClick={() => { setAnalyzed(true); documentWorkspace.current?.reveal(); }}>Review manually</button>
-                <button type="button" className="secondary-button" disabled={processingDisabled || !!confirmedIdentityLinks.length || !hasEligible}
-                  onClick={() => void validateAcceptedDetections(true)}>Pseudonymize eligible detections</button>
-                {analyzed && !acceptedCount && <button type="button" className="secondary-button" disabled={processingDisabled}
-                  onClick={() => void validateAcceptedDetections()}>Preview unchanged text</button>}
-                {documentLanguageControl}
-                <details className="document-option-categories"><summary>Data categories · {detectionEntities.length} selected</summary>{categoryPicker()}</details>
-                {vaultStatus.unlocked && <label>Vault project<select value={projectId} disabled={loading || vaultBusy}
-                  onChange={event => selectProject(event.target.value)}>
-                  {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-                </select></label>}
-                <button type="button" className="secondary-button" disabled={loading || engineBusy} onClick={openInferenceSetup}>Inference settings</button>
-                <small>In Original, Ctrl or Command + Enter reviews the highlight at the caret or adds selected text for protection.</small>
-                <small>TXT, DOCX, PDF, CSV, XLSX · Up to {importLimitMb} MB</small>
-              </DocumentMenu>
-              {detecting && <button type="button" className="secondary-button" disabled={cancellingDetection}
-                onClick={cancelDetection}>{cancellingDetection ? "Cancelling…" : "Cancel detection"}</button>}
-            </>}
-            sourceStatus={<>
-              {(dragging || importedDocument || importError || error || textBytes > 500_000) && <div className="document-source-status">
-                {dragging && <span role="status">Drop your document here</span>}
-                {importedDocument && <div><bdi>{importedDocument.file_name}</bdi>
-                  <button type="button" className="document-file-remove" disabled={loading} onClick={removeDocument}>Remove file</button>
-                </div>}
-                {importedDocument?.warnings.map((warning, index) => <p role="status" key={index}>{warning}</p>)}
-                {importError && <p role="alert">{importError}</p>}
-                {error && <p role="alert">Detection failed. {error}</p>}
-                {textBytes > 500_000 && <p role="alert">Text exceeds 500,000 UTF-8 bytes. Split the document before detection.</p>}
-              </div>}
-              {workspaceNotice && <p className="document-action-status" role={workspaceNotice.success ? "status" : "alert"}>{workspaceNotice.message}</p>}
-            </>}
-            actionStatus={<>
-              {!vaultStatus.unlocked && <p className="document-action-status">Unlock your Vault to pseudonymize.
-                <button type="button" className="detected-text-link" onClick={() => setWorkspaceView("Vault")}>Open Vault</button>
-              </p>}
-              {(!engineReady || !readiness.available) && !detecting && <p className="document-action-status" role="status">
-                {engineReady ? readiness.detail : engineStatusText[statusRead.phase]}
-              </p>}
-              {!!exportMessage && <p className="document-action-status" role="status">{["TXT file saved.", "PDF file saved.", "DOCX file saved.", "Formatting-preserving Word document saved."].includes(exportMessage)
-                ? exportMessage : "Export failed. Try saving again."}</p>}
-            </>}
-            resultOnlyStatus={(error || importError || (workspaceNotice && !workspaceNotice.success)) &&
-              <p className="document-action-status" role="alert">The document action could not finish. Check Original for details.</p>}
-            resultStatus={<details className="document-result-warning">
-              <summary>Check for remaining sensitive information{currentPreview?.record.verification?.exact
-                ? ` · ${currentPreview.record.verification.exact} known-value matches` : ""}</summary>
-              <p>Rejected and undetected information can remain in the result. Review the output before sharing.</p>
-              {verificationDetails}
-            </details>}
-          />
-        </section>}
-        {workspaceView === "Anonymize" && <div>
-        <div className="mode-indicator" role="status"><Icon name="home" /><div><p>Replace selected personal information with placeholders.</p></div></div>
+        {documentView && <div>
+        <div className={`mode-indicator ${pseudonymizing ? "mode-indicator-pseudonym" : ""}`} role="status">
+          <Icon name={pseudonymizing ? "vault" : "home"} />
+          <div><p>{pseudonymizing
+            ? "Replace selected personal information and save a mapping in your Vault so you can restore the original text later."
+            : "Replace selected personal information with placeholders."}</p></div>
+        </div>
         <section ref={dropRegionRef} aria-label="Document and detection settings" className={`input-section ${dragging ? "drag-active" : ""}`} id="document">
+          {pseudonymizing && <div className="document-vault-control">
+            {vaultStatus.unlocked ? <label>Vault project<select value={projectId} disabled={loading || vaultBusy || importing}
+              onChange={event => selectProject(event.target.value)}>
+              {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+            </select></label> : <p>Unlock your Vault to pseudonymize. <button type="button" className="detected-text-link"
+              onClick={() => setWorkspaceView("Vault")}>Open Vault</button></p>}
+          </div>}
           <div className="drop-instruction"><Icon name="upload" /><span>{dragging ? "Drop your document here" : "Drop a file here"}</span></div>
           <div className="input-methods" aria-label="Document input method">
             <button className={`input-method ${!importedDocument ? "selected" : ""}`} aria-pressed={!importedDocument} disabled={loading} onClick={() => {
               setImportedDocument(null);
               setImportError("");
-              inputRef.current?.focus();
+              if (pseudonymizing && analyzed) documentWorkspace.current?.reveal();
+              else inputRef.current?.focus();
             }}><Icon name="document" />Paste text</button>
             <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? "Opening document…" : importedDocument ? "Replace document" : "Upload document"}</button>
             <span className="upload-help">TXT, DOCX, PDF, CSV, XLSX · Up to {importLimitMb} MB</span>
@@ -1865,8 +1808,8 @@ function App() {
           {importing && <p className="selection-hint" role="status">Choose a document in the local file picker. Its text will be extracted on this device.</p>}
           {importError && <div className="error" role="alert">{importError}</div>}
           {importedDocument?.warnings.map((warning, index) => <div className="document-warning" role="status" key={index}>{warning}</div>)}
-          {documentInput}
-          {correctionPanel}
+          {(!pseudonymizing || !analyzed) && documentInput}
+          {!pseudonymizing && correctionPanel}
           <p className="detection-help">Detection runs locally on the selected categories. Review the suggestions before applying them.</p>
           {activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
           {engineReady && readiness.detail && <p className="detection-status" role="status">{readiness.detail}</p>}
@@ -1882,9 +1825,13 @@ function App() {
               {categoryPicker()}
             </details>
             <button className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
-              onClick={() => { setAnalyzed(true); inputRef.current?.focus(); }}>Review manually</button>
-            <button className="primary detect-button" onClick={detectPII} disabled={loading || engineBusy || !engineReady || !readiness.available || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
-              {detecting ? "Detecting…" : "Detect"}<Icon name="arrow" />
+              onClick={() => {
+                setAnalyzed(true);
+                if (pseudonymizing) documentWorkspace.current?.reveal();
+                else inputRef.current?.focus();
+              }}>Review manually</button>
+            <button className="primary detect-button" onClick={detectPII} disabled={detectDisabled} aria-busy={detecting}>
+              {detecting ? "Detecting…" : "Detect"}<Icon name="scope" />
             </button>
           </div>
           {detecting && <button className="secondary-button" disabled={cancellingDetection} onClick={cancelDetection}>
@@ -1893,9 +1840,51 @@ function App() {
           {textBytes > 500_000 && <div className="error" role="alert">Text exceeds 500,000 UTF-8 bytes. Split the document before detection.</div>}
           {detectionEntities.length === 0 && <div className="error" role="alert">Select at least one sensitive data category.</div>}
           {error && <div className="error" role="alert">Detection failed: {error}</div>}
+          {pseudonymizing && <div className="embedded-document" hidden={!analyzed}>
+          <DocumentWorkspace ref={documentWorkspace} text={text} items={detections} output={currentPreview?.record}
+            stale={resultNeedsRefresh || (!!processed && !currentPreview)} busy={loading}
+            correcting={!!editingDetection} pending={unresolvedCount}
+            categories={documentCategories} onDecision={updateReviewStatus} onCategory={updateDetectionCategory}
+            onSavePseudonym={saveWorkspacePseudonym} onText={updateText}
+            selection={manualSelection} selectionError={manualError}
+            onSelection={setWorkspaceSelection} onAdd={addWorkspaceSelection}
+            onHideSource={() => { cancelEdit(); setManualError(""); setReviewQuery(""); }}
+            reviewList={reviewList} occurrenceActions={occurrenceActions} correction={correctionPanel}
+            toolbar={<>
+              <button type="button" className={acceptedCount ? "primary" : "secondary-button"} disabled={processingDisabled || !acceptedCount}
+                onClick={() => void validateAcceptedDetections()}>
+                {acceptedCount ? "Pseudonymize accepted" : "Pseudonymize"}
+              </button>
+              {currentPreview && !loading ? <DocumentMenu label="Export">{fileExportActions}</DocumentMenu>
+                : <button type="button" className="secondary-button" disabled>Export</button>}
+              <DocumentMenu label="Options">
+                <button type="button" className="secondary-button" disabled={processingDisabled || !!confirmedIdentityLinks.length || !hasEligible}
+                  onClick={() => void validateAcceptedDetections(true)}>Pseudonymize eligible detections</button>
+                {analyzed && !acceptedCount && <button type="button" className="secondary-button" disabled={processingDisabled}
+                  onClick={() => void validateAcceptedDetections()}>Preview unchanged text</button>}
+                <small>In Original, Ctrl or Command + Enter reviews the highlight at the caret or adds selected text for protection.</small>
+              </DocumentMenu>
+            </>}
+            sourceStatus={<>
+              {workspaceNotice && <p className="document-action-status" role={workspaceNotice.success ? "status" : "alert"}>{workspaceNotice.message}</p>}
+            </>}
+            actionStatus={<>
+              {!!exportMessage && <p className="document-action-status" role="status">{["TXT file saved.", "PDF file saved.", "DOCX file saved.", "Formatting-preserving Word document saved."].includes(exportMessage)
+                ? exportMessage : "Export failed. Try saving again."}</p>}
+            </>}
+            resultOnlyStatus={(error || importError || (workspaceNotice && !workspaceNotice.success)) &&
+              <p className="document-action-status" role="alert">The document action could not finish. Check Original for details.</p>}
+            resultStatus={<details className="document-result-warning">
+              <summary>Check for remaining sensitive information{currentPreview?.record.verification?.exact
+                ? ` · ${currentPreview.record.verification.exact} known-value matches` : ""}</summary>
+              <p>Rejected and undetected information can remain in the result. Review the output before sharing.</p>
+              {verificationDetails}
+            </details>}
+          />
+          </div>}
         </section>
 
-        <section className="results-panel" id="review" aria-labelledby="results-heading">
+        {!pseudonymizing && <section className="results-panel" id="review" aria-labelledby="results-heading">
           {reviewList()}
           <button className="add-button" disabled={!analyzed || loading || editingId !== null} onClick={() => {
             setSelectionHint(true);
@@ -1928,8 +1917,8 @@ function App() {
             </div>
           </div>
           {validation?.snapshot === reviewSnapshot && <div className={validation.success ? "validation-success" : "error"} role={validation.success ? "status" : "alert"}>{validation.message}</div>}
-        </section>
-          {exportControls}
+        </section>}
+          {!pseudonymizing && exportControls}
         </div>}
         </>}
       </main>
