@@ -43,3 +43,25 @@ test('insertion within a range updates its text and length', () => {
   assert.equal(result.end, 5);
   assert.equal(result.status, 'pending');
 });
+
+test('native edit offsets distinguish adjacent identical values after an emoji', () => {
+  const before = '🧪MiraMira';
+  const after = '🧪Mira';
+  const first = entity('Mira', 1, 5);
+  const second = { ...entity('Mira', 5, 9), id: 'separate-id', status: 'rejected' };
+  const [deleted, kept] = rebaseDetections(before, after, [first, second],
+    { edit: { start: 2, end: 6, type: 'deleteContentBackward' } });
+  assert.equal(deleted.needsCorrection, true);
+  assert.deepEqual(kept, { ...second, start: 1, end: 5 });
+});
+
+test('editor changes inside a range or at a joined word require an individual decision', () => {
+  const item = entity('John', 0, 4);
+  for (const next of ['Jon', 'Johnny']) {
+    const [changed] = rebaseDetections('John', next, [item], { requireIndividualReview: true });
+    assert.equal(changed.status, 'pending');
+    assert.equal(changed.requires_review, true);
+  }
+  const [unaffected] = rebaseDetections('John', 'John!', [item], { requireIndividualReview: true });
+  assert.deepEqual(unaffected, item);
+});

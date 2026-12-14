@@ -14,10 +14,10 @@ import { HelpPanel } from "./HelpPanel";
 import { Icon } from "./Icon";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
-import { rebaseDetections } from "./rebaseDetections";
+import { rebaseDetections, type SourceEdit } from "./rebaseDetections";
 import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
 import { prepareCompletionClick } from "./completionSound";
-import { DocumentWorkspace, type DocumentWorkspaceHandle } from "./DocumentWorkspace";
+import { DocumentMenu, DocumentWorkspace, type DocumentWorkspaceHandle } from "./DocumentWorkspace";
 import type { Replacement } from "./documentProjection";
 
 const settingsTabs = [
@@ -280,7 +280,8 @@ function App() {
     value, label: value.slice(7).split("_").map(word => word[0] + word.slice(1).toLowerCase()).join(" "),
   }));
   const documentCategories = [...PRIVACY_CATEGORIES, ...customCategories];
-  const documentView = workspaceView === "Anonymize" || workspaceView === "Pseudonymize";
+  const pseudonymizing = workspaceView === "Pseudonymize";
+  const documentView = workspaceView === "Anonymize" || pseudonymizing;
   const [reviewQuery, setReviewQuery] = useState("");
   const [reviewFilter, setReviewFilter] = useState("all");
   const [reviewCategory, setReviewCategory] = useState("all");
@@ -296,7 +297,7 @@ function App() {
   }, [importLimitMb]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const documentWorkspace = useRef<DocumentWorkspaceHandle>(null);
-  const [editingSource, setEditingSource] = useState(false);
+  const [resultNeedsRefresh, setResultNeedsRefresh] = useState(false);
   const [selectionHint, setSelectionHint] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [text, setText] = useState(
@@ -367,8 +368,11 @@ function App() {
     }
   }, [processed, reviewSnapshot]);
 
-  function invalidateOutput() {
+  function invalidateOutput(keepRefreshNotice = false) {
     ++outputEpoch.current;
+    if (keepRefreshNotice) {
+      if (processed) setResultNeedsRefresh(true);
+    } else setResultNeedsRefresh(false);
     setProcessed(null);
     setExportMessage("");
     return invoke<number>("invalidate_review_export").catch(() => undefined);
@@ -430,7 +434,7 @@ function App() {
     setSavedIdentities([]); setVaultRecords([]); setSavedRules([]); setRulesDraft(null);
     setHistoryRestoration(null); setProcessed(null); setIdentityQuery(""); setSettingsMessage("");
     setDetections([]); setSuppressed([]); setAnalyzed(false);
-    setIdentityReview(null); setEditingSource(false);
+    setIdentityReview(null);
     setEditingId(null); setManualSelection(null); setReviewError(""); setManualError(""); setReviewNotice("");
     setVaultError(""); setExportMessage(""); setValidation(null);
   }
@@ -670,13 +674,13 @@ function App() {
     const report = record.verification;
     if (!record.count) return window.confirm("No entities were selected. Save this unchanged text?");
     if (report && (report.exact || report.token_matches || report.variant_advisory || report.limited)) {
-      return window.confirm("Review the known-value findings below the preview. Continue saving this output?");
+      return window.confirm("Review the known-value findings in the preview. Continue saving this output?");
     }
     return true;
   }
 
   async function exportText(record: ProcessedRecord, format = "txt", history = false) {
-    if (loading || (!history && !acknowledgeOutput(record))) return;
+    if (loading || (!history && (currentPreview?.record.id !== record.id || !acknowledgeOutput(record)))) return;
     setLoading(true);
     setExportMessage("");
     const epoch = outputEpoch.current;
@@ -693,12 +697,12 @@ function App() {
   }
 
   async function exportDocx() {
-    if (!processed || !importedDocument?.source_id || loading || !acknowledgeOutput(processed.record)) return;
+    if (!currentPreview || !importedDocument?.source_id || loading || !acknowledgeOutput(currentPreview.record)) return;
     setLoading(true);
     setExportMessage("");
     try {
       const saved = await invoke<boolean>("export_processed_docx", {
-        sourceId: importedDocument.source_id, recordId: processed.record.id, acknowledgeResidual: true,
+        sourceId: importedDocument.source_id, recordId: currentPreview.record.id, acknowledgeResidual: true,
       });
       setExportMessage(saved ? "Formatting-preserving Word document saved." : "");
     } catch (error) {
@@ -743,8 +747,8 @@ function App() {
   }
 
   function revealDetection(item: ReviewedDetection) {
-    if (workspaceView === "Pseudonymize" && !editingSource && !item.needsCorrection) {
-      documentWorkspace.current?.reveal(item.id);
+    if (pseudonymizing) {
+      if (editingId === null) documentWorkspace.current?.reveal(item.id);
       return;
     }
     const input = inputRef.current;
@@ -772,7 +776,10 @@ function App() {
     setSelectionHint(false);
     setReviewError(""); setReviewNotice("");
     setManualError("");
-    if (workspaceView === "Pseudonymize") documentWorkspace.current?.reveal();
+    if (pseudonymizing) {
+      documentWorkspace.current?.reveal(item.id, true);
+      return;
+    }
     const input = inputRef.current;
     if (input) {
       input.focus();
@@ -784,11 +791,13 @@ function App() {
   }
 
   function invalidateDetectionReview() {
+    documentWorkspace.current?.resetContext();
+    if (pseudonymizing && processed) void invalidateOutput(true);
     setDetections([]); setAnalyzed(false); setProcessed(null); setValidation(null);
     setSuppressed([]); setEditingId(null); setManualSelection(null);
     setError(""); setReviewError(""); setReviewNotice(""); setDocumentEdited(false);
     setReviewPage(0); setReviewCategory("all"); setManualCategory("PERSON");
-    setIdentityReview(null); setEditingSource(false);
+    setIdentityReview(null);
   }
 
   function toggleCategoryGroup(values: string[]) {
@@ -803,16 +812,22 @@ function App() {
     setCategoryPreferences(setAllCategories(enabled));
   }
 
-  function updateText(value: string) {
+  function updateText(value: string, edit?: SourceEdit) {
     if (value === text) return;
-    void invalidateOutput();
-    if (importedDocument) {
+    if (!pseudonymizing || processed) void invalidateOutput(pseudonymizing);
+    if (importedDocument && !pseudonymizing) {
       setDetections([]);
       setAnalyzed(false);
       setDocumentEdited(false);
     } else {
-      setDetections((current) => rebaseDetections(text, value, current).map((item, index) =>
-        item.text !== current[index].text || item.needsCorrection ? { ...item, pseudonym: undefined } : item));
+      setDetections(current => rebaseDetections(text, value, current, { edit, requireIndividualReview: pseudonymizing }).map((item, index) => {
+        const previous = current[index];
+        if (item.text !== previous.text || item.needsCorrection || (item.requires_review && item.status === "pending"
+          && (item.status !== previous.status || !previous.requires_review))) {
+          return { ...item, pseudonym: undefined };
+        }
+        return item;
+      }));
       if (analyzed) setDocumentEdited(true);
     }
     setText(value);
@@ -827,12 +842,12 @@ function App() {
   }
 
   function replaceDocumentText(value: string) {
+    documentWorkspace.current?.resetContext();
     void invalidateOutput();
     setText(value);
     setSuppressed([]);
     setDetections([]);
     setIdentityReview(null);
-    setEditingSource(false);
     setAnalyzed(false);
     setDocumentEdited(false);
     setEditingId(null);
@@ -903,7 +918,8 @@ function App() {
     if (loading) return;
     setImportedDocument(null);
     replaceDocumentText("");
-    inputRef.current?.focus();
+    if (pseudonymizing) documentWorkspace.current?.reveal();
+    else inputRef.current?.focus();
   }
 
   function addManualDetection() {
@@ -975,6 +991,7 @@ function App() {
       return;
     }
 
+    if (pseudonymizing && processed) void invalidateOutput(true);
     setDetections((current) =>
       current
         .map((item) =>
@@ -1001,10 +1018,8 @@ function App() {
   }
 
   function updateDetectionCategory(id: string, entityType: string, requiresReview = false) {
-    if (loading) {
-      return;
-    }
-
+    if (loading) return;
+    if (pseudonymizing && processed) void invalidateOutput(true);
     setReviewError(""); setReviewNotice("");
     setManualError("");
 
@@ -1028,6 +1043,7 @@ function App() {
   function applyDecision(ids: string[], status: ReviewStatus, findRepeats = false) {
     if (loading || editingId !== null) return;
     const result = applyReviewDecision(text, detections, ids, status, findRepeats, suppressed);
+    if (pseudonymizing && processed && (result.changed || result.added)) void invalidateOutput(true);
     setDetections(result.items);
     setReviewError(""); setManualError("");
     setReviewNotice(
@@ -1047,11 +1063,12 @@ function App() {
     }
 
     const playCompletion = prepareCompletionClick();
-    void invalidateOutput();
+    void invalidateOutput(pseudonymizing);
     const epoch = outputEpoch.current;
     engineStatus.invalidate("detection");
     setLoading(true);
     setDetecting(true);
+    documentWorkspace.current?.resetContext();
     setCancellingDetection(false);
     setError("");
     setValidation(null);
@@ -1060,7 +1077,6 @@ function App() {
     setManualSelection(null);
     setDetections([]);
     setIdentityReview(null);
-    setEditingSource(false);
     setSuppressed([]);
     setAnalyzed(false);
     setReviewPage(0);
@@ -1089,6 +1105,7 @@ function App() {
       setSuppressed(response.suppressed ?? []);
       setAnalyzed(true);
       setDocumentEdited(false);
+      if (pseudonymizing && response.detections.length) documentWorkspace.current?.review();
       playCompletion();
     } catch (err) {
       if (epoch === outputEpoch.current) setError(String(err));
@@ -1103,7 +1120,7 @@ function App() {
 
 
   function cancelDetection() {
-    void invalidateOutput();
+    void invalidateOutput(pseudonymizing);
     setCancellingDetection(true);
     void invoke("cancel_detection").catch(error => { setError(String(error)); setCancellingDetection(false); });
   }
@@ -1164,6 +1181,7 @@ function App() {
       setManualError("The selection overlaps another occurrence. Review the highlighted conflict.");
       return;
     }
+    if (processed) void invalidateOutput(true);
     const updated = superseded.length
       ? applyReviewDecision(text, detections, superseded, "rejected").items
       : detections;
@@ -1173,11 +1191,9 @@ function App() {
     };
     setDetections([...updated, item].sort((first, second) => first.start - second.start));
     setAnalyzed(true);
-    setEditingSource(false);
     setWorkspaceSelection(null);
     setReviewError("");
     setReviewNotice("Selected phrase added for review.");
-    window.getSelection()?.removeAllRanges();
     documentWorkspace.current?.reveal(item.id);
   }
 
@@ -1202,6 +1218,7 @@ function App() {
       return item;
     });
     if (editingPreview && value) return processReview(rows, currentIdentityReview, currentPreview.revision);
+    if (processed) void invalidateOutput(true);
     setDetections(rows);
     if (currentIdentityReview) setIdentityReview({ ...currentIdentityReview, rows });
   }
@@ -1209,7 +1226,7 @@ function App() {
   async function processReview(rows: ReviewedDetection[], links: typeof currentIdentityReview,
     previousRevision?: number): Promise<string | undefined> {
     const playCompletion = prepareCompletionClick();
-    const ready = previousRevision === undefined ? invalidateOutput() : Promise.resolve(previousRevision);
+    const ready = previousRevision === undefined ? invalidateOutput(pseudonymizing) : Promise.resolve(previousRevision);
     setLoading(true);
     if (previousRevision === undefined) setValidation(null);
     const epoch = outputEpoch.current;
@@ -1251,6 +1268,7 @@ function App() {
       setDetections(rows);
       if (linkReview) setIdentityReview({ ...linkReview, rows });
       setProcessed({ record: result, snapshot, mode: workspaceView, revision: reviewRevision });
+      setResultNeedsRefresh(false);
       setExportMessage("");
       setValidation({
         snapshot,
@@ -1258,10 +1276,7 @@ function App() {
         message: `${result.count} accepted item(s) processed.`
           + (previous.length > confirmed.length ? " Some identity links changed. Review links before processing again." : ""),
       });
-      if (mode === "pseudonymize" && previousRevision === undefined) {
-        setEditingSource(false);
-        documentWorkspace.current?.showResult();
-      }
+      if (mode === "pseudonymize" && previousRevision === undefined) documentWorkspace.current?.showResult();
       playCompletion();
     } catch (err) {
       if (epoch !== outputEpoch.current) return;
@@ -1338,13 +1353,7 @@ function App() {
       }}
     />
   </div>;
-  const exportControls = currentPreview && <section className="processed-output" aria-label="Export reviewed document">
-    <h2>{workspaceView === "Pseudonymize" ? "Export" : "Anonymized text"}</h2>
-    {currentPreview.record.mode === "pseudonymize" && <p className="output-project">Project: <strong>{activeProjectName}</strong></p>}
-    <p>Review the output before sharing. Rejected and undetected information remains in the text.</p>
-    {currentPreview.record.mode === "anonymize" && <p className="helper-note">Export anonymized text before closing Veil. The Vault does not save it.</p>}
-    {workspaceView !== "Pseudonymize" && <textarea readOnly dir="auto" aria-label="Processed text" value={currentPreview.record.text} />}
-    <p>Reviewed replacements verified for this source revision. Detector completeness is unknown.</p>
+  const verificationDetails = currentPreview && <>
     {currentPreview.record.verification && <p role="status">
       {currentPreview.record.verification.exact} known-value matches in unchanged text.
       {currentPreview.record.verification.token_matches > 0 && " A generated token matches a reviewed value."}
@@ -1353,6 +1362,8 @@ function App() {
     </p>}
     {!!currentPreview.record.verification?.offsets_utf8.length && <details><summary>Known-value locations in the preview</summary>
       <p>UTF-8 byte offsets start at zero. {currentPreview.record.verification.offsets_utf8.join(", ")}</p></details>}
+  </>;
+  const fileExportActions = currentPreview && <>
     <button className="primary" disabled={loading} onClick={() => exportText(currentPreview.record)}><Icon name="document" />Export TXT</button>
     <button className="secondary-button" disabled={loading} onClick={() => exportText(currentPreview.record, "pdf")}><Icon name="document" />Export PDF</button>
     <button className="secondary-button" disabled={loading} onClick={() => exportText(currentPreview.record, "docx")}><Icon name="document" />Export text-derived DOCX</button>
@@ -1361,8 +1372,151 @@ function App() {
       <button className="secondary-button" disabled={loading || !importedDocument.source_id || text !== importedDocument.text || !currentPreview.record.count} onClick={() => void exportDocx()}>Export formatting-preserving DOCX</button>
       <p>This Word option can retain original metadata, comments, tracked changes, images and embedded files. Choose text-derived DOCX to export the preview alone.</p>
     </>}
+  </>;
+  const exportControls = currentPreview && <section className="processed-output" aria-label="Export reviewed document">
+    <h2>Anonymized text</h2>
+    <p>Review the output before sharing. Rejected and undetected information remains in the text.</p>
+    {currentPreview.record.mode === "anonymize" && <p className="helper-note">Export anonymized text before closing Veil. The Vault does not save it.</p>}
+    <textarea readOnly dir="auto" aria-label="Processed text" value={currentPreview.record.text} />
+    <p>Reviewed replacements verified for this source revision. Detector completeness is unknown.</p>
+    {verificationDetails}
+    {fileExportActions}
     {exportMessage && <p role="status">{exportMessage}</p>}
   </section>;
+
+  const correctionPanel = editingDetection && <div className="edit-panel" aria-label="Correct detection">
+              <div id="edit-instructions" role="status">
+                <strong>Editing “{editingDetection.text}”</strong>
+                <p>Select the corrected text in {pseudonymizing ? "Original" : "the document above"}, then save your correction.</p>
+                <p>Replacement: <strong>{manualSelection?.text ?? "Select text above"}</strong></p>
+              </div>
+              <div className="edit-actions">
+                <button className="secondary-button" onClick={cancelEdit} disabled={loading}>Cancel</button>
+                <button className="primary" disabled={loading || !manualSelection} onClick={() => updateDetectionBoundary(editingDetection.id)}>Save correction</button>
+              </div>
+              {reviewError && <div className="error" role="alert">{reviewError}</div>}
+            </div>;
+  const identityControls = detections.filter(item => item.status === "accepted").length >= 2 && <div className="bulk-review">
+              <button className="secondary-button" disabled={loading || editingId !== null}
+                onClick={() => void reviewIdentityLinks()}>Find identity links</button>
+              {currentIdentityReview && (currentIdentityReview.proposals.length === 0
+                ? <p>No unambiguous aliases among accepted occurrences.</p>
+                : <><p>Confirm aliases that should share a token. If identical names refer to different identities, choose separate tokens.</p>
+                  {currentIdentityReview.proposals.map(proposal => <label className="engine-option" key={proposal.id}>
+                    <input type="checkbox" checked={currentIdentityReview.confirmed.includes(proposal.id)}
+                      disabled={loading || editingId !== null || currentIdentityReview.proposals.some(other =>
+                        other.id !== proposal.id && currentIdentityReview.confirmed.includes(other.id)
+                        && other.members.some(id => proposal.members.includes(id)))} onChange={event => {
+                        const confirmed = event.target.checked
+                          ? [...currentIdentityReview.confirmed, proposal.id]
+                          : currentIdentityReview.confirmed.filter(id => id !== proposal.id);
+                        if (pseudonymizing && processed) void invalidateOutput(true);
+                        setIdentityReview({ ...currentIdentityReview, confirmed });
+                      }} />
+                    <span>{proposal.separate ? "Use separate tokens for " : "Use one token for "}
+                    {proposal.members.map((id, index) => <span key={id}>
+                      {index > 0 && " · "}<bdi>{detections.find(item => item.id === id)?.text}</bdi>
+                    </span>)}<small>{proposal.reasons.map(reason => linkReasons[reason]).filter(Boolean).join(" · ")}</small></span>
+                  </label>)}</>)}
+            </div>;
+  function reviewList(selectedId?: string) {
+    return <>
+          {!pseudonymizing && <div className="panel-header">
+            <div><h2 id="results-heading">Detected Information</h2><p>Review and refine the detected items before continuing.</p></div>
+            <span className="result-count">{detections.filter((item) => item.status !== "pending").length} / {detections.length} reviewed</span>
+          </div>}
+          {documentEdited && <p className="selection-hint" role="status">Your review has been preserved. Items affected by text changes need review again. Newly added information is not automatically detected; select it to add it manually.</p>}
+          {reviewError && !editingDetection && <div className="error" role="alert">{reviewError}</div>}
+          <div className="review-toolbar">
+            <input type="search" aria-label="Search detected information" placeholder="Search detected information" value={reviewQuery} onChange={(event) => { setReviewQuery(event.target.value); setReviewPage(0); }} />
+            <select aria-label="Filter review status" value={reviewFilter} onChange={(event) => { setReviewFilter(event.target.value); setReviewPage(0); }}>
+              <option value="all">All detections</option>
+              <option value="pending">Pending review</option>
+              <option value="accepted">Accepted</option>
+              <option value="rejected">Rejected</option>
+            </select>
+            <select aria-label="Filter detection category" value={reviewCategory} onChange={event => { setReviewCategory(event.target.value); setReviewPage(0); }}>
+              <option value="all">All categories</option>{documentCategories.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}
+            </select>
+            <button className="secondary-button" disabled={!reviewQuery && reviewFilter === "all" && reviewCategory === "all"} onClick={() => { setReviewQuery(""); setReviewFilter("all"); setReviewCategory("all"); setReviewPage(0); }}>Clear filters</button>
+          </div>
+          {detections.length > 0 && <div className="bulk-review">
+            <div className="bulk-review-actions">
+              <button className="secondary-button" disabled={loading || editingId !== null || !filteredDetections.some(item => !item.requires_review && item.status === "pending")} onClick={() => applyDecision(filteredDetections.filter(item => !item.requires_review && item.status === "pending").map(item => item.id), "accepted")}>Accept pending ({filteredDetections.filter(item => !item.requires_review && item.status === "pending").length})</button>
+              <button className="secondary-button" disabled={loading || editingId !== null || !filteredDetections.length} onClick={() => applyDecision(filteredDetections.map(item => item.id), "rejected", false)}>Reject all ({filteredDetections.length})</button>
+              <span>Applies across all filtered pages. Items marked for individual confirmation need a separate decision.</span>
+            </div>
+
+          </div>}
+          {suppressed.length > 0 && <details className="suppressed-results"><summary>{suppressed.length} suggestions excluded during detection</summary><p>Excluded suggestions will stay unchanged. Select text in the document to add an item manually if needed.</p><ul>{suppressed.map((item, index) => <li key={index}><bdi>{item.text}</bdi> · {documentCategories.find(category => category.value === item.entity_type)?.label} · {item.reason}</li>)}</ul></details>}
+          {reviewNotice && <p className="review-notice" role="status">{reviewNotice}</p>}
+          {detections.length > 0 && filteredDetections.length === 0 && <p role="status" className="selection-hint">No detections match these filters.</p>}
+          {detections.length === 0 ? (
+            <div className="empty-results">{analyzed ? "No sensitive information detected in the enabled categories. Select text above to add missed information." : "Your detected information will appear here. Add your text and select Detect to get started."}</div>
+          ) : (
+            <div className="detection-list">
+              {visibleDetections.slice(visibleReviewPage * 50, (visibleReviewPage + 1) * 50).map(item =>
+                selectedId ? reviewGroups.find(group => group.includes(item))?.find(hit => hit.id === selectedId) ?? item : item
+              ).map((item) => (
+                <div className={`detection-item ${item.status} ${editingId === item.id ? "editing" : ""}`} key={item.id} data-current={selectedId === item.id}>
+
+                  <div className="entity-text"><button className="detected-text-link" disabled={loading || (!pseudonymizing && !!item.needsCorrection)} onClick={() => revealDetection(item)} title="Show in document" aria-current={selectedId === item.id || undefined}><strong><bdi>{item.text}</bdi></strong></button>{(() => {
+                    const group = reviewGroups.find(group => matchKey(group[0]) === matchKey(item))!;
+                    return group.length > 1 && <button className="repeat-count occurrence-button" disabled={loading || editingId !== null} onClick={() => nextOccurrence(item)} title="Show next occurrence in document">{group.length} matches · {group.findIndex(hit => hit.id === item.id) + 1}/{group.length} ↗</button>;
+                  })()}<span className="review-status">{item.needsCorrection && item.status !== "rejected" ? "Text removed — edit or reject" : item.status === "pending" ? item.requires_review ? "Confirm individually" : "Pending review" : item.status === "rejected" ? "Rejected" : "Accepted"}</span></div>
+                  {pseudonymizing ? <span className="review-category-label">
+                    {documentCategories.find(category => category.value === item.entity_type)?.label ?? item.entity_type}
+                  </span> : <><select aria-label={`Category for ${item.text}`} value={item.entity_type} disabled={loading || editingId !== null} onChange={(event) => updateDetectionCategory(item.id, event.target.value)}>
+                    {documentCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
+                  </select>
+                  <span className="confidence">{item.confidence === null ? (item.requires_review ? "Suggestion" : "Manual") : item.confidence === 0.5 && item.provenance?.some(id => id === "veil-fast-preview" || id === "veil-accurate-preview" || id === "veil-tracer-79") ? "Model suggestion" : `Score ${item.confidence.toFixed(2)}`}</span>
+                  <div className="row-actions">
+                    {item.suggested_entity_type === "EMPLOYEE_ID" && item.status === "pending" &&
+                      <button className="secondary-button" disabled={loading || editingId !== null || item.needsCorrection}
+                        onClick={() => updateDetectionCategory(item.id, "EMPLOYEE_ID", true)}>Use employee ID category</button>}
+                    <button className="secondary-button edit-button" aria-label={`Edit ${item.text}`} disabled={loading || editingId !== null} onClick={() => startEdit(item)}><Icon name="edit" />Edit</button>
+                    <button className={`review-button accept-button ${item.status === "accepted" ? "selected" : ""}`} aria-pressed={item.status === "accepted"} aria-label={`Accept ${item.text}`} disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "accepted")}>Accept</button>
+                    <button className={`review-button reject-button ${item.status === "rejected" ? "selected" : ""}`} aria-pressed={item.status === "rejected"} aria-label={`Reject ${item.text}`} disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "rejected")}>Reject</button>
+                    {item.status === "accepted" && <button className="reset-button" disabled={loading || editingId !== null} onClick={() => applyDecision([item.id], "accepted", true)}>Find repeated text</button>}
+                    {item.status !== "pending" && <button className="reset-button" disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "pending")} aria-label={`Reset review for ${item.text}`}>Reset</button>}
+                  </div></>}
+                </div>
+              ))}
+            </div>
+          )}
+          {reviewGroups.length > 50 && <div className="review-pagination" aria-label="Detection pages">
+            <button className="secondary-button" disabled={loading || visibleReviewPage === 0} onClick={() => setReviewPage(visibleReviewPage - 1)}>Previous</button>
+            <span>Page {visibleReviewPage + 1} of {reviewPageCount} - {reviewGroups.length} matching groups</span>
+            <button className="secondary-button" disabled={loading || visibleReviewPage + 1 >= reviewPageCount} onClick={() => setReviewPage(visibleReviewPage + 1)}>Next</button>
+          </div>}
+      {pseudonymizing && identityControls}
+    </>;
+  }
+
+  const detectDisabled = loading || engineBusy || !engineReady || !readiness.available || vaultBusy
+    || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0;
+  const processingDisabled = loading || !analyzed || editingId !== null || !text.trim() || textBytes > 500_000;
+  const hasEligible = detections.some(item => item.status === "accepted"
+    || (item.status === "pending" && !item.requires_review && !item.needsCorrection));
+  const documentLanguageControl = <label className="document-language">Document language
+    <select aria-label="Document language" disabled={loading} value={documentLanguage}
+      onChange={event => { setDocumentLanguage(event.target.value); invalidateDetectionReview(); }}>
+      <option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="ar">العربية</option>
+    </select>
+  </label>;
+  const workspaceNotice = validation?.snapshot === reviewSnapshot ? validation : undefined;
+
+  function occurrenceActions(id: string) {
+    const item = detections.find(row => row.id === id);
+    if (!item) return null;
+    return <div className="document-context-actions">
+      {item.suggested_entity_type === "EMPLOYEE_ID" && item.status === "pending" && <button className="secondary-button"
+        disabled={loading || item.needsCorrection} onClick={() => updateDetectionCategory(id, "EMPLOYEE_ID", true)}>Use employee ID category</button>}
+      <button type="button" className="secondary-button" disabled={loading} onClick={() => startEdit(item)}>Correct range</button>
+      {item.status === "accepted" && <button type="button" className="secondary-button" disabled={loading}
+        onClick={() => applyDecision([id], "accepted", true)}>Find repeated text</button>}
+    </div>;
+  }
 
   return (
     <div className="app" aria-busy={loading}>
@@ -1405,7 +1559,7 @@ function App() {
         <div className="sidebar-wave" aria-hidden="true" />
       </header>
 
-      <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""}`}>
+      <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""} ${pseudonymizing ? "pseudonym-workspace" : ""}`}>
         {workspaceView === "Office" ? <>
           <header className="intro"><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></header>
           <div hidden={officeInferenceOpen}>
@@ -1422,7 +1576,7 @@ function App() {
             {inferenceSettings(true)}
           </section>}
         </> : <>
-        <header className="intro" hidden={workspaceView === "Vault" && showVaultProjects}>
+        <header className="intro" hidden={pseudonymizing || (workspaceView === "Vault" && showVaultProjects)}>
           <h1>{workspaceView}</h1>
           <p>{workspaceView === "Vault" ? "Your saved people, pseudonyms, and processed documents." : workspaceView === "Settings" ? "Configure detection, inference, and local data." : "Inspect your documents and review sensitive information before sharing."}</p>
         </header>
@@ -1613,32 +1767,90 @@ function App() {
           {settingsTab !== "inference" && vaultError && <div className="error" role="alert">{vaultError}</div>}
           {settingsTab !== "inference" && settingsMessage && <p role="status">{settingsMessage}</p>}
         </section>
-        <div hidden={!documentView}>
-        <div className={`mode-indicator ${workspaceView === "Pseudonymize" ? "pseudonymize-mode" : ""}`} role="status" aria-live="polite">
-          <Icon name={workspaceView === "Pseudonymize" ? "vault" : "home"} />
-          <div>
-            <p>{workspaceView === "Pseudonymize"
-              ? "Replace selected personal information and save a mapping in your Vault so you can restore the original text later."
-              : "Replace selected personal information with placeholders."}</p>
-          </div>
-        </div>
-        {vaultStatus.unlocked && workspaceView === "Pseudonymize" && <section className="project-toolbar document-project-toolbar" aria-label="Project">
-          <label>Project<select value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>
-            {projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {project.documents} documents · {project.identities} identities</option>)}
-          </select></label>
-          <p className="helper-note">Mappings and documents are shared within this project. Other projects keep separate identities.</p>
+        {pseudonymizing && <section ref={dropRegionRef} className="personal-document" id="document" data-dragging={dragging}>
+          <DocumentWorkspace ref={documentWorkspace} text={text} items={detections} output={currentPreview?.record}
+            stale={resultNeedsRefresh || (!!processed && !currentPreview)} busy={loading}
+            correcting={!!editingDetection} pending={unresolvedCount}
+            categories={documentCategories} onDecision={updateReviewStatus} onCategory={updateDetectionCategory}
+            onSavePseudonym={saveWorkspacePseudonym} onText={updateText}
+            selection={manualSelection} selectionError={manualError}
+            onSelection={setWorkspaceSelection} onAdd={addWorkspaceSelection}
+            onHideSource={() => { cancelEdit(); setManualError(""); setReviewQuery(""); }}
+            reviewList={reviewList} occurrenceActions={occurrenceActions} correction={correctionPanel}
+            toolbar={<>
+              <button type="button" className="secondary-button" disabled={loading} onClick={() => void uploadDocument()}>
+                <Icon name="folder" />{importing ? "Opening…" : "Open"}
+              </button>
+              <button type="button" className={acceptedCount ? "secondary-button" : "primary"}
+                onClick={detectPII} disabled={detectDisabled}><Icon name="search" />{detecting ? "Detecting…" : "Detect"}</button>
+              <button type="button" className={acceptedCount ? "primary" : "secondary-button"} disabled={processingDisabled || !acceptedCount}
+                onClick={() => void validateAcceptedDetections()}>
+                {acceptedCount ? "Pseudonymize accepted" : "Pseudonymize"}
+              </button>
+              {currentPreview && !loading ? <DocumentMenu label="Export">{fileExportActions}</DocumentMenu>
+                : <button type="button" className="secondary-button" disabled>Export</button>}
+              <DocumentMenu label="Options">
+                <button type="button" className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
+                  onClick={() => { setAnalyzed(true); documentWorkspace.current?.reveal(); }}>Review manually</button>
+                <button type="button" className="secondary-button" disabled={processingDisabled || !!confirmedIdentityLinks.length || !hasEligible}
+                  onClick={() => void validateAcceptedDetections(true)}>Pseudonymize eligible detections</button>
+                {analyzed && !acceptedCount && <button type="button" className="secondary-button" disabled={processingDisabled}
+                  onClick={() => void validateAcceptedDetections()}>Preview unchanged text</button>}
+                {documentLanguageControl}
+                <details className="document-option-categories"><summary>Data categories · {detectionEntities.length} selected</summary>{categoryPicker()}</details>
+                {vaultStatus.unlocked && <label>Vault project<select value={projectId} disabled={loading || vaultBusy}
+                  onChange={event => selectProject(event.target.value)}>
+                  {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+                </select></label>}
+                <button type="button" className="secondary-button" disabled={loading || engineBusy} onClick={openInferenceSetup}>Inference settings</button>
+                <small>In Original, Ctrl or Command + Enter reviews the highlight at the caret or adds selected text for protection.</small>
+                <small>TXT, DOCX, PDF, CSV, XLSX · Up to {importLimitMb} MB</small>
+              </DocumentMenu>
+              {detecting && <button type="button" className="secondary-button" disabled={cancellingDetection}
+                onClick={cancelDetection}>{cancellingDetection ? "Cancelling…" : "Cancel detection"}</button>}
+            </>}
+            sourceStatus={<>
+              {(dragging || importedDocument || importError || error || textBytes > 500_000) && <div className="document-source-status">
+                {dragging && <span role="status">Drop your document here</span>}
+                {importedDocument && <div><bdi>{importedDocument.file_name}</bdi>
+                  <button type="button" className="document-file-remove" disabled={loading} onClick={removeDocument}>Remove file</button>
+                </div>}
+                {importedDocument?.warnings.map((warning, index) => <p role="status" key={index}>{warning}</p>)}
+                {importError && <p role="alert">{importError}</p>}
+                {error && <p role="alert">Detection failed. {error}</p>}
+                {textBytes > 500_000 && <p role="alert">Text exceeds 500,000 UTF-8 bytes. Split the document before detection.</p>}
+              </div>}
+              {workspaceNotice && <p className="document-action-status" role={workspaceNotice.success ? "status" : "alert"}>{workspaceNotice.message}</p>}
+            </>}
+            actionStatus={<>
+              {!vaultStatus.unlocked && <p className="document-action-status">Unlock your Vault to pseudonymize.
+                <button type="button" className="detected-text-link" onClick={() => setWorkspaceView("Vault")}>Open Vault</button>
+              </p>}
+              {(!engineReady || !readiness.available) && !detecting && <p className="document-action-status" role="status">
+                {engineReady ? readiness.detail : engineStatusText[statusRead.phase]}
+              </p>}
+              {!!exportMessage && <p className="document-action-status" role="status">{["TXT file saved.", "PDF file saved.", "DOCX file saved.", "Formatting-preserving Word document saved."].includes(exportMessage)
+                ? exportMessage : "Export failed. Try saving again."}</p>}
+            </>}
+            resultOnlyStatus={(error || importError || (workspaceNotice && !workspaceNotice.success)) &&
+              <p className="document-action-status" role="alert">The document action could not finish. Check Original for details.</p>}
+            resultStatus={<details className="document-result-warning">
+              <summary>Check for remaining sensitive information{currentPreview?.record.verification?.exact
+                ? ` · ${currentPreview.record.verification.exact} known-value matches` : ""}</summary>
+              <p>Rejected and undetected information can remain in the result. Review the output before sharing.</p>
+              {verificationDetails}
+            </details>}
+          />
         </section>}
-        {workspaceView === "Pseudonymize" && !vaultStatus.unlocked && <div className="vault-lock-note"><Icon name="vault" /><span>Unlock your Vault to pseudonymize documents and reuse saved identities.</span><button className="secondary-button" onClick={() => setWorkspaceView("Vault")}>Open Vault</button></div>}
+        {workspaceView === "Anonymize" && <div>
+        <div className="mode-indicator" role="status"><Icon name="home" /><div><p>Replace selected personal information with placeholders.</p></div></div>
         <section ref={dropRegionRef} aria-label="Document and detection settings" className={`input-section ${dragging ? "drag-active" : ""}`} id="document">
           <div className="drop-instruction"><Icon name="upload" /><span>{dragging ? "Drop your document here" : "Drop a file here"}</span></div>
           <div className="input-methods" aria-label="Document input method">
             <button className={`input-method ${!importedDocument ? "selected" : ""}`} aria-pressed={!importedDocument} disabled={loading} onClick={() => {
               setImportedDocument(null);
               setImportError("");
-              if (workspaceView === "Pseudonymize") {
-                setEditingSource(true);
-                documentWorkspace.current?.reveal();
-              } else inputRef.current?.focus();
+              inputRef.current?.focus();
             }}><Icon name="document" />Paste text</button>
             <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? "Opening document…" : importedDocument ? "Replace document" : "Upload document"}</button>
             <span className="upload-help">TXT, DOCX, PDF, CSV, XLSX · Up to {importLimitMb} MB</span>
@@ -1653,35 +1865,8 @@ function App() {
           {importing && <p className="selection-hint" role="status">Choose a document in the local file picker. Its text will be extracted on this device.</p>}
           {importError && <div className="error" role="alert">{importError}</div>}
           {importedDocument?.warnings.map((warning, index) => <div className="document-warning" role="status" key={index}>{warning}</div>)}
-          {workspaceView === "Pseudonymize" ? <DocumentWorkspace
-            ref={documentWorkspace} text={text} items={detections} output={currentPreview?.record}
-            sourceInput={documentInput} editingSource={!analyzed || editingSource || editingDetection !== undefined}
-            canReview={analyzed} busy={loading || editingDetection !== undefined}
-            onEditSource={edit => {
-              setEditingSource(edit);
-              setWorkspaceSelection(null);
-              documentWorkspace.current?.reveal();
-            }}
-            categories={documentCategories} onDecision={updateReviewStatus} onCategory={updateDetectionCategory}
-            onSavePseudonym={saveWorkspacePseudonym}
-            selection={editingDetection ? null : manualSelection} selectionError={editingDetection ? "" : manualError}
-            onSelection={setWorkspaceSelection} onAdd={addWorkspaceSelection}>
-            {exportControls}
-          </DocumentWorkspace> : documentInput}
-          {editingDetection && (
-            <div className="edit-panel" aria-label="Correct detection">
-              <div id="edit-instructions" role="status">
-                <strong>Editing “{editingDetection.text}”</strong>
-                <p>Select the corrected text in the document above, then save your correction.</p>
-                <p>Replacement: <strong>{manualSelection?.text ?? "Select text above"}</strong></p>
-              </div>
-              <div className="edit-actions">
-                <button className="secondary-button" onClick={cancelEdit} disabled={loading}>Cancel</button>
-                <button className="primary" disabled={loading || !manualSelection} onClick={() => updateDetectionBoundary(editingDetection.id)}>Save correction</button>
-              </div>
-              {reviewError && <div className="error" role="alert">{reviewError}</div>}
-            </div>
-          )}
+          {documentInput}
+          {correctionPanel}
           <p className="detection-help">Detection runs locally on the selected categories. Review the suggestions before applying them.</p>
           {activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
           {engineReady && readiness.detail && <p className="detection-status" role="status">{readiness.detail}</p>}
@@ -1690,22 +1875,14 @@ function App() {
             {(statusRead.phase === "error" || statusRead.phase === "stale") && <button className="secondary-button"
               onClick={() => void engineStatus.refresh()}>Retry engine status</button>}
           </div>}
-          {workspaceView !== "Pseudonymize" && manualError && !manualSelection && <p role="status">{manualError}</p>}
+          {manualError && !manualSelection && <p role="status">{manualError}</p>}
           <div className="detect-toolbar">
-            <label className="document-language">Document language<select aria-label="Document language" disabled={loading} value={documentLanguage} onChange={event => { setDocumentLanguage(event.target.value); invalidateDetectionReview(); }}>
-              <option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="ar">العربية</option>
-            </select></label>
+            {documentLanguageControl}
             <details className="category-picker"><summary>Data categories · {detectionEntities.length} selected</summary>
               {categoryPicker()}
             </details>
             <button className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
-              onClick={() => {
-                setAnalyzed(true);
-                if (workspaceView === "Pseudonymize") {
-                  setEditingSource(false);
-                  documentWorkspace.current?.reveal();
-                } else inputRef.current?.focus();
-              }}>Review manually</button>
+              onClick={() => { setAnalyzed(true); inputRef.current?.focus(); }}>Review manually</button>
             <button className="primary detect-button" onClick={detectPII} disabled={loading || engineBusy || !engineReady || !readiness.available || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
               {detecting ? "Detecting…" : "Detect"}<Icon name="arrow" />
             </button>
@@ -1719,81 +1896,13 @@ function App() {
         </section>
 
         <section className="results-panel" id="review" aria-labelledby="results-heading">
-          <div className="panel-header">
-            <div><h2 id="results-heading">Detected Information</h2><p>Review and refine the detected items before continuing.</p></div>
-            <span className="result-count">{detections.filter((item) => item.status !== "pending").length} / {detections.length} reviewed</span>
-          </div>
-          {documentEdited && <p className="selection-hint" role="status">Your review has been preserved. Items affected by text changes need review again. Newly added information is not automatically detected; select it to add it manually.</p>}
-          {reviewError && !editingDetection && <div className="error" role="alert">{reviewError}</div>}
-          <div className="review-toolbar">
-            <input type="search" aria-label="Search detected information" placeholder="Search detected information" value={reviewQuery} onChange={(event) => { setReviewQuery(event.target.value); setReviewPage(0); }} />
-            <select aria-label="Filter review status" value={reviewFilter} onChange={(event) => { setReviewFilter(event.target.value); setReviewPage(0); }}>
-              <option value="all">All detections</option>
-              <option value="pending">Pending review</option>
-              <option value="accepted">Accepted</option>
-              <option value="rejected">Rejected</option>
-            </select>
-            <select aria-label="Filter detection category" value={reviewCategory} onChange={event => { setReviewCategory(event.target.value); setReviewPage(0); }}>
-              <option value="all">All categories</option>{documentCategories.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}
-            </select>
-            <button className="secondary-button" disabled={!reviewQuery && reviewFilter === "all" && reviewCategory === "all"} onClick={() => { setReviewQuery(""); setReviewFilter("all"); setReviewCategory("all"); setReviewPage(0); }}>Clear filters</button>
-          </div>
-          {detections.length > 0 && <div className="bulk-review">
-            <div className="bulk-review-actions">
-              <button className="secondary-button" disabled={loading || editingId !== null || !filteredDetections.some(item => !item.requires_review && item.status === "pending")} onClick={() => applyDecision(filteredDetections.filter(item => !item.requires_review && item.status === "pending").map(item => item.id), "accepted")}>Accept pending ({filteredDetections.filter(item => !item.requires_review && item.status === "pending").length})</button>
-              <button className="secondary-button" disabled={loading || editingId !== null || !filteredDetections.length} onClick={() => applyDecision(filteredDetections.map(item => item.id), "rejected", false)}>Reject all ({filteredDetections.length})</button>
-              <span>Applies across all filtered pages. Items marked for individual confirmation need a separate decision.</span>
-            </div>
-
-          </div>}
-          {suppressed.length > 0 && <details className="suppressed-results"><summary>{suppressed.length} suggestions excluded during detection</summary><p>Excluded suggestions will stay unchanged. Select text in the document to add an item manually if needed.</p><ul>{suppressed.map((item, index) => <li key={index}><bdi>{item.text}</bdi> · {documentCategories.find(category => category.value === item.entity_type)?.label} · {item.reason}</li>)}</ul></details>}
-          {reviewNotice && <p className="review-notice" role="status">{reviewNotice}</p>}
-          {detections.length > 0 && filteredDetections.length === 0 && <p role="status" className="selection-hint">No detections match these filters.</p>}
-          {detections.length === 0 ? (
-            <div className="empty-results">{analyzed ? "No sensitive information detected in the enabled categories. Select text above to add missed information." : "Your detected information will appear here. Add your text and select Detect to get started."}</div>
-          ) : (
-            <div className="detection-list">
-              {visibleDetections.slice(visibleReviewPage * 50, (visibleReviewPage + 1) * 50).map((item) => (
-                <div className={`detection-item ${item.status} ${editingId === item.id ? "editing" : ""}`} key={item.id}>
-
-                  <div className="entity-text"><button className="detected-text-link" disabled={loading || !!item.needsCorrection} onClick={() => revealDetection(item)} title="Show in document"><strong><bdi>{item.text}</bdi></strong></button>{(() => {
-                    const group = reviewGroups.find(group => matchKey(group[0]) === matchKey(item))!;
-                    return group.length > 1 && <button className="repeat-count occurrence-button" disabled={loading || editingId !== null} onClick={() => nextOccurrence(item)} title="Show next occurrence in document">{group.length} matches · {group.findIndex(hit => hit.id === item.id) + 1}/{group.length} ↗</button>;
-                  })()}<span className="review-status">{item.needsCorrection && item.status !== "rejected" ? "Text removed — edit or reject" : item.status === "pending" ? item.requires_review ? "Confirm individually" : "Pending review" : item.status === "rejected" ? "Rejected" : "Accepted"}</span></div>
-                  <select aria-label={`Category for ${item.text}`} value={item.entity_type} disabled={loading || editingId !== null} onChange={(event) => updateDetectionCategory(item.id, event.target.value)}>
-                    {documentCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
-                  </select>
-                  <span className="confidence">{item.confidence === null ? (item.requires_review ? "Suggestion" : "Manual") : item.confidence === 0.5 && item.provenance?.some(id => id === "veil-fast-preview" || id === "veil-accurate-preview" || id === "veil-tracer-79") ? "Model suggestion" : `Score ${item.confidence.toFixed(2)}`}</span>
-                  <div className="row-actions">
-                    {item.suggested_entity_type === "EMPLOYEE_ID" && item.status === "pending" &&
-                      <button className="secondary-button" disabled={loading || editingId !== null || item.needsCorrection}
-                        onClick={() => updateDetectionCategory(item.id, "EMPLOYEE_ID", true)}>Use employee ID category</button>}
-                    <button className="secondary-button edit-button" aria-label={`Edit ${item.text}`} disabled={loading || editingId !== null} onClick={() => startEdit(item)}><Icon name="edit" />Edit</button>
-                    <button className={`review-button accept-button ${item.status === "accepted" ? "selected" : ""}`} aria-pressed={item.status === "accepted"} aria-label={`Accept ${item.text}`} disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "accepted")}>Accept</button>
-                    <button className={`review-button reject-button ${item.status === "rejected" ? "selected" : ""}`} aria-pressed={item.status === "rejected"} aria-label={`Reject ${item.text}`} disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "rejected")}>Reject</button>
-                    {item.status === "accepted" && <button className="reset-button" disabled={loading || editingId !== null} onClick={() => applyDecision([item.id], "accepted", true)}>Find repeated text</button>}
-                    {item.status !== "pending" && <button className="reset-button" disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "pending")} aria-label={`Reset review for ${item.text}`}>Reset</button>}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-          {reviewGroups.length > 50 && <div className="review-pagination" aria-label="Detection pages">
-            <button className="secondary-button" disabled={loading || visibleReviewPage === 0} onClick={() => setReviewPage(visibleReviewPage - 1)}>Previous</button>
-            <span>Page {visibleReviewPage + 1} of {reviewPageCount} - {reviewGroups.length} matching groups</span>
-            <button className="secondary-button" disabled={loading || visibleReviewPage + 1 >= reviewPageCount} onClick={() => setReviewPage(visibleReviewPage + 1)}>Next</button>
-          </div>}
+          {reviewList()}
           <button className="add-button" disabled={!analyzed || loading || editingId !== null} onClick={() => {
             setSelectionHint(true);
-            if (workspaceView === "Pseudonymize") {
-              setEditingSource(false);
-              documentWorkspace.current?.reveal();
-            } else inputRef.current?.focus();
+            inputRef.current?.focus();
           }}><Icon name="plus" />Add missed information</button>
-          {selectionHint && <p className="selection-hint" role="status">{workspaceView === "Pseudonymize"
-            ? "Select the missed phrase in Original, then choose Add to protection."
-            : "Select the missed information in the document above, choose a category, then select Add information."}</p>}
-          {workspaceView !== "Pseudonymize" && analyzed && manualSelection && !editingId && (
+          {selectionHint && <p className="selection-hint" role="status">Select the missed information in the document above, choose a category, then select Add information.</p>}
+          {analyzed && manualSelection && !editingId && (
             <div className="manual-detection">
               <p>Selected text: <strong>{manualSelection.text}</strong></p>
               <label>Category <select value={manualCategory} disabled={loading} onChange={(event) => { setManualCategory(event.target.value); setManualError(""); }}>{documentCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}<option value="custom">Custom category code</option></select></label>
@@ -1803,28 +1912,7 @@ function App() {
             </div>
           )}
           <div className="continue-actions">
-            {detections.filter(item => item.status === "accepted").length >= 2 && <div className="bulk-review">
-              <button className="secondary-button" disabled={loading || editingId !== null}
-                onClick={() => void reviewIdentityLinks()}>Find identity links</button>
-              {currentIdentityReview && (currentIdentityReview.proposals.length === 0
-                ? <p>No unambiguous aliases among accepted occurrences.</p>
-                : <><p>Confirm aliases that should share a token. If identical names refer to different identities, choose separate tokens.</p>
-                  {currentIdentityReview.proposals.map(proposal => <label className="engine-option" key={proposal.id}>
-                    <input type="checkbox" checked={currentIdentityReview.confirmed.includes(proposal.id)}
-                      disabled={loading || editingId !== null || currentIdentityReview.proposals.some(other =>
-                        other.id !== proposal.id && currentIdentityReview.confirmed.includes(other.id)
-                        && other.members.some(id => proposal.members.includes(id)))} onChange={event => {
-                        const confirmed = event.target.checked
-                          ? [...currentIdentityReview.confirmed, proposal.id]
-                          : currentIdentityReview.confirmed.filter(id => id !== proposal.id);
-                        setIdentityReview({ ...currentIdentityReview, confirmed });
-                      }} />
-                    <span>{proposal.separate ? "Use separate tokens for " : "Use one token for "}
-                    {proposal.members.map((id, index) => <span key={id}>
-                      {index > 0 && " · "}<bdi>{detections.find(item => item.id === id)?.text}</bdi>
-                    </span>)}<small>{proposal.reasons.map(reason => linkReasons[reason]).filter(Boolean).join(" · ")}</small></span>
-                  </label>)}</>)}
-            </div>}
+            {identityControls}
             {analyzed && <p role="status">{acceptedCount} accepted · {unresolvedCount} unresolved · {rejectedCount} rejected · {suppressed.length} excluded during detection. Unresolved and excluded suggestions skipped by processing stay unchanged.</p>}
             {analyzed && detections.some(item => item.status === "pending" && (item.needsCorrection || item.requires_review)) &&
               <p>Quick protection leaves suggestions that require individual review unchanged.</p>}
@@ -1832,17 +1920,17 @@ function App() {
               <p>Confirm any suggested identity links you want applied before processing accepted occurrences.</p>}
             <div className="processing-options">
               <button className="secondary-button" title="Process only accepted detections; pending and rejected items remain unchanged" onClick={() => void validateAcceptedDetections(false)} disabled={loading || !analyzed || editingId !== null || !text.trim()}>
-                {!acceptedCount ? "Preview unchanged text" : workspaceView === "Pseudonymize" ? "Pseudonymize accepted" : "Anonymize accepted"}<Icon name="arrow" />
+                {!acceptedCount ? "Preview unchanged text" : "Anonymize accepted"}<Icon name="arrow" />
               </button>
               <button className="primary continue-button" title={confirmedIdentityLinks.length ? "Process accepted items to use confirmed identity links" : "Process accepted and eligible pending detections"} onClick={() => void validateAcceptedDetections(true)} disabled={loading || !analyzed || editingId !== null || !!confirmedIdentityLinks.length || !detections.some(item => item.status === "accepted" || (item.status === "pending" && !item.requires_review && !item.needsCorrection))}>
-                {!importing && loading && analyzed ? "Processing..." : workspaceView === "Pseudonymize" ? "Pseudonymize eligible detections" : "Anonymize eligible detections"}<Icon name="arrow" />
+                {!importing && loading && analyzed ? "Processing..." : "Anonymize eligible detections"}<Icon name="arrow" />
               </button>
             </div>
           </div>
           {validation?.snapshot === reviewSnapshot && <div className={validation.success ? "validation-success" : "error"} role={validation.success ? "status" : "alert"}>{validation.message}</div>}
         </section>
-          {workspaceView !== "Pseudonymize" && exportControls}
-        </div>
+          {exportControls}
+        </div>}
         </>}
       </main>
       {helpOpen && <main className="workspace">

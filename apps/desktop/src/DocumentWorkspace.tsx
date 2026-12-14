@@ -1,14 +1,18 @@
-import { Fragment, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { Fragment, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { documentProjection, type DocumentOccurrence, type Replacement, type TextSelection } from "./documentProjection";
 import { manualScalarSelection } from "./reviewActions";
+import type { SourceEdit } from "./rebaseDetections";
 import { Icon } from "./Icon";
 import "./DocumentWorkspace.css";
 
 type Pane = "original" | "result";
 type View = Pane | "both";
 type Category = { value: string; label: string };
+type Reveal = { id?: string; pane: Pane; focus?: boolean; select?: boolean };
 export type DocumentWorkspaceHandle = {
-  reveal: (id?: string) => void;
+  reveal: (id?: string, select?: boolean) => void;
+  review: () => void;
+  resetContext: () => void;
   showResult: () => void;
 };
 
@@ -20,51 +24,80 @@ function watchWidth(notify: () => void) {
 }
 const isNarrow = () => window.matchMedia(narrowQuery).matches;
 
-export function DocumentWorkspace({ ref, text, items, output, sourceInput, editingSource,
-  canReview, busy, onEditSource, onDecision, onCategory, onSavePseudonym, categories,
-  selection, selectionError, onSelection, onAdd, children }: {
+export function DocumentMenu({ label, children }: { label: string; children: ReactNode }) {
+  return <details className="document-menu" onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+  }} onKeyDown={event => {
+    if (event.key !== "Escape" || !event.currentTarget.open) return;
+    event.currentTarget.querySelector("summary")?.focus();
+    event.currentTarget.open = false;
+    event.stopPropagation();
+  }}>
+    <summary className="secondary-button">{label}</summary>
+    <div className="document-menu-panel">{children}</div>
+  </details>;
+}
+
+export function DocumentWorkspace({ ref, text, items, output, stale, busy, correcting, pending,
+  categories, selection, selectionError, onSelection, onText, onDecision, onCategory, onSavePseudonym,
+  onAdd, onHideSource, toolbar, actionStatus, sourceStatus, resultOnlyStatus, resultStatus, reviewList, occurrenceActions, correction }: {
   ref: Ref<DocumentWorkspaceHandle>;
   text: string;
   items: DocumentOccurrence[];
   output?: { text: string; replacements: Replacement[] };
-  sourceInput: ReactNode;
-  editingSource: boolean;
-  canReview: boolean;
+  stale: boolean;
   busy: boolean;
-  onEditSource: (edit: boolean) => void;
-  onDecision: (id: string, status: DocumentOccurrence["status"]) => void;
-  onCategory: (id: string, category: string) => void;
-  onSavePseudonym: (ids: string[], value: string) => Promise<string | undefined>;
+  correcting: boolean;
+  pending: number;
   categories: Category[];
   selection: TextSelection | null;
   selectionError: string;
   onSelection: (selection: TextSelection | null, error?: string) => void;
+  onText: (text: string, edit?: SourceEdit) => void;
+  onDecision: (id: string, status: DocumentOccurrence["status"]) => void;
+  onCategory: (id: string, category: string) => void;
+  onSavePseudonym: (ids: string[], value: string) => Promise<string | undefined>;
   onAdd: (selection: TextSelection, category: string, value: string, conflicts: string[]) => void;
-  children?: ReactNode;
+  onHideSource: () => void;
+  toolbar: ReactNode;
+  actionStatus: ReactNode;
+  sourceStatus: ReactNode;
+  resultOnlyStatus: ReactNode;
+  resultStatus: ReactNode;
+  reviewList: (activeId?: string) => ReactNode;
+  occurrenceActions: (id: string) => ReactNode;
+  correction: ReactNode;
 }) {
   const narrow = useSyncExternalStore(watchWidth, isNarrow);
   const [view, setView] = useState<View>("both");
-  const [mobilePane, setMobilePane] = useState<Pane>("original");
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [opened, setOpened] = useState<{ id: string; pane: Pane } | null>(null);
   const [adding, setAdding] = useState<TextSelection | null>(null);
-  const [reveal, setReveal] = useState<{ id?: string } | null>(null);
+  const [reveal, setReveal] = useState<Reveal | null>(null);
   const root = useRef<HTMLElement>(null);
-  const original = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const source = useRef<HTMLTextAreaElement>(null);
+  const mirror = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const addAction = useRef<HTMLButtonElement>(null);
+  const reviewToggle = useRef<HTMLButtonElement>(null);
+  const reviewClose = useRef<HTMLButtonElement>(null);
+  const reviewBody = useRef<HTMLDivElement>(null);
+  const focusReview = useRef(false);
+  const inputEdit = useRef<SourceEdit | undefined>(undefined);
+  const pointerStart = useRef<{ x: number; y: number } | null>(null);
+  const composing = useRef(false);
 
   const projection = useMemo(() => documentProjection(text, items, output), [text, items, output]);
   const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
+  const categoryLabel = useMemo(() => new Map(categories.map(category => [category.value, category.label])), [categories]);
+  const effectiveView = narrow && view === "both" ? "original" : view;
+  const resultOnly = effectiveView === "result";
   const active = opened ? byId.get(opened.id) : undefined;
   const assigned = active ? projection.assigned.get(active.id) : undefined;
-  const group = ((assigned && projection.groups.get(assigned)) || (active ? [active.id] : []))
-    .flatMap(id => {
-      const item = byId.get(id);
-      return item ? [item] : [];
-    });
-  const showOriginal = !canReview || (narrow ? mobilePane === "original" : view !== "result");
-  const showResult = canReview && (narrow ? mobilePane === "result" : view !== "original");
-  const addingSelection = selection === adding ? adding : null;
+  const visibleActive = active && (!resultOnly || (opened?.pane === "result" && assigned !== undefined)) ? active : undefined;
+  const groupIds = (assigned && projection.groups.get(assigned)) || (active ? [active.id] : []);
+  const addingSelection = !resultOnly && adding && selection?.start === adding.start
+    && selection?.end === adding.end && selection?.text === adding.text ? adding : null;
   const conflicts = addingSelection ? items.filter(item => item.status !== "rejected" && !item.needsCorrection
     && item.start < addingSelection.end && addingSelection.start < item.end) : [];
 
@@ -72,168 +105,312 @@ export function DocumentWorkspace({ ref, text, items, output, sourceInput, editi
     return root.current?.querySelector<HTMLElement>(`[data-pane="${pane}"] [data-occurrence="${CSS.escape(id)}"]`);
   }
 
-  function dismiss() {
-    if (opened) {
-      const target = highlight(opened.id, opened.pane);
-      if (target && !target.closest("[hidden]")) target.focus({ preventScroll: true });
-      else root.current?.querySelector<HTMLElement>(".document-view-controls button[aria-pressed=true]")?.focus();
+  function syncHighlightScroll() {
+    if (source.current && mirror.current) {
+      mirror.current.scrollTop = source.current.scrollTop;
+      mirror.current.scrollLeft = source.current.scrollLeft;
     }
-    if (addingSelection) {
-      (addAction.current ?? original.current ?? root.current?.querySelector<HTMLTextAreaElement>("textarea"))
-        ?.focus({ preventScroll: true });
-    }
+  }
+
+  function dismissOccurrence() {
+    if (opened?.pane === "original" && !resultOnly) source.current?.focus({ preventScroll: true });
+    else if (opened) highlight(opened.id, "result")?.focus({ preventScroll: true });
+    if (addingSelection) source.current?.focus({ preventScroll: true });
     setOpened(null);
     setAdding(null);
   }
 
-  useImperativeHandle(ref, () => ({
-    reveal(id) {
-      setView(current => current === "result" ? "original" : current);
-      setMobilePane("original");
-      setReveal({ id });
-    },
-    showResult() {
-      if (view === "both") setMobilePane("result");
-      root.current?.scrollIntoView({ block: "start" });
-    },
-  }), [view]);
-
-  useLayoutEffect(() => {
-    if (!reveal) return;
-    const pane = original.current?.closest("section");
-    const target = reveal.id ? highlight(reveal.id, "original")
-      : pane?.querySelector<HTMLElement>(editingSource ? "textarea" : ".document-reading");
-    target?.focus();
-    (target ?? pane)?.scrollIntoView({ block: "nearest" });
-  }, [reveal, editingSource]);
-
-  useLayoutEffect(() => {
-    if (opened || addingSelection) close.current?.focus({ preventScroll: true });
-  }, [opened, addingSelection, assigned, active?.entity_type]);
-
-  function readSelection() {
-    const node = original.current;
-    const selected = window.getSelection();
-    if (!canReview || busy || !node || !selected?.rangeCount) return;
-    const range = selected.getRangeAt(0);
-    if (!node.contains(range.startContainer) || !node.contains(range.endContainer) || range.collapsed) {
-      onSelection(null);
-      return;
-    }
-    const prefix = range.cloneRange();
-    prefix.selectNodeContents(node);
-    prefix.setEnd(range.startContainer, range.startOffset);
-    const start = prefix.toString().length;
-    const end = start + range.toString().length;
-    if (!text.slice(start, end).trim()) {
-      onSelection(null);
-      return;
-    }
-    const next = manualScalarSelection(text, start, end);
+  function resetContext() {
     setOpened(null);
-    onSelection(next, next ? undefined : "Select whole visible characters, including any combined marks.");
-  }
-
-  function openOccurrence(id: string, pane: Pane) {
-    if (busy) return;
     setAdding(null);
-    onSelection(null);
-    setOpened({ id, pane });
-    const matched = highlight(id, pane === "original" ? "result" : "original");
-    const scroller = matched?.closest<HTMLElement>(".document-reading");
-    if (matched && scroller?.clientHeight) {
-      const bounds = matched.getBoundingClientRect();
-      const viewport = scroller.getBoundingClientRect();
-      if (bounds.top < viewport.top || bounds.bottom > viewport.bottom) {
-        scroller.scrollTop += bounds.top - viewport.top - scroller.clientHeight / 3;
-      }
-    }
+    setReveal(null);
   }
 
-  function reading(pane: Pane, contents: typeof projection.original) {
-    return contents.map((part, index) => {
-      const item = part.id ? byId.get(part.id) : undefined;
-      if (!item) return <Fragment key={index}>{part.text}</Fragment>;
-      return <span key={item.id} role="button" tabIndex={0} data-occurrence={item.id}
-        className={`document-highlight ${item.status}`}
-        aria-label={`${part.text}, ${categories.find(category => category.value === item.entity_type)?.label ?? item.entity_type}, ${item.status}`}
-        data-current={opened?.id === item.id}
-        aria-expanded={opened?.id === item.id && opened.pane === pane} aria-disabled={busy}
-        onClick={event => {
-          const selected = window.getSelection();
-          if (selected && !selected.isCollapsed
-              && event.currentTarget.closest(".document-reading")?.contains(selected.anchorNode)) return;
-          openOccurrence(item.id, pane);
-        }}
-        onKeyDown={event => {
-          if (event.key === " " || event.key === "Enter") {
-            event.preventDefault();
-            openOccurrence(item.id, pane);
-          }
-        }}>{part.text}</span>;
-    });
+  function closeReview() {
+    if (correcting) onHideSource();
+    setReviewOpen(false);
+    resetContext();
+    reviewToggle.current?.focus({ preventScroll: true });
   }
 
   function changeView(next: View) {
+    if (next === "result") {
+      resetContext();
+      source.current?.setSelectionRange(0, 0);
+      onHideSource();
+    }
     setView(next);
-    if (next !== "both") setMobilePane(next);
   }
+
+  useImperativeHandle(ref, () => ({
+    reveal(id, select = false) {
+      setView(current => current === "result" ? "original" : current);
+      if (id) {
+        setOpened({ id, pane: "original" });
+        setReviewOpen(true);
+      }
+      setReveal({ id, pane: "original", focus: true, select });
+    },
+    review() { setReviewOpen(true); },
+    resetContext,
+    showResult() {
+      if (narrow && view === "both") changeView("result");
+    },
+  }));
+
+  useLayoutEffect(() => {
+    if (reviewOpen && focusReview.current) {
+      focusReview.current = false;
+      reviewClose.current?.focus({ preventScroll: true });
+    }
+  }, [reviewOpen]);
+
+  useEffect(() => {
+    const input = source.current;
+    function beforeInput(event: InputEvent) {
+      if (!input) return;
+      inputEdit.current = { start: input.selectionStart, end: input.selectionEnd, type: event.inputType };
+    }
+    input?.addEventListener("beforeinput", beforeInput);
+    return () => input?.removeEventListener("beforeinput", beforeInput);
+  }, []);
+
+  function scrollToOccurrence(id: string, pane: Pane) {
+    const target = highlight(id, pane);
+    const scroller = pane === "original" ? source.current : target?.closest<HTMLElement>(".document-reading");
+    if (!target || !scroller?.clientHeight) return;
+    const bounds = target.getClientRects()[0];
+    if (!bounds) return;
+    const viewport = scroller.getBoundingClientRect();
+    const overlay = root.current?.querySelector(".document-review");
+    const overlayTop = overlay && stage.current?.contains(overlay) && getComputedStyle(overlay).position === "absolute"
+      ? overlay.getBoundingClientRect().top : viewport.bottom;
+    const bottom = Math.min(overlayTop, viewport.bottom);
+    if (bounds.top < viewport.top + 5 || bounds.bottom > bottom - 5) {
+      // Browsers can clamp the mirror and textarea to different offsets at the end.
+      const measuredScroll = pane === "original" ? mirror.current?.scrollTop ?? scroller.scrollTop : scroller.scrollTop;
+      scroller.scrollTo({
+        top: measuredScroll + bounds.top - viewport.top - Math.max(12, (bottom - viewport.top) / 3),
+        behavior: "instant",
+      });
+      if (pane === "original") syncHighlightScroll();
+    }
+  }
+
+  const applyReveal = useEffectEvent((reveal: Reveal) => {
+    syncHighlightScroll();
+    if (reveal.id) {
+      reviewBody.current?.scrollTo({ top: 0, behavior: "instant" });
+      if (reveal.select && reveal.pane === "original") {
+        const range = projection.original.find(part => part.id === reveal.id);
+        if (range?.start !== undefined) source.current?.setSelectionRange(range.start, range.start + range.text.length);
+      }
+      scrollToOccurrence(reveal.id, reveal.pane);
+      scrollToOccurrence(reveal.id, reveal.pane === "original" ? "result" : "original");
+    }
+    if (reveal.focus && reveal.pane === "original" && (!reveal.id || reveal.select)) {
+      source.current?.focus({ preventScroll: true });
+    } else if (reveal.focus) {
+      close.current?.focus({ preventScroll: true });
+    }
+  });
+
+  useLayoutEffect(() => {
+    if (reveal) applyReveal(reveal);
+  }, [reveal]);
+
+  useLayoutEffect(syncHighlightScroll, [effectiveView, text, reviewOpen]);
+
+  function readSelection(input: HTMLTextAreaElement) {
+    if (busy || composing.current) return null;
+    const { selectionStart: start, selectionEnd: end } = input;
+    if (!input.value.slice(start, end).trim()) {
+      onSelection(null);
+      return null;
+    }
+    const next = manualScalarSelection(input.value, start, end);
+    onSelection(next, next ? undefined : "Select whole visible characters, including any combined marks.");
+    return next;
+  }
+
+  function openOccurrence(id: string, pane: Pane, focus = true) {
+    if (busy || correcting) return;
+    setAdding(null);
+    onSelection(null);
+    setOpened({ id, pane });
+    setReviewOpen(true);
+    setReveal({ id, pane, focus });
+  }
+
+  function addProtection(selected: TextSelection) {
+    setOpened(null);
+    setAdding(selected);
+    setReviewOpen(true);
+  }
+
+  useLayoutEffect(() => {
+    if (addingSelection) {
+      reviewBody.current?.scrollTo({ top: 0, behavior: "instant" });
+      close.current?.focus({ preventScroll: true });
+    }
+  }, [addingSelection]);
 
   return <section className="document-workspace" ref={root} aria-label="Document workspace"
     onKeyDown={event => {
-      if (event.key === "Escape" && (opened || addingSelection)) {
-        event.stopPropagation();
-        dismiss();
-      }
+      if (event.key !== "Escape" || event.nativeEvent.isComposing || composing.current) return;
+      if (visibleActive || addingSelection) dismissOccurrence();
+      else if (reviewOpen) closeReview();
+      else return;
+      event.stopPropagation();
     }}>
-    <div className="document-workspace-tools">
-      {canReview && <div className="document-view-controls" role="group" aria-label="Document view">
-        {!narrow && <button type="button" aria-pressed={view === "both"} onClick={() => changeView("both")}>Both</button>}
-        <button type="button" aria-pressed={(narrow ? mobilePane : view) === "original"} onClick={() => changeView("original")}>Original only</button>
-        <button type="button" aria-pressed={(narrow ? mobilePane : view) === "result"} onClick={() => changeView("result")}>Pseudonymized only</button>
-      </div>}
-      {canReview && showOriginal && <button type="button" className="secondary-button" disabled={busy}
-        onClick={() => onEditSource(!editingSource)}>{editingSource ? "Read original" : "Edit source"}</button>}
-      {showOriginal && selection && !busy && !addingSelection &&
-        <button type="button" className="secondary-button" ref={addAction} onClick={() => {
-          setOpened(null);
-          setAdding(selection);
-        }}><Icon name="plus" />Add to protection</button>}
+    <div className="document-chrome">
+      <div className="document-action-bar" role="group" aria-label="Document actions">
+        {toolbar}
+        <button ref={reviewToggle} type="button" className="secondary-button document-review-toggle"
+          aria-expanded={reviewOpen} aria-controls="document-review"
+          onClick={() => {
+            if (reviewOpen) closeReview();
+            else {
+              focusReview.current = true;
+              setReviewOpen(true);
+            }
+          }}>Review{pending ? ` (${pending} pending)` : ""}</button>
+      </div>
+      <div className="document-view-bar">
+        <div className="document-view-controls" role="group" aria-label="Document view">
+          {!narrow && <button type="button" aria-pressed={effectiveView === "both"} onClick={() => changeView("both")}>Both</button>}
+          <button type="button" aria-pressed={effectiveView === "original"} onClick={() => changeView("original")}>Original only</button>
+          <button type="button" aria-pressed={resultOnly} onClick={() => changeView("result")}>Pseudonymized only</button>
+        </div>
+        {stale && <p className="document-stale" role="status">Result needs a refresh. Pseudonymize again to export.</p>}
+      </div>
+      {actionStatus}
+      {resultOnly ? resultOnlyStatus : sourceStatus}
     </div>
-    {showOriginal && selectionError && <p role="status">{selectionError}</p>}
-    {active && opened && <OccurrenceEditor key={`${active.id}:${active.entity_type}:${assigned ?? active.pseudonym ?? ""}`}
-      item={active} selectedText={opened.pane === "result" ? assigned ?? active.text : active.text}
-      assigned={assigned} group={group} categories={categories} busy={busy}
-      closeRef={close} onClose={dismiss} onDecision={onDecision} onCategory={onCategory}
-      onSavePseudonym={onSavePseudonym} />}
-    {addingSelection && <ProtectionEditor selection={addingSelection} conflicts={conflicts}
-      categories={categories} busy={busy} closeRef={close} onClose={dismiss} onAdd={(...args) => {
-        setAdding(null);
-        onAdd(...args);
-      }} />}
-    <div className="document-panes">
-      <section className="document-pane" data-pane="original" aria-label="Original" hidden={!showOriginal}>
-        <h2>Original</h2>
-        <div hidden={!editingSource}>{sourceInput}</div>
-        {canReview && !editingSource && <div className="document-reading" tabIndex={0}
-          ref={original} dir="auto" onPointerUp={readSelection} onKeyUp={readSelection}>{reading("original", projection.original)}</div>}
-      </section>
-      <section className="document-pane" data-pane="result" aria-label="Pseudonymized" hidden={!showResult}>
-        <h2>Pseudonymized</h2>
-        {output ? <div className="document-reading" tabIndex={0} dir="auto">{reading("result", projection.result)}</div>
-          : <div className="document-result-empty"><p>Process reviewed information to see the pseudonymized document here.</p></div>}
-      </section>
+    <div className="document-stage" ref={stage} data-review-open={reviewOpen}>
+      <div className="document-panes">
+        <section className="document-pane" data-pane="original" aria-labelledby="original-title" hidden={resultOnly}>
+          <header>
+            <h2 id="original-title">Original</h2>
+            <button type="button" className="secondary-button" disabled={busy || correcting || !selection}
+              onClick={() => { if (selection) addProtection(selection); }}><Icon name="plus" />Add to protection</button>
+          </header>
+          <p id="original-shortcuts" className="sr-only">Press Control or Command plus Enter on a highlight to review it, or with text selected to add it for protection.</p>
+          {selectionError && <p className="document-selection-error" role="status">{selectionError}</p>}
+          <div className="document-source">
+            <div className="document-mirror document-text" ref={mirror} aria-hidden="true" dir="auto">
+              {!resultOnly && projection.original.map((part, index) => {
+                const item = part.id ? byId.get(part.id) : undefined;
+                return item ? <span key={item.id} data-occurrence={item.id}
+                  className={`document-highlight ${item.status}`} data-current={visibleActive?.id === item.id}>{part.text}</span>
+                  : <Fragment key={index}>{part.text}</Fragment>;
+              })}
+              {"\u200b"}
+            </div>
+            <textarea ref={source} className="document-text" aria-label="Original document"
+              aria-describedby="original-shortcuts" aria-keyshortcuts="Control+Enter Meta+Enter"
+              dir="auto" spellCheck={false} value={text} readOnly={busy} maxLength={500000}
+              placeholder="Paste or type your document here…" onScroll={syncHighlightScroll}
+              onCompositionStart={() => { composing.current = true; }}
+              onCompositionEnd={() => { composing.current = false; }}
+              onChange={event => {
+                setAdding(null);
+                onText(event.target.value, inputEdit.current);
+                inputEdit.current = undefined;
+              }}
+              onSelect={event => { readSelection(event.currentTarget); }}
+              onPointerDown={event => { pointerStart.current = { x: event.clientX, y: event.clientY }; }}
+              onClick={event => {
+                const start = pointerStart.current;
+                pointerStart.current = null;
+                if (busy || correcting || composing.current || event.detail !== 1 || !start
+                    || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return;
+                const input = event.currentTarget;
+                if (input.selectionStart !== input.selectionEnd) return;
+                const caret = input.selectionStart;
+                const candidate = projection.original.find(part => part.id && part.start !== undefined
+                  && caret >= part.start && caret <= part.start + part.text.length
+                  && Array.from(highlight(part.id, "original")?.getClientRects() ?? []).some(rect =>
+                    event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom));
+                if (candidate?.id) openOccurrence(candidate.id, "original", false);
+              }}
+              onKeyDown={event => {
+                if (!(event.ctrlKey || event.metaKey) || event.key !== "Enter"
+                    || busy || correcting || composing.current || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                const input = event.currentTarget;
+                if (input.selectionEnd > input.selectionStart) {
+                  const selected = readSelection(input);
+                  if (selected) addProtection(selected);
+                } else {
+                  const caret = input.selectionStart;
+                  const part = projection.original.find(part => part.id && part.start !== undefined
+                    && caret >= part.start && caret < part.start + part.text.length);
+                  if (part?.id) openOccurrence(part.id, "original");
+                }
+              }} />
+          </div>
+        </section>
+        <section className="document-pane" data-pane="result" aria-labelledby="result-title" hidden={effectiveView === "original"}>
+          <header><h2 id="result-title">Pseudonymized</h2>{output && <span>Preview</span>}</header>
+          {output && resultStatus}
+          {output ? <div className="document-reading document-text" tabIndex={0} dir="auto">
+            {projection.result.map((part, index) => part.id ? <span key={part.id} role="button" tabIndex={0}
+              className="document-highlight accepted" data-occurrence={part.id} data-current={visibleActive?.id === part.id}
+              aria-expanded={visibleActive?.id === part.id} aria-disabled={busy}
+              onClick={() => { if (window.getSelection()?.isCollapsed && part.id) openOccurrence(part.id, "result"); }}
+              onKeyDown={event => {
+                if ((event.key === " " || event.key === "Enter") && part.id) {
+                  event.preventDefault();
+                  openOccurrence(part.id, "result");
+                }
+              }}>{part.text}</span> : <Fragment key={index}>{part.text}</Fragment>)}
+          </div> : <div className="document-result-empty"><p>{stale
+            ? "Pseudonymize the current review to refresh this preview."
+            : "Pseudonymize reviewed information to preview the document."}</p></div>}
+        </section>
+      </div>
+      {reviewOpen && <aside className="document-review" id="document-review" aria-labelledby="document-review-title">
+        <header className="document-review-header">
+          <h2 id="document-review-title">Review</h2>
+          <button ref={reviewClose} type="button" className="secondary-button" onClick={closeReview}>Close review</button>
+        </header>
+        <div className="document-review-body" ref={reviewBody}>
+          {!resultOnly && correcting && correction}
+          {visibleActive && opened && (!correcting || resultOnly) && <OccurrenceEditor
+            key={JSON.stringify([visibleActive.id, visibleActive.entity_type, assigned ?? visibleActive.pseudonym, resultOnly ? "" : visibleActive.text])}
+            item={visibleActive} selectedText={opened.pane === "result" ? assigned ?? "" : visibleActive.text}
+            assigned={assigned} groupIds={groupIds} categories={categories} busy={busy} resultOnly={resultOnly}
+            extraActions={!resultOnly && occurrenceActions(visibleActive.id)} closeRef={close} onClose={dismissOccurrence}
+            onDecision={onDecision} onCategory={onCategory} onSavePseudonym={onSavePseudonym} />}
+          {addingSelection && <ProtectionEditor selection={addingSelection} conflicts={conflicts}
+            categories={categories} busy={busy} closeRef={close} onClose={dismissOccurrence} onAdd={(...args) => {
+              setAdding(null);
+              onAdd(...args);
+            }} />}
+          {resultOnly ? projection.groups.size ? <ul className="document-result-review">
+            {[...projection.groups].map(([token, ids]) => <li key={token}>
+              <button type="button" className="detected-text-link" disabled={busy}
+                aria-current={ids.includes(visibleActive?.id ?? "") || undefined}
+                onClick={() => openOccurrence(ids[0], "result")}><bdi>{token}</bdi></button>
+              <span>{categoryLabel.get(byId.get(ids[0])?.entity_type ?? "")} · {ids.length} {ids.length === 1 ? "occurrence" : "occurrences"}</span>
+            </li>)}
+          </ul> : <p className="document-review-empty">Process the document to review its pseudonyms here.</p>
+          : reviewList(visibleActive?.id)}
+        </div>
+      </aside>}
     </div>
-    {children}
   </section>;
 }
 
-function OccurrenceEditor({ item, selectedText, assigned, group, categories, busy, closeRef,
+function OccurrenceEditor({ item, selectedText, assigned, groupIds, categories, busy, resultOnly, extraActions, closeRef,
   onClose, onDecision, onCategory, onSavePseudonym }: {
   item: DocumentOccurrence;
   selectedText: string;
   assigned?: string;
-  group: DocumentOccurrence[];
+  groupIds: string[];
+  resultOnly: boolean;
+  extraActions: ReactNode;
   categories: Category[];
   busy: boolean;
   closeRef: Ref<HTMLButtonElement>;
@@ -251,22 +428,23 @@ function OccurrenceEditor({ item, selectedText, assigned, group, categories, bus
       <button type="button" className="secondary-button" ref={closeRef} onClick={onClose}>Close</button>
     </header>
     <p><strong dir="auto">{selectedText}</strong> · {item.status}</p>
-    <label>Category <select value={item.entity_type} disabled={busy} onChange={event => onCategory(item.id, event.target.value)}>
+    {resultOnly ? <p>{categories.find(category => category.value === item.entity_type)?.label ?? item.entity_type}</p>
+      : <><label>Category <select value={item.entity_type} disabled={busy} onChange={event => onCategory(item.id, event.target.value)}>
       {!categories.some(category => category.value === item.entity_type) && <option>{item.entity_type}</option>}
       {categories.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}
     </select></label>
     <div className="document-context-actions">
-      {item.status !== "accepted" && <button type="button" className="secondary-button" disabled={busy}
+      {item.status !== "accepted" && <button type="button" className="secondary-button" disabled={busy || item.needsCorrection}
         onClick={() => onDecision(item.id, "accepted")}>Accept</button>}
       {item.status !== "rejected" && <button type="button" className="secondary-button" disabled={busy}
         onClick={() => onDecision(item.id, "rejected")}>Reject</button>}
       {item.status !== "pending" && <button type="button" className="secondary-button" disabled={busy}
         onClick={() => onDecision(item.id, "pending")}>Reset review</button>}
-    </div>
-    {item.status !== "rejected" && <form onSubmit={async event => {
+    </div>{extraActions}</>}
+    {item.status !== "rejected" && !item.needsCorrection && <form onSubmit={async event => {
       event.preventDefault();
-      const message = await onSavePseudonym(group.map(occurrence => occurrence.id), value.trim());
-      if (message) setError(message);
+      const message = await onSavePseudonym(groupIds, value.trim());
+      if (message) setError(resultOnly ? "Could not save this pseudonym. Choose a different value or try again." : message);
       else onClose();
     }}>
       <label>Pseudonym<input value={value} disabled={busy} dir="auto" aria-describedby="pseudonym-scope"
@@ -276,13 +454,8 @@ function OccurrenceEditor({ item, selectedText, assigned, group, categories, bus
         }} /></label>
       <p id="pseudonym-scope">{assigned === undefined
         ? "Applied during processing to this occurrence and any occurrences that share its Vault identity."
-        : group.length === 1 ? "Changes this occurrence in this document."
-          : `Changes all ${group.length} linked occurrences in this document.`}</p>
-      {assigned !== undefined && group.length > 1 && <details><summary>Linked occurrences</summary>
-        <ul>{group.map(occurrence => <li key={occurrence.id}>
-          <bdi>{occurrence.text}</bdi>{occurrence.id === item.id ? " (selected)" : ""}
-        </li>)}</ul>
-      </details>}
+        : groupIds.length === 1 ? "Changes this occurrence in this document."
+          : `Changes all ${groupIds.length} linked occurrences in this document.`}</p>
       <button type="submit" className="primary" disabled={busy || current === value.trim() || (assigned !== undefined && !value.trim())}>Save pseudonym</button>
       {error && <p className="error" role="alert">{error}</p>}
     </form>}

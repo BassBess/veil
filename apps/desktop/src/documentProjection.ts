@@ -5,14 +5,14 @@ export type DocumentOccurrence = ReviewItem & { pseudonym?: string };
 export type TextSelection = Pick<ReviewItem, "start" | "end" | "text">;
 
 type Highlight = { id: string; start: number; end: number };
-type Piece = { text: string; id?: string };
+type Piece = { text: string; id?: string; start?: number };
 
 function pieces(text: string, highlights: Highlight[]): Piece[] {
   const result: Piece[] = [];
   let cursor = 0;
   for (const { id, start, end } of highlights) {
     if (start > cursor) result.push({ text: text.slice(cursor, start) });
-    result.push({ id, text: text.slice(start, end) });
+    result.push({ id, start, text: text.slice(start, end) });
     cursor = end;
   }
   if (cursor < text.length) result.push({ text: text.slice(cursor) });

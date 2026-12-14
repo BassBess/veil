@@ -5,7 +5,28 @@ type ReviewableRange = {
   status: "pending" | "accepted" | "rejected";
   confidence: number | null;
   needsCorrection?: boolean;
+  requires_review?: boolean;
 };
+
+export type SourceEdit = { start: number; end: number; type: string };
+const wordCharacter = (character: string | undefined) => !!character && /[\p{L}\p{N}\p{M}_]/u.test(character);
+
+// Native edit positions distinguish identical text on either side of an edit.
+function editedRange(previous: string, next: string, edit: SourceEdit) {
+  if (!/^(insert|delete)/.test(edit.type)) return;
+  let { start, end } = edit;
+  const lengthChange = next.length - previous.length;
+  if (start === end && lengthChange < 0 && edit.type.startsWith("delete")) {
+    if (edit.type.endsWith("Backward")) start += lengthChange;
+    if (edit.type.endsWith("Forward")) end -= lengthChange;
+  }
+  const nextEnd = end + lengthChange;
+  if (start < 0 || end > previous.length || nextEnd < start
+    || previous.slice(0, start) !== next.slice(0, start)
+    || previous.slice(end) !== next.slice(nextEnd)) return;
+  return [Array.from(previous.slice(0, start)).length, Array.from(previous.slice(0, end)).length,
+    Array.from(next.slice(0, nextEnd)).length] as const;
+}
 
 // Treat the changed middle as a replacement, using Python-compatible code points.
 // Unchanged prefixes/suffixes retain review decisions; ambiguous ranges need review.
@@ -13,23 +34,41 @@ export function rebaseDetections<T extends ReviewableRange>(
   previousText: string,
   nextText: string,
   detections: T[],
+  options?: { edit?: SourceEdit; requireIndividualReview?: boolean },
 ): T[] {
-  if (previousText === nextText) return detections;
+  if (previousText === nextText || !detections.length) return detections;
   const before = Array.from(previousText);
   const after = Array.from(nextText);
   let start = 0;
-  while (start < before.length && start < after.length && before[start] === after[start]) start++;
   let oldEnd = before.length;
   let newEnd = after.length;
-  while (oldEnd > start && newEnd > start && before[oldEnd - 1] === after[newEnd - 1]) {
-    oldEnd--;
-    newEnd--;
+  const exact = options?.edit && editedRange(previousText, nextText, options.edit);
+  if (exact) {
+    [start, oldEnd, newEnd] = exact;
+  } else {
+    while (start < before.length && start < after.length && before[start] === after[start]) start++;
+    while (oldEnd > start && newEnd > start && before[oldEnd - 1] === after[newEnd - 1]) {
+      oldEnd--;
+      newEnd--;
+    }
   }
   const delta = newEnd - oldEnd;
+  const touched = { status: "pending" as const, confidence: null,
+    ...(options?.requireIndividualReview && { requires_review: true }) };
+  // An edit beside a range can also join it to a different word.
+  const joinsPrevious = options?.requireIndividualReview
+    && wordCharacter(before[start - 1]) && !wordCharacter(before[start]) && wordCharacter(after[start]);
+  const joinsNext = options?.requireIndividualReview
+    && wordCharacter(before[oldEnd]) && !wordCharacter(before[oldEnd - 1]) && wordCharacter(after[newEnd - 1]);
   return detections.map((item) => {
-    if (item.end <= start && !item.needsCorrection) return item;
+    if (item.end <= start && !item.needsCorrection) {
+      return joinsPrevious && item.end === start ? { ...item, ...touched } : item;
+    }
     if (item.start >= oldEnd && !item.needsCorrection) {
-      return { ...item, start: item.start + delta, end: item.end + delta };
+      return {
+        ...item, ...(joinsNext && item.start === oldEnd && touched),
+        start: item.start + delta, end: item.end + delta,
+      };
     }
     // Detached items remain visible until explicitly corrected or rejected.
     if (item.needsCorrection) {
@@ -44,8 +83,7 @@ export function rebaseDetections<T extends ReviewableRange>(
       start: nextStart,
       end: nextEnd,
       text: selectedText.trim() ? selectedText : item.text,
-      status: "pending",
-      confidence: null,
+      ...touched,
       needsCorrection: !selectedText.trim(),
     };
   });
