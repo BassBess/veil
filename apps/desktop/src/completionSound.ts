@@ -24,7 +24,8 @@ export function prepareCompletionClick(): () => void {
   if (!completionSoundEnabled()) return () => undefined;
   try {
     // Resume during the user gesture, before waiting on the engine.
-    audio ??= new AudioContext();
+    audio ??= new AudioContext({ latencyHint: "interactive" });
+    mouseClick ??= createMouseClick(audio);
     if (audio.state === "suspended") void audio.resume().catch(() => undefined);
   } catch {
     // A WebView without audio support can still run the full workflow.
@@ -34,17 +35,17 @@ export function prepareCompletionClick(): () => void {
 
 function createMouseClick(context: AudioContext) {
   const sampleRate = context.sampleRate;
-  const click = context.createBuffer(1, Math.round(sampleRate * 0.105), sampleRate);
+  const click = context.createBuffer(1, Math.round(sampleRate * 0.08), sampleRate);
   const samples = click.getChannelData(0);
-  const filter = 1 - Math.exp(-2 * Math.PI * 850 / sampleRate);
+  const filter = 1 - Math.exp(-2 * Math.PI * 1050 / sampleRate);
   let filtered = 0;
   for (let index = 0; index < samples.length; index++) {
     const time = index / sampleRate;
     filtered += filter * (2 * Math.random() - 1 - filtered);
-    const attack = Math.min(1, time / 0.002);
+    const attack = Math.min(1, time / 0.001);
     const tail = 1 - index / samples.length;
-    const transient = 0.13 * filtered * Math.exp(-time * 150);
-    const body = 0.075 * Math.sin(2 * Math.PI * 156 * time) * Math.exp(-time * 75);
+    const transient = 0.16 * filtered * Math.exp(-time * 240);
+    const body = 0.08 * Math.sin(2 * Math.PI * 172 * time) * Math.exp(-time * 88);
     samples[index] = attack * tail * (transient + body);
   }
   return click;
@@ -52,10 +53,10 @@ function createMouseClick(context: AudioContext) {
 
 function playCompletionClick() {
   const context = audio;
-  if (!completionSoundEnabled() || context?.state !== "running") return;
+  if (!completionSoundEnabled() || context?.state !== "running" || !mouseClick) return;
   try {
     const sound = context.createBufferSource();
-    sound.buffer = mouseClick ??= createMouseClick(context);
+    sound.buffer = mouseClick;
     sound.connect(context.destination);
     sound.start();
   } catch {

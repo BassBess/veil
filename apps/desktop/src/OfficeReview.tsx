@@ -55,6 +55,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
     engineStatus.invalidate("detection");
     try {
       const response = await invoke<ReviewReply>("office_detect", { source, entities, language });
+      playCompletion();
       setRows((old) => [
         ...old,
         ...response.detections.filter((item) => !old.some((row) => item.start === row.start &&
@@ -63,7 +64,6 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
       ]);
       setPage(0);
       setNotice(response.detections.length ? "Review the suggested occurrences before publishing." : "No suggestions. You can mark text manually.");
-      playCompletion();
     } catch (failure) {
       setError(String(failure));
     } finally {
