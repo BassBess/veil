@@ -104,20 +104,26 @@ def raw_metadata(name, version, license_name, directory, files, model_name, lang
 
 
 def copy_artifacts(directory, paths, opener, checkpoint, progress, expected_hashes=None, sizes=None,
-                   *, tokenizers=(), packaged=False, boundary=False, resume=None):
+                   *, tokenizers=(), packaged=False, boundary=False, resume=None, pinned_sizes=False):
     total_bytes = 0
     files = {}
     if not 1 <= len(paths) <= 32 or len({name.casefold() for name in paths}) != len(paths):
         raise EngineError("Choose 1–32 distinct model files.")
     reported_total = sum(sizes[name] for name in paths) if sizes and all(sizes.get(name) is not None for name in paths) else None
-    total_limit = semantic_specs.TOTAL if boundary else MAX_BUNDLE
+    if pinned_sizes and (reported_total is None or not expected_hashes or not all(expected_hashes.get(name) for name in paths)):
+        raise EngineError("Pinned downloads require exact sizes and checksums.")
+    total_limit = reported_total if pinned_sizes else semantic_specs.TOTAL if boundary else MAX_BUNDLE
     if reported_total is not None and reported_total > total_limit:
         raise EngineError("The model exceeds the installation size limit.")
     for name in paths:
-        artifact_path(name)
+        # Only the explicitly size- and hash-pinned Tracer pack may carry this file.
+        if not (pinned_sizes and name == "modeling_pii_masking.py"):
+            artifact_path(name)
         checkpoint()
         is_tokenizer = name == "tokenizer.json" or name in tokenizers
-        if boundary:
+        if pinned_sizes:
+            limit, limit_error = sizes[name], "A pinned model file exceeded its exact size."
+        elif boundary:
             limit, limit_error = semantic_specs.SIZES[name], "A pinned GLiNER artifact exceeds its exact size."
         elif is_tokenizer:
             limit, limit_error = MAX_TOKENIZER, "The tokenizer exceeds the installation size limit."

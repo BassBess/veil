@@ -15,11 +15,11 @@ export function inferenceReadiness(status: EngineStatus | null, language: string
     return { available: false, detail: "The active profile does not support this document language. Choose another language or profile.", offerSetup: true };
   }
   const tracer = profile.steps.some(step => step.component === "veil-tracer-79");
-  if (tracer && status.tracer_pack?.runtime_ready === false) {
-    return { available: false, detail: "The Tracer runtime is missing. Run the project setup or reinstall Veil.", offerSetup: true };
+  if (tracer && status.tracer_pack?.runtime_ready !== true) {
+    return { available: false, detail: "The optional Tracer runtime is missing. Open Profiles for setup or select Veil Default v1.", offerSetup: true };
   }
   if (tracer && !status.tracer_pack?.ready) {
-    return { available: false, detail: "Install the shared Tracer package in Profiles or select another profile.", offerSetup: true };
+    return { available: false, detail: "Verify or download the shared Tracer package in Profiles, or select Veil Default v1.", offerSetup: true };
   }
   const selectedModels = profile.steps.filter((step) => step.component.startsWith("model:"));
   if (selectedModels.some((step) => !status.models.some((model) =>

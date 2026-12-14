@@ -27,7 +27,7 @@ def exercise(engine):
     except EngineError:
         pass
     assert not call('status')['active_profile']
-    pack.install(root, True, lambda:None, lambda *args:None)
+    pack.install(engine.store, True, lambda:None, lambda *args:None)
     assert call('status')['tracer_pack']['ready'] and not call('status')['active_profile']
     for lang, text in [('en','Please contact Robin at '),('fr','Écrivez à Robin sur '),('es','Escríbele a Robin a ')]:
         prev=call('status')['active_profile']

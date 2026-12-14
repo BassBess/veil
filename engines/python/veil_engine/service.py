@@ -339,9 +339,9 @@ def download_job(root):
                     model = repair(store, request["model_id"], request["authorized"], checkpoint, progress, job_id=job_id)
                 elif request.get("source") == SOURCE:
                     if not installed_runtime() and not (store.root / "preview77.enabled").is_file():
-                        raise EngineError("The Tracer runtime is missing. Run the project setup or reinstall Veil.",
+                        raise EngineError("The optional Tracer runtime is missing. Open Language profiles for setup.",
                                           "model_unavailable")
-                    model = install(store.root, request["authorized"], checkpoint, progress)
+                    model = install(store, request["authorized"], checkpoint, progress, job_id=job_id)
                 else:
                     model = download(store, request["source"], request["authorized"], checkpoint, progress, job_id=job_id)
                 if job_id is not None:

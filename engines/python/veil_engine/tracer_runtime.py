@@ -13,7 +13,8 @@ from time import monotonic
 import types
 
 from veil_engine.components import EngineError
-from veil_engine.language_pack import ASSET, KEY, ready
+from veil_engine.language_pack import ASSET, KEY, fingerprints, ready, write_receipt
+from veil_engine.model_paths import check_path
 
 RUNTIME_FOLDER = "tracer-runtime"
 TORCH = "2.8.0+cpu"
@@ -29,10 +30,18 @@ def runtime_folder():
 
 
 def installed_runtime():
-    versions = {dist.metadata["Name"].lower(): dist.version
-                for dist in distributions(path=[str(runtime_folder())])
-                if dist.metadata["Name"]}
-    return versions.get("torch") == TORCH and versions.get("transformers") == TRANSFORMERS
+    folder = runtime_folder()
+    cpu_library = "torch_cpu.dll" if sys.platform == "win32" else "libtorch_cpu.so"
+    files = (folder / "torch/__init__.py", folder / "transformers/__init__.py",
+             folder / "torch/lib" / cpu_library)
+    try:
+        if not all(check_path(path, managed=False) and path.stat().st_size > 0 for path in files):
+            return False
+        versions = {name.lower(): dist.version for dist in distributions(path=[str(folder)])
+                    if (name := dist.metadata["Name"])}
+        return versions.get("torch") == TORCH and versions.get("transformers") == TRANSFORMERS
+    except (OSError, EngineError):
+        return False
 
 
 def unavailable():
@@ -94,14 +103,19 @@ class TracerWorker:
         if self.process is not None and self.process.poll() is None:
             return
         self.close()
-        if not ready(self.root) or not installed_runtime():
+        if not installed_runtime():
             raise unavailable()
+        pack = self.root / KEY
+        try:
+            before = fingerprints(pack)
+        except (OSError, EngineError):
+            raise unavailable() from None
         source = Path(__file__).resolve().parent.parent
         python_flags = ["-I"] if sys.flags.isolated else ["-E", "-s"]
         try:
             process = subprocess.Popen(
                 [sys.executable, *python_flags, "-B", "-u", "-m", "veil_engine.tracer_runtime",
-                 str(self.root / KEY), str(os.getpid())],
+                 str(pack), str(os.getpid())],
                 cwd=source, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
@@ -109,6 +123,11 @@ class TracerWorker:
             self.process = process
             if self._wait(lambda: self._read(process), checkpoint, STARTUP_SECONDS) != {"ready": True}:
                 raise unavailable()
+            if fingerprints(pack) != before:
+                raise unavailable()
+            if not ready(self.root):
+                # The worker rehashed every artifact before sending its ready frame.
+                write_receipt(pack, before)
         except (OSError, ValueError) as error:
             self.close()
             if isinstance(error, EngineError):

@@ -28,12 +28,14 @@ cd apps/desktop
 npx tauri dev
 ```
 
-On Linux and Windows x64, the first Tauri development launch runs Veil's Tracer CPU
-runtime setup with the same Python interpreter as the desktop. Allow access to
-the package indexes on that first run. The normal app shows Language profiles,
-and model weight downloads start only after you choose a profile and click
-Download. Existing profiles and the ability to activate Veil Default v1 are
-preserved.
+The Tauri development launch does not install Tracer. Veil Default v1 and
+Personal or Office workflows can run with the base Python environment and
+their usual dependencies. To use an English, French, or Spanish Tracer profile
+on Linux or Windows x64, first run `npm run setup:tracer` from `apps/desktop`
+with Python 3.12. That command uses the desktop's Python interpreter and needs
+access to the package indexes for a new installation. Open **Language profiles**,
+choose a Tracer profile, then select **Verify or download Tracer**. Veil verifies
+an existing complete pack locally and can resume interrupted model transfers.
 
 The frontend invokes the Rust-owned native picker. A single-file drag and drop
 gets one short-lived path authorization. Rust reads one bounded snapshot from a

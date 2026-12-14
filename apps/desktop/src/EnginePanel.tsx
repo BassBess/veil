@@ -101,7 +101,7 @@ type Algorithm = {
 };
 type ProfileOption = Pick<Algorithm, "id" | "name" | "description" | "experimental" | "languages">;
 export type EngineStatus = {
-  tracer_pack?: {source: string; ready: boolean; runtime_ready?: boolean};
+  tracer_pack?: {source: string; ready: boolean; runtime_ready: boolean};
   active_profile: string | null;
   custom_categories: string[];
   profiles: Profile[];
@@ -489,7 +489,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
         const missing = models.filter(m => !m.installed_id);
         const sources = missing.map(m => m.source);
         const tracer = status.tracer_pack;
-        const needsTracerRuntime = pack.shared && (!tracer || tracer.runtime_ready === false);
+        const needsTracerRuntime = pack.shared && tracer?.runtime_ready !== true;
         const multilingual = pack.name === "Multilingual";
         const needsModelRepair = models.some(m => m.installed_id &&
           !status.models.some(model => model.id === m.installed_id && model.execution_status === "compatible"));
@@ -518,7 +518,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           <p>{pack.langs.map(l => languages[l]).join(" · ")}</p>
           {pack.shared && <p>PII-Tracer · 1.12 GiB shared by English, French and Spanish · {tracer?.ready ? "Installed" : "Required"}. Long scans can take several minutes. You can cancel while detection is running.</p>}
           {models.map(m => <p key={m.id}>{displayModelName(m.name)} · {readableSize(m.size)} · {m.installed_id ? "Installed" : "Required"}</p>)}
-          {needsTracerRuntime ? <p>The Tracer runtime is missing. Run the project setup or reinstall Veil.</p>
+          {needsTracerRuntime ? <p>The optional Tracer runtime is missing. Use Veil Default v1, or run <code>npm run setup:tracer</code> from the desktop source folder.</p>
           : sources.length ? <button className="primary" disabled={busy || downloading || resumable}
             onClick={() => void perform(async () => {
               for (const source of sources) {
@@ -535,7 +535,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
                 if (job.status !== "finished") throw new Error(job.error || "Download cancelled.");
               }
               setMessage("Models installed. Choose Activate when ready.");
-            })}>Download {pack.shared ? "1.12 GiB" : readableSize(missing.reduce((a,m) => a+m.size,0))}</button>
+            })}>{pack.shared ? "Verify or download Tracer" : `Download ${readableSize(missing.reduce((a,m) => a+m.size,0))}`}</button>
           : needsModelRepair ? <button type="button" className="secondary-button" onClick={onShowModels}>Check installed models</button>
           : <button className="primary" disabled={current || busy || downloading}
               onClick={() => void perform(async () => {
