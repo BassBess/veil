@@ -4,7 +4,7 @@ function HelpControl({ icon, label, point = false }: { icon?: IconName; label: s
   return <span className="help-command">{icon && <Icon name={icon} />}{label}{point && <Icon name="pointer" />}</span>;
 }
 
-export function OfficeHelp({ expanded = false }: { expanded?: boolean }) {
+function OfficeHelp({ expanded = false }: { expanded?: boolean }) {
   return <details className="help-topics" open={expanded || undefined}>
     <summary>Using Veil Office</summary>
     <div className="office-help-guide">
@@ -12,7 +12,7 @@ export function OfficeHelp({ expanded = false }: { expanded?: boolean }) {
         <h3>If you host</h3>
         <ol>
           <li>Open <HelpControl icon="users" label="Office" point />. Choose <strong>Create an Office</strong> or <strong>Start hosting</strong>, then select <strong>Devices on my local network</strong> to share with teammates.</li>
-          <li>Open <strong>Team</strong>, create an invitation, and send the message from <strong>Copy both codes</strong> directly to the employee. Each invitation is for one person and expires after 24 hours.</li>
+          <li>Open <strong>Team</strong>, create an invitation, and select <strong>Copy invitation</strong> and send the message directly to the employee. Each invitation is for one person and expires after 24 hours.</li>
           <li>In <strong>Documents</strong>, add a client and project. Open the project and choose <HelpControl label="Manage access" point /> to assign employees. Give your own account upload or original-document access if you need it.</li>
         </ol>
         <p className="helper-note">Leave Veil hosting while people are working. In Office Settings you can check activity and make encrypted backups.</p>
@@ -20,7 +20,7 @@ export function OfficeHelp({ expanded = false }: { expanded?: boolean }) {
       <section>
         <h3>If you’re joining</h3>
         <ol>
-          <li>Use the same local network as your host. Open <HelpControl icon="users" label="Office" /> and click <HelpControl label="Connect to an Office" point />. Paste the message from your host into <strong>Pairing code</strong>.</li>
+          <li>Use the same local network as your host. Open <HelpControl icon="users" label="Office" /> and click <HelpControl label="Connect to an Office" point />. Paste the message from your host into <strong>Office invitation</strong>.</li>
           <li>On your first visit, choose your username and password. If you already have an account, choose <strong>I already have an account</strong> and sign in.</li>
           <li>Under <strong>Documents</strong>, open your client and project. Use <strong>History</strong> to find published copies. If you see <strong>Review latest revision</strong>, look under <strong>More</strong> for History.</li>
         </ol>
