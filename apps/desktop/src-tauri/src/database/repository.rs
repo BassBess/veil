@@ -197,6 +197,7 @@ impl Repository {
         self.process_linked(project, text, approved, operation_id, LinkedMentions::default())
     }
 
+    #[cfg(test)]
     pub(crate) fn process_linked(
         &mut self,
         project: &str,
@@ -205,6 +206,19 @@ impl Repository {
         operation_id: Option<uuid::Uuid>,
         links: LinkedMentions,
     ) -> Result<ProcessedRecord> {
+        self.process_with_pseudonyms(project, text, approved, operation_id, links, HashMap::new())
+            .map(|preview| preview.record)
+    }
+
+    pub(crate) fn process_with_pseudonyms(
+        &mut self,
+        project: &str,
+        text: String,
+        approved: Vec<ReviewedEntity>,
+        operation_id: Option<uuid::Uuid>,
+        links: LinkedMentions,
+        pseudonyms: HashMap<String, String>,
+    ) -> Result<crate::export_review::Preview> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -249,26 +263,32 @@ impl Repository {
         }
         let mut allocation = Vec::with_capacity(approved.len());
         let mut mapped = HashMap::new();
-        let mut record =
-            protection::render_processed(&text, &approved, "pseudonymize", |entity| {
-                if links.separate(entity) {
-                    let token = allocate_token(&tx, &entity.entity_type, &text)?;
-                    allocation.push((None, None));
-                    return Ok(token);
+        let mut tokens = Vec::with_capacity(approved.len());
+        for entity in &approved {
+            if links.separate(entity) {
+                let token = allocate_token(&tx, &entity.entity_type, &text)?;
+                allocation.push((None, None));
+                tokens.push(token);
+                continue;
+            }
+            let mapping = links.representative(entity, &approved);
+            let category = protection::canonical_category(&mapping.entity_type);
+            let (original, normalized) = protection::mapping_value(category, &mapping.text)?;
+            let identity = match mapped.entry((category.to_owned(), normalized)) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => {
+                    let identity = save_mapping_for_key(&tx, project, category, original, &entry.key().1, &text)?;
+                    entry.insert(identity)
                 }
-                let mapping = links.representative(entity, &approved);
-                let category = protection::canonical_category(&mapping.entity_type);
-                let (original, normalized) = protection::mapping_value(category, &mapping.text)?;
-                let identity = match mapped.entry((category.to_owned(), normalized)) {
-                    Entry::Occupied(entry) => entry.into_mut(),
-                    Entry::Vacant(entry) => {
-                        let identity = save_mapping_for_key(&tx, project, category, original, &entry.key().1, &text)?;
-                        entry.insert(identity)
-                    }
-                };
-                allocation.push((Some(identity.id.clone()), links.group_ordinal(entity)));
-                Ok(identity.pseudonym.clone())
-            })?;
+            };
+            allocation.push((Some(identity.id.clone()), links.group_ordinal(entity)));
+            tokens.push(identity.pseudonym.clone());
+        }
+        let tokens = document_pseudonyms(&approved, tokens, &pseudonyms)?;
+        let mut tokens = tokens.into_iter();
+        let mut record = protection::render_processed(&text, &approved, "pseudonymize", |_| {
+            Ok(tokens.next().expect("one token per approved occurrence"))
+        })?;
         if let Some(id) = operation_id {
             record.id = id;
         }
@@ -293,10 +313,11 @@ impl Repository {
         )
         .vault()?;
         super::occurrences::insert(&tx, &text, &record, &approved, allocation)?;
+        let verification = crate::export_review::verify_preview(&text, &record)?;
         #[cfg(all(test, target_os = "linux"))]
         crate::foundation_tests::crash_checkpoint("history-before-commit");
         tx.commit().vault()?;
-        Ok(record)
+        Ok(crate::export_review::Preview { record, verification })
     }
 
     pub fn records(&self, project: &str) -> Result<Vec<ProcessedRecord>> {
@@ -436,6 +457,44 @@ fn history_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProcessedRecord> {
         count: read_integer(row, 3)?,
         export_replacements: Vec::new(),
     })
+}
+
+// The Vault's default allocation defines which occurrences share an identity.
+// Custom tokens belong to this history record and leave those allocations intact.
+fn document_pseudonyms(
+    approved: &[ReviewedEntity],
+    tokens: Vec<String>,
+    pseudonyms: &HashMap<String, String>,
+) -> Result<Vec<String>> {
+    if pseudonyms.is_empty() {
+        return Ok(tokens);
+    }
+    let mut overrides = HashMap::new();
+    let mut matched = 0;
+    for (entity, token) in approved.iter().zip(&tokens) {
+        let Some(value) = pseudonyms.get(&entity.id) else { continue };
+        matched += 1;
+        let value = value.trim();
+        if value.is_empty() || value.chars().count() > 64
+            || value.chars().any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}'))
+        {
+            return Err("Enter a pseudonym of 1–64 characters on one line.".into());
+        }
+        if overrides.insert(token.as_str(), value).is_some_and(|previous| previous != value) {
+            return Err("Linked occurrences have different custom pseudonyms. Assign them the same pseudonym and try again.".into());
+        }
+    }
+    if matched != pseudonyms.len() {
+        return Err("A custom pseudonym no longer matches an accepted occurrence.".into());
+    }
+    let mut used = HashMap::new();
+    tokens.iter().map(|token| {
+        let value = overrides.get(token.as_str()).copied().unwrap_or(token);
+        if used.insert(value, token).is_some_and(|previous| previous != token) {
+            return Err("Choose a different pseudonym. Two separate identities in this document cannot share a pseudonym.".into());
+        }
+        Ok(value.to_owned())
+    }).collect()
 }
 
 fn mapping_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<SavedIdentity> {

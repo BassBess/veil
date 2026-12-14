@@ -1064,3 +1064,82 @@ fn randomized_reviewed_unicode_occurrences_restore_after_reopen() {
         assert_eq!(reopened.repo.preview_restoration("default", &id, selections).unwrap(), source);
     }
 }
+
+#[test]
+fn document_pseudonyms_update_linked_mentions_and_keep_prior_exports_restorable() {
+    use crate::export_review::ReviewExports;
+    use crate::identity_links::{confirmed_links, propose_identity_links, tests::occurrence};
+    use std::collections::HashMap;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("document.vault");
+    let mut vault = fresh(&path);
+    let source = "🧪 Mira Vale met Jules Vale.\nMira Vale returned the blue ledger. Mira filed it.";
+    let mut approved = vec![
+        occurrence(source, "Mira Vale", 0, "PERSON"),
+        occurrence(source, "Jules Vale", 0, "PERSON"),
+        occurrence(source, "Mira Vale", 1, "PERSON"),
+        occurrence(source, "Mira", 2, "GIVEN_NAME"),
+    ];
+    let proposals = propose_identity_links(source.into(), approved.clone(), None).unwrap();
+    let confirmed = vec![proposals.iter().find(|proposal| !proposal.separate).unwrap().id.clone()];
+    let links = confirmed_links(source, "default", &approved, &confirmed).unwrap();
+    let original = vault.repo.process_linked("default", source.into(), approved.clone(), None, links).unwrap();
+    assert_eq!(original.text, "🧪 PERSON_001 met PERSON_002.\nPERSON_001 returned the blue ledger. PERSON_001 filed it.");
+
+    approved.insert(3, occurrence(source, "blue ledger", 0, "INDIRECT_IDENTIFIER"));
+    let edits = HashMap::from([
+        (approved[2].id.clone(), " Rowan Quinn ".into()),
+        (approved[3].id.clone(), "Project Lantern".into()),
+    ]);
+    let exports = ReviewExports::default();
+    let revision = exports.revision().unwrap();
+    let edited = exports.process(revision, || {
+        let links = confirmed_links(source, "default", &approved, &confirmed)?;
+        vault.repo.process_with_pseudonyms("default", source.into(), approved.clone(), None, links, edits)
+    }).unwrap();
+    let edited_id = &edited.record.id;
+    let export = exports.preview(edited_id).unwrap();
+    assert_eq!(export.record.text, "🧪 Rowan Quinn met PERSON_002.\nRowan Quinn returned the Project Lantern. Rowan Quinn filed it.");
+    assert_eq!(export.record.export_replacements.iter().map(|replacement| replacement.replacement.as_str()).collect::<Vec<_>>(),
+        ["Rowan Quinn", "PERSON_002", "Rowan Quinn", "Project Lantern", "Rowan Quinn"]);
+    assert!(!export.verification.needs_confirmation());
+
+    let links = confirmed_links(source, "default", &approved, &confirmed).unwrap();
+    let conflicting = HashMap::from([(approved[0].id.clone(), "PERSON_002".into())]);
+    let attempt = exports.process(revision, || {
+        vault.repo.process_with_pseudonyms("default", source.into(), approved, None, links, conflicting)
+    });
+    assert!(matches!(attempt, Err(error) if error.contains("separate identities")));
+    assert!(exports.preview(edited_id).is_ok());
+    assert_eq!(vault.repo.records("default").unwrap().len(), 2);
+    let mappings = vault.repo.mappings("default").unwrap();
+    assert!(mappings.iter().any(|mapping| mapping.original == "Mira Vale" && mapping.pseudonym == "PERSON_001"));
+    assert!(mappings.iter().all(|mapping| mapping.pseudonym != "Rowan Quinn"));
+    drop(vault);
+
+    let reopened = reopen(&path, PASSPHRASE).unwrap();
+    for (id, count) in [(&original.id, 4), (edited_id, 5)] {
+        assert_eq!(reopened.repo.restore("default", id).unwrap(), source);
+        assert_eq!(reopened.repo.preview_restoration("default", id, (0..count).collect()).unwrap(), source);
+    }
+    let page = serde_json::to_value(reopened.repo.occurrences("default", edited_id, 0).unwrap()).unwrap();
+    assert_eq!(page["items"][0]["document_token"], true);
+}
+
+#[test]
+fn document_pseudonyms_can_edit_one_of_two_explicitly_separate_homonyms() {
+    use crate::identity_links::{confirmed_links, propose_identity_links, tests::occurrence};
+    use std::collections::HashMap;
+
+    let directory = tempfile::tempdir().unwrap();
+    let mut vault = fresh(&directory.path().join("homonyms.vault"));
+    let source = "Alex Reed called a different Alex Reed.";
+    let approved = (0..2).map(|index| occurrence(source, "Alex Reed", index, "PERSON")).collect::<Vec<_>>();
+    let proposals = propose_identity_links(source.into(), approved.clone(), None).unwrap();
+    let links = confirmed_links(source, "default", &approved, &[proposals[0].id.clone()]).unwrap();
+    let edited = vault.repo.process_with_pseudonyms("default", source.into(), approved.clone(), None, links,
+        HashMap::from([(approved[1].id.clone(), "Robin Field".into())])).unwrap();
+    assert_eq!(edited.record.text, "PERSON_001 called a different Robin Field.");
+    assert_eq!(vault.repo.preview_restoration("default", &edited.record.id, vec![0, 1]).unwrap(), source);
+}

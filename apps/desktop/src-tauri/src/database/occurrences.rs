@@ -25,6 +25,7 @@ pub(crate) struct Occurrence {
     historical_mapping_id: Option<String>,
     group_ordinal: Option<usize>,
     live_mapping: bool,
+    document_token: bool,
 }
 
 #[derive(Serialize)]
@@ -81,6 +82,7 @@ pub(super) fn insert(
             historical_mapping_id: mapping,
             group_ordinal: group,
             live_mapping: false,
+            document_token: false,
         });
     }
     reconcile(source, &record.text, &occurrences, &[])?;
@@ -112,7 +114,9 @@ pub(super) fn insert(
 const SELECT_OCCURRENCES: &str = "SELECT o.ordinal, o.original_value, o.source_start, o.source_end,
     o.output_start, o.output_end, o.category_code, o.token, o.historical_mapping_id, o.group_ordinal,
     EXISTS (SELECT 1 FROM pseudonym_mappings m WHERE m.mapping_id=o.historical_mapping_id
-        AND m.project_id=?1 AND m.pseudonym=o.token)
+        AND m.project_id=?1 AND m.pseudonym=o.token),
+    EXISTS (SELECT 1 FROM pseudonym_mappings m WHERE m.mapping_id=o.historical_mapping_id
+        AND m.project_id=?1 AND m.pseudonym<>o.token)
     FROM replacement_occurrences o
     WHERE o.record_id=(SELECT record_id FROM processing_history
         WHERE project_id=?1 AND record_id=?2 AND ledger_complete=1)
@@ -138,6 +142,7 @@ fn occurrence(row: &Row<'_>) -> rusqlite::Result<Occurrence> {
             })
             .transpose()?,
         live_mapping: row.get(10)?,
+        document_token: row.get(11)?,
     })
 }
 

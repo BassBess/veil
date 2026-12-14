@@ -753,6 +753,7 @@ pub fn process_reviewed_text(
     mode: String,
     operation_id: Option<String>,
     confirmed_identity_links: Option<Vec<String>>,
+    pseudonyms: Option<HashMap<String, String>>,
     acknowledge_partial: Option<bool>,
     review_revision: Option<u64>,
     vault: State<'_, VaultState>,
@@ -765,6 +766,10 @@ pub fn process_reviewed_text(
         approved_detections(&text, detections, &mode)?
     };
     let project = scope(&project_id);
+    let pseudonyms = pseudonyms.unwrap_or_default();
+    if !pseudonyms.is_empty() && (mode != "pseudonymize" || approved.is_empty()) {
+        return Err("Custom pseudonyms require accepted occurrences in Pseudonymize.".into());
+    }
     let links = crate::identity_links::confirmed_links(
         &text, project, &approved, confirmed_identity_links.as_deref().unwrap_or_default(),
     )?;
@@ -780,13 +785,12 @@ pub fn process_reviewed_text(
             let operation_id = operation_id.as_deref().map(uuid::Uuid::parse_str)
                 .transpose().map_err(|_| "Invalid processing request identifier")?;
             vault.write(|opened| exports.process(revision, || {
-                let record = if approved.is_empty() {
+                if approved.is_empty() {
                     opened.repo.require_project(project)?;
-                    render_processed(&text, &approved, &mode, |_| unreachable!())?
+                    make_preview(render_processed(&text, &approved, &mode, |_| unreachable!())?)
                 } else {
-                    opened.repo.process_linked(project, text.clone(), approved, operation_id, links)?
-                };
-                make_preview(record)
+                    opened.repo.process_with_pseudonyms(project, text.clone(), approved, operation_id, links, pseudonyms)
+                }
             }))?
         }
     };

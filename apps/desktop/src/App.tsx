@@ -17,6 +17,8 @@ import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections } from "./rebaseDetections";
 import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
 import { prepareCompletionClick } from "./completionSound";
+import { DocumentWorkspace, type DocumentWorkspaceHandle } from "./DocumentWorkspace";
+import type { Replacement } from "./documentProjection";
 
 const settingsTabs = [
   { id: "detection", label: "Detection Categories" },
@@ -38,6 +40,7 @@ type DetectionRule = { phrase: string; entity_type: string };
 type SavedIdentity = { id: string; entity_type: string; original: string; pseudonym: string };
 type Verification = { exact: number; token_matches: number; variant_advisory: boolean; limited: boolean; offsets_utf8: number[] };
 type ProcessedRecord = { id: string; mode: string; text: string; count: number; verification?: Verification };
+type ProcessedPreview = ProcessedRecord & { replacements: Replacement[] };
 type Detection = {
   entity_type: string;
   text: string;
@@ -56,6 +59,7 @@ type ReviewedDetection = Omit<Detection, "confidence"> & {
   status: ReviewStatus;
   confidence: number | null;
   needsCorrection?: boolean;
+  pseudonym?: string;
 };
 
 type DetectionResponse = {
@@ -231,8 +235,11 @@ function App() {
   const vaultPasswordRef = useRef<HTMLInputElement>(null);
   const vaultConfirmRef = useRef<HTMLInputElement>(null);
   const identityNameRef = useRef<HTMLInputElement>(null);
-  const [processed, setProcessed] = useState<{record: ProcessedRecord; snapshot: string; mode: string} | null>(null);
+  const [processed, setProcessed] = useState<{
+    record: ProcessedPreview; snapshot: string; mode: string; revision: number;
+  } | null>(null);
   const [vaultRecords, setVaultRecords] = useState<ProcessedRecord[]>([]);
+  const [latestProcessedId, setLatestProcessedId] = useState("");
   const [vaultError, setVaultError] = useState("");
   const [historyRestoration, setHistoryRestoration] = useState<{ id: string; mode: "occurrences" | "original" } | null>(null);
   const [exportMessage, setExportMessage] = useState("");
@@ -288,6 +295,8 @@ function App() {
     try { localStorage.setItem("veil.importLimitMb", String(importLimitMb)); } catch { /* Optional preference. */ }
   }, [importLimitMb]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const documentWorkspace = useRef<DocumentWorkspaceHandle>(null);
+  const [editingSource, setEditingSource] = useState(false);
   const [selectionHint, setSelectionHint] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [text, setText] = useState(
@@ -296,7 +305,7 @@ function App() {
 
   const [detections, setDetections] = useState<ReviewedDetection[]>([]);
   const [identityReview, setIdentityReview] = useState<{
-    snapshot: string; rows: ReviewedDetection[]; proposals: IdentityProposal[]; confirmed: string[];
+    context: string; rows: ReviewedDetection[]; proposals: IdentityProposal[]; confirmed: string[];
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -340,11 +349,15 @@ function App() {
 
   const activeProjectName = projects.find((project) => project.id === projectId)?.name ?? (projectId === "default" ? "General" : "Loading project…");
 
-  const occurrenceSnapshot = JSON.stringify([text, detections, workspaceView, projectId, documentLanguage, activeProfile]);
+  const identityContext = JSON.stringify([text, workspaceView, projectId, documentLanguage, activeProfile]);
   const currentIdentityReview = identityReview?.rows === detections
-    && identityReview.snapshot === occurrenceSnapshot ? identityReview : null;
+    && identityReview.context === identityContext ? identityReview : null;
   const confirmedIdentityLinks = currentIdentityReview?.confirmed ?? [];
-  const reviewSnapshot = JSON.stringify([occurrenceSnapshot, confirmedIdentityLinks]);
+  function snapshotFor(rows: ReviewedDetection[], links: string[]) {
+    return JSON.stringify([identityContext, rows, links]);
+  }
+  const reviewSnapshot = snapshotFor(detections, confirmedIdentityLinks);
+  const currentPreview = processed?.snapshot === reviewSnapshot && processed.mode === workspaceView ? processed : null;
   const unresolvedCount = detections.filter(item => item.status === "pending").length;
   const rejectedCount = detections.filter(item => item.status === "rejected").length;
   const acceptedCount = detections.filter(item => item.status === "accepted").length;
@@ -404,6 +417,9 @@ function App() {
   useEffect(() => {
     loadVault();
   }, [projectId]);
+  useEffect(() => {
+    if (workspaceView === "Vault" && latestProcessedId) loadVault();
+  }, [workspaceView, latestProcessedId]);
 
   function selectProject(id: string) {
     if (id === projectId) return;
@@ -414,6 +430,7 @@ function App() {
     setSavedIdentities([]); setVaultRecords([]); setSavedRules([]); setRulesDraft(null);
     setHistoryRestoration(null); setProcessed(null); setIdentityQuery(""); setSettingsMessage("");
     setDetections([]); setSuppressed([]); setAnalyzed(false);
+    setIdentityReview(null); setEditingSource(false);
     setEditingId(null); setManualSelection(null); setReviewError(""); setManualError(""); setReviewNotice("");
     setVaultError(""); setExportMessage(""); setValidation(null);
   }
@@ -726,6 +743,10 @@ function App() {
   }
 
   function revealDetection(item: ReviewedDetection) {
+    if (workspaceView === "Pseudonymize" && !editingSource && !item.needsCorrection) {
+      documentWorkspace.current?.reveal(item.id);
+      return;
+    }
     const input = inputRef.current;
     if (!input || item.needsCorrection) return;
     const chars = Array.from(text);
@@ -751,6 +772,7 @@ function App() {
     setSelectionHint(false);
     setReviewError(""); setReviewNotice("");
     setManualError("");
+    if (workspaceView === "Pseudonymize") documentWorkspace.current?.reveal();
     const input = inputRef.current;
     if (input) {
       input.focus();
@@ -766,6 +788,7 @@ function App() {
     setSuppressed([]); setEditingId(null); setManualSelection(null);
     setError(""); setReviewError(""); setReviewNotice(""); setDocumentEdited(false);
     setReviewPage(0); setReviewCategory("all"); setManualCategory("PERSON");
+    setIdentityReview(null); setEditingSource(false);
   }
 
   function toggleCategoryGroup(values: string[]) {
@@ -788,7 +811,8 @@ function App() {
       setAnalyzed(false);
       setDocumentEdited(false);
     } else {
-      setDetections((current) => rebaseDetections(text, value, current));
+      setDetections((current) => rebaseDetections(text, value, current).map((item, index) =>
+        item.text !== current[index].text || item.needsCorrection ? { ...item, pseudonym: undefined } : item));
       if (analyzed) setDocumentEdited(true);
     }
     setText(value);
@@ -807,6 +831,8 @@ function App() {
     setText(value);
     setSuppressed([]);
     setDetections([]);
+    setIdentityReview(null);
+    setEditingSource(false);
     setAnalyzed(false);
     setDocumentEdited(false);
     setEditingId(null);
@@ -959,6 +985,7 @@ function App() {
                 start: manualSelection.start,
                 end: manualSelection.end,
                 confidence: null,
+                pseudonym: undefined,
                 needsCorrection: false,
                 status: "pending" as ReviewStatus,
               }
@@ -989,6 +1016,7 @@ function App() {
               entity_type: entityType,
               requires_review: item.requires_review || requiresReview,
               suggested_entity_type: undefined,
+              pseudonym: undefined,
               status:
                 item.status === "rejected" ? "rejected" : "pending",
             }
@@ -1031,6 +1059,8 @@ function App() {
     setManualError("");
     setManualSelection(null);
     setDetections([]);
+    setIdentityReview(null);
+    setEditingSource(false);
     setSuppressed([]);
     setAnalyzed(false);
     setReviewPage(0);
@@ -1104,9 +1134,143 @@ function App() {
       const proposals = await invoke<IdentityProposal[]>("propose_identity_links", {
         text, detections: approved, projectId,
       });
-      setIdentityReview({ snapshot: occurrenceSnapshot, rows: detections, proposals, confirmed: [] });
+      const previous = identityReview?.context === identityContext ? identityReview.confirmed : [];
+      setIdentityReview({
+        context: identityContext, rows: detections, proposals,
+        confirmed: previous.filter(id => proposals.some(proposal => proposal.id === id)),
+      });
     } catch (error) {
       setReviewError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  function setWorkspaceSelection(selection: ManualSelection | null, message = "") {
+    setManualSelection(current => current?.start === selection?.start && current?.end === selection?.end
+      && current?.text === selection?.text ? current : selection);
+    setManualError(message);
+    if (selection) setSelectionHint(false);
+  }
+
+  function addWorkspaceSelection(selection: ManualSelection, entity_type: string, pseudonym: string, superseded: string[]) {
+    if (loading || editingId !== null) return;
+    const replacementIds = new Set(superseded);
+    const original = Array.from(text).slice(selection.start, selection.end).join("");
+    if (!selection.text.trim() || original !== selection.text) {
+      setManualError("Select the phrase again. The document has changed.");
+      return;
+    }
+    if (detections.some(item => item.status !== "rejected" && !item.needsCorrection
+      && rangesOverlap(selection, item) && !replacementIds.has(item.id))) {
+      setManualError("The selection overlaps another occurrence. Review the highlighted conflict.");
+      return;
+    }
+    const updated = superseded.length
+      ? applyReviewDecision(text, detections, superseded, "rejected").items
+      : detections;
+    const item: ReviewedDetection = {
+      ...selection, id: crypto.randomUUID(), entity_type, pseudonym: pseudonym || undefined,
+      status: "pending", confidence: null,
+    };
+    setDetections([...updated, item].sort((first, second) => first.start - second.start));
+    setAnalyzed(true);
+    setEditingSource(false);
+    setWorkspaceSelection(null);
+    setReviewError("");
+    setReviewNotice("Selected phrase added for review.");
+    window.getSelection()?.removeAllRanges();
+    documentWorkspace.current?.reveal(item.id);
+  }
+
+  async function saveWorkspacePseudonym(ids: string[], value: string): Promise<string | undefined> {
+    if (loading || processingInFlight.current || editingId !== null) return "Wait for the current review action to finish.";
+    if (Array.from(value).length > 64 || /[\p{Cc}\u2028\u2029]/u.test(value)) {
+      return "Enter a pseudonym of up to 64 characters on one line.";
+    }
+    const targets = new Set(ids);
+    const previous = new Map(currentPreview?.record.replacements.map(replacement => [replacement.start, replacement.replacement]));
+    const editingPreview = currentPreview && detections.some(item =>
+      targets.has(item.id) && item.status === "accepted" && previous.has(item.start));
+    // Separate occurrences get fresh defaults on each processing run. Keep their
+    // displayed tokens when editing a different identity in the same preview.
+    const separate = new Set(currentIdentityReview?.proposals.filter(proposal =>
+      proposal.separate && confirmedIdentityLinks.includes(proposal.id)).flatMap(proposal => proposal.members));
+    const rows = detections.map(item => {
+      if (targets.has(item.id)) return { ...item, pseudonym: value || undefined };
+      if (editingPreview && separate.has(item.id) && item.status === "accepted" && item.pseudonym === undefined) {
+        return { ...item, pseudonym: previous.get(item.start) };
+      }
+      return item;
+    });
+    if (editingPreview && value) return processReview(rows, currentIdentityReview, currentPreview.revision);
+    setDetections(rows);
+    if (currentIdentityReview) setIdentityReview({ ...currentIdentityReview, rows });
+  }
+
+  async function processReview(rows: ReviewedDetection[], links: typeof currentIdentityReview,
+    previousRevision?: number): Promise<string | undefined> {
+    const playCompletion = prepareCompletionClick();
+    const ready = previousRevision === undefined ? invalidateOutput() : Promise.resolve(previousRevision);
+    setLoading(true);
+    if (previousRevision === undefined) setValidation(null);
+    const epoch = outputEpoch.current;
+    processingInFlight.current = true;
+    try {
+      const reviewRevision = await ready;
+      if (epoch !== outputEpoch.current) return;
+      if (reviewRevision === undefined) throw new Error("The review session is unavailable. Try again.");
+      const mode = workspaceView === "Pseudonymize" ? "pseudonymize" : "anonymize";
+      const accepted = prepareProcessing(text, rows, false, true);
+      let linkReview = links;
+      const previous = mode === "pseudonymize" && identityReview?.context === identityContext ? identityReview.confirmed : [];
+      if (!linkReview && previous.length && accepted.length >= 2) {
+        const proposals = await invoke<IdentityProposal[]>("propose_identity_links", {
+          text, detections: accepted, projectId,
+        });
+        linkReview = {
+          context: identityContext, rows, proposals,
+          confirmed: previous.filter(id => proposals.some(proposal => proposal.id === id)),
+        };
+      }
+      if (epoch !== outputEpoch.current) return;
+      const confirmed = linkReview?.confirmed ?? [];
+      const snapshot = snapshotFor(rows, confirmed);
+      const pseudonyms = mode === "pseudonymize" ? Object.fromEntries(
+        accepted.filter(item => item.pseudonym).map(item => [item.id, item.pseudonym]),
+      ) : undefined;
+      const result = await invoke<ProcessedPreview>("process_reviewed_text", {
+        text,
+        detections: accepted.map(({ id, entity_type, text, start, end }) => ({ id, entity_type, text, start, end })),
+        mode, projectId, operationId: crypto.randomUUID(), confirmedIdentityLinks: confirmed,
+        pseudonyms, acknowledgePartial: true, reviewRevision,
+      });
+      if (mode === "pseudonymize" && result.count) setLatestProcessedId(result.id);
+      if (epoch !== outputEpoch.current) {
+        void invoke("invalidate_review_export", { recordId: result.id }).catch(() => undefined);
+        return;
+      }
+      setDetections(rows);
+      if (linkReview) setIdentityReview({ ...linkReview, rows });
+      setProcessed({ record: result, snapshot, mode: workspaceView, revision: reviewRevision });
+      setExportMessage("");
+      setValidation({
+        snapshot,
+        success: true,
+        message: `${result.count} accepted item(s) processed.`
+          + (previous.length > confirmed.length ? " Some identity links changed. Review links before processing again." : ""),
+      });
+      if (mode === "pseudonymize" && previousRevision === undefined) {
+        setEditingSource(false);
+        documentWorkspace.current?.showResult();
+      }
+      playCompletion();
+    } catch (err) {
+      if (epoch !== outputEpoch.current) return;
+      const message = `Processing failed: ${String(err)}`;
+      if (previousRevision !== undefined) return message;
+      setValidation({ snapshot: reviewSnapshot, success: false, message });
+    } finally {
+      processingInFlight.current = false;
+      setLoading(false);
     }
   }
 
@@ -1116,8 +1280,7 @@ function App() {
       vaultPromptRef.current?.showModal();
       return;
     }
-    let accepted: ValidatedDetection[];
-    let nextDetections = detections;
+    let rows = detections;
     try {
       const chosen = prepareProcessing(text, detections, includePending, true);
       const unresolved = detections.length - rejectedCount - chosen.length;
@@ -1125,57 +1288,15 @@ function App() {
       const summary = `${chosen.length} selected for replacement, ${unresolved} unresolved, ${rejectedCount} rejected, ${skipped} skipped (including excluded suggestions).`;
       if ((!chosen.length || skipped || rejectedCount) &&
           !window.confirm(summary + (chosen.length ? " Process the selected subset?" : " Keep all text unchanged?"))) return;
-      accepted = chosen.map(({ id, entity_type, text, start, end }) => ({ id, entity_type, text, start, end }));
       if (includePending) {
         const ids = new Set(chosen.map(item => item.id));
-        nextDetections = detections.map(item => ids.has(item.id) ? { ...item, status: "accepted" as ReviewStatus } : item);
-        setDetections(nextDetections);
+        rows = detections.map(item => ids.has(item.id) ? { ...item, status: "accepted" } : item);
       }
     } catch (error) {
-      setValidation({snapshot: reviewSnapshot, success: false, message: error instanceof Error ? error.message : String(error)});
+      setValidation({ snapshot: reviewSnapshot, success: false, message: error instanceof Error ? error.message : String(error) });
       return;
     }
-    const snapshot = JSON.stringify([JSON.stringify([text, nextDetections, workspaceView, projectId,
-      documentLanguage, activeProfile]), confirmedIdentityLinks]);
-    const playCompletion = prepareCompletionClick();
-    const ready = invalidateOutput();
-    setLoading(true);
-    setValidation(null);
-    const epoch = outputEpoch.current;
-    processingInFlight.current = true;
-
-    try {
-      const reviewRevision = await ready;
-      if (epoch !== outputEpoch.current) return;
-      if (reviewRevision === undefined) throw new Error("The review session is unavailable. Try again.");
-      const mode = workspaceView === "Pseudonymize" ? "pseudonymize" : "anonymize";
-      const result = await invoke<ProcessedRecord>("process_reviewed_text", {
-        text, detections: accepted, mode, projectId, operationId: crypto.randomUUID(), confirmedIdentityLinks, acknowledgePartial: true, reviewRevision,
-      });
-      if (epoch !== outputEpoch.current) {
-        void invoke("invalidate_review_export", { recordId: result.id }).catch(() => undefined);
-        return;
-      }
-      setProcessed({record: result, snapshot, mode: workspaceView});
-      setExportMessage("");
-
-      setValidation({
-        snapshot,
-        success: true,
-        message: `${result.count} accepted item(s) processed.`,
-      });
-      playCompletion();
-    } catch (err) {
-      if (epoch !== outputEpoch.current) return;
-      setValidation({
-        snapshot,
-        success: false,
-        message: `Processing failed: ${String(err)}`,
-      });
-    } finally {
-      processingInFlight.current = false;
-      setLoading(false);
-    }
+    await processReview(rows, currentIdentityReview);
   }
 
   const categoryPicker = (showTotal = false) => <CategoryPicker selected={detectionEntities} custom={customCategories} showTotal={showTotal}
@@ -1188,6 +1309,60 @@ function App() {
       placeholder="A distinctive job title or description" disabled={vaultBusy || loading} /></label>
     <button className="primary" disabled={vaultBusy || loading}>Save phrases</button>
   </form>;
+
+  const documentInput = <div className="document-input" aria-busy={importing}>
+    <span className="input-size" id="input-size">{textBytes.toLocaleString()} / 500,000 text bytes</span>
+    <textarea
+      ref={inputRef}
+      aria-label="Document input"
+      dir="auto"
+      value={text}
+      onChange={(event) => updateText(event.target.value)}
+      disabled={loading}
+      aria-describedby={editingDetection ? "input-size edit-instructions" : "input-size"}
+      maxLength={500000}
+      placeholder="Paste your text here…"
+      onSelect={(event) => {
+        const input = event.currentTarget;
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const selectedText = input.value.slice(start, end);
+        setManualError("");
+        if ((!analyzed && workspaceView !== "Pseudonymize") || loading || textBytes > 500_000 || !selectedText.trim()) {
+          setManualSelection(null);
+          return;
+        }
+        setSelectionHint(false);
+        const selected = manualScalarSelection(input.value, start, end);
+        setWorkspaceSelection(selected, selected ? undefined : "Select whole visible characters, including any combined marks.");
+      }}
+    />
+  </div>;
+  const exportControls = currentPreview && <section className="processed-output" aria-label="Export reviewed document">
+    <h2>{workspaceView === "Pseudonymize" ? "Export" : "Anonymized text"}</h2>
+    {currentPreview.record.mode === "pseudonymize" && <p className="output-project">Project: <strong>{activeProjectName}</strong></p>}
+    <p>Review the output before sharing. Rejected and undetected information remains in the text.</p>
+    {currentPreview.record.mode === "anonymize" && <p className="helper-note">Export anonymized text before closing Veil. The Vault does not save it.</p>}
+    {workspaceView !== "Pseudonymize" && <textarea readOnly dir="auto" aria-label="Processed text" value={currentPreview.record.text} />}
+    <p>Reviewed replacements verified for this source revision. Detector completeness is unknown.</p>
+    {currentPreview.record.verification && <p role="status">
+      {currentPreview.record.verification.exact} known-value matches in unchanged text.
+      {currentPreview.record.verification.token_matches > 0 && " A generated token matches a reviewed value."}
+      {currentPreview.record.verification.variant_advisory && " A case or whitespace variant may remain."}
+      {currentPreview.record.verification.limited && " The known-value check reached its search limit."}
+    </p>}
+    {!!currentPreview.record.verification?.offsets_utf8.length && <details><summary>Known-value locations in the preview</summary>
+      <p>UTF-8 byte offsets start at zero. {currentPreview.record.verification.offsets_utf8.join(", ")}</p></details>}
+    <button className="primary" disabled={loading} onClick={() => exportText(currentPreview.record)}><Icon name="document" />Export TXT</button>
+    <button className="secondary-button" disabled={loading} onClick={() => exportText(currentPreview.record, "pdf")}><Icon name="document" />Export PDF</button>
+    <button className="secondary-button" disabled={loading} onClick={() => exportText(currentPreview.record, "docx")}><Icon name="document" />Export text-derived DOCX</button>
+    <p>PDF and text-derived DOCX use this preview in a fresh layout. Source formatting and hidden document structures are omitted.</p>
+    {importedDocument?.file_type === "docx" && <>
+      <button className="secondary-button" disabled={loading || !importedDocument.source_id || text !== importedDocument.text || !currentPreview.record.count} onClick={() => void exportDocx()}>Export formatting-preserving DOCX</button>
+      <p>This Word option can retain original metadata, comments, tracked changes, images and embedded files. Choose text-derived DOCX to export the preview alone.</p>
+    </>}
+    {exportMessage && <p role="status">{exportMessage}</p>}
+  </section>;
 
   return (
     <div className="app" aria-busy={loading}>
@@ -1460,7 +1635,10 @@ function App() {
             <button className={`input-method ${!importedDocument ? "selected" : ""}`} aria-pressed={!importedDocument} disabled={loading} onClick={() => {
               setImportedDocument(null);
               setImportError("");
-              inputRef.current?.focus();
+              if (workspaceView === "Pseudonymize") {
+                setEditingSource(true);
+                documentWorkspace.current?.reveal();
+              } else inputRef.current?.focus();
             }}><Icon name="document" />Paste text</button>
             <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? "Opening document…" : importedDocument ? "Replace document" : "Upload document"}</button>
             <span className="upload-help">TXT, DOCX, PDF, CSV, XLSX · Up to {importLimitMb} MB</span>
@@ -1475,35 +1653,21 @@ function App() {
           {importing && <p className="selection-hint" role="status">Choose a document in the local file picker. Its text will be extracted on this device.</p>}
           {importError && <div className="error" role="alert">{importError}</div>}
           {importedDocument?.warnings.map((warning, index) => <div className="document-warning" role="status" key={index}>{warning}</div>)}
-          <div className="document-input" aria-busy={importing}>
-            <span className="input-size" id="input-size">{textBytes.toLocaleString()} / 500,000 text bytes</span>
-          <textarea
-            ref={inputRef}
-            aria-label="Document input"
-            dir="auto"
-            value={text}
-            onChange={(event) => updateText(event.target.value)}
-            disabled={loading}
-            aria-describedby={editingDetection ? "input-size edit-instructions" : "input-size"}
-            maxLength={500000}
-            placeholder="Paste your text here…"
-            onSelect={(event) => {
-              const input = event.currentTarget;
-              const start = input.selectionStart;
-              const end = input.selectionEnd;
-              const selectedText = input.value.slice(start, end);
-              setManualError("");
-              if (!analyzed || loading || !selectedText.trim()) {
-                setManualSelection(null);
-                return;
-              }
-              setSelectionHint(false);
-              const selected = manualScalarSelection(input.value, start, end);
-              setManualSelection(selected);
-              if (!selected) setManualError("Select whole visible characters, including any combined marks.");
+          {workspaceView === "Pseudonymize" ? <DocumentWorkspace
+            ref={documentWorkspace} text={text} items={detections} output={currentPreview?.record}
+            sourceInput={documentInput} editingSource={!analyzed || editingSource || editingDetection !== undefined}
+            canReview={analyzed} busy={loading || editingDetection !== undefined}
+            onEditSource={edit => {
+              setEditingSource(edit);
+              setWorkspaceSelection(null);
+              documentWorkspace.current?.reveal();
             }}
-          />
-          </div>
+            categories={documentCategories} onDecision={updateReviewStatus} onCategory={updateDetectionCategory}
+            onSavePseudonym={saveWorkspacePseudonym}
+            selection={editingDetection ? null : manualSelection} selectionError={editingDetection ? "" : manualError}
+            onSelection={setWorkspaceSelection} onAdd={addWorkspaceSelection}>
+            {exportControls}
+          </DocumentWorkspace> : documentInput}
           {editingDetection && (
             <div className="edit-panel" aria-label="Correct detection">
               <div id="edit-instructions" role="status">
@@ -1526,7 +1690,7 @@ function App() {
             {(statusRead.phase === "error" || statusRead.phase === "stale") && <button className="secondary-button"
               onClick={() => void engineStatus.refresh()}>Retry engine status</button>}
           </div>}
-          {manualError && !manualSelection && <p role="status">{manualError}</p>}
+          {workspaceView !== "Pseudonymize" && manualError && !manualSelection && <p role="status">{manualError}</p>}
           <div className="detect-toolbar">
             <label className="document-language">Document language<select aria-label="Document language" disabled={loading} value={documentLanguage} onChange={event => { setDocumentLanguage(event.target.value); invalidateDetectionReview(); }}>
               <option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="ar">العربية</option>
@@ -1535,7 +1699,13 @@ function App() {
               {categoryPicker()}
             </details>
             <button className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
-              onClick={() => { setAnalyzed(true); inputRef.current?.focus(); }}>Review manually</button>
+              onClick={() => {
+                setAnalyzed(true);
+                if (workspaceView === "Pseudonymize") {
+                  setEditingSource(false);
+                  documentWorkspace.current?.reveal();
+                } else inputRef.current?.focus();
+              }}>Review manually</button>
             <button className="primary detect-button" onClick={detectPII} disabled={loading || engineBusy || !engineReady || !readiness.available || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0}>
               {detecting ? "Detecting…" : "Detect"}<Icon name="arrow" />
             </button>
@@ -1613,9 +1783,17 @@ function App() {
             <span>Page {visibleReviewPage + 1} of {reviewPageCount} - {reviewGroups.length} matching groups</span>
             <button className="secondary-button" disabled={loading || visibleReviewPage + 1 >= reviewPageCount} onClick={() => setReviewPage(visibleReviewPage + 1)}>Next</button>
           </div>}
-          <button className="add-button" disabled={!analyzed || loading || editingId !== null} onClick={() => { setSelectionHint(true); inputRef.current?.focus(); }}><Icon name="plus" />Add missed information</button>
-          {selectionHint && <p className="selection-hint" role="status">Select the missed information in the document above, choose a category, then select Add information.</p>}
-          {analyzed && manualSelection && !editingId && (
+          <button className="add-button" disabled={!analyzed || loading || editingId !== null} onClick={() => {
+            setSelectionHint(true);
+            if (workspaceView === "Pseudonymize") {
+              setEditingSource(false);
+              documentWorkspace.current?.reveal();
+            } else inputRef.current?.focus();
+          }}><Icon name="plus" />Add missed information</button>
+          {selectionHint && <p className="selection-hint" role="status">{workspaceView === "Pseudonymize"
+            ? "Select the missed phrase in Original, then choose Add to protection."
+            : "Select the missed information in the document above, choose a category, then select Add information."}</p>}
+          {workspaceView !== "Pseudonymize" && analyzed && manualSelection && !editingId && (
             <div className="manual-detection">
               <p>Selected text: <strong>{manualSelection.text}</strong></p>
               <label>Category <select value={manualCategory} disabled={loading} onChange={(event) => { setManualCategory(event.target.value); setManualError(""); }}>{documentCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}<option value="custom">Custom category code</option></select></label>
@@ -1663,31 +1841,7 @@ function App() {
           </div>
           {validation?.snapshot === reviewSnapshot && <div className={validation.success ? "validation-success" : "error"} role={validation.success ? "status" : "alert"}>{validation.message}</div>}
         </section>
-          {processed?.snapshot === reviewSnapshot && processed.mode === workspaceView && <section className="processed-output">
-            <h2>{processed.record.mode === "pseudonymize" ? "Pseudonymized text" : "Anonymized text"}</h2>
-            {processed.record.mode === "pseudonymize" && <p className="output-project">Project: <strong>{activeProjectName}</strong></p>}
-            <p>Review the output before sharing. Rejected and undetected information remains in the text.</p>
-            {processed.record.mode === "anonymize" && <p className="helper-note">Export anonymized text before closing Veil. The Vault does not save it.</p>}
-            <textarea readOnly dir="auto" aria-label="Processed text" value={processed.record.text} />
-            <p>Reviewed replacements verified for this source revision. Detector completeness is unknown.</p>
-            {processed.record.verification && <p role="status">
-              {processed.record.verification.exact} known-value matches in unchanged text.
-              {processed.record.verification.token_matches > 0 && " A generated token matches a reviewed value."}
-              {processed.record.verification.variant_advisory && " A case or whitespace variant may remain."}
-              {processed.record.verification.limited && " The known-value check reached its search limit."}
-            </p>}
-            {!!processed.record.verification?.offsets_utf8.length && <details><summary>Known-value locations in the preview</summary>
-              <p>UTF-8 byte offsets start at zero. {processed.record.verification.offsets_utf8.join(", ")}</p></details>}
-            <button className="primary" disabled={loading} onClick={() => exportText(processed.record)}><Icon name="document" />Export TXT</button>
-            <button className="secondary-button" disabled={loading} onClick={() => exportText(processed.record, "pdf")}><Icon name="document" />Export PDF</button>
-            <button className="secondary-button" disabled={loading} onClick={() => exportText(processed.record, "docx")}><Icon name="document" />Export text-derived DOCX</button>
-            <p>PDF and text-derived DOCX use this preview in a fresh layout. Source formatting and hidden document structures are omitted.</p>
-            {importedDocument?.file_type === "docx" && <>
-              <button className="secondary-button" disabled={loading || !importedDocument.source_id || text !== importedDocument.text || !processed.record.count} onClick={() => void exportDocx()}>Export formatting-preserving DOCX</button>
-              <p>This Word option can retain original metadata, comments, tracked changes, images and embedded files. Choose text-derived DOCX to export the preview alone.</p>
-            </>}
-            {exportMessage && <p role="status">{exportMessage}</p>}
-          </section>}
+          {workspaceView !== "Pseudonymize" && exportControls}
         </div>
         </>}
       </main>

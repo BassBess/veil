@@ -10,6 +10,7 @@ type Occurrence = {
   historical_mapping_id: string | null;
   group_ordinal: number | null;
   live_mapping: boolean;
+  document_token?: boolean;
 };
 type Page = { availability: "unavailable" } | {
   availability: "complete";
@@ -86,7 +87,7 @@ export function HistoryRestoration({ id, projectId, mode, close }: {
           {" "}{item.ordinal + 1}. <bdi>{item.original}</bdi> → <bdi>{item.token}</bdi> · {categoryLabels.get(item.category) ?? item.category}
         </label>
         {" · "}{item.group_ordinal !== null ? `Linked group at occurrence ${item.group_ordinal + 1} · ` : ""}
-        {item.live_mapping ? "Saved mapping" : item.historical_mapping_id ? "Historical mapping deleted" : "Separate token"}
+        {item.live_mapping ? "Saved mapping" : item.document_token ? "Document pseudonym" : item.historical_mapping_id ? "Historical mapping deleted" : "Separate token"}
         </li>)}
       </ul>
       <button className="secondary-button" disabled={page.previous === null || previewing}
