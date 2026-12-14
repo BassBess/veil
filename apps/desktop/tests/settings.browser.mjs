@@ -176,12 +176,10 @@ try {
   const selectedBeforeDisclosure = await evaluate("localStorage.getItem('veil.detectionCategories.v3')");
   await click(".category-picker > summary");
   await verifyProjectScroll();
-  assert.ok(await evaluate("[...document.querySelectorAll('.category-picker .taxonomy-group')].every(group => !group.open)"));
   await evaluate(`{
-    const group = [...document.querySelectorAll('.category-picker .taxonomy-group')].find(item => item.textContent.includes('Custom categories'));
-    group.querySelector('summary').click();
-    if (!group.open || !group.querySelector('input').checked) throw Error('Custom category is missing or unchecked');
-    group.querySelector('summary').click();
+    findButton('.category-picker .settings-category-groups button', 'Custom categories').click();
+    if (!document.querySelector('.category-picker .settings-category-content input')?.checked) throw Error('Custom category is missing or unchecked');
+    findButton('.category-picker .settings-category-groups button', 'Person').click();
   }`);
   assert.equal(await evaluate("localStorage.getItem('veil.detectionCategories.v3')"), selectedBeforeDisclosure);
   await click(".category-picker > summary");
@@ -200,8 +198,8 @@ try {
   await evaluate(`findButton('nav button','Anonymize').click()`);
   await until(`findButton('.detect-toolbar button','Detect').disabled`);
   await evaluate(`findButton('nav button','Settings').click()`);
-  await click("#settings-panel-detection .taxonomy-group > summary");
-  await evaluate(`document.querySelector('#settings-panel-detection label:has(input)').click()`);
+  await click("#settings-panel-detection .settings-category-groups button");
+  await evaluate(`document.querySelector('#settings-panel-detection .settings-category-content label:has(input)').click()`);
   await until(`document.querySelector('#settings-panel-detection .category-actions span').textContent.startsWith('1 of')`);
   await evaluate(`findButton("#settings-panel-detection .category-actions button","Select all").click()`);
   await until(`findButton("#settings-panel-detection .category-actions button","Select all").disabled`);
@@ -253,8 +251,8 @@ try {
   await click("#inference-tab-models");
   assert.ok(await evaluate(`document.querySelector('#inference-panel-models').textContent.includes('GLiNER2.5 Multi')
     && !document.querySelector('#inference-panel-models').textContent.includes('GLiNER2.5 Multi (experimental)')`));
-  assert.ok(await evaluate(`[...document.querySelectorAll('#inference-panel-models > details')].some(item =>
-    item.querySelector('summary').textContent.includes('Available models · 1') && !item.open)`));
+  assert.ok(await evaluate(`[...document.querySelectorAll('#inference-panel-models .model-library-group > h3')].some(item =>
+    item.textContent.includes('Available models · 1') && visible(item))`));
   await click("#inference-panel-models .engine-item summary");
   await evaluate(`findButton('#inference-panel-models button','Configure labels').click()`);
   await until(`visible(document.querySelector('#inference-panel-models .label-editor select'))`);
@@ -264,8 +262,7 @@ try {
   await click("#inference-tab-profiles");
   await click("#inference-tab-models");
   assert.equal(await evaluate(`document.querySelector('#inference-panel-models .label-editor select').value`), "PASSWORD");
-  await evaluate(`[...document.querySelectorAll('#inference-panel-models summary')].find(item=>item.textContent==='Add a model').click();
-    setValue('#inference-panel-models input[maxlength="640"]','fictional/repo')`);
+  await evaluate(`setValue('#inference-panel-models input[maxlength="640"]','fictional/repo')`);
   await until("!findButton('#inference-panel-models button','Download and install').disabled");
   await evaluate(`findButton('#inference-panel-models button','Download and install').click()`);
   await evaluate(`findButton('nav button','Anonymize').click()`);
@@ -296,18 +293,18 @@ try {
   await until("[...document.querySelectorAll('.profile-item')].some(item => item.textContent.includes('Draft stays'))");
   await click("#settings-tab-data");
   await verifyProjectScroll();
-  assert.ok(await evaluate(`visible(findButton('#settings-panel-data button','Reset entire Vault'))`));
+  assert.ok(await evaluate(`visible(findButton('#settings-panel-data button','Reset Vault'))`));
   await evaluate(`findButton('#settings-panel-data button','Clear workspace').click();
     findButton('#settings-panel-data button','Clear document history').click()`);
   assert.equal(await evaluate("window.veilTest.confirmed"), 2);
   assert.ok(await evaluate(`!window.veilTest.calls.some(call => call[0] === 'clear_vault_records')`));
-  await evaluate(`findButton('#settings-panel-data button','Reset entire Vault').click()`);
+  await evaluate(`findButton('#settings-panel-data button','Reset Vault').click()`);
   await until(`document.querySelector('dialog[open] input') !== null`);
   await evaluate(`document.querySelector('dialog[open]').close()`);
   await click("#settings-tab-phrases");
   assert.equal(await evaluate(`document.querySelector('#settings-panel-phrases textarea').value`), "Edited phrase");
   await click("#settings-tab-detection");
-  await evaluate("document.querySelector('#settings-panel-detection .taxonomy-group').open = true; void 0");
+  await click('#settings-panel-detection .settings-category-groups button');
   await evaluate(`document.querySelector('#settings-panel-detection label:has(input)').click()`);
   await evaluate(`findButton('nav button','Anonymize').click()`);
   assert.equal(await evaluate("document.querySelector('.intro h1').textContent"), "Anonymize");

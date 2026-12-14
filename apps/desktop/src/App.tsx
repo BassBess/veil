@@ -17,7 +17,7 @@ import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { rebaseDetections, type SourceEdit } from "./rebaseDetections";
 import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
 import { completionSoundEnabled, prepareCompletionClick, setCompletionSoundEnabled } from "./completionSound";
-import { DocumentMenu, DocumentWorkspace, type DocumentWorkspaceHandle } from "./DocumentWorkspace";
+import { DocumentWorkspace, type DocumentWorkspaceHandle } from "./DocumentWorkspace";
 import type { Replacement } from "./documentProjection";
 
 const settingsTabs = [
@@ -114,6 +114,12 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
   disabled: boolean;
   showTotal: boolean;
 }) {
+  const [activeCategoryGroup, setActiveCategoryGroup] = useState<string>(categoryGroups[0]);
+  const sections = categoryGroups.map(label => ({
+    label, entries: PRIVACY_CATEGORIES.filter(category => category.group === label),
+  }));
+  const groups = custom?.length ? [...sections, { label: "Custom categories", entries: custom }] : sections;
+  const activeGroup = groups.find(group => group.label === activeCategoryGroup) ?? groups[0];
   const total = PRIVACY_CATEGORIES.length + (custom?.length ?? 0);
   function checkbox(category: { value: string; label: string }) {
     return <label key={category.value} className="privacy-category">
@@ -131,18 +137,8 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
     const all = codes.every(code => selected.includes(code));
     return <button type="button" className="secondary-button category-group-toggle" disabled={disabled}
       onClick={() => toggleGroup(codes)} aria-label={`${all ? "Clear" : "Select"} all ${label}`}>
-      {all ? "Clear all" : "Select all"}
+      {all ? "Clear group" : "Select group"}
     </button>;
-  }
-
-  function groupRow(label: string, entries: { value: string; label: string }[]) {
-    const codes = entries.map(item => item.value);
-    return <details className="taxonomy-group" key={label}>
-      <summary><strong>{label}</strong><span> · {count(codes)}</span></summary>
-      {codes.length > 1 && <header>{controls(label, codes)}</header>}
-      {label === "Indirect identifiers" && <p className="helper-note taxonomy-note">Distinctive details, such as a rare job title, that could identify someone.</p>}
-      <div className="taxonomy-choices">{entries.map(checkbox)}</div>
-    </details>;
   }
 
   return <div className="taxonomy-groups">
@@ -153,8 +149,17 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
       <button type="button" className="secondary-button" disabled={disabled || selected.length === 0}
         onClick={() => setAll(false)}>Clear all</button>
     </div>
-    {categoryGroups.map(group => groupRow(group, PRIVACY_CATEGORIES.filter(category => category.group === group)))}
-    {!!custom?.length && groupRow("Custom categories", custom)}
+      <div className="settings-category-groups" role="group" aria-label="Category group">
+        {groups.map(({ label }) => <button type="button" className="secondary-button" key={label}
+          aria-pressed={activeGroup.label === label} onClick={() => setActiveCategoryGroup(label)}>{label}</button>)}
+      </div>
+      <section className="settings-category-content" aria-label={activeGroup.label}>
+        <header><span>{count(activeGroup.entries.map(item => item.value))}</span>
+          {activeGroup.entries.length > 1 && controls(activeGroup.label, activeGroup.entries.map(item => item.value))}
+        </header>
+        {activeGroup.label === "Indirect identifiers" && <p className="helper-note">Distinctive details such as a rare job title.</p>}
+        <div className="taxonomy-choices">{activeGroup.entries.map(checkbox)}</div>
+      </section>
   </div>;
 }
 
@@ -180,7 +185,9 @@ function App() {
   const [resetError, setResetError] = useState("");
   const importInFlightRef = useRef(false);
   const [dragging, setDragging] = useState(false);
+  const exportDialogRef = useRef<HTMLDialogElement>(null);
   const vaultPromptRef = useRef<HTMLDialogElement>(null);
+  const vaultUnlockInFlight = useRef(false);
   const projectRenameDialogRef = useRef<HTMLDialogElement>(null);
   const projectRenameNameRef = useRef<HTMLInputElement>(null);
   const projectCreateRef = useRef<HTMLDetailsElement>(null);
@@ -232,8 +239,6 @@ function App() {
   const [savedIdentities, setSavedIdentities] = useState<SavedIdentity[]>([]);
   const [identityQuery, setIdentityQuery] = useState("");
   const [identityCategory, setIdentityCategory] = useState("PERSON");
-  const vaultPasswordRef = useRef<HTMLInputElement>(null);
-  const vaultConfirmRef = useRef<HTMLInputElement>(null);
   const identityNameRef = useRef<HTMLInputElement>(null);
   const [processed, setProcessed] = useState<{
     record: ProcessedPreview; snapshot: string; mode: string; revision: number;
@@ -260,7 +265,7 @@ function App() {
     return () => { current = false; };
   }, []);
   function setWorkspaceView(view: string) {
-    if (view !== workspaceView) setHistoryRestoration(null);
+    if (view !== workspaceView) { setHistoryRestoration(null); setInspectOccurrence(false); }
     setHelpOpen(false);
     updateWorkspaceView(view);
   }
@@ -297,6 +302,7 @@ function App() {
     try { localStorage.setItem("veil.importLimitMb", String(importLimitMb)); } catch { /* Optional preference. */ }
   }, [importLimitMb]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [inspectOccurrence, setInspectOccurrence] = useState(false);
   const documentWorkspace = useRef<DocumentWorkspaceHandle>(null);
   const [resultNeedsRefresh, setResultNeedsRefresh] = useState(false);
   const [selectionHint, setSelectionHint] = useState(false);
@@ -486,21 +492,37 @@ function App() {
     finally { setVaultBusy(false); }
   }
 
-  async function unlockVault(event: React.FormEvent) {
-    event.preventDefault();
-    const password = vaultPasswordRef.current?.value ?? "";
-    const confirmation = vaultConfirmRef.current?.value ?? "";
-    const needsCode = vaultStatus.code_required || (!vaultStatus.exists && (vaultProtection === "passphrase" || !vaultStatus.account_supported));
+  const needsVaultPassphrase = vaultStatus.code_required
+    || (!vaultStatus.exists && (vaultProtection === "passphrase" || !vaultStatus.account_supported));
+
+  function openVaultUnlock() {
+    if (vaultBusy || vaultUnlockInFlight.current || vaultStatus.unlocked) return;
+    setVaultError("");
+    if (vaultStatus.exists && !needsVaultPassphrase) {
+      void unlockVault();
+    } else {
+      vaultPromptRef.current?.showModal();
+    }
+  }
+
+  async function unlockVault(event?: React.FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (vaultUnlockInFlight.current || vaultStatus.unlocked) return;
+    const form = event?.currentTarget;
+    const fields = form ? new FormData(form) : null;
+    const password = String(fields?.get("passphrase") ?? "");
+    const confirmation = String(fields?.get("confirmPassphrase") ?? "");
+    const needsCode = needsVaultPassphrase;
     if (needsCode && !vaultStatus.exists && password !== confirmation) {
       setVaultError("The passphrases do not match.");
       return;
     }
+    vaultUnlockInFlight.current = true;
     setVaultBusy(true);
     setVaultError("");
     try {
       await invoke("unlock_vault", { password: needsCode ? password : "", create: !vaultStatus.exists, useAccount: vaultStatus.exists ? !vaultStatus.code_required : vaultProtection !== "passphrase" && vaultStatus.account_supported, requireAuthentication: vaultProtection === "system" });
-      if (vaultPasswordRef.current) vaultPasswordRef.current.value = "";
-      if (vaultConfirmRef.current) vaultConfirmRef.current.value = "";
+      vaultPromptRef.current?.close();
       const animate = lockedSafeRef.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (animate) {
         setVaultRevealing(true);
@@ -515,8 +537,8 @@ function App() {
       }
     } catch (error) { setVaultError(String(error)); }
     finally {
-      if (vaultPasswordRef.current) vaultPasswordRef.current.value = "";
-      if (vaultConfirmRef.current) vaultConfirmRef.current.value = "";
+      form?.reset();
+      vaultUnlockInFlight.current = false;
       setVaultRevealing(false);
       setVaultBusy(false);
     }
@@ -748,8 +770,9 @@ function App() {
   }
 
   function revealDetection(item: ReviewedDetection) {
-    if (pseudonymizing) {
-      if (editingId === null) documentWorkspace.current?.reveal(item.id);
+    if (!item.needsCorrection && editingId === null && (pseudonymizing || currentPreview)) {
+      setInspectOccurrence(true);
+      documentWorkspace.current?.reveal(item.id);
       return;
     }
     const input = inputRef.current;
@@ -777,10 +800,6 @@ function App() {
     setSelectionHint(false);
     setReviewError(""); setReviewNotice("");
     setManualError("");
-    if (pseudonymizing) {
-      documentWorkspace.current?.reveal(item.id, true);
-      return;
-    }
     const input = inputRef.current;
     if (input) {
       input.focus();
@@ -792,6 +811,7 @@ function App() {
   }
 
   function invalidateDetectionReview() {
+    setInspectOccurrence(false);
     documentWorkspace.current?.resetContext();
     if (pseudonymizing && processed) void invalidateOutput(true);
     setDetections([]); setAnalyzed(false); setProcessed(null); setValidation(null);
@@ -843,6 +863,7 @@ function App() {
   }
 
   function replaceDocumentText(value: string) {
+    setInspectOccurrence(false);
     documentWorkspace.current?.resetContext();
     void invalidateOutput();
     setText(value);
@@ -1068,6 +1089,7 @@ function App() {
     engineStatus.invalidate("detection");
     setLoading(true);
     setDetecting(true);
+    setInspectOccurrence(false);
     documentWorkspace.current?.resetContext();
     setCancellingDetection(false);
     setError("");
@@ -1094,6 +1116,7 @@ function App() {
       });
 
       if (epoch !== outputEpoch.current) return;
+      playCompletion();
       setDetections(
         response.detections.map((item, index) => ({
           ...item,
@@ -1105,8 +1128,6 @@ function App() {
       setSuppressed(response.suppressed ?? []);
       setAnalyzed(true);
       setDocumentEdited(false);
-      if (pseudonymizing && response.detections.length) documentWorkspace.current?.review();
-      playCompletion();
     } catch (err) {
       if (epoch === outputEpoch.current) setError(String(err));
       else if (String(err).includes("cancelled")) setError("Detection cancelled.");
@@ -1265,6 +1286,7 @@ function App() {
         void invoke("invalidate_review_export", { recordId: result.id }).catch(() => undefined);
         return;
       }
+      playCompletion();
       setDetections(rows);
       if (linkReview) setIdentityReview({ ...linkReview, rows });
       setProcessed({ record: result, snapshot, mode: workspaceView, revision: reviewRevision });
@@ -1276,8 +1298,7 @@ function App() {
         message: `${result.count} accepted item(s) processed.`
           + (previous.length > confirmed.length ? " Some identity links changed. Review links before processing again." : ""),
       });
-      if (mode === "pseudonymize" && previousRevision === undefined) documentWorkspace.current?.showResult();
-      playCompletion();
+      if (previousRevision === undefined) documentWorkspace.current?.showResult();
     } catch (err) {
       if (epoch !== outputEpoch.current) return;
       const message = `Processing failed: ${String(err)}`;
@@ -1292,7 +1313,7 @@ function App() {
   async function validateAcceptedDetections(includePending = false) {
     if (loading || processingInFlight.current || !analyzed || editingId !== null) return;
     if (workspaceView === "Pseudonymize" && !vaultStatus.unlocked) {
-      vaultPromptRef.current?.showModal();
+      openVaultUnlock();
       return;
     }
     let rows = detections;
@@ -1363,26 +1384,17 @@ function App() {
     {!!currentPreview.record.verification?.offsets_utf8.length && <details><summary>Known-value locations in the preview</summary>
       <p>UTF-8 byte offsets start at zero. {currentPreview.record.verification.offsets_utf8.join(", ")}</p></details>}
   </>;
-  const fileExportActions = currentPreview && <>
-    <button className="primary" disabled={loading} onClick={() => exportText(currentPreview.record)}><Icon name="document" />Export TXT</button>
-    <button className="secondary-button" disabled={loading} onClick={() => exportText(currentPreview.record, "pdf")}><Icon name="document" />Export PDF</button>
-    <button className="secondary-button" disabled={loading} onClick={() => exportText(currentPreview.record, "docx")}><Icon name="document" />Export text-derived DOCX</button>
-    <p>PDF and text-derived DOCX use this preview in a fresh layout. Source formatting and hidden document structures are omitted.</p>
-    {importedDocument?.file_type === "docx" && <>
-      <button className="secondary-button" disabled={loading || !importedDocument.source_id || text !== importedDocument.text || !currentPreview.record.count} onClick={() => void exportDocx()}>Export formatting-preserving DOCX</button>
-      <p>This Word option can retain original metadata, comments, tracked changes, images and embedded files. Choose text-derived DOCX to export the preview alone.</p>
-    </>}
-  </>;
-  const exportControls = currentPreview && <section className="processed-output" aria-label="Export reviewed document">
-    <h2>Anonymized text</h2>
-    <p>Review the output before sharing. Rejected and undetected information remains in the text.</p>
-    {currentPreview.record.mode === "anonymize" && <p className="helper-note">Export anonymized text before closing Veil. The Vault does not save it.</p>}
-    <textarea readOnly dir="auto" aria-label="Processed text" value={currentPreview.record.text} />
-    <p>Reviewed replacements verified for this source revision. Detector completeness is unknown.</p>
-    {verificationDetails}
-    {fileExportActions}
-    {exportMessage && <p role="status">{exportMessage}</p>}
-  </section>;
+  const hasOriginalDocx = importedDocument?.file_type === "docx" && !!importedDocument.source_id
+    && text === importedDocument.text && !!currentPreview?.record.count;
+
+  function saveDocument(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!currentPreview || loading) return;
+    const format = new FormData(event.currentTarget).get("format");
+    exportDialogRef.current?.close();
+    if (format === "original-docx" && hasOriginalDocx) void exportDocx();
+    else if (format === "txt" || format === "pdf" || format === "docx") void exportText(currentPreview.record, format);
+  }
 
   const correctionPanel = editingDetection && <div className="edit-panel" aria-label="Correct detection">
               <div id="edit-instructions" role="status">
@@ -1396,7 +1408,7 @@ function App() {
               </div>
               {reviewError && <div className="error" role="alert">{reviewError}</div>}
             </div>;
-  const identityControls = detections.filter(item => item.status === "accepted").length >= 2 && <div className="bulk-review">
+  const identityControls = detections.filter(item => item.status === "accepted").length >= 2 && <>
               <button className="secondary-button" disabled={loading || editingId !== null}
                 onClick={() => void reviewIdentityLinks()}>Find identity links</button>
               {currentIdentityReview && (currentIdentityReview.proposals.length === 0
@@ -1418,15 +1430,25 @@ function App() {
                       {index > 0 && " · "}<bdi>{detections.find(item => item.id === id)?.text}</bdi>
                     </span>)}<small>{proposal.reasons.map(reason => linkReasons[reason]).filter(Boolean).join(" · ")}</small></span>
                   </label>)}</>)}
-            </div>;
-  function reviewList(selectedId?: string) {
+            </>;
+  const bulkAcceptIds = detections.filter(item =>
+    item.status === "pending" && !item.requires_review && !item.needsCorrection
+  ).map(item => item.id);
+
+  function reviewList() {
     return <>
-          {!pseudonymizing && <div className="panel-header">
-            <div><h2 id="results-heading">Detected Information</h2><p>Review and refine the detected items before continuing.</p></div>
+          <div className="panel-header">
+            <h2 id="results-heading">Review detections</h2>
             <span className="result-count">{detections.filter((item) => item.status !== "pending").length} / {detections.length} reviewed</span>
-          </div>}
-          {documentEdited && <p className="selection-hint" role="status">Your review has been preserved. Items affected by text changes need review again. Newly added information is not automatically detected; select it to add it manually.</p>}
+          </div>
+          {documentEdited && <p className="selection-hint" role="status">Review the affected detections after editing.</p>}
           {reviewError && !editingDetection && <div className="error" role="alert">{reviewError}</div>}
+          {detections.length > 0 && <div className="review-controls">
+            <button className="secondary-button" disabled={loading || editingId !== null || bulkAcceptIds.length === 0}
+              title="Accept all eligible pending detections. Individually flagged items still need review."
+              onClick={() => applyDecision(bulkAcceptIds, "accepted")}>Accept all</button>
+            <details className="review-options">
+              <summary>Review options</summary>
           <div className="review-toolbar">
             <input type="search" aria-label="Search detected information" placeholder="Search detected information" value={reviewQuery} onChange={(event) => { setReviewQuery(event.target.value); setReviewPage(0); }} />
             <select aria-label="Filter review status" value={reviewFilter} onChange={(event) => { setReviewFilter(event.target.value); setReviewPage(0); }}>
@@ -1440,46 +1462,58 @@ function App() {
             </select>
             <button className="secondary-button" disabled={!reviewQuery && reviewFilter === "all" && reviewCategory === "all"} onClick={() => { setReviewQuery(""); setReviewFilter("all"); setReviewCategory("all"); setReviewPage(0); }}>Clear filters</button>
           </div>
-          {detections.length > 0 && <div className="bulk-review">
-            <div className="bulk-review-actions">
-              <button className="secondary-button" disabled={loading || editingId !== null || !filteredDetections.some(item => !item.requires_review && item.status === "pending")} onClick={() => applyDecision(filteredDetections.filter(item => !item.requires_review && item.status === "pending").map(item => item.id), "accepted")}>Accept pending ({filteredDetections.filter(item => !item.requires_review && item.status === "pending").length})</button>
-              <button className="secondary-button" disabled={loading || editingId !== null || !filteredDetections.length} onClick={() => applyDecision(filteredDetections.map(item => item.id), "rejected", false)}>Reject all ({filteredDetections.length})</button>
-              <span>Applies across all filtered pages. Items marked for individual confirmation need a separate decision.</span>
-            </div>
-
+              <div className="bulk-review-actions">
+                <button className="secondary-button" disabled={loading || editingId !== null || !filteredDetections.length}
+                  onClick={() => applyDecision(filteredDetections.map(item => item.id), "rejected", false)}>Reject filtered detections</button>
+                {identityControls}
+              </div>
+            </details>
           </div>}
           {suppressed.length > 0 && <details className="suppressed-results"><summary>{suppressed.length} suggestions excluded during detection</summary><p>Excluded suggestions will stay unchanged. Select text in the document to add an item manually if needed.</p><ul>{suppressed.map((item, index) => <li key={index}><bdi>{item.text}</bdi> · {documentCategories.find(category => category.value === item.entity_type)?.label} · {item.reason}</li>)}</ul></details>}
           {reviewNotice && <p className="review-notice" role="status">{reviewNotice}</p>}
           {detections.length > 0 && filteredDetections.length === 0 && <p role="status" className="selection-hint">No detections match these filters.</p>}
           {detections.length === 0 ? (
-            <div className="empty-results">{analyzed ? "No sensitive information detected in the enabled categories. Select text above to add missed information." : "Your detected information will appear here. Add your text and select Detect to get started."}</div>
+            <div className="empty-results">{analyzed ? "No detections to review." : "No detections yet."}</div>
           ) : (
             <div className="detection-list">
-              {visibleDetections.slice(visibleReviewPage * 50, (visibleReviewPage + 1) * 50).map(item =>
-                selectedId ? reviewGroups.find(group => group.includes(item))?.find(hit => hit.id === selectedId) ?? item : item
-              ).map((item) => (
-                <div className={`detection-item ${item.status} ${editingId === item.id ? "editing" : ""}`} key={item.id} data-current={selectedId === item.id}>
-
-                  <div className="entity-text"><button className="detected-text-link" disabled={loading || (!pseudonymizing && !!item.needsCorrection)} onClick={() => revealDetection(item)} title="Show in document" aria-current={selectedId === item.id || undefined}><strong><bdi>{item.text}</bdi></strong></button>{(() => {
-                    const group = reviewGroups.find(group => matchKey(group[0]) === matchKey(item))!;
-                    return group.length > 1 && <button className="repeat-count occurrence-button" disabled={loading || editingId !== null} onClick={() => nextOccurrence(item)} title="Show next occurrence in document">{group.length} matches · {group.findIndex(hit => hit.id === item.id) + 1}/{group.length} ↗</button>;
-                  })()}<span className="review-status">{item.needsCorrection && item.status !== "rejected" ? "Text removed — edit or reject" : item.status === "pending" ? item.requires_review ? "Confirm individually" : "Pending review" : item.status === "rejected" ? "Rejected" : "Accepted"}</span></div>
-                  {pseudonymizing ? <span className="review-category-label">
-                    {documentCategories.find(category => category.value === item.entity_type)?.label ?? item.entity_type}
-                  </span> : <><select aria-label={`Category for ${item.text}`} value={item.entity_type} disabled={loading || editingId !== null} onChange={(event) => updateDetectionCategory(item.id, event.target.value)}>
-                    {documentCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
-                  </select>
-                  <span className="confidence">{item.confidence === null ? (item.requires_review ? "Suggestion" : "Manual") : item.confidence === 0.5 && item.provenance?.some(id => id === "veil-fast-preview" || id === "veil-accurate-preview" || id === "veil-tracer-79") ? "Model suggestion" : `Score ${item.confidence.toFixed(2)}`}</span>
+              {visibleDetections.slice(visibleReviewPage * 50, (visibleReviewPage + 1) * 50).map(item => (
+                <div className={`detection-item review-row ${item.status} ${editingId === item.id ? "editing" : ""}`}
+                  key={item.id}>
+                  <div className="entity-text">
+                    <button className="detected-text-link" disabled={loading || !!item.needsCorrection} onClick={() => revealDetection(item)}
+                      title="Show in document"><strong><bdi>{item.text}</bdi></strong></button>
+                    <p className="review-row-description">
+                      {documentCategories.find(category => category.value === item.entity_type)?.label ?? item.entity_type}
+                      {item.status !== "pending" ? ` ? ${item.status === "accepted" ? "Accepted" : "Rejected"}`
+                        : item.needsCorrection ? " ? Needs correction" : item.requires_review ? " ? Review individually" : ""}
+                    </p>
+                  </div>
                   <div className="row-actions">
-                    {item.suggested_entity_type === "EMPLOYEE_ID" && item.status === "pending" &&
-                      <button className="secondary-button" disabled={loading || editingId !== null || item.needsCorrection}
-                        onClick={() => updateDetectionCategory(item.id, "EMPLOYEE_ID", true)}>Use employee ID category</button>}
-                    <button className="secondary-button edit-button" aria-label={`Edit ${item.text}`} disabled={loading || editingId !== null} onClick={() => startEdit(item)}><Icon name="edit" />Edit</button>
-                    <button className={`review-button accept-button ${item.status === "accepted" ? "selected" : ""}`} aria-pressed={item.status === "accepted"} aria-label={`Accept ${item.text}`} disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "accepted")}>Accept</button>
-                    <button className={`review-button reject-button ${item.status === "rejected" ? "selected" : ""}`} aria-pressed={item.status === "rejected"} aria-label={`Reject ${item.text}`} disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "rejected")}>Reject</button>
-                    {item.status === "accepted" && <button className="reset-button" disabled={loading || editingId !== null} onClick={() => applyDecision([item.id], "accepted", true)}>Find repeated text</button>}
-                    {item.status !== "pending" && <button className="reset-button" disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "pending")} aria-label={`Reset review for ${item.text}`}>Reset</button>}
-                  </div></>}
+                    {item.status !== "accepted" && <button className="review-button accept-button" aria-label={`Accept ${item.text}`}
+                      disabled={loading || editingId !== null || item.needsCorrection} onClick={() => updateReviewStatus(item.id, "accepted")}>Accept</button>}
+                    {item.status !== "rejected" && <button className="review-button reject-button" aria-label={`Reject ${item.text}`}
+                      disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "rejected")}>Reject</button>}
+                    <details className="review-item-options">
+                      <summary aria-label={`More actions for ${item.text}`}>More</summary>
+                      <div className="review-item-fields">
+                        <label>Category<select aria-label={`Category for ${item.text}`} value={item.entity_type}
+                          disabled={loading || editingId !== null} onChange={event => updateDetectionCategory(item.id, event.target.value)}>
+                          {documentCategories.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}
+                        </select></label>
+                        <button className="secondary-button edit-button" aria-label={`Edit ${item.text}`} disabled={loading || editingId !== null}
+                          onClick={() => startEdit(item)}><Icon name="edit" />Edit range</button>
+                        {reviewGroups.some(group => group.length > 1 && group.includes(item)) && <button type="button" className="secondary-button"
+                          disabled={loading || editingId !== null} onClick={() => nextOccurrence(item)}>Next match</button>}
+                        {item.suggested_entity_type === "EMPLOYEE_ID" && item.status === "pending" &&
+                          <button className="secondary-button" disabled={loading || editingId !== null || item.needsCorrection}
+                            onClick={() => updateDetectionCategory(item.id, "EMPLOYEE_ID", true)}>Use employee ID category</button>}
+                        {item.status === "accepted" && <button className="secondary-button" disabled={loading || editingId !== null}
+                          onClick={() => applyDecision([item.id], "accepted", true)}>Find repeated text</button>}
+                        {item.status !== "pending" && <button className="secondary-button" disabled={loading || editingId !== null}
+                          onClick={() => updateReviewStatus(item.id, "pending")} aria-label={`Reset review for ${item.text}`}>Reset decision</button>}
+                      </div>
+                    </details>
+                  </div>
                 </div>
               ))}
             </div>
@@ -1489,7 +1523,6 @@ function App() {
             <span>Page {visibleReviewPage + 1} of {reviewPageCount} - {reviewGroups.length} matching groups</span>
             <button className="secondary-button" disabled={loading || visibleReviewPage + 1 >= reviewPageCount} onClick={() => setReviewPage(visibleReviewPage + 1)}>Next</button>
           </div>}
-      {pseudonymizing && identityControls}
     </>;
   }
 
@@ -1498,6 +1531,8 @@ function App() {
   const processingDisabled = loading || !analyzed || editingId !== null || !text.trim() || textBytes > 500_000;
   const hasEligible = detections.some(item => item.status === "accepted"
     || (item.status === "pending" && !item.requires_review && !item.needsCorrection));
+  const showAcceptedOnly = analyzed && (!acceptedCount || confirmedIdentityLinks.length > 0 || detections.some(item =>
+    item.status === "pending" && !item.requires_review && !item.needsCorrection));
   const documentLanguageControl = <label className="document-language">Document language
     <select aria-label="Document language" disabled={loading} value={documentLanguage}
       onChange={event => { setDocumentLanguage(event.target.value); invalidateDetectionReview(); }}>
@@ -1518,6 +1553,13 @@ function App() {
     </div>;
   }
 
+  const vaultPassphraseFields = needsVaultPassphrase && <>
+    <label>Passphrase<input name="passphrase" type="password" autoComplete={vaultStatus.exists ? "current-password" : "new-password"}
+      required minLength={vaultStatus.exists ? 1 : 12} maxLength={1024} disabled={vaultBusy} /></label>
+    {!vaultStatus.exists && <label>Confirm passphrase<input name="confirmPassphrase" type="password" autoComplete="new-password"
+      required minLength={12} maxLength={1024} disabled={vaultBusy} /></label>}
+  </>;
+
   return (
     <div className="app" aria-busy={loading}>
       <header className="sidebar">
@@ -1528,13 +1570,18 @@ function App() {
           <span>VEIL</span>
         </div>
         <nav aria-label="Main navigation">
-          {workspaceView !== "Office" && ([{ name: "Anonymize", icon: "home" }, { name: "Pseudonymize", icon: "database" },
-            { name: "Vault", icon: "vault" }, { name: "Settings", icon: "settings" }] as const).map(({ name, icon }) => (
+          {workspaceView !== "Office" && ([{ name: "Anonymize", icon: "shield" }, { name: "Pseudonymize", icon: "database" },
+            { name: "Vault", icon: "vault" }] as const).map(({ name, icon }) => (
             <button key={name} type="button" value={name} className={`nav-item ${!helpOpen && workspaceView === name ? "active" : ""}`}
               aria-current={!helpOpen && workspaceView === name ? "page" : undefined} onClick={navigatePersonal}>
               <Icon name={icon} />{name}
             </button>
           ))}
+          {workspaceView !== "Office" && <button type="button" value="Settings"
+            className={`nav-item ${!helpOpen && workspaceView === "Settings" ? "active" : ""}`}
+            aria-current={!helpOpen && workspaceView === "Settings" ? "page" : undefined} onClick={navigatePersonal}>
+            <Icon name="settings" />Settings
+          </button>}
           <button type="button" className={`nav-item ${!helpOpen && workspaceView === "Office" ? "active" : ""}`}
             aria-current={!helpOpen && workspaceView === "Office" ? "page" : undefined}
             onClick={() => {
@@ -1561,7 +1608,10 @@ function App() {
 
       <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""}`}>
         {workspaceView === "Office" ? <>
-          <header className="intro"><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></header>
+          <header className="intro office-intro">
+            <span className="help-heading-icon"><Icon name="users" /></span>
+            <div><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></div>
+          </header>
           <div hidden={officeInferenceOpen}>
             <OfficePanel entities={categoryPreferences.selected} onInferenceSetup={openInferenceSetup} onPersonal={(notice) => {
               setOfficeNotice(notice ?? "");
@@ -1576,7 +1626,7 @@ function App() {
             {inferenceSettings(true)}
           </section>}
         </> : <>
-        <header className="intro" hidden={workspaceView === "Vault" && showVaultProjects}>
+        <header className={documentView ? "intro document-intro" : "intro"} hidden={workspaceView === "Vault" && showVaultProjects}>
           <h1>{workspaceView}</h1>
           <p>{workspaceView === "Vault" ? "Your saved people, pseudonyms, and processed documents." : workspaceView === "Settings" ? "Configure detection, inference, and local data." : "Inspect your documents and review sensitive information before sharing."}</p>
         </header>
@@ -1596,10 +1646,7 @@ function App() {
             {vaultError && <div className="error" role="alert">{vaultError}</div>}
             <form className="vault-unlock" onSubmit={unlockVault}>
               <h3>{vaultStatus.exists ? "Unlock your Vault" : "Create your Vault"}</h3>
-              {(vaultStatus.code_required || (!vaultStatus.exists && (vaultProtection === "passphrase" || !vaultStatus.account_supported))) && <>
-                <label>Passphrase<input ref={vaultPasswordRef} type="password" autoComplete={vaultStatus.exists ? "current-password" : "new-password"} required minLength={vaultStatus.exists ? 1 : 12} maxLength={1024} disabled={vaultBusy} /></label>
-                {!vaultStatus.exists && <label>Confirm passphrase<input ref={vaultConfirmRef} type="password" autoComplete="new-password" required minLength={12} maxLength={1024} disabled={vaultBusy} /></label>}
-              </>}
+              {vaultPassphraseFields}
               <p>{vaultStatus.code_required ? "Enter your Vault passphrase. You can change password protection in Settings after unlocking." : vaultProtection === "passphrase" ? "Keep this passphrase to reopen your encrypted Vault." : vaultProtection === "system" ? "Your computer will ask you to verify with Windows Hello or macOS sign-in. VEIL never receives your system password or biometric data." : "Protected by your signed-in account on this computer, with no separate Vault password."}</p>
               <button className="primary" type="submit" disabled={vaultBusy}>{vaultRevealing ? "Vault unlocked" : vaultBusy ? "Opening Vault..." : vaultStatus.authentication_required || (!vaultStatus.exists && vaultProtection === "system") ? "Verify with system sign-in" : vaultStatus.exists ? "Unlock Vault" : "Create Vault"}</button>
               {vaultRevealing && <span className="sr-only" role="status">Vault unlocked. Opening projects.</span>}
@@ -1704,7 +1751,7 @@ function App() {
           <SettingsTabs name="Settings" tabs={settingsTabs} active={settingsTab} onChange={setSettingsTab} />
           <SettingsPanel id="detection" visible={settingsTab === "detection"}>
             <h2>Detection categories</h2>
-            <p className="helper-note">Detection uses the categories you select. Indirect identifiers include distinctive descriptions, such as a rare job title.</p>
+            <p className="helper-note">Choose what Detect should look for.</p>
             {categoryPicker(true)}
             <a className="settings-text-link" href="#settings-panel-phrases" onClick={event => {
               event.preventDefault();
@@ -1715,7 +1762,7 @@ function App() {
           <SettingsPanel id="phrases" visible={settingsTab === "phrases"}>
             <h2>Saved phrases</h2>
             {vaultStatus.unlocked ? <>
-              <p>Enter one phrase per line for <strong>{activeProjectName}</strong>. Enable Indirect identifiers to use them during detection.</p>
+              <p>One phrase per line for <strong>{activeProjectName}</strong>. Used when indirect identifiers are enabled.</p>
               {phrasesEditor}
             </> : <button className="secondary-button" onClick={() => { setVaultTab("phrases"); setWorkspaceView("Vault"); }}>Open Vault to manage phrases</button>}
           </SettingsPanel>
@@ -1723,26 +1770,27 @@ function App() {
             {inferenceSettings(workspaceView === "Settings" && settingsTab === "inference")}
           </SettingsPanel>
           <SettingsPanel id="documents" visible={settingsTab === "documents"}>
-            <h2>Sound effects</h2>
-            <label className="completion-sound-setting"><input type="checkbox" checked={soundEnabled} onChange={event => {
-              setSoundEnabled(event.target.checked);
-              setCompletionSoundEnabled(event.target.checked);
-            }} /> Play a sound when detection or processing completes</label>
-            <h2>Document import</h2>
-            <div className="settings-form">
-              <label>Maximum file size <select aria-label="Maximum document file size" value={importLimitMb} disabled={loading || importing} onChange={event => setImportLimitMb(Number(event.target.value))}>
-                <option value={20}>20 MB</option><option value={50}>50 MB</option><option value={100}>100 MB</option>
-              </select></label>
-              <p>Local files only. Extracted text can contain up to 500,000 UTF-8 bytes. Large text is detected in overlapping chunks; PDF page and archive-expansion limits still apply. Oversized text is rejected without truncation.</p>
+            <h2>Document preferences</h2>
+            <div className="settings-preferences">
+              <fieldset className="settings-file-sizes" disabled={loading || importing}>
+                <legend>Maximum file size</legend>
+                <div>{[20, 50, 100].map(size => <label key={size}>
+                  <input type="radio" name="import-file-size" checked={importLimitMb === size}
+                    onChange={() => setImportLimitMb(size)} /> {size} MB
+                </label>)}</div>
+              </fieldset>
+              <label>Completion sound<input type="checkbox" checked={soundEnabled} onChange={event => {
+                setSoundEnabled(event.target.checked);
+                setCompletionSoundEnabled(event.target.checked);
+              }} /></label>
+              <p className="helper-note">Extracted text is limited to 500,000 UTF-8 bytes.</p>
             </div>
           </SettingsPanel>
           <SettingsPanel id="security" visible={settingsTab === "security"}>
             <h2>Vault sign-in</h2>
-            <form className="settings-form" onSubmit={changeProtection}>
+            <form className="settings-form settings-sign-in" onSubmit={changeProtection}>
               <label><input type="radio" name="vault-protection" value="system" checked={vaultProtection === "system"} disabled={!vaultStatus.account_supported || vaultBusy || (vaultStatus.exists && !vaultStatus.unlocked)} onChange={() => setVaultProtection("system")} />Windows Hello / macOS sign-in</label>
-              <p>Verify with Windows Hello (PIN, fingerprint or face), or Touch ID / your Mac login password. Verification stays on your computer and is required each time you unlock the Vault.</p>
               <label><input type="radio" name="vault-protection" value="account" checked={vaultProtection === "account"} disabled={!vaultStatus.account_supported || vaultBusy || (vaultStatus.exists && !vaultStatus.unlocked)} onChange={() => setVaultProtection("account")} />No extra Vault password</label>
-              <p>Opens automatically through your signed-in Windows or macOS account. Saved data remains encrypted on this computer.</p>
               <label><input type="radio" name="vault-protection" value="passphrase" checked={vaultProtection === "passphrase"} disabled={vaultBusy || (vaultStatus.exists && !vaultStatus.unlocked)} onChange={() => setVaultProtection("passphrase")} />Separate Vault passphrase</label>
               {vaultProtection === "passphrase" && vaultStatus.unlocked && <>
                 <label>New passphrase<input type="password" ref={protectionPasswordRef} autoComplete="new-password" required minLength={12} maxLength={1024} /></label>
@@ -1752,48 +1800,47 @@ function App() {
               {!vaultStatus.exists && <p>Your choice will be used when you create the Vault.</p>}
               {vaultStatus.unlocked && <button className="primary" disabled={vaultBusy || loading}>Apply Vault setting</button>}
             </form>
-            <h3>Vault integrity and recovery</h3>
-            <button className="secondary-button" disabled={!vaultStatus.unlocked || vaultBusy || loading}
-              onClick={() => void checkVaultIntegrity()}>Verify Vault integrity</button>
-            <p>Close every Veil window before backing up the encrypted Vault. Keep the bootstrap file and its matching encrypted generation together. Keep any legacy recovery copy. See the Veil recovery guide for restoring into an isolated data folder.</p>
+            <section className="settings-recovery">
+              <h3>Vault integrity and recovery</h3>
+              <button className="secondary-button" disabled={!vaultStatus.unlocked || vaultBusy || loading}
+                onClick={() => void checkVaultIntegrity()}>Verify Vault integrity</button>
+              <p className="helper-note">Before backing up, close Veil and keep the bootstrap file, its matching encrypted generation, and any legacy recovery copy together.</p>
+            </section>
           </SettingsPanel>
           <SettingsPanel id="data" visible={settingsTab === "data"}>
             <h2>Data management</h2>
-            <div className="settings-form data-management">
-              <h3>Clear data</h3>
-              <p>Clear the current workspace, clear history for the selected project, or reset the entire Vault. Each action asks for confirmation.</p>
             <div className="data-actions">
               <button className="secondary-button" disabled={loading} onClick={clearWorkspace}>Clear workspace</button>
               <button className="secondary-button" disabled={!vaultStatus.unlocked || vaultBusy || loading} onClick={clearVault}>Clear document history</button>
-              <button className="danger-button" disabled={vaultBusy || loading} onClick={() => resetDialogRef.current?.showModal()}>Reset entire Vault</button>
-            </div>
+              <button type="button" className="danger-button" disabled={vaultBusy || loading}
+                onClick={() => resetDialogRef.current?.showModal()}>Reset Vault</button>
             </div>
           </SettingsPanel>
           {settingsTab !== "inference" && vaultError && <div className="error" role="alert">{vaultError}</div>}
           {settingsTab !== "inference" && settingsMessage && <p role="status">{settingsMessage}</p>}
         </section>
         {documentView && <div>
-        <div className={`mode-indicator ${pseudonymizing ? "mode-indicator-pseudonym" : ""}`} role="status">
-          <Icon name={pseudonymizing ? "vault" : "home"} />
+        <div className={`mode-indicator ${pseudonymizing ? "mode-indicator-pseudonym" : ""}`}>
+          <Icon name={pseudonymizing ? "vault" : "shield"} />
           <div><p>{pseudonymizing
             ? "Replace selected personal information and save a mapping in your Vault so you can restore the original text later."
             : "Replace selected personal information with placeholders."}</p></div>
-        </div>
-        <section ref={dropRegionRef} aria-label="Document and detection settings" className={`input-section ${dragging ? "drag-active" : ""}`} id="document">
           {pseudonymizing && <div className="document-vault-control">
             {vaultStatus.unlocked ? <label>Vault project<select value={projectId} disabled={loading || vaultBusy || importing}
               onChange={event => selectProject(event.target.value)}>
               {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-            </select></label> : <p>Unlock your Vault to pseudonymize. <button type="button" className="detected-text-link"
-              onClick={() => setWorkspaceView("Vault")}>Open Vault</button></p>}
+            </select></label> : <button type="button" className="primary document-vault-unlock" disabled={vaultBusy}
+              onClick={openVaultUnlock}><Icon name="vault" />{vaultBusy ? "Unlocking Vault…" : vaultStatus.exists ? "Unlock Vault" : "Set up Vault"}</button>}
           </div>}
+        </div>
+        {pseudonymizing && vaultError && <div className="error document-vault-error" role="alert">{vaultError}</div>}
+        <section ref={dropRegionRef} aria-label="Document and detection settings" className={`input-section ${dragging ? "drag-active" : ""}`} id="document">
           <div className="drop-instruction"><Icon name="upload" /><span>{dragging ? "Drop your document here" : "Drop a file here"}</span></div>
           <div className="input-methods" aria-label="Document input method">
             <button className={`input-method ${!importedDocument ? "selected" : ""}`} aria-pressed={!importedDocument} disabled={loading} onClick={() => {
               setImportedDocument(null);
               setImportError("");
-              if (pseudonymizing && analyzed) documentWorkspace.current?.reveal();
-              else inputRef.current?.focus();
+              inputRef.current?.focus();
             }}><Icon name="document" />Paste text</button>
             <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? "Opening document…" : importedDocument ? "Replace document" : "Upload document"}</button>
             <span className="upload-help">TXT, DOCX, PDF, CSV, XLSX · Up to {importLimitMb} MB</span>
@@ -1808,9 +1855,8 @@ function App() {
           {importing && <p className="selection-hint" role="status">Choose a document in the local file picker. Its text will be extracted on this device.</p>}
           {importError && <div className="error" role="alert">{importError}</div>}
           {importedDocument?.warnings.map((warning, index) => <div className="document-warning" role="status" key={index}>{warning}</div>)}
-          {(!pseudonymizing || !analyzed) && documentInput}
-          {!pseudonymizing && correctionPanel}
-          <p className="detection-help">Detection runs locally on the selected categories. Review the suggestions before applying them.</p>
+          {documentInput}
+          {correctionPanel}
           {activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
           {engineReady && readiness.detail && <p className="detection-status" role="status">{readiness.detail}</p>}
           {!engineReady && statusRead.phase !== "detection" && <div role="status">
@@ -1827,16 +1873,12 @@ function App() {
             <button className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
               onClick={() => {
                 setAnalyzed(true);
-                if (pseudonymizing) documentWorkspace.current?.reveal();
-                else inputRef.current?.focus();
+                inputRef.current?.focus();
               }}>Review manually</button>
             <button className="primary detect-button" onClick={detectPII} disabled={detectDisabled} aria-busy={detecting}>
-              {detecting ? "Detecting…" : "Detect"}<Icon name="search" />
+              {detecting ? "Detecting…" : "Detect"}<Icon name="scope" />
             </button>
-            {pseudonymizing && <button type="button" className={acceptedCount ? "primary" : "secondary-button"}
-              disabled={processingDisabled || !acceptedCount} onClick={() => void validateAcceptedDetections()}>
-              {acceptedCount ? "Pseudonymize accepted" : "Pseudonymize"}
-            </button>}
+
           </div>
           {detecting && <button className="secondary-button" disabled={cancellingDetection} onClick={cancelDetection}>
             {cancellingDetection ? "Cancelling…" : "Cancel detection"}
@@ -1844,47 +1886,10 @@ function App() {
           {textBytes > 500_000 && <div className="error" role="alert">Text exceeds 500,000 UTF-8 bytes. Split the document before detection.</div>}
           {detectionEntities.length === 0 && <div className="error" role="alert">Select at least one sensitive data category.</div>}
           {error && <div className="error" role="alert">Detection failed: {error}</div>}
-          {pseudonymizing && <div className="embedded-document" hidden={!analyzed}>
-          <DocumentWorkspace ref={documentWorkspace} text={text} items={detections} output={currentPreview?.record}
-            stale={resultNeedsRefresh || (!!processed && !currentPreview)} busy={loading}
-            correcting={!!editingDetection} pending={unresolvedCount}
-            categories={documentCategories} onDecision={updateReviewStatus} onCategory={updateDetectionCategory}
-            onSavePseudonym={saveWorkspacePseudonym} onText={updateText}
-            selection={manualSelection} selectionError={manualError}
-            onSelection={setWorkspaceSelection} onAdd={addWorkspaceSelection}
-            onHideSource={() => { cancelEdit(); setManualError(""); setReviewQuery(""); }}
-            reviewList={reviewList} occurrenceActions={occurrenceActions} correction={correctionPanel}
-            toolbar={<>
-              {currentPreview && !loading ? <DocumentMenu label="Export">{fileExportActions}</DocumentMenu>
-                : <button type="button" className="secondary-button" disabled>Export</button>}
-              <DocumentMenu label="Options">
-                <button type="button" className="secondary-button" disabled={processingDisabled || !!confirmedIdentityLinks.length || !hasEligible}
-                  onClick={() => void validateAcceptedDetections(true)}>Pseudonymize eligible detections</button>
-                {analyzed && !acceptedCount && <button type="button" className="secondary-button" disabled={processingDisabled}
-                  onClick={() => void validateAcceptedDetections()}>Preview unchanged text</button>}
-                <small>In Original, Ctrl or Command + Enter reviews the highlight at the caret or adds selected text for protection.</small>
-              </DocumentMenu>
-            </>}
-            sourceStatus={<>
-              {workspaceNotice && <p className="document-action-status" role={workspaceNotice.success ? "status" : "alert"}>{workspaceNotice.message}</p>}
-            </>}
-            actionStatus={<>
-              {!!exportMessage && <p className="document-action-status" role="status">{["TXT file saved.", "PDF file saved.", "DOCX file saved.", "Formatting-preserving Word document saved."].includes(exportMessage)
-                ? exportMessage : "Export failed. Try saving again."}</p>}
-            </>}
-            resultOnlyStatus={(error || importError || (workspaceNotice && !workspaceNotice.success)) &&
-              <p className="document-action-status" role="alert">The document action could not finish. Check Original for details.</p>}
-            resultStatus={<details className="document-result-warning">
-              <summary>Check for remaining sensitive information{currentPreview?.record.verification?.exact
-                ? ` · ${currentPreview.record.verification.exact} known-value matches` : ""}</summary>
-              <p>Rejected and undetected information can remain in the result. Review the output before sharing.</p>
-              {verificationDetails}
-            </details>}
-          />
-          </div>}
+
         </section>
 
-        {!pseudonymizing && <section className="results-panel" id="review" aria-labelledby="results-heading">
+        <section className="results-panel" id="review" aria-labelledby="results-heading">
           {reviewList()}
           <button className="add-button" disabled={!analyzed || loading || editingId !== null} onClick={() => {
             setSelectionHint(true);
@@ -1900,25 +1905,50 @@ function App() {
               {manualError && <div className="error" role="alert">{manualError}</div>}
             </div>
           )}
-          <div className="continue-actions">
-            {identityControls}
-            {analyzed && <p role="status">{acceptedCount} accepted · {unresolvedCount} unresolved · {rejectedCount} rejected · {suppressed.length} excluded during detection. Unresolved and excluded suggestions skipped by processing stay unchanged.</p>}
-            {analyzed && detections.some(item => item.status === "pending" && (item.needsCorrection || item.requires_review)) &&
-              <p>Quick protection leaves suggestions that require individual review unchanged.</p>}
-            {currentIdentityReview?.proposals.some(proposal => !confirmedIdentityLinks.includes(proposal.id)) &&
-              <p>Confirm any suggested identity links you want applied before processing accepted occurrences.</p>}
+          {analyzed && <div className="continue-actions">
+            {unresolvedCount > 0 && <p role="status">{unresolvedCount} unresolved</p>}
             <div className="processing-options">
-              <button className="secondary-button" title="Process only accepted detections; pending and rejected items remain unchanged" onClick={() => void validateAcceptedDetections(false)} disabled={loading || !analyzed || editingId !== null || !text.trim()}>
-                {!acceptedCount ? "Preview unchanged text" : "Anonymize accepted"}<Icon name="arrow" />
-              </button>
-              <button className="primary continue-button" title={confirmedIdentityLinks.length ? "Process accepted items to use confirmed identity links" : "Process accepted and eligible pending detections"} onClick={() => void validateAcceptedDetections(true)} disabled={loading || !analyzed || editingId !== null || !!confirmedIdentityLinks.length || !detections.some(item => item.status === "accepted" || (item.status === "pending" && !item.requires_review && !item.needsCorrection))}>
-                {!importing && loading && analyzed ? "Processing..." : "Anonymize eligible detections"}<Icon name="arrow" />
-              </button>
+              <button className="primary continue-button" onClick={() => void validateAcceptedDetections(confirmedIdentityLinks.length === 0 && hasEligible)}
+                disabled={processingDisabled}>{!importing && loading ? "Processing…" : !hasEligible ? "Preview unchanged text" : workspaceView}</button>
+              {showAcceptedOnly && acceptedCount > 0 && !confirmedIdentityLinks.length && <details className="review-options">
+                <summary>More</summary>
+                <button className="secondary-button" disabled={processingDisabled}
+                  onClick={() => void validateAcceptedDetections(false)}>Process accepted only</button>
+              </details>}
             </div>
-          </div>
+          </div>}
           {validation?.snapshot === reviewSnapshot && <div className={validation.success ? "validation-success" : "error"} role={validation.success ? "status" : "alert"}>{validation.message}</div>}
-        </section>}
-          {!pseudonymizing && exportControls}
+        </section>
+          <div className="embedded-document" hidden={!currentPreview && !inspectOccurrence && !resultNeedsRefresh}>
+          <DocumentWorkspace key={workspaceView} pseudonymizing={pseudonymizing} ref={documentWorkspace} text={text} items={detections} output={currentPreview?.record}
+            stale={resultNeedsRefresh || (!!processed && !currentPreview)} busy={loading}
+            correcting={!!editingDetection} pending={unresolvedCount}
+            categories={documentCategories} onDecision={updateReviewStatus} onCategory={updateDetectionCategory}
+            onSavePseudonym={saveWorkspacePseudonym} onText={updateText}
+            selection={manualSelection} selectionError={manualError}
+            onSelection={setWorkspaceSelection} onAdd={addWorkspaceSelection}
+            onHideSource={() => { cancelEdit(); setManualError(""); setReviewQuery(""); }}
+            occurrenceActions={occurrenceActions} correction={null}
+            toolbar={<>
+              {currentPreview && <button type="button" className="secondary-button" disabled={loading}
+                onClick={() => { setExportMessage(""); exportDialogRef.current?.showModal(); }}>Export</button>}
+            </>}
+            sourceStatus={null}
+            actionStatus={<>
+              {!!exportMessage && <p className="document-action-status" role="status">{["TXT file saved.", "PDF file saved.", "DOCX file saved.", "Formatting-preserving Word document saved."].includes(exportMessage)
+                ? exportMessage : `Export failed: ${exportMessage}`}</p>}
+            </>}
+            resultOnlyStatus={(error || importError || (workspaceNotice && !workspaceNotice.success)) &&
+              <p className="document-action-status" role="alert">The document action could not finish. Check Original for details.</p>}
+            resultStatus={!!currentPreview?.record.verification && (currentPreview.record.verification.exact > 0
+              || currentPreview.record.verification.token_matches > 0 || currentPreview.record.verification.variant_advisory
+              || currentPreview.record.verification.limited) && <details className="document-result-warning">
+              <summary>Check for remaining sensitive information{currentPreview?.record.verification?.exact
+                ? ` · ${currentPreview.record.verification.exact} known-value matches` : ""}</summary>
+              {verificationDetails}
+            </details>}
+          />
+          </div>
         </div>}
         </>}
       </main>
@@ -1946,19 +1976,36 @@ function App() {
           <div className="data-actions"><button type="button" className="secondary-button" disabled={vaultBusy} onClick={() => projectDeleteDialogRef.current?.close()}>Cancel</button><button className="danger-button" disabled={vaultBusy}>Delete project</button></div>
         </form>
       </dialog>
-      <dialog ref={vaultPromptRef} className="vault-prompt" aria-labelledby="vault-prompt-title" aria-describedby="vault-prompt-description">
-        <div className="vault-prompt-icon"><Icon name="vault" /></div>
-        <h2 id="vault-prompt-title">{vaultStatus.exists ? "Unlock your Vault" : "Create your Vault"}</h2>
-        <p id="vault-prompt-description">Pseudonymization needs your Vault to securely save identities and restore the original text later. Your current review will be kept.</p>
-        <div className="vault-prompt-actions">
-          <button className="secondary-button" autoFocus onClick={() => vaultPromptRef.current?.close()}>Not now</button>
-          <button className="primary" onClick={() => {
-            vaultPromptRef.current?.close();
-            setWorkspaceView("Vault");
-            setVaultError("");
-            void refreshVault();
-          }}>Open Vault<Icon name="arrow" /></button>
-        </div>
+      <dialog ref={exportDialogRef} className="vault-prompt" aria-labelledby="export-document-title">
+        <form onSubmit={saveDocument}>
+          <h2 id="export-document-title">Export document</h2>
+          <label className="export-format">Format
+            <select name="format" defaultValue="txt">
+              <option value="txt">Plain text (.txt)</option>
+              <option value="pdf">PDF (.pdf)</option>
+              <option value="docx">Word (.docx)</option>
+              {hasOriginalDocx && <option value="original-docx">Word with original formatting (.docx)</option>}
+            </select>
+          </label>
+          <div className="vault-prompt-actions">
+            <button type="button" className="secondary-button" onClick={() => exportDialogRef.current?.close()}>Cancel</button>
+            <button type="submit" className="primary" disabled={loading || !currentPreview}>Save</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog ref={vaultPromptRef} className="vault-prompt" aria-labelledby="vault-prompt-title"
+        onCancel={event => { if (vaultBusy) event.preventDefault(); }}
+        onClose={event => { event.currentTarget.querySelector("form")?.reset(); setVaultError(""); }}>
+        <form onSubmit={unlockVault}>
+          <div className="vault-prompt-icon"><Icon name="vault" /></div>
+          <h2 id="vault-prompt-title">{vaultStatus.exists ? "Unlock Vault" : "Create Vault"}</h2>
+          {vaultPassphraseFields}
+          {vaultError && <p className="error" role="alert">{vaultError}</p>}
+          <div className="vault-prompt-actions">
+            <button type="button" className="secondary-button" disabled={vaultBusy} onClick={() => vaultPromptRef.current?.close()}>Cancel</button>
+            <button type="submit" className="primary" disabled={vaultBusy}>{vaultBusy ? "Opening Vault…" : vaultStatus.exists ? "Unlock Vault" : "Create Vault"}</button>
+          </div>
+        </form>
       </dialog>
       <dialog ref={resetDialogRef} className="reset-dialog" aria-labelledby="reset-title" onCancel={() => { setResetError(""); }}>
         <form onSubmit={resetVault}>

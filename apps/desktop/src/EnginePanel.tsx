@@ -388,14 +388,11 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           </dl>
           {model.compatibility_note && <p>{model.compatibility_note}</p>}
           {name === glinerName && <p className="helper-note">{glinerNote}</p>}
-          {!!categories.length && <details className="engine-file-list">
-            <summary>Mapped categories ({categories.length})</summary>
-            <ul>{categories.map(code => <li key={code}>{categoryLabels.get(code) ?? code}</li>)}</ul>
-          </details>}
+          {!!categories.length && <p className="model-technical"><strong>Mapped categories:</strong> {categories.map(code => categoryLabels.get(code) ?? code).join(", ")}</p>}
           {required && <p>Switch profiles to change this model's files or mappings.</p>}
-          <details className="engine-file-list"><summary>Files and SHA-256 hashes</summary>
+          <section className="engine-file-list model-technical"><h4>Files and SHA-256 hashes</h4>
             <ul>{Object.entries(model.files).map(([name, file]) => <li key={name}><strong>{name}</strong> · {readableSize(file.size)}<code>{file.sha256}</code></li>)}</ul>
-          </details>
+          </section>
           {modelEditor?.id === model.id && <ModelLabelEditor key={model.id}
             configuration={modelEditor.configuration} busy={busy || !!required}
             resetPreview={modelEditor.resetPreview}
@@ -433,8 +430,8 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           </div>
         </details>;
       })}
-      {availableModels.length > 0 && <details className="engine-disclosure">
-        <summary>Available models · {availableModels.length}</summary>
+      {availableModels.length > 0 && <section className="model-library-group">
+        <h3>Available models · {availableModels.length}</h3>
         {availableModels.map(model => <details className="engine-item" key={model.id}>
           {modelSummary(displayModelName(model.name), model.size, "Available")}
           <dl className="model-metadata">
@@ -449,9 +446,9 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           {!model.installed_id && <button className="secondary-button" disabled={busy || downloading || resumable}
             onClick={() => void downloadModel(model.source)}>Download and install {readableSize(model.size)}</button>}
         </details>)}
-      </details>}
-      <details className="engine-disclosure">
-        <summary>Add a model</summary>
+      </section>}
+      <section className="model-library-group">
+        <h3>Add a model</h3>
       <div className="engine-actions">
         <button className="secondary-button" disabled={busy} onClick={() => void localImport("model_file")}>Import model file or package</button>
         <button className="secondary-button" disabled={busy} onClick={() => void localImport("model_directory")}>Import model folder</button>
@@ -465,7 +462,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
         </label>
         <button className="primary" type="submit" disabled={busy || downloading || resumable || !source.trim()}>Download and install</button>
       </form>
-      </details>
+      </section>
     </section>
     <section className="inference-panel engine-panel" role="tabpanel" id="inference-panel-profiles"
       aria-labelledby="inference-tab-profiles" hidden={view !== "Profiles"} tabIndex={0}>
@@ -476,7 +473,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
     {status && <p className="active-engine-profile"><strong>Active profile</strong> {active?.name || "None selected"}</p>}
     {status?.profile_template ? <>
       <h2>Language profiles</h2>
-      <p className="helper-note">Choose a profile to see its downloads. Shared models install once. Activation is separate.</p>
+      <p className="helper-note">Choose a language profile to see the models it needs.</p>
       <div className="engine-actions">
         {packs.map(pack => <button type="button" className="secondary-button" key={pack.name}
           aria-pressed={choice === pack.name} disabled={busy || downloading}
@@ -566,12 +563,12 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
       <fieldset disabled={busy}>
         <label>Profile name<input required maxLength={80} value={draft.name}
           onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
-        <details className="engine-disclosure"><summary>Document languages · {draft.languages.length} selected</summary>
+        <section className="model-library-group"><h3>Document languages · {draft.languages.length} selected</h3>
           {Object.entries(languages).map(([value, name]) => <label key={value} className="engine-option">
             <input type="checkbox" checked={draft.languages.includes(value)} onChange={event => setDraft({ ...draft,
               languages: event.target.checked ? [...draft.languages, value] : draft.languages.filter(lang => lang !== value),
             })} />{name}</label>)}
-        </details>
+        </section>
         <label className="engine-option"><input type="checkbox" checked={draft.legacy_nlp}
           onChange={event => setDraft({ ...draft, legacy_nlp: event.target.checked })} />Include Veil’s legacy language models</label>
         <p className="helper-note">Shared rules and offset checks always run. Legacy NLP adds local spaCy or Stanza models.</p>

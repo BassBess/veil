@@ -28,7 +28,7 @@ function command(method, params = {}) {
 function mock() {
   const records = new Map();
   const exports = [];
-  const source = "🧪 Mira Vale met Jules Vale.\nMira Vale returned the blue ledger.\n"
+  const source = "𝄞 Mira Vale met Jules Vale.\nMira Vale returned the blue ledger.\n"
     + Array.from({ length: 65 }, (_, index) => "Fictional note " + index + ".").join("\n");
   let previewId;
   let revision = 0;
@@ -139,10 +139,11 @@ try {
     })()`));
     await pointer([{ type: "pointerMove", ...position }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }]);
   }
-  async function exportAs(label, format) {
-    await evaluate(`[...document.querySelectorAll('.document-menu > summary')].find(el => el.textContent === 'Export').click()`);
-    await click(label, ".document-menu-panel");
-    await until(`fixture.exports.some(entry => entry.format === "${format}") && q('.document-action-bar details') !== null`);
+  async function exportAs(format) {
+    await click("Export", ".document-action-bar");
+    await evaluate(`q('#export-document-title').closest('dialog').querySelector('select').value = ${JSON.stringify(format)}`);
+    await click("Save", 'dialog[aria-labelledby="export-document-title"]');
+    await until(`fixture.exports.some(entry => entry.format === "${format}") && !q('#export-document-title').closest('dialog').open`);
   }
 
   await command("browsingContext.navigate", { context, url: appUrl, wait: "complete" });
@@ -185,16 +186,15 @@ try {
   await evaluate(`fill('[aria-label="Document input"]', fixture.source)`);
   await until(`[...document.querySelectorAll('.detect-toolbar button')].some(el => el.textContent.trim() === 'Detect' && !el.disabled)`);
   await click("Detect", ".detect-toolbar");
-  await until(`document.querySelectorAll('.document-mirror .pending').length === 3 && q('#document-review') !== null`);
-  assert.equal(await evaluate(`getComputedStyle(q('#document-review')).position`), "static");
-  await click("Accept pending (3)", ".document-review");
-  await click("Pseudonymize accepted", ".detect-toolbar");
+  await until(`q("#review .detected-text-link") !== null && q(".embedded-document").hidden`);
+  await click("Accept all", "#review");
+  await click("Pseudonymize", ".processing-options");
   await until(`result()?.includes("PERSON_002")`);
   const viewerHeight = await evaluate("q('.document-workspace').offsetHeight");
-  await click("Expand document view", ".document-view-controls");
+  await evaluate(`q('[aria-label="Expand document view"]').click()`);
   assert.ok(await evaluate("q('.document-workspace').offsetHeight") > viewerHeight);
-  await click("Reduce document view", ".document-view-controls");
-  await exportAs("Export TXT", "txt");
+
+  await exportAs("txt");
   assert.match(await evaluate(`fixture.exports[0].text`), /PERSON_001 met PERSON_002/);
 
   assert.ok(await evaluate(`(() => {
@@ -209,7 +209,7 @@ try {
   assert.equal(await evaluate(`original().selectionStart === fixture.source.indexOf(".") + 1
     && document.activeElement === original()
     && document.querySelectorAll('.document-mirror .accepted').length === 3
-    && [...document.querySelectorAll('.document-action-bar button')].find(el => el.textContent === 'Export').disabled
+    && ![...q('.document-action-bar').querySelectorAll('button')].some(button => button.textContent === 'Export')
     && fixture.exports.length === 1`), true);
   await control("z");
   await until(`original().value === fixture.source`);
@@ -223,11 +223,10 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('.document-mirror .accepted').length`), 2);
   await control("z");
   await until(`original().value === fixture.source && q('.document-mirror .pending')?.textContent === 'Jules Vale'`);
-  await click("Jules Vale", ".document-review");
+  await click("Jules Vale", "#review");
   await click("Accept", ".document-context");
-  await click("Pseudonymize accepted", ".detect-toolbar");
+  await click("Pseudonymize", ".processing-options");
   await until(`result()?.includes("PERSON_002") && !q('.document-stale')`);
-  await click("Close review", ".document-review");
   await until(`q('#document-review') === null`);
   await firstSourceHighlight();
   await until(`q('#pseudonym-scope')?.textContent.includes('all 2 linked occurrences')`);
@@ -238,7 +237,7 @@ try {
   assert.match(await evaluate(`result()`), /PERSON_001 met PERSON_002/);
   await evaluate(`fill('.document-context input', 'Rowan Quinn')`);
   await click("Save pseudonym", ".document-context");
-  await until(`result()?.startsWith("🧪 Rowan Quinn met PERSON_002.\\nRowan Quinn returned the blue ledger.")`);
+  await until(`result()?.startsWith("𝄞 Rowan Quinn met PERSON_002.\\nRowan Quinn returned the blue ledger.")`);
 
   await click("Original", ".document-view-controls");
   const [from, to] = JSON.parse(await evaluate(`(() => {
@@ -260,15 +259,15 @@ try {
   await click("Add for review", ".document-context");
   await until(`q('.document-mirror .pending')?.textContent === 'blue ledger'`);
   await click("Accept", ".document-context");
-  await click("Pseudonymize accepted", ".detect-toolbar");
+  await click("Pseudonymize", ".processing-options");
   await until(`result()?.includes("Project Lantern")`);
 
   await evaluate(`setCaret(fixture.source.indexOf("Mira") + 1)`);
   await control("\uE007");
   await until(`q('.document-context strong')?.textContent === 'Mira Vale' && document.activeElement.textContent === 'Close'`);
-  await evaluate(`fill('.review-toolbar input', 'Mira Vale')`);
+  await evaluate(`fill('#review .review-toolbar input', 'Mira Vale')`);
   await click("Pseudonymized", ".document-view-controls");
-  await until(`q('[data-pane="original"]').hidden && !q('.document-context') && !q('.review-toolbar')`);
+  await until(`q('[data-pane="original"]').hidden && !q('.document-context') && !q('#document-review .review-toolbar')`);
   assert.equal(await evaluate(`!q('#document-review').textContent.includes('Mira Vale')
     && !q('#document-review').textContent.includes('Jules Vale')
     && !q('#document-review').textContent.includes('blue ledger')
@@ -286,15 +285,14 @@ try {
 
   await command("browsingContext.setViewport", { context, viewport: { width: 500, height: 740 } });
   await until(`q('.document-view-controls').textContent.includes('Side by side')`);
-  assert.equal(await evaluate(`getComputedStyle(q('#document-review')).position`), "absolute");
   await click("Original", ".document-view-controls");
   await evaluate(`original().scrollTop = original().scrollHeight`);
-  await click("Mira Vale", ".document-review");
+  await click("Mira Vale", "#review");
   await until(`q('.document-context strong')?.textContent === 'Mira Vale'`);
   assert.equal(await evaluate(`(() => {
     const mark = q('.document-mirror [data-current="true"]').getClientRects()[0];
     return mark.top >= original().getBoundingClientRect().top
-      && mark.bottom < q('#document-review').getBoundingClientRect().top;
+      && mark.bottom <= original().getBoundingClientRect().bottom;
   })()`), true);
   await evaluate(`setCaret(fixture.source.indexOf("Mira"), fixture.source.indexOf("Mira") + 4)`);
   await control("\uE007");
@@ -304,11 +302,11 @@ try {
   await until(`!q('.document-context') && q('[data-pane="original"]').hidden`);
   assert.equal(await evaluate(`!q('#document-review').textContent.includes('Mira Vale')`), true);
   await click("Close review", ".document-review");
-  await click("Review", ".document-action-bar");
+  await click("Review", ".document-review-actions");
   assert.equal(await evaluate(`document.activeElement.textContent`), "Close review");
   await click("Close review", ".document-review");
-  for (const [label, format] of [["Export TXT", "txt"], ["Export PDF", "pdf"], ["Export text-derived DOCX", "docx"]]) {
-    await exportAs(label, format);
+  for (const format of ["txt", "pdf", "docx"]) {
+    await exportAs(format);
     assert.match(await evaluate(`fixture.exports.filter(entry => entry.format === "${format}").at(-1).text`),
       /Robin Quill met PERSON_002[.]\nRobin Quill returned the Project Lantern[.]/);
   }
@@ -323,14 +321,14 @@ try {
   await click("Add for review", ".document-context");
   await until(`q('.document-mirror .pending')?.textContent === "Mira"`);
   await click("Accept", ".document-context");
-  await click("Pseudonymize accepted", ".detect-toolbar");
+  await click("Pseudonymize", ".processing-options");
   await until("!!q('.document-reading')");
   await click("Pseudonymized", ".document-view-controls");
-  await until(`result()?.startsWith("🧪 GIVEN_001 Vale met PERSON_002.")`);
+  await until(`result()?.startsWith("𝄞 GIVEN_001 Vale met PERSON_002.")`);
 
   await click("Anonymize", "nav");
-  await click("Anonymize accepted", ".processing-options");
-  await until(`q('textarea[aria-label="Processed text"]')?.value.includes('PERSON_001')`);
+  await click("Anonymize", ".processing-options");
+  await until(`q('[aria-label="Anonymized document"]')?.textContent.includes('PERSON_001')`);
   await click("Vault", "nav");
   await until(`q('#vault-tab-history') !== null`);
   await click("Document history", ".vault-view");
