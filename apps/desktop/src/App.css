@@ -1229,9 +1229,9 @@ textarea:focus { background: white; }
 .embedded-document:not([hidden]) { margin-block-start: 16px; }
 .completion-sound-setting { display: flex; align-items: center; gap: 8px; margin-block-end: 24px; }
 @media (prefers-reduced-motion: no-preference) {
-  .detect-button[aria-busy="true"] .scope-scan-line { animation: scope-scan 1s ease-in-out infinite alternate; }
+  .detect-button[aria-busy="true"] svg { animation: loupe-scan 1s ease-in-out infinite alternate; }
 }
-@keyframes scope-scan {
-  from { transform: translateY(-4px); }
-  to { transform: translateY(4px); }
+@keyframes loupe-scan {
+  from { transform: translateX(-2px); }
+  to { transform: translateX(2px); }
 }

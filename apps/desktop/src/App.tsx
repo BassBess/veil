@@ -1831,8 +1831,12 @@ function App() {
                 else inputRef.current?.focus();
               }}>Review manually</button>
             <button className="primary detect-button" onClick={detectPII} disabled={detectDisabled} aria-busy={detecting}>
-              {detecting ? "Detecting…" : "Detect"}<Icon name="scope" />
+              {detecting ? "Detecting…" : "Detect"}<Icon name="search" />
             </button>
+            {pseudonymizing && <button type="button" className={acceptedCount ? "primary" : "secondary-button"}
+              disabled={processingDisabled || !acceptedCount} onClick={() => void validateAcceptedDetections()}>
+              {acceptedCount ? "Pseudonymize accepted" : "Pseudonymize"}
+            </button>}
           </div>
           {detecting && <button className="secondary-button" disabled={cancellingDetection} onClick={cancelDetection}>
             {cancellingDetection ? "Cancelling…" : "Cancel detection"}
@@ -1851,10 +1855,6 @@ function App() {
             onHideSource={() => { cancelEdit(); setManualError(""); setReviewQuery(""); }}
             reviewList={reviewList} occurrenceActions={occurrenceActions} correction={correctionPanel}
             toolbar={<>
-              <button type="button" className={acceptedCount ? "primary" : "secondary-button"} disabled={processingDisabled || !acceptedCount}
-                onClick={() => void validateAcceptedDetections()}>
-                {acceptedCount ? "Pseudonymize accepted" : "Pseudonymize"}
-              </button>
               {currentPreview && !loading ? <DocumentMenu label="Export">{fileExportActions}</DocumentMenu>
                 : <button type="button" className="secondary-button" disabled>Export</button>}
               <DocumentMenu label="Options">

@@ -188,7 +188,7 @@ try {
   await until(`document.querySelectorAll('.document-mirror .pending').length === 3 && q('#document-review') !== null`);
   assert.equal(await evaluate(`getComputedStyle(q('#document-review')).position`), "static");
   await click("Accept pending (3)", ".document-review");
-  await click("Pseudonymize accepted", ".document-action-bar");
+  await click("Pseudonymize accepted", ".detect-toolbar");
   await until(`result()?.includes("PERSON_002")`);
   const viewerHeight = await evaluate("q('.document-workspace').offsetHeight");
   await click("Expand document view", ".document-view-controls");
@@ -225,7 +225,7 @@ try {
   await until(`original().value === fixture.source && q('.document-mirror .pending')?.textContent === 'Jules Vale'`);
   await click("Jules Vale", ".document-review");
   await click("Accept", ".document-context");
-  await click("Pseudonymize accepted", ".document-action-bar");
+  await click("Pseudonymize accepted", ".detect-toolbar");
   await until(`result()?.includes("PERSON_002") && !q('.document-stale')`);
   await click("Close review", ".document-review");
   await until(`q('#document-review') === null`);
@@ -260,7 +260,7 @@ try {
   await click("Add for review", ".document-context");
   await until(`q('.document-mirror .pending')?.textContent === 'blue ledger'`);
   await click("Accept", ".document-context");
-  await click("Pseudonymize accepted", ".document-action-bar");
+  await click("Pseudonymize accepted", ".detect-toolbar");
   await until(`result()?.includes("Project Lantern")`);
 
   await evaluate(`setCaret(fixture.source.indexOf("Mira") + 1)`);
@@ -323,7 +323,7 @@ try {
   await click("Add for review", ".document-context");
   await until(`q('.document-mirror .pending')?.textContent === "Mira"`);
   await click("Accept", ".document-context");
-  await click("Pseudonymize accepted", ".document-action-bar");
+  await click("Pseudonymize accepted", ".detect-toolbar");
   await until("!!q('.document-reading')");
   await click("Pseudonymized", ".document-view-controls");
   await until(`result()?.startsWith("🧪 GIVEN_001 Vale met PERSON_002.")`);
