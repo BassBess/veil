@@ -1,29 +1,30 @@
 export type IconName = "document" | "upload" | "home" | "database" | "vault" | "settings" | "help" | "pointer" | "arrow" | "plus" | "edit" | "trash" | "folder" | "users" | "office" | "search" | "check" | "phrases" | "split" | "expand" | "scope" | "shield";
 
+// Common outlines are adapted from Tabler Icons v3.34.1. See public/Tabler-Icons-LICENSE.txt.
 export function Icon({ name }: { name: IconName }) {
   const paths: Record<IconName, React.ReactNode> = {
-    help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4.3 1.8c-1 .9-1.8 1.3-1.8 2.7m0 3h.01" /></>,
-    pointer: <path d="m5 3 13 10-6 1-3 5-4-16Z" />,
-    document: <><path d="M14 3H5v18h14V8Z" /><path d="M14 3v5h5M8 12h8M8 16h6" /></>,
-    upload: <><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5" /></>,
-    home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v12h5v-7h4v7h5V9" /></>,
-    shield: <><path d="M12 3 20 6v5c0 4.5-3 8-8 10-5-2-8-5.5-8-10V6z" /><path d="m9 12 2 2 4-4" /></>,
-    database: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0" /></>,
-    vault: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="12" cy="11" r="3" /><path d="M12 14v3" /></>,
-    settings: <><polygon points="9.98,4.47 10.26,2.15 13.74,2.15 14.02,4.47 15.9,5.25 17.74,3.81 20.19,6.26 18.75,8.1 19.53,9.98 21.85,10.26 21.85,13.74 19.53,14.02 18.75,15.9 20.19,17.74 17.74,20.19 15.9,18.75 14.02,19.53 13.74,21.85 10.26,21.85 9.98,19.53 8.1,18.75 6.26,20.19 3.81,17.74 5.25,15.9 4.47,14.02 2.15,13.74 2.15,10.26 4.47,9.98 5.25,8.1 3.81,6.26 6.26,3.81 8.1,5.25" /><circle cx="12" cy="12" r="3.1" /></>,
-    arrow: <><path d="M4 12h16m-6-6 6 6-6 6" /></>,
-    plus: <path d="M12 5v14M5 12h14" />,
-    edit: <path d="m14.5 5.5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11z" />,
-    folder: <><path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v2" /><path d="M3 8h18l-3 12H2Z" /></>,
-    users: <><circle cx="9" cy="7" r="4" /><path d="M2 21v-3a6 6 0 0 1 12 0v3M17 3a4 4 0 0 1 0 8M18 15a5 5 0 0 1 4 5v1" /></>,
-    office: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01M10 21v-3h4v3" /></>,
-    search: <><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></>,
+    help: <><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M12 16v.01" /><path d="M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483" /></>,
+    pointer: <path d="M7.904 17.563a1.2 1.2 0 0 0 2.228 .308l2.09 -3.093l4.907 4.907a1.067 1.067 0 0 0 1.509 0l1.047 -1.047a1.067 1.067 0 0 0 0 -1.509l-4.907 -4.907l3.113 -2.09a1.2 1.2 0 0 0 -.309 -2.228l-13.582 -3.904l3.904 13.563z" />,
+    document: <><path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z" /><path d="M9 9l1 0" /><path d="M9 13l6 0" /><path d="M9 17l6 0" /></>,
+    upload: <><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /><path d="M7 9l5 -5l5 5" /><path d="M12 4l0 12" /></>,
+    home: <><path d="M5 12l-2 0l9 -9l9 9l-2 0" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7" /><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6" /></>,
+    shield: <><path d="M11.46 20.846a12 12 0 0 1 -7.96 -14.846a12 12 0 0 0 8.5 -3a12 12 0 0 0 8.5 3a12 12 0 0 1 -.09 7.06" /><path d="M15 19l2 2l4 -4" /></>,
+    database: <><path d="M12 6m-8 0a8 3 0 1 0 16 0a8 3 0 1 0 -16 0" /><path d="M4 6v6a8 3 0 0 0 16 0v-6" /><path d="M4 12v6a8 3 0 0 0 16 0v-6" /></>,
+    vault: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="10.5" cy="12" r="3.5" /><path d="M10.5 8.5v7M7 12h7m3-2v4" /></>,
+    settings: <><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z" /><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></>,
+    arrow: <><path d="M5 12l14 0" /><path d="M13 18l6 -6" /><path d="M13 6l6 6" /></>,
+    plus: <><path d="M12 5l0 14" /><path d="M5 12l14 0" /></>,
+    edit: <><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" /><path d="M13.5 6.5l4 4" /></>,
+    folder: <path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2" />,
+    users: <><path d="M9 7m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" /><path d="M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /><path d="M21 21v-2a4 4 0 0 0 -3 -3.85" /></>,
+    office: <><circle cx="9" cy="7" r="4" /><path d="M2 21v-3a6 6 0 0 1 12 0v3M17 3a4 4 0 0 1 0 8M18 15a4 4 0 0 1 4 4v2" /></>,
+    search: <><path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M21 21l-6 -6" /></>,
     scope: <><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4" /><path className="scope-scan-line" d="M7 12h10" /></>,
     split: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M12 5v14" /></>,
     expand: <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />,
-    check: <path d="m5 12 4 4L20 5" />,
+    check: <path d="M5 12l5 5l10 -10" />,
     phrases: <><path d="M5 14h5V6H3v8c0 4 2 5 5 5M17 14h5V6h-7v8c0 4 2 5 5 5" /></>,
-    trash: <><path d="M4 6h16M9 6V4h6v2m-9 0 1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13" /><path d="M10 10v7m4-7v7" /></>,
+    trash: <><path d="M4 7l16 0" /><path d="M10 11l0 6" /><path d="M14 11l0 6" /><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" /><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" /></>,
   };
   return <svg className={name === "pointer" ? "help-pointer" : undefined} width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
