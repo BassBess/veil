@@ -1934,7 +1934,6 @@ function App() {
             </div>
           )}
           {analyzed && <div className="continue-actions">
-            {unresolvedCount > 0 && <p role="status">{unresolvedCount} unresolved</p>}
             <div className="processing-options">
               <button className="primary continue-button" onClick={() => void validateAcceptedDetections(confirmedIdentityLinks.length === 0 && hasEligible)}
                 disabled={processingDisabled}>{!importing && loading ? "Processing…" : !hasEligible ? "Preview unchanged text" : workspaceView}</button>
