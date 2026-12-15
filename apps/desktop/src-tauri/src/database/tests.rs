@@ -935,6 +935,32 @@ fn occurrence_history_reopens_and_restores_independent_aliases_and_literal_token
 }
 
 #[test]
+fn delete_one_history_record_keeps_other_records_and_identities() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = fresh(&temp.path().join("fixture.vault"));
+    let other = vault.repo.create_project("Other project".into()).unwrap();
+    let target = process(&mut vault, "default", "Maya", vec![entity("maya", "Maya", 0, "PERSON")]).unwrap();
+    let keep = process(&mut vault, "default", "Ari", vec![entity("ari", "Ari", 0, "PERSON")]).unwrap();
+    let separate = process(&mut vault, &other, "Jules", vec![entity("jules", "Jules", 0, "PERSON")]).unwrap();
+
+    assert!(vault.repo.delete_record(&other, &target.id).is_err());
+    assert_eq!(vault.repo.restore("default", &target.id).unwrap(), "Maya");
+    vault.repo.delete_record("default", &target.id).unwrap();
+    assert!(vault.repo.restore("default", &target.id).is_err());
+    assert!(vault.repo.preview_restoration("default", &target.id, vec![0]).is_err());
+    assert_eq!(vault.repo.records("default").unwrap().len(), 1);
+    assert_eq!(vault.repo.restore("default", &keep.id).unwrap(), "Ari");
+    assert_eq!(vault.repo.restore(&other, &separate.id).unwrap(), "Jules");
+    assert_eq!(vault.repo.mappings("default").unwrap().len(), 2);
+    let entries: i64 = vault.repo.0.query_row(
+        "SELECT count(*) FROM replacement_occurrences WHERE record_id=?1",
+        [&target.id],
+        |row| row.get(0),
+    ).unwrap();
+    assert_eq!(entries, 0);
+}
+
+#[test]
 fn occurrence_pages_cover_the_review_and_source_limits() {
     use crate::review::{MAX_REVIEW_ITEMS, MAX_SOURCE_BYTES};
     let temp = tempfile::tempdir().unwrap();

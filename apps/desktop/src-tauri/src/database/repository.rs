@@ -361,6 +361,20 @@ impl Repository {
             .ok_or_else(|| "Anonymized records cannot be restored".into())
     }
 
+    pub fn delete_record(&mut self, project: &str, id: &str) -> Result<()> {
+        require_project(&self.0, project)?;
+        let deleted = self.0
+            .execute(
+                "DELETE FROM processing_history WHERE project_id=?1 AND record_id=?2",
+                [project, id],
+            )
+            .vault()?;
+        if deleted == 0 {
+            return Err("The record is no longer in the Vault".into());
+        }
+        Ok(())
+    }
+
     pub fn clear_history(&mut self, project: &str) -> Result<()> {
         require_project(&self.0, project)?;
         self.0

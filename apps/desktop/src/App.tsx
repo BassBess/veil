@@ -749,6 +749,19 @@ function App() {
     finally { setVaultBusy(false); }
   }
 
+  async function deleteHistoryDocument(id: string, label: string) {
+    if (vaultBusy || loading || !window.confirm(`Delete ${label} from this project's history? You will lose the saved original for this document.`)) return;
+    setVaultBusy(true);
+    setVaultError("");
+    try {
+      await invoke("delete_vault_record", { projectId, id });
+      setVaultRecords(records => records.filter(record => record.id !== id));
+      setHistoryRestoration(current => current?.id === id ? null : current);
+      await refreshVault();
+    } catch (error) { setVaultError(String(error)); }
+    finally { setVaultBusy(false); }
+  }
+
 
 
   const filteredDetections = useMemo(() => detections.filter(item =>
@@ -1612,10 +1625,7 @@ function App() {
       <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""}`}>
         {workspaceView === "Office" ? <>
           <header className="intro office-intro">
-            <span className="help-heading-icon" aria-hidden="true">
-              <span className="help-heading-document office-heading-building"><Icon name="office" /></span>
-              <span className="help-heading-question office-heading-team"><Icon name="users" /></span>
-            </span>
+            <span className="help-heading-icon" aria-hidden="true"><Icon name="office" /></span>
             <div><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></div>
           </header>
           <div hidden={officeInferenceOpen}>
@@ -1683,7 +1693,10 @@ function App() {
               <header className="vault-panel-header">
                 <div className="vault-panel-title"><div className="vault-mark is-open" aria-hidden="true"><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div><h2 tabIndex={-1}>Vault</h2></div>
                 <div className="vault-project-controls">
-                  <span className="vault-project-name">Project · {activeProjectName}</span>
+                  <div className="vault-project-name">
+                    <span className="vault-project-icon"><Icon name="folder" /></span>
+                    <span><small>Project</small><strong>{activeProjectName}</strong></span>
+                  </div>
                   {projectId !== "default" && projects.some(project => project.id === projectId) && <>
                     <button type="button" className="secondary-button project-action" aria-label="Rename project" disabled={loading || vaultBusy || importing}
                       onClick={openProjectRename}><Icon name="edit" />Rename</button>
@@ -1739,6 +1752,11 @@ function App() {
                   <button className="secondary-button" disabled={vaultBusy} onClick={() => setHistoryRestoration({ id: record.id, mode: "occurrences" })}>View occurrences</button>
                   <button className="secondary-button" disabled={vaultBusy} onClick={() => setHistoryRestoration({ id: record.id, mode: "original" })}>Restore original</button>
                 </>}
+                <button type="button" className="secondary-button mapping-delete" disabled={vaultBusy || loading}
+                  aria-label={`Delete document ${vaultRecords.length - index}`}
+                  onClick={() => void deleteHistoryDocument(record.id, `Document ${vaultRecords.length - index}`)}>
+                  <Icon name="trash" />Delete
+                </button>
               </div>)}
               {historyRestoration && vaultRecords.some(record => record.id === historyRestoration.id) &&
                 <HistoryRestoration key={JSON.stringify([projectId, historyRestoration])} {...historyRestoration}

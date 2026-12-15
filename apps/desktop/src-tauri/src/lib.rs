@@ -274,6 +274,7 @@ pub fn run() {
             protection::list_vault_occurrences,
             protection::preview_vault_restoration,
             protection::clear_vault_records,
+            protection::delete_vault_record,
             protection::export_processed_text,
             docx::export_processed_docx,
             docx::clear_docx_source,

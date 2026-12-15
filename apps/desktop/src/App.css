@@ -976,7 +976,12 @@ textarea:focus { background: white; }
 .vault-panel-title { display: flex; align-items: center; gap: 20px; }
 .vault-panel-title .vault-mark { width: 48px; height: 52px; margin-left: 6px; }
 .vault-panel-title .vault-mark.is-open .vault-wheel { transform: rotate(180deg); }
-.vault-project-name { color: #435b75; font-size: 13px; overflow-wrap: anywhere; }
+.vault-project-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: #233f5b; }
+.vault-project-name small, .vault-project-name strong { display: block; overflow-wrap: anywhere; }
+.vault-project-name small { color: #526b83; font-size: 11px; }
+.vault-project-name strong { margin-top: 2px; font-size: 15px; font-weight: 650; }
+.vault-project-icon { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border-radius: 6px; background: #eaf2fa; color: #315b7f; }
+.vault-project-icon svg { width: 18px; height: 18px; }
 .vault-lock-button { margin-left: auto; font-size: 12px; min-height: 40px; white-space: nowrap; }
 .vault-tabs { display: flex; gap: 20px; border-bottom: 1px solid #d5dfeb; margin-bottom: 26px; overflow-x: auto; }
 .vault-tabs button { display: flex; align-items: center; justify-content: center; gap: 10px; white-space: nowrap; padding: 13px 9px 15px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: #60758d; font: inherit; font-size: 14px; cursor: pointer; }
@@ -1122,6 +1127,7 @@ textarea:focus { background: white; }
 .detect-toolbar .secondary-button { background: transparent; border-color: #d5e0ea; color: #344f69; }
 .detect-toolbar > .secondary-button { flex: 0 0 auto; white-space: nowrap; }
 .detect-toolbar .detect-button { font-weight: 700; }
+.input-methods .upload-help { color: #647082; font-size: 11px; }
 .taxonomy-group > summary:focus-visible, .engine-disclosure > summary:focus-visible { outline: 2px solid #315777; outline-offset: 2px; }
 .profile-form h2 { margin: 0 0 12px; }
 .profile-form fieldset { padding: 0; border: 0; min-width: 0; margin: 0 0 12px; }
@@ -1254,10 +1260,8 @@ textarea:focus { background: white; }
 .review-options .review-toolbar { margin-block: 6px; }
 .export-format { display: grid; gap: 8px; }
 .office-intro { display: flex; align-items: center; justify-content: flex-start; gap: 12px; }
-.office-intro .help-heading-icon { flex-shrink: 0; }
-.office-intro .office-heading-building { inset: 4px auto auto 5px; }
-.office-intro .office-heading-building svg { width: 31px; height: 31px; }
-.office-intro .office-heading-team svg { width: 14px; height: 14px; }
+.office-intro .help-heading-icon { display: grid; place-items: center; flex-shrink: 0; }
+.office-intro .help-heading-icon svg { width: 26px; height: 26px; }
 
 .detection-list { container-type: inline-size; }
 .detection-list .review-row {

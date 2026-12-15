@@ -912,6 +912,15 @@ pub(crate) fn preview_vault_restoration(
 }
 
 #[tauri::command]
+pub fn delete_vault_record(
+    project_id: Option<String>,
+    id: String,
+    vault: State<'_, VaultState>,
+) -> Result<(), String> {
+    vault.write(|opened| opened.repo.delete_record(scope(&project_id), &id))
+}
+
+#[tauri::command]
 pub fn clear_vault_records(
     project_id: Option<String>,
     vault: State<'_, VaultState>,
