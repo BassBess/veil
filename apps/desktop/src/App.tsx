@@ -105,14 +105,13 @@ type ManualSelection = {
   text: string;
 };
 
-function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disabled, showTotal }: {
+function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disabled }: {
   selected: string[];
   custom?: { value: string; label: string }[];
   toggle: (value: string) => void;
   toggleGroup: (values: string[]) => void;
   setAll: (enabled: boolean) => void;
   disabled: boolean;
-  showTotal: boolean;
 }) {
   const [activeCategoryGroup, setActiveCategoryGroup] = useState<string>(categoryGroups[0]);
   const sections = categoryGroups.map(label => ({
@@ -143,7 +142,7 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
 
   return <div className="taxonomy-groups">
     <div className="category-actions">
-      <span role="status" className={showTotal ? undefined : "sr-only"}>{selected.length} of {total} enabled</span>
+      <span role="status">{selected.length} of {total} enabled</span>
       <button type="button" className="secondary-button" disabled={disabled || selected.length === total}
         onClick={() => setAll(true)}>Select all</button>
       <button type="button" className="secondary-button" disabled={disabled || selected.length === 0}
@@ -254,6 +253,7 @@ function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [officeInferenceOpen, setOfficeInferenceOpen] = useState(false);
   const personalView = useRef("Anonymize");
+  const [officeReturnHost, setOfficeReturnHost] = useState<HTMLSpanElement | null>(null);
   const [officeNotice, setOfficeNotice] = useState("");
   useEffect(() => {
     // A WebView reload can happen while the native Office session is still active.
@@ -1335,7 +1335,7 @@ function App() {
     await processReview(rows, currentIdentityReview);
   }
 
-  const categoryPicker = (showTotal = false) => <CategoryPicker selected={detectionEntities} custom={customCategories} showTotal={showTotal}
+  const categoryPicker = () => <CategoryPicker selected={detectionEntities} custom={customCategories}
     toggle={code => toggleCategoryGroup([code])} toggleGroup={toggleCategoryGroup}
     setAll={changeAllCategories} disabled={loading} />;
   const phrasesEditor = <form className="settings-form vault-phrases-form" onSubmit={saveRules}>
@@ -1582,7 +1582,7 @@ function App() {
             aria-current={!helpOpen && workspaceView === "Settings" ? "page" : undefined} onClick={navigatePersonal}>
             <Icon name="settings" />Settings
           </button>}
-          <button type="button" className={`nav-item ${!helpOpen && workspaceView === "Office" ? "active" : ""}`}
+          <button type="button" className={`nav-item nav-office-tab ${!helpOpen && workspaceView === "Office" ? "active" : ""}`}
             aria-current={!helpOpen && workspaceView === "Office" ? "page" : undefined}
             onClick={() => {
               setHelpOpen(false);
@@ -1594,10 +1594,13 @@ function App() {
             }}>
             <Icon name="office" />Office
           </button>
-          <button type="button" className={`nav-item nav-help ${helpOpen ? "active" : ""}`}
-            aria-current={helpOpen ? "page" : undefined} onClick={() => setHelpOpen(true)}>
-            <Icon name="help" />Help
-          </button>
+          <div className="nav-trailing">
+            {workspaceView === "Office" && <span className="nav-office-return" ref={setOfficeReturnHost} />}
+            <button type="button" className={`nav-item nav-help ${helpOpen ? "active" : ""}`}
+              aria-current={helpOpen ? "page" : undefined} onClick={() => setHelpOpen(true)}>
+              <Icon name="help" />Help
+            </button>
+          </div>
         </nav>
         <span className={`app-mode-badge ${workspaceView === "Office" ? "app-mode-office" : "app-mode-personal"}`}
           aria-label={`Current mode: ${workspaceView === "Office" ? "Office" : "Personal"}`}>
@@ -1616,7 +1619,8 @@ function App() {
             <div><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></div>
           </header>
           <div hidden={officeInferenceOpen}>
-            <OfficePanel entities={categoryPreferences.selected} onInferenceSetup={openInferenceSetup} onPersonal={(notice) => {
+            <OfficePanel entities={categoryPreferences.selected} returnHost={officeReturnHost}
+              onInferenceSetup={openInferenceSetup} onPersonal={(notice) => {
               setOfficeNotice(notice ?? "");
               setWorkspaceView(personalView.current);
             }} />
@@ -1681,12 +1685,13 @@ function App() {
                 <div className="vault-project-controls">
                   <span className="vault-project-name">Project · {activeProjectName}</span>
                   {projectId !== "default" && projects.some(project => project.id === projectId) && <>
-                    <button type="button" className="project-rename-link" aria-label="Rename project" disabled={loading || vaultBusy || importing} onClick={openProjectRename}>Rename</button>
-                    <button type="button" className="project-delete-link" aria-label="Delete project" disabled={loading || vaultBusy || importing} onClick={() => {
+                    <button type="button" className="secondary-button project-action" aria-label="Rename project" disabled={loading || vaultBusy || importing}
+                      onClick={openProjectRename}><Icon name="edit" />Rename</button>
+                    <button type="button" className="secondary-button project-action project-delete" aria-label="Delete project" disabled={loading || vaultBusy || importing} onClick={() => {
                       setProjectDeleteError("");
                       if (projectDeleteNameRef.current) projectDeleteNameRef.current.value = "";
                       projectDeleteDialogRef.current?.showModal();
-                    }}>Delete</button>
+                    }}><Icon name="trash" />Delete</button>
                   </>}
                 </div>
                 <button className="secondary-button vault-lock-button" disabled={vaultBusy} onClick={lockVault}><Icon name="vault" />Lock Vault</button>
@@ -1754,7 +1759,7 @@ function App() {
           <SettingsPanel id="detection" visible={settingsTab === "detection"}>
             <h2>Detection categories</h2>
             <p className="helper-note">Choose what Detect should look for.</p>
-            {categoryPicker(true)}
+            {categoryPicker()}
             <a className="settings-text-link" href="#settings-panel-phrases" onClick={event => {
               event.preventDefault();
               setSettingsTab("phrases");
@@ -1869,7 +1874,7 @@ function App() {
           {manualError && !manualSelection && <p role="status">{manualError}</p>}
           <div className="detect-toolbar">
             {documentLanguageControl}
-            <details className="category-picker"><summary>Data categories · {detectionEntities.length} selected</summary>
+            <details className="category-picker"><summary>Data categories</summary>
               {categoryPicker()}
             </details>
             <button className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import "./OfficePanel.css";
 import OfficeWorkspace from "./OfficeWorkspace";
@@ -59,8 +60,8 @@ function readOfficeInvitation(message: string) {
   return pairing && invitation ? { pairing, invitation } : null;
 }
 
-export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: {
-  onPersonal: (notice?: string) => void; entities: string[]; onInferenceSetup: () => void;
+export default function OfficePanel({ onPersonal, entities, onInferenceSetup, returnHost }: {
+  onPersonal: (notice?: string) => void; entities: string[]; onInferenceSetup: () => void; returnHost: HTMLElement | null;
 }) {
   const [screen, setScreen] = useState<Screen>("choose");
   const [section, setSection] = useState<OfficeSection>("documents");
@@ -219,13 +220,12 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
   const currentSection = section === "team" && !administrator ? "documents" : section;
   return (
     <div className="office-panel" aria-busy={busy}>
-      <div className="office-controls office-mode-controls">
-        <button type="button" className="secondary-button" disabled={busy}
-          onClick={() => status && !choosing ? void run({ action: "personal" }, true) : onPersonal()}>
-          <Icon name="home" />{host ? "Stop hosting and return to Personal" : "Return to Personal"}
-        </button>
-        {busy && <span role="status">Working…</span>}
-      </div>
+      {returnHost && createPortal(<button type="button" className="nav-item nav-return-button" disabled={busy}
+        aria-label={host ? "Stop hosting and return to Personal" : "Return to Personal"}
+        title={host ? "Stop hosting and return to Personal" : "Return to Personal"}
+        onClick={() => status && !choosing ? void run({ action: "personal" }, true) : onPersonal()}>
+        <Icon name="home" />{host ? "Stop and return" : "Personal"}
+      </button>, returnHost)}
       {error && <div className="error" role="alert">{error}</div>}
       {status?.warning && <p className="office-message" role="status">{status.warning}</p>}
       {!status && !error && <p role="status">Checking Office availability…</p>}
