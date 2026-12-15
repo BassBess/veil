@@ -45,6 +45,7 @@
 .document-view-bar {
   margin-top: 7px;
 }
+.document-view-bar > .secondary-button { margin-inline-start: auto; }
 
 .document-view-controls {
   gap: 3px;
@@ -444,11 +445,7 @@
   margin-top: 5px;
 }
 
-.document-workspace[data-expanded="true"] {
-  --document-pane-height: max(460px, 68vh);
-}
 .document-action-bar > h2 { margin: 0 auto 0 0; font-size: 16px; }
-.document-workspace .comparison-expand { padding-inline: 8px; }
 .document-chrome > .document-result-warning { margin-top: 8px; max-height: 140px; }
 .document-view-controls button { display: inline-flex; align-items: center; gap: 5px; }
 .document-view-controls button svg { width: 16px; height: 16px; }

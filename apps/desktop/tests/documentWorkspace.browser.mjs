@@ -140,7 +140,7 @@ try {
     await pointer([{ type: "pointerMove", ...position }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }]);
   }
   async function exportAs(format) {
-    await click("Export", ".document-action-bar");
+    await click("Export", ".document-view-bar");
     await evaluate(`q('#export-document-title').closest('dialog').querySelector('select').value = ${JSON.stringify(format)}`);
     await click("Save", 'dialog[aria-labelledby="export-document-title"]');
     await until(`fixture.exports.some(entry => entry.format === "${format}") && !q('#export-document-title').closest('dialog').open`);
@@ -190,9 +190,7 @@ try {
   await click("Accept all", "#review");
   await click("Pseudonymize", ".processing-options");
   await until(`result()?.includes("PERSON_002")`);
-  const viewerHeight = await evaluate("q('.document-workspace').offsetHeight");
-  await evaluate(`q('[aria-label="Expand document view"]').click()`);
-  assert.ok(await evaluate("q('.document-workspace').offsetHeight") > viewerHeight);
+  await until(`q('.document-view-controls [aria-pressed="true"]').textContent === 'Side by side'`);
 
   await exportAs("txt");
   assert.match(await evaluate(`fixture.exports[0].text`), /PERSON_001 met PERSON_002/);
@@ -209,7 +207,7 @@ try {
   assert.equal(await evaluate(`original().selectionStart === fixture.source.indexOf(".") + 1
     && document.activeElement === original()
     && document.querySelectorAll('.document-mirror .accepted').length === 3
-    && ![...q('.document-action-bar').querySelectorAll('button')].some(button => button.textContent === 'Export')
+    && ![...document.querySelectorAll('.document-view-bar button')].some(button => button.textContent === 'Export')
     && fixture.exports.length === 1`), true);
   await control("z");
   await until(`original().value === fixture.source`);

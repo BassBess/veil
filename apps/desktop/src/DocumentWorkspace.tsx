@@ -46,8 +46,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
   occurrenceActions: (id: string) => ReactNode;
   correction: ReactNode;
 }) {
-  const [view, setView] = useState<View>("original");
-  const [expanded, setExpanded] = useState(false);
+  const [view, setView] = useState<View>("both");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewLimit, setReviewLimit] = useState(50);
   const [opened, setOpened] = useState<{ id: string; pane: Pane } | null>(null);
@@ -70,7 +69,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
   const projection = useMemo(() => documentProjection(text, items, output), [text, items, output]);
   const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
   const categoryLabel = useMemo(() => new Map(categories.map(category => [category.value, category.label])), [categories]);
-  const effectiveView = output ? expanded ? view : "both" : "original";
+  const effectiveView = output ? view : "original";
   const resultName = pseudonymizing ? "Pseudonymized" : "Anonymized";
   const resultOnly = effectiveView === "result";
   const reviewEntries = useMemo(() => resultOnly
@@ -257,35 +256,25 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
     }
   }, [addingSelection]);
 
-  return <section className="document-workspace" ref={root} aria-label="Document workspace" data-expanded={expanded} data-result-only={resultOnly}
+  return <section className="document-workspace" ref={root} aria-label="Document workspace" data-result-only={resultOnly}
     onKeyDown={event => {
       if (event.key !== "Escape" || event.nativeEvent.isComposing || composing.current) return;
       if (visibleActive || addingSelection) dismissOccurrence();
       else if (reviewOpen) closeReview();
-      else if (expanded) { setExpanded(false); changeView("both"); }
       else return;
       event.stopPropagation();
     }}>
     <div className="document-chrome">
       <div className="document-action-bar" role="group" aria-label="Document actions">
         <h2>{output ? "Document comparison" : "Inspect document"}</h2>
-        {toolbar}
-        <button type="button" className="secondary-button comparison-expand"
-          aria-label={expanded ? "Reduce document view" : "Expand document view"}
-          title={expanded ? "Reduce document view" : "Expand document view"}
-          aria-pressed={expanded} onClick={() => {
-            setExpanded(!expanded);
-            if (expanded) changeView("both");
-          }}><Icon name="search" /></button>
       </div>
-      {expanded && <div className="document-view-bar">
+      {output && <div className="document-view-bar">
         <div className="document-view-controls" role="group" aria-label="Document view">
           <button type="button" aria-pressed={effectiveView === "original"} onClick={() => changeView("original")}>Original</button>
-          {output && <>
-            <button type="button" aria-pressed={effectiveView === "both"} onClick={() => changeView("both")}>Side by side</button>
-            <button type="button" aria-pressed={resultOnly} onClick={() => changeView("result")}>{resultName}</button>
-          </>}
+          <button type="button" aria-pressed={effectiveView === "both"} onClick={() => changeView("both")}>Side by side</button>
+          <button type="button" aria-pressed={resultOnly} onClick={() => changeView("result")}>{resultName}</button>
         </div>
+        {toolbar}
 
       </div>}
       {stale && <p className="document-stale" role="status">Process the current review again to refresh the result.</p>}
@@ -379,7 +368,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
         </section>
       </div>
     </div>
-    {!reviewOpen && (output || expanded) && <div className="document-review-actions">
+    {!reviewOpen && (output || items.length > 0) && <div className="document-review-actions">
         <button ref={reviewToggle} type="button" className="secondary-button document-review-toggle"
           aria-expanded={reviewOpen} aria-controls="document-review"
           onClick={() => {
