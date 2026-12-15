@@ -1625,7 +1625,10 @@ function App() {
       <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""}`}>
         {workspaceView === "Office" ? <>
           <header className="intro office-intro">
-            <span className="help-heading-icon" aria-hidden="true"><Icon name="office" /></span>
+            <span className="help-heading-icon" aria-hidden="true">
+              <span className="help-heading-document office-heading-building"><Icon name="office" /></span>
+              <span className="help-heading-question office-heading-team"><Icon name="users" /></span>
+            </span>
             <div><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></div>
           </header>
           <div hidden={officeInferenceOpen}>
