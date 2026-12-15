@@ -1592,9 +1592,9 @@ function App() {
               void invalidateOutput();
               setWorkspaceView("Office");
             }}>
-            <Icon name="users" />Office
+            <Icon name="office" />Office
           </button>
-          <button type="button" className={`nav-item ${helpOpen ? "active" : ""}`}
+          <button type="button" className={`nav-item nav-help ${helpOpen ? "active" : ""}`}
             aria-current={helpOpen ? "page" : undefined} onClick={() => setHelpOpen(true)}>
             <Icon name="help" />Help
           </button>
@@ -1609,7 +1609,10 @@ function App() {
       <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""}`}>
         {workspaceView === "Office" ? <>
           <header className="intro office-intro">
-            <span className="help-heading-icon"><Icon name="users" /></span>
+            <span className="help-heading-icon" aria-hidden="true">
+              <span className="help-heading-document office-heading-building"><Icon name="office" /></span>
+              <span className="help-heading-question office-heading-team"><Icon name="users" /></span>
+            </span>
             <div><h1>Veil Office</h1><p>Host or join an Office on your local network.</p></div>
           </header>
           <div hidden={officeInferenceOpen}>
@@ -1642,7 +1645,6 @@ function App() {
         {workspaceView === "Vault" && <section className={showVaultProjects ? "vault-view" : "view-details"}>
           {!showVaultProjects ? <div className="vault-locked">
             <div ref={lockedSafeRef} className="vault-display" aria-hidden="true"><div className={`vault-mark ${vaultRevealing ? "is-open" : ""}`}><div className="vault-door"><span className="vault-wheel"><i /><i /></span><span className="vault-handle" /></div></div></div>
-            <h2>Your Vault</h2><p>Your projects, identities, and documents, encrypted on this device.</p>
             {vaultError && <div className="error" role="alert">{vaultError}</div>}
             <form className="vault-unlock" onSubmit={unlockVault}>
               <h3>{vaultStatus.exists ? "Unlock your Vault" : "Create your Vault"}</h3>

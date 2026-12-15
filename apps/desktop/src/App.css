@@ -756,8 +756,6 @@ textarea { min-height: 230px; padding: 20px; line-height: 1.8; border-radius: 5p
 .view-details { background: #fff; padding: 30px; border: 1px solid #d4dfe9; border-radius: 8px; margin-bottom: 24px; animation: reveal .25s ease-out; }
 .view-details h2 { font-size: 21px; font-weight: 600; color: #233f5b; }
 .view-details p { color: #647a8d; line-height: 1.7; max-width: 620px; margin: 10px 0 24px; font-size: 14px; }
-.vault-display { padding: 20px 0 34px 25px; }
-.vault-display .vault-mark { transform: scale(2.2); transform-origin: left center; }
 .workspace { animation: reveal .25s ease-out; }
 @media(max-width:1100px) { .sidebar { padding-inline: 22px; gap: 20px; } .sidebar .nav-item { padding: 12px 10px; } .sidebar-bottom { display: none; } .detection-item { grid-template-columns: minmax(120px,1fr) 170px max-content; } }
 @media(max-width:760px) { .sidebar nav { margin: 0; width: 100%; flex-wrap: wrap; gap: 3px; } .sidebar .nav-item { font-size: 12px; padding: 9px; } .sidebar .nav-item svg { width: 16px; } .intro { padding: 22px; } .detection-item { grid-template-columns: minmax(0,1fr) auto; } }
@@ -765,8 +763,8 @@ textarea { min-height: 230px; padding: 20px; line-height: 1.8; border-radius: 5p
 /* Brand hover treatment and locked Vault illustration. */
 .brand:hover .vault-door { transform: rotateY(-60deg); }
 .brand:hover .vault-wheel { transform: rotate(180deg); }
-.vault-display { min-height: 112px; padding: 28px 0 40px 30px; }
-.vault-display .vault-mark { transform: scale(2.6); }
+.vault-display { display: grid; place-items: center; min-height: 148px; padding-block: 44px; }
+.vault-display .vault-mark { transform: scale(3.4); transform-origin: center; }
 .vault-display .is-open .vault-door { transition-duration: .46s; }
 .vault-display .is-open .vault-wheel, .vault-panel-title .is-open .vault-wheel { transform: rotate(180deg); }
 @keyframes vault-turn { from { transform: rotate(0); } to { transform: rotate(180deg); } }
@@ -843,7 +841,8 @@ textarea:focus { background: white; }
 .processed-output textarea { margin: 16px 0; min-height: 160px; }
 .vault-record { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 18px 0; border-bottom: 1px solid #dce6ee; }
 .vault-record > span { font-size: 13px; color: #5c748a; margin-right: auto; }
-.vault-unlock { max-width: 440px; padding: 24px; background: #f4f7fb; border: 1px solid #d2deea; border-radius: 7px; margin-top: 24px; }
+.vault-locked p { max-width: none; }
+.vault-unlock { padding: 24px; background: #f4f7fb; border: 1px solid #d2deea; border-radius: 7px; margin-top: 24px; }
 .vault-unlock h3 { margin: 0 0 20px; font-size: 19px; color: #254764; }
 .vault-unlock label, .identity-form label { display: flex; flex-direction: column; gap: 8px; color: #3e5b74; font-size: 13px; margin-bottom: 16px; }
 .vault-unlock input, .identity-form input, .identity-search { font: inherit; font-size: 14px; color: #233f59; padding: 11px 13px; min-height: 44px; border: 1px solid #bacddd; border-radius: 5px; background: white; }
@@ -1233,8 +1232,8 @@ textarea:focus { background: white; }
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;
   align-items: center;
-  min-height: 76px;
-  padding: 12px 20px;
+  min-height: 64px;
+  padding: 8px 20px;
 }
 .mode-indicator p { font-size: 15px; font-weight: 600; line-height: 1.45; }
 .document-vault-control { margin-inline-start: auto; }
@@ -1255,8 +1254,10 @@ textarea:focus { background: white; }
 .review-options .review-toolbar { margin-block: 6px; }
 .export-format { display: grid; gap: 8px; }
 .office-intro { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.office-intro .help-heading-icon { display: grid; place-items: center; flex-shrink: 0; order: 1; }
-.office-intro .help-heading-icon svg { width: 26px; height: 26px; }
+.office-intro .help-heading-icon { flex-shrink: 0; order: 1; }
+.office-intro .office-heading-building { inset: 4px auto auto 5px; }
+.office-intro .office-heading-building svg { width: 31px; height: 31px; }
+.office-intro .office-heading-team svg { width: 14px; height: 14px; }
 
 .detection-list { container-type: inline-size; }
 .detection-list .review-row {
@@ -1309,12 +1310,18 @@ textarea:focus { background: white; }
   .intro:is(.document-intro, .office-intro) { min-height: 128px; }
   .office-intro .help-heading-icon { width: 42px; height: 42px; }
 }
+.sidebar nav { flex: 1 1 auto; min-width: 0; }
+.sidebar .nav-help { margin-inline-start: auto; flex-shrink: 0; }
+.workspace { scrollbar-gutter: stable; }
 @media (max-width: 760px) {
-  .mode-indicator { grid-template-columns: 22px minmax(0, 1fr); min-height: 132px; row-gap: 6px; }
+  .sidebar .nav-help { position: sticky; inset-inline-end: 0; background: #193953; }
+}
+@media (max-width: 760px) {
+  .mode-indicator { grid-template-columns: 22px minmax(0, 1fr); min-height: 124px; row-gap: 4px; }
   .document-vault-control { grid-column: 2; margin-inline-start: 0; }
 }
 @media (max-width: 400px) {
-  .mode-indicator { min-height: 156px; }
+  .mode-indicator { min-height: 146px; }
 }
 .embedded-document { min-width: 0; }
 .embedded-document:not([hidden]) { margin-block-start: 16px; }

@@ -219,25 +219,18 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
   const currentSection = section === "team" && !administrator ? "documents" : section;
   return (
     <div className="office-panel" aria-busy={busy}>
-      {!choosing && <div className="office-controls office-mode-controls">
+      <div className="office-controls office-mode-controls">
         <button type="button" className="secondary-button" disabled={busy}
-          onClick={() => status ? void run({ action: "personal" }, true) : onPersonal()}>
+          onClick={() => status && !choosing ? void run({ action: "personal" }, true) : onPersonal()}>
           <Icon name="home" />{host ? "Stop hosting and return to Personal" : "Return to Personal"}
         </button>
         {busy && <span role="status">Working…</span>}
-      </div>}
+      </div>
       {error && <div className="error" role="alert">{error}</div>}
       {status?.warning && <p className="office-message" role="status">{status.warning}</p>}
       {!status && !error && <p role="status">Checking Office availability…</p>}
 
       {choosing && <div className="office-choices">
-        <section className="view-details">
-          <h2>Personal</h2>
-          <p>Use this computer’s documents and Vault offline.</p>
-          <div className="office-controls">
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => onPersonal()}><Icon name="home" />Return to Personal</button>
-          </div>
-        </section>
         <section className="view-details">
           <h2>Host an Office</h2>
           <p>{status?.has_local_office ? "Start your saved Office and invite teammates." : "Create a shared space for your team on this computer."}</p>
@@ -246,6 +239,16 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
               {status?.has_local_office ? "Start hosting" : "Create an Office"}
             </button>
           </div>
+          <details className="office-start-recovery">
+            <summary>Backups and recovery</summary>
+            <OfficeBackups hosting={false} busy={busy} heading={false} />
+            <div className="office-controls">
+              {status?.has_local_office && <button type="button" className="secondary-button" disabled={busy}
+                onClick={() => open("recover")}>Recover administrator password</button>}
+              <button type="button" className="secondary-button" disabled={busy}
+                onClick={() => open("start_recovered")}>Host recovered Office</button>
+            </div>
+          </details>
         </section>
         <section className="view-details">
           <h2>Join your team</h2>
@@ -255,17 +258,6 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup }: 
           </div>
         </section>
       </div>}
-      {choosing && <details className="office-start-recovery">
-        <summary>Backups and recovery</summary>
-        <OfficeBackups hosting={false} busy={busy} heading={false} />
-        <div className="office-controls">
-          {status?.has_local_office && <button type="button" className="secondary-button" disabled={busy}
-            onClick={() => open("recover")}>Recover administrator password</button>}
-          <button type="button" className="secondary-button" disabled={busy}
-            onClick={() => open("start_recovered")}>Host recovered Office</button>
-        </div>
-      </details>}
-
       {recovering && <section className="view-details">
         <h2>Recover administrator password</h2>
         <p>Paste the recovery code you saved for this Office. Use the original computer account.</p>

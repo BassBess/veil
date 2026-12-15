@@ -44,6 +44,8 @@
 }
 
 .office-panel > .office-controls { margin-bottom: 16px; }
+.office-mode-controls { justify-content: flex-end; }
+.office-choices .office-start-recovery { margin-top: 12px; width: 100%; }
 .office-heading { justify-content: space-between; }
 .office-identity {
   padding: clamp(16px, 2.2vw, 24px);
