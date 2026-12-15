@@ -1,5 +1,5 @@
 let audio: AudioContext | undefined;
-let mouseClick: AudioBuffer | undefined;
+let completionClick: AudioBuffer | undefined;
 const preferenceKey = "veil.completionSound";
 let soundEnabled: boolean | undefined;
 
@@ -25,41 +25,44 @@ export function prepareCompletionClick(): () => void {
   try {
     // Resume during the user gesture, before waiting on the engine.
     audio ??= new AudioContext({ latencyHint: "interactive" });
-    mouseClick ??= createMouseClick(audio);
-    if (audio.state === "suspended") void audio.resume().catch(() => undefined);
+    const context = audio;
+    completionClick ??= createCompletionClick(context);
+    if (context.state === "suspended") void context.resume().catch(() => undefined);
+    const sound = context.createBufferSource();
+    sound.buffer = completionClick;
+    sound.onended = () => sound.disconnect();
+    return () => {
+      if (!completionSoundEnabled() || context.state !== "running") return;
+      try {
+        sound.connect(context.destination);
+        sound.start();
+      } catch {
+        sound.disconnect();
+      }
+    };
   } catch {
     // A WebView without audio support can still run the full workflow.
   }
-  return playCompletionClick;
+  return () => undefined;
 }
 
-function createMouseClick(context: AudioContext) {
+function createCompletionClick(context: AudioContext) {
   const sampleRate = context.sampleRate;
-  const click = context.createBuffer(1, Math.round(sampleRate * 0.08), sampleRate);
+  const click = context.createBuffer(1, Math.round(sampleRate * 0.05), sampleRate);
   const samples = click.getChannelData(0);
-  const filter = 1 - Math.exp(-2 * Math.PI * 1050 / sampleRate);
+  const filter = 1 - Math.exp(-2 * Math.PI * 1800 / sampleRate);
   let filtered = 0;
+  let seed = 19;
   for (let index = 0; index < samples.length; index++) {
     const time = index / sampleRate;
-    filtered += filter * (2 * Math.random() - 1 - filtered);
-    const attack = Math.min(1, time / 0.001);
-    const tail = 1 - index / samples.length;
-    const transient = 0.16 * filtered * Math.exp(-time * 240);
-    const body = 0.08 * Math.sin(2 * Math.PI * 172 * time) * Math.exp(-time * 88);
-    samples[index] = attack * tail * (transient + body);
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const noise = seed / 2147483648 - 1;
+    filtered += filter * (noise - filtered);
+    const attack = 1 - Math.exp(-time * 4300);
+    const tail = 1 - index / (samples.length - 1);
+    const contact = 0.13 * filtered * Math.exp(-time * 410);
+    const body = 0.065 * Math.sin(2 * Math.PI * 245 * time) * Math.exp(-time * 145);
+    samples[index] = attack * tail * (contact + body);
   }
   return click;
-}
-
-function playCompletionClick() {
-  const context = audio;
-  if (!completionSoundEnabled() || context?.state !== "running" || !mouseClick) return;
-  try {
-    const sound = context.createBufferSource();
-    sound.buffer = mouseClick;
-    sound.connect(context.destination);
-    sound.start();
-  } catch {
-    // Audio feedback is optional even when the audio device becomes unavailable.
-  }
 }
