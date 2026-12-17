@@ -95,6 +95,7 @@ pub(super) fn category(code: &str) -> Result<(&str, &str), String> {
 pub(super) fn text_transfer(bytes: Zeroizing<Vec<u8>>, name: &str) -> Transfer {
     Transfer {
         output: Output::File {
+            warnings: Vec::new(),
             name: name.into(),
             length: bytes.len(),
             sha256: sha(&bytes),

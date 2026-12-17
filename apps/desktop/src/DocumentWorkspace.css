@@ -449,7 +449,8 @@
 .document-chrome > .document-result-warning { margin-top: 8px; max-height: 140px; }
 .document-view-controls button { display: inline-flex; align-items: center; gap: 5px; }
 .document-view-controls button svg { width: 16px; height: 16px; }
-.input-section:has(.document-workspace[data-result-only="true"]) :is(.file-summary, .document-warning) {
+/* The input and review list are siblings of the comparison workspace. */
+.personal-document:has(.document-workspace[data-result-only="true"]) > :is(.input-section, .results-panel) {
   display: none;
 }
 @media (max-width: 760px) {

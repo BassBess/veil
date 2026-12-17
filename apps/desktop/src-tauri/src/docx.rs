@@ -16,12 +16,22 @@ pub struct Replacement {
     pub replacement: String,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LayoutFormat {
+    Word,
+    Pdf,
+}
+
+pub(crate) fn pdf_layout_preview_enabled() -> bool {
+    cfg!(debug_assertions) && std::env::var("VEIL_DEV_PDF_LAYOUT").as_deref() == Ok("1")
+}
+
 pub(crate) struct Source {
     id: String,
     bytes: Zeroizing<Vec<u8>>,
     text: Zeroizing<String>,
     original: Option<PathBuf>,
-    word: bool,
+    layout_format: Option<LayoutFormat>,
     structure: Option<([u8; 32], crate::documents::TableLayout)>,
 }
 
@@ -31,31 +41,31 @@ pub struct DocxState(Arc<Mutex<Option<Arc<Source>>>>);
 impl DocxState {
     #[cfg(test)]
     fn remember(&self, bytes: Vec<u8>, text: String) -> Result<String, String> {
-        self.store(None, bytes, text, true, None)
+        self.store(None, bytes, text, Some(LayoutFormat::Word), None)
     }
 
     pub(crate) fn remember_import(
-        &self, path: &Path, bytes: Vec<u8>, text: String, word: bool,
+        &self, path: &Path, bytes: Vec<u8>, text: String, layout_format: Option<LayoutFormat>,
         structure: Option<crate::documents::TableLayout>,
     ) -> Result<String, String> {
         let name = path.file_name().ok_or("The imported document is unavailable")?;
         let parent = path.parent().and_then(|parent| parent.canonicalize().ok())
             .ok_or("The imported document folder is unavailable")?;
-        self.store(Some(parent.join(name)), bytes, text, word, structure)
+        self.store(Some(parent.join(name)), bytes, text, layout_format, structure)
     }
 
     fn store(
-        &self, original: Option<PathBuf>, bytes: Vec<u8>, text: String, word: bool,
+        &self, original: Option<PathBuf>, bytes: Vec<u8>, text: String, layout_format: Option<LayoutFormat>,
         structure: Option<crate::documents::TableLayout>,
     ) -> Result<String, String> {
         let id = uuid::Uuid::new_v4().to_string();
         let structure = structure.map(|layout| (Sha256::digest(text.as_bytes()).into(), layout));
         let source = Source {
             id: id.clone(),
-            bytes: Zeroizing::new(if word { bytes } else { Vec::new() }),
-            text: Zeroizing::new(if word { text } else { String::new() }),
+            bytes: Zeroizing::new(if layout_format.is_some() { bytes } else { Vec::new() }),
+            text: Zeroizing::new(if layout_format.is_some() { text } else { String::new() }),
             original,
-            word,
+            layout_format,
             structure,
         };
         *self.0.lock().map_err(|_| "The imported document is unavailable")? = Some(Arc::new(source));
@@ -106,9 +116,13 @@ impl DocxState {
     }
 
     fn source(&self, id: &str) -> Result<Arc<Source>, String> {
+        self.layout_source(id, LayoutFormat::Word)
+    }
+
+    fn layout_source(&self, id: &str, format: LayoutFormat) -> Result<Arc<Source>, String> {
         self.0.lock().map_err(|_| "The imported document is unavailable")?
-            .as_ref().filter(|source| source.id == id && source.word).cloned()
-            .ok_or_else(|| "Import and process the Word document again before exporting.".into())
+            .as_ref().filter(|source| source.id == id && source.layout_format == Some(format)).cloned()
+            .ok_or_else(|| "Import and process the original document again before exporting.".into())
     }
 }
 
@@ -119,7 +133,7 @@ pub fn clear_docx_source(source_id: String, state: tauri::State<'_, DocxState>) 
 
 fn validate_output(original: &str, output: &str, replacements: &[Replacement]) -> Result<(), String> {
     if original.len() > 500_000 || output.len() > 5_000_000 || replacements.is_empty() {
-        return Err("Process the imported Word document before exporting.".into());
+        return Err("Process the imported document before exporting.".into());
     }
     let chars: Vec<char> = original.chars().collect();
     let mut expected = String::new();
@@ -129,7 +143,7 @@ fn validate_output(original: &str, output: &str, replacements: &[Replacement]) -
             || item.replacement.is_empty() || item.replacement.len() > 1000
             || item.replacement.chars().any(char::is_control)
             || chars[item.start..item.end].iter().collect::<String>() != item.text {
-            return Err("DOCX replacements no longer match the document. Process it again.".into());
+            return Err("The replacements no longer match the document. Process it again.".into());
         }
         expected.extend(chars[cursor..item.start].iter());
         expected.push_str(&item.replacement);
@@ -137,7 +151,7 @@ fn validate_output(original: &str, output: &str, replacements: &[Replacement]) -
     }
     expected.extend(chars[cursor..].iter());
     if expected != output {
-        return Err("The DOCX replacements do not match the processed preview. Process it again.".into());
+        return Err("The replacements do not match the processed preview. Process it again.".into());
     }
     Ok(())
 }
@@ -228,6 +242,94 @@ pub async fn export_processed_docx(
         })?;
         Ok(true)
     }).await.map_err(|_| "The Word export task stopped unexpectedly".to_string())?
+}
+
+#[derive(Deserialize)]
+struct PdfLayoutReview {
+    unreviewed_pages: Vec<u32>,
+    removed_links: usize,
+}
+
+fn pdf_layout_confirmation(review: &PdfLayoutReview) -> String {
+    let mut message = String::from(
+        "Review the exported copy before sharing. Images and other page graphics can contain information outside the text review.\n\n",
+    );
+    if review.removed_links > 0 {
+        message.push_str(&format!(
+            "Clickable links removed from this copy: {}.\n\n", review.removed_links,
+        ));
+    }
+    if !review.unreviewed_pages.is_empty() {
+        let pages = review.unreviewed_pages.iter().take(30).map(u32::to_string)
+            .collect::<Vec<_>>().join(", ");
+        let more = review.unreviewed_pages.len().saturating_sub(30);
+        let suffix = if more > 0 { format!(", and {more} more") } else { String::new() };
+        message.push_str(&format!(
+            "{} page(s) without selectable text will be copied without text review: {pages}{suffix}. These pages require a visual review.\n\n",
+            review.unreviewed_pages.len(),
+        ));
+    }
+    message.push_str("Continue saving the PDF with its original layout?");
+    message
+}
+
+#[tauri::command]
+pub async fn export_processed_pdf_layout(
+    app: tauri::AppHandle,
+    source_id: String,
+    record_id: String,
+    acknowledge_residual: Option<bool>,
+    state: tauri::State<'_, DocxState>,
+) -> Result<bool, String> {
+    if !pdf_layout_preview_enabled() {
+        return Err("The PDF layout export is available in the local development preview.".into());
+    }
+    let state = state.inner().clone();
+    let source = state.layout_source(&source_id, LayoutFormat::Pdf)?;
+    let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
+    if preview.verification.needs_confirmation() && acknowledge_residual != Some(true) {
+        return Err("Acknowledge the verification findings before exporting.".into());
+    }
+    validate_output(&source.text, &preview.record.text, &preview.record.export_replacements)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let request = serde_json::json!({
+            "action": "export_pdf_layout",
+            "source_pdf": base64::engine::general_purpose::STANDARD.encode(&*source.bytes),
+            "text": &*source.text,
+            "replacements": preview.record.export_replacements,
+        });
+        let response = crate::process::run(crate::engine_command()?, &request, 145_000_000,
+            145_000_000, Duration::from_secs(90))?;
+        if let Some(error) = response.get("error") {
+            return Err(error["message"].as_str().unwrap_or("PDF layout export failed.").into());
+        }
+        let bytes = base64::engine::general_purpose::STANDARD.decode(
+            response["pdf"].as_str().ok_or("Missing PDF export output.")?
+        ).map_err(|_| "Invalid PDF export output.")?;
+        if !bytes.starts_with(b"%PDF-") {
+            return Err("The exporter did not return a PDF.".into());
+        }
+        let review: PdfLayoutReview = serde_json::from_value(serde_json::json!({
+            "unreviewed_pages": response["unreviewed_pages"],
+            "removed_links": response["removed_links"],
+        })).map_err(|_| "The PDF exporter did not report which pages were reviewed.")?;
+        if !app.dialog().message(pdf_layout_confirmation(&review)).title("PDF with original layout")
+            .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
+        {
+            return Ok(false);
+        }
+        let Some(file) = app.dialog().file().add_filter("PDF document", &["pdf"])
+            .set_file_name("veil-formatted.pdf").blocking_save_file() else {
+                return Ok(false);
+            };
+        let path = crate::protection::output_path(file, "pdf")?;
+        let exports = app.state::<crate::export_review::ReviewExports>();
+        crate::protection::save_output(&path, &bytes, &state, |pending| {
+            state.layout_source(&source_id, LayoutFormat::Pdf)?;
+            exports.while_current(&record_id, || crate::protection::publish_output(pending, &path))
+        })?;
+        Ok(true)
+    }).await.map_err(|_| "The PDF layout export task stopped unexpectedly.".to_string())?
 }
 
 #[cfg(test)]
@@ -330,7 +432,7 @@ fn imported_layout_is_bound_to_source_and_canonical_text() {
         {"table":0,"row":1,"column":0,"start":12,"end":20}
     ]})).unwrap();
     let source = "Employee ID\nZX-12345";
-    let id = state.store(None, Vec::new(), source.into(), false, Some(layout)).unwrap();
+    let id = state.store(None, Vec::new(), source.into(), None, Some(layout)).unwrap();
     assert!(state.table_layout(Some(&id), source).unwrap().is_some());
     assert!(state.table_layout(Some(&id), "Employee ID\nZX-12346").unwrap().is_none());
     assert!(state.table_layout(Some("different-import"), source).unwrap().is_none());

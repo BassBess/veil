@@ -66,10 +66,26 @@ impl Store {
         source: &Source,
     ) -> Result<Transfer> {
         self.review_project(actor, source)?;
-        Ok(privacy::text_transfer(
-            self.source_bytes(actor, source)?,
-            "veil-source.txt",
-        ))
+        let bytes = self.source_bytes(actor, source)?;
+        let mut transfer = privacy::text_transfer(bytes, "veil-source.txt");
+        // Older stores and uploads without parser warnings have no warning rows.
+        let available: bool = db(self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='extraction_warnings')",
+            [],
+            |row| row.get(0),
+        ))?;
+        if available {
+            let stored: Option<String> = db(self.conn.query_row(
+                "SELECT warnings FROM extraction_warnings WHERE document_id=?1 AND revision=?2",
+                params![source.id, source.revision],
+                |row| row.get(0),
+            ).optional())?;
+            if let (Some(json), Output::File { warnings, .. }) = (stored, &mut transfer.output) {
+                *warnings = serde_json::from_str(&json)
+                    .map_err(|_| "Unable to read document warnings.")?;
+            }
+        }
+        Ok(transfer)
     }
 
     pub(in crate::office) fn identity_candidates(

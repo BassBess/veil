@@ -15,7 +15,7 @@ def main():
             raise ValueError("Local engine request exceeds the size limit.")
         request = json.loads(line)
         if request.get("action") in {"parse_snapshot", "parse_document", "export_docx",
-                                      "export_fresh_docx", "export_pdf"}:
+                                      "export_fresh_docx", "export_pdf", "export_pdf_layout"}:
             for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
                 os.environ[name] = "1"
             limit_document_worker()
@@ -33,6 +33,29 @@ def main():
                 result = parse_snapshot(data, request["file_name"], limit,
                                         include_structure=request.get("include_structure") is True)
                 json.dump({"document": result}, sys.stdout)
+            except DocumentError as error:
+                json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
+            return
+
+        if request.get("action") == "export_pdf_layout":
+            import base64
+            import binascii
+            from veil_engine.document_parser import DocumentError, MAX_FILE_BYTES
+            from veil_engine.pdf_layout_export import export_pdf_layout
+            try:
+                source = request.get("source_pdf")
+                if not isinstance(source, str) or len(source) > 4 * ((MAX_FILE_BYTES + 2) // 3):
+                    raise DocumentError("invalid_file", "Choose a PDF within the import size limit.")
+                try:
+                    original = base64.b64decode(source, validate=True)
+                except (ValueError, binascii.Error):
+                    raise DocumentError("invalid_file", "The original PDF data is invalid. Import it again.") from None
+                result = export_pdf_layout(original, request.get("text"), request.get("replacements"))
+                json.dump({
+                    "pdf": base64.b64encode(result.pdf).decode("ascii"),
+                    "unreviewed_pages": result.unreviewed_pages,
+                    "removed_links": result.removed_links,
+                }, sys.stdout)
             except DocumentError as error:
                 json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
             return

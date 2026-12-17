@@ -1,3 +1,4 @@
+import { DetectionStatus } from "./DetectionStatus";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { applyReviewDecision, manualScalarSelection, prepareProcessing, type ReviewItem } from "./reviewActions";
@@ -10,7 +11,8 @@ export type OfficeSource = { id: string; version: number; revision: number };
 type Mode = "anonymize" | "pseudonymize";
 type Choice = { choice: "new" } | { choice: "existing"; token: string } | { choice: "earlier"; start: number };
 type ReviewRow = ReviewItem & { identity?: Choice };
-type ReviewReply = { detections: Omit<ReviewItem, "id" | "status">[] };
+type Exclusion = Pick<ReviewItem, "start" | "end">;
+type ReviewReply = { suppressed?: Exclusion[]; detections: Omit<ReviewItem, "id" | "status">[] };
 const pageSize = 20;
 const span = ({ entity_type, start, end }: ReviewItem) => ({ category: entity_type, start, end });
 
@@ -20,8 +22,11 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
 }) {
   const [text, setText] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("pseudonymize");
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [language, setLanguage] = useState("en");
   const [manualCategory, setManualCategory] = useState("PERSON");
+  const cancelled = useRef(false);
+  const [excluded, setExcluded] = useState<Exclusion[]>([]);
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [suggestions, setSuggestions] = useState<Record<string, { tokens: string[]; more: boolean }>>({});
   const [page, setPage] = useState(0);
@@ -35,9 +40,12 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
 
   useEffect(() => {
     let current = true;
-    void invoke<{ result: "text"; text: string }>("office_workspace", { action: { action: "read_source", source } })
+    void invoke<{ result: "text"; text: string; warnings?: string[] }>("office_workspace", { action: { action: "read_source", source } })
       .then(
-        (result) => { if (current) setText(result.text); },
+        (result) => { if (current) {
+          setText(result.text);
+          setWarnings(result.warnings ?? []);
+        } },
         (failure) => { if (current) setError(String(failure)); },
       );
     return () => { current = false; };
@@ -51,10 +59,16 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
 
   async function detect() {
     const playCompletion = prepareCompletionClick();
+    cancelled.current = false;
     setTask("detect"); setError(""); setNotice("");
     engineStatus.invalidate("detection");
     try {
       const response = await invoke<ReviewReply>("office_detect", { source, entities, language });
+      if (cancelled.current) {
+        setNotice("Detection cancelled. Previous review kept.");
+        return;
+      }
+      setExcluded((response.suppressed ?? []).map(({ start, end }) => ({ start, end })));
       playCompletion();
       setRows((old) => [
         ...old,
@@ -65,7 +79,8 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
       setPage(0);
       setNotice(response.detections.length ? "Review the suggested occurrences before publishing." : "No suggestions. You can mark text manually.");
     } catch (failure) {
-      setError(String(failure));
+      if (cancelled.current && String(failure).includes("cancelled")) setNotice("Detection cancelled. Previous review kept.");
+      else setError(String(failure));
     } finally {
       setTask(null);
       void engineStatus.refresh();
@@ -88,7 +103,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
   }
 
   function decide(row: ReviewRow, status: "accepted" | "rejected", findRepeats = false) {
-    const decision = applyReviewDecision(text ?? "", rows, [row.id], status, findRepeats);
+    const decision = applyReviewDecision(text ?? "", rows, [row.id], status, findRepeats, excluded);
     setRows(decision.items);
     setError(decision.skipped ? "Ignore the overlapping suggestion before approving this occurrence." : "");
     setNotice(decision.added ? `${decision.added} additional occurrence(s) added for review.` : "");
@@ -179,6 +194,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
         <p>{readiness.detail}</p>
         {readiness.offerSetup && <button type="button" className="secondary-button" onClick={onInferenceSetup}>Open inference setup</button>}
       </div>}
+      {warnings.map((warning, index) => <p key={index} className="document-warning" role="status">{warning}</p>)}
       <label>Original text<textarea ref={editor} rows={8} readOnly value={text} dir="auto" /></label>
       <div className="office-controls">
         <label>Manual category<select value={manualCategory} onChange={(event) => setManualCategory(event.currentTarget.value)}>
@@ -241,8 +257,13 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
       <button type="button" className="primary" disabled={!accepted.length || pending > 0} onClick={() => void publish()}>Publish {mode === "pseudonymize" ? "pseudonymized" : "anonymized"} copy</button>
       {rows.length > 0 && <p>{accepted.length} approved · {pending} pending</p>}
     </fieldset>}
-    {task === "detect" && <button type="button" className="secondary-button" onClick={() =>
-      void invoke("cancel_detection").catch((failure) => setError(String(failure)))}>Cancel detection</button>}
-    {busy && <p role="status">{task === "detect" ? "Detecting locally…" : task === "publish" ? "Publishing to the Office…" : "Checking project matches…"}</p>}
+    {task === "detect" && <button type="button" className="secondary-button" onClick={() => {
+      cancelled.current = true;
+      setNotice("Cancelling detection…");
+      void invoke("cancel_detection").catch((failure) => setError(String(failure)));
+    }}>Cancel detection</button>}
+    {task === "detect" ? <DetectionStatus profile={engine.snapshot?.profiles.find(
+      profile => profile.id === engine.snapshot?.active_profile)?.name} /> :
+      busy && <p role="status">{task === "publish" ? "Publishing to the Office…" : "Checking project matches…"}</p>}
   </section>;
 }

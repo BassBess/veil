@@ -266,6 +266,7 @@ try {
   await evaluate(`fill('#review .review-toolbar input', 'Mira Vale')`);
   await click("Pseudonymized", ".document-view-controls");
   await until(`q('[data-pane="original"]').hidden && !q('.document-context') && !q('#document-review .review-toolbar')`);
+  assert.equal(await evaluate(`!q("#document").getClientRects().length && !q("#review").getClientRects().length`), true);
   assert.equal(await evaluate(`!q('#document-review').textContent.includes('Mira Vale')
     && !q('#document-review').textContent.includes('Jules Vale')
     && !q('#document-review').textContent.includes('blue ledger')

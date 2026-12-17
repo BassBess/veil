@@ -45,9 +45,11 @@ pub struct ParsedDocument {
     file_name: String,
     file_type: String,
     pages: Option<u32>,
-    warnings: Vec<String>,
+    pub(crate) warnings: Vec<String>,
     #[serde(default)]
     pub(crate) source_id: Option<String>,
+    #[serde(default)]
+    pdf_layout_export: bool,
     #[serde(default, skip_serializing)]
     structure: Option<TableLayout>,
 }
@@ -192,7 +194,7 @@ pub(crate) fn parse_snapshot(
     Ok(document)
 }
 
-// Snapshot DOCX bytes before parsing so later file edits cannot change the export.
+// Retain the authorized byte snapshot for original-layout exports.
 pub(crate) fn import_path_with_limit(
     path: &Path,
     max_file_bytes: u64,
@@ -215,8 +217,15 @@ pub(crate) fn import_path_with_limit(
     }
     let mut document = parse_snapshot(name, &bytes, max_file_bytes)?;
     let structure = document.structure.take();
+    use crate::docx::LayoutFormat;
+    let layout_format = match document.file_type.as_str() {
+        "docx" => Some(LayoutFormat::Word),
+        "pdf" if crate::docx::pdf_layout_preview_enabled() => Some(LayoutFormat::Pdf),
+        _ => None,
+    };
+    document.pdf_layout_export = layout_format == Some(LayoutFormat::Pdf);
     document.source_id = Some(source_state.remember_import(
-        path, bytes, document.text.clone(), document.file_type == "docx", structure)
+        path, bytes, document.text.clone(), layout_format, structure)
         .map_err(|message| DocumentError::new("source_unavailable", &message))?);
     Ok(document)
 }

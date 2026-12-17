@@ -491,6 +491,7 @@ impl Store {
         file: &Upload,
         bytes: &[u8],
         extracted: &str,
+        warnings: &[String],
     ) -> Result<Output> {
         let ready = self.prepare_upload(actor, file)?;
         if !matches!(ready, Output::UploadReady) {
@@ -535,6 +536,22 @@ impl Store {
             ContentKind::Extracted,
             extracted.as_bytes(),
         )?;
+        if !warnings.is_empty() {
+            db(tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS extraction_warnings (
+                    document_id TEXT NOT NULL, revision INTEGER NOT NULL, warnings TEXT NOT NULL,
+                    PRIMARY KEY(document_id, revision),
+                    FOREIGN KEY(document_id, revision)
+                        REFERENCES document_revisions(document_id, revision) ON DELETE CASCADE
+                );",
+            ))?;
+            let json = serde_json::to_string(warnings)
+                .map_err(|_| "Unable to save document warnings.")?;
+            db(tx.execute(
+                "INSERT INTO extraction_warnings(document_id, revision, warnings) VALUES (?1,?2,?3)",
+                params![id, revision, json],
+            ))?;
+        }
         db(tx.execute(
             "INSERT INTO upload_receipts VALUES (?1,?2,?3,?4,?5)",
             params![
@@ -647,6 +664,7 @@ impl Store {
         audit(&self.conn, Some(actor), "document_downloaded")?;
         Ok(Transfer {
             output: Output::File {
+                warnings: Vec::new(),
                 name,
                 length: bytes.len(),
                 sha256: sha(&bytes),

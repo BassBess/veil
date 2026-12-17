@@ -88,7 +88,7 @@ class _PdfDiagnostics(logging.Handler):
         self.warning |= record.levelno >= logging.WARNING
 
 
-def _pdf(path):
+def _pdf(path, page_texts=None):
     from pypdf import PdfReader, apply_configuration
     from pypdf.errors import LimitReachedError
     from pypdf.generic import ContentStream
@@ -119,7 +119,7 @@ def _pdf(path):
             page_count = len(reader.pages)
             if page_count > 500:
                 raise DocumentError("too_many_pages", "This PDF exceeds the 500-page limit. Use a smaller document.")
-            text, warnings = _pdf_pages(reader, ContentStream)
+            text, warnings = _pdf_pages(reader, ContentStream, page_texts)
         if diagnostics.warning:
             warnings.append("The PDF structure required recovery or contained unsupported content. Review the extracted text for omissions.")
         return text, page_count, warnings
@@ -130,7 +130,7 @@ def _pdf(path):
         logger.propagate = propagate
 
 
-def _pdf_pages(reader, content_stream):
+def _pdf_pages(reader, content_stream, page_texts=None):
     sparse = images = False
     root = reader.root_object
     names = root.get("/Names")
@@ -182,6 +182,8 @@ def _pdf_pages(reader, content_stream):
             embedded |= bool(page.get("/Annots") or page.get("/AF"))
             content = page.extract_text() or ""
             sparse |= sum(char.isalnum() for char in content) < 10
+            if page_texts is not None:
+                page_texts.append(content.replace("\r\n", "\n").replace("\r", "\n"))
             yield content
 
     text = _join(pages())
@@ -389,7 +391,7 @@ def validate_limit(limit):
     return limit
 
 
-def parse_snapshot(data, name, max_file_bytes=None, *, include_structure=False):
+def parse_snapshot(data, name, max_file_bytes=None, *, include_structure=False, include_pdf_pages=False):
     limit = validate_limit(max_file_bytes)
     kind = PurePosixPath(name).suffix.lower().lstrip(".")
     if kind not in SUPPORTED_TYPES:
@@ -403,10 +405,13 @@ def parse_snapshot(data, name, max_file_bytes=None, *, include_structure=False):
         if kind in {"docx", "xlsx"}:
             _check_archive(source)
         layout = _TableLayout() if include_structure and kind in {"csv", "xlsx"} else None
-        if kind in {"csv", "xlsx"}:
+        pdf_page_texts = [] if include_pdf_pages and kind == "pdf" else None
+        if kind == "pdf":
+            text, pages, warnings = _pdf(source, pdf_page_texts)
+        elif kind in {"csv", "xlsx"}:
             text, pages, warnings = {"csv": _csv, "xlsx": _xlsx}[kind](source, layout)
         else:
-            text, pages, warnings = {"txt": _txt, "docx": _docx, "pdf": _pdf}[kind](source)
+            text, pages, warnings = {"txt": _txt, "docx": _docx}[kind](source)
         # Textareas normalize line endings; keep stored text and review offsets aligned.
         text = _join([text.replace("\r\n", "\n").replace("\r", "\n")])
         if not text.strip() and kind != "pdf":
@@ -415,6 +420,8 @@ def parse_snapshot(data, name, max_file_bytes=None, *, include_structure=False):
                   "pages": pages, "warnings": warnings}
         if layout is not None:
             result["structure"] = {"complete": layout.complete, "cells": layout.cells}
+        if pdf_page_texts is not None:
+            result["pdf_page_texts"] = pdf_page_texts
         return result
     except (DocumentError, MemoryError):
         raise

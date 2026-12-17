@@ -88,3 +88,15 @@ export function rebaseDetections<T extends ReviewableRange>(
     };
   });
 }
+
+// Preserve exclusions on unrelated edits. Never reuse an exclusion on changed text.
+export function rebaseExclusions<T extends Pick<ReviewableRange, "start" | "end" | "text">>(
+  before: string, after: string, rows: T[], edit?: SourceEdit,
+): T[] {
+  if (!rows.length || before === after) return rows;
+  const ranges = rows.map(({ start, end, text }) => ({
+    start, end, text, status: "accepted" as const, confidence: null,
+  }));
+  return rebaseDetections<ReviewableRange>(before, after, ranges, { edit, requireIndividualReview: true })
+    .flatMap(({ start, end, status }, index) => status === "accepted" ? [{ ...rows[index], start, end }] : []);
+}

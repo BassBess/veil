@@ -211,7 +211,11 @@ class ScopedProfileTests(unittest.TestCase):
             def detect(self, request):
                 return []
 
-        engine = Engine(None)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        store = Store(directory.name)
+        self.addCleanup(store.close)
+        engine = Engine(store)
         registry = engine.registry
         detector = ScopedDetector()
         registry.register("arabic-example", "Example", detector, Cap.DETECT, languages=("ar",))

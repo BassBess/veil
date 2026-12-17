@@ -495,3 +495,44 @@ fn authorized_office_snapshot_runs_through_local_engine_before_publication() {
     assert!(!processed.contains("Maya Chen") && !processed.contains("maya.chen@example.org"));
     assert_eq!(restorer.restore(&source).unwrap(), original);
 }
+
+#[test]
+fn office_extraction_warnings_follow_the_authorized_source() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("office/bootstrap.v1");
+    let host = Host::start(listener(), setup(&path)).unwrap();
+    let pairing = Pairing::from_code(&host.pairing.code().unwrap(), None).unwrap();
+    let admin = EmployeeClient {
+        session: connect(&pairing, login("admin", ADMIN)),
+        pairing,
+    };
+    let writer = employee(&host, Role::Member, "writer");
+    let _second = employee(&host, Role::Member, "second");
+    let reviewer = employee(&host, Role::Reviewer, "reviewer");
+    let _restorer = employee(&host, Role::Member, "restorer");
+    let client = saved(
+        admin
+            .work(
+                Operation::CreateClient {
+                    name: "Example Client".into(),
+                },
+                None,
+            )
+            .unwrap(),
+    );
+    let matter = project(&admin, &client, "Shared project");
+    let text = "Extracted text";
+    let file = upload_file(&matter, None, "sample.pdf", text.as_bytes());
+    let expected = vec!["Check the original for scanned pages.".to_owned()];
+    let result = host.with_store(|store| {
+        store.finish_upload("writer", &file, text.as_bytes(), text, &expected)
+    }).unwrap();
+    let Output::Uploaded { id, revision } = result else {
+        panic!("expected uploaded revision")
+    };
+    let source = Source { id, revision, version: 1 };
+    assert!(reviewer.work(Operation::AnalysisSource { source: source.clone() }, None).is_err());
+    let transfer = writer.work(Operation::AnalysisSource { source }, None).unwrap();
+    assert!(matches!(&transfer.output, Output::File { warnings, .. } if warnings == &expected));
+    assert_eq!(unpack_text(transfer).unwrap(), text);
+}

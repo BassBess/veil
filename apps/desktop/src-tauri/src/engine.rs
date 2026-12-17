@@ -105,7 +105,7 @@ pub enum StatusRead {
     Busy,
 }
 
-fn engine_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn engine_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(crate::veil_data_directory(app)?.join("privacy-engine"))
 }
 
@@ -195,8 +195,11 @@ impl EngineState {
         options: crate::protection::DetectionOptions,
         structure: Option<crate::documents::TableLayout>,
     ) -> Result<Value, String> {
-        crate::validate_detection_request(&text, &entities)?;
-        options.validate()?;
+        let scan = self.reserve_scan()?;
+        scan.run(root, text, entities, rules, options, structure)
+    }
+
+    pub(crate) fn reserve_scan(&self) -> Result<PendingScan, String> {
         let directory =
             tempfile::tempdir().map_err(|_| "Unable to prepare detection cancellation")?;
         let cancel_path = directory.path().join("cancel");
@@ -210,7 +213,40 @@ impl EngineState {
             }
             *detection = Some(cancel_path.clone());
         }
-        let result = self.request_with_cancel(
+        Ok(PendingScan { state: self.clone(), directory })
+    }
+}
+
+// Reserve before Office reads the source. Early errors also release the slot.
+pub(crate) struct PendingScan {
+    state: EngineState,
+    directory: tempfile::TempDir,
+}
+
+impl Drop for PendingScan {
+    fn drop(&mut self) {
+        if let Ok(mut active) = self.state.detection.lock() {
+            if active.as_ref() == Some(&self.directory.path().join("cancel")) {
+                *active = None;
+            }
+        }
+    }
+}
+
+impl PendingScan {
+    pub(crate) fn run(
+        self, root: &Path, text: String, entities: Vec<String>,
+        rules: Vec<crate::protection::DetectionRule>,
+        options: crate::protection::DetectionOptions,
+        structure: Option<crate::documents::TableLayout>,
+    ) -> Result<Value, String> {
+        let cancel_path = self.directory.path().join("cancel");
+        if cancel_path.exists() {
+            return Err("Detection was cancelled.".into());
+        }
+        crate::validate_detection_request(&text, &entities)?;
+        options.validate()?;
+        let result = self.state.request_with_cancel(
             root,
             json!({
                 "action": "detect", "text": text, "entities": entities,
@@ -218,7 +254,7 @@ impl EngineState {
             }),
             Some(&cancel_path),
         );
-        let mut detection = self
+        let mut detection = self.state
             .detection
             .lock()
             .map_err(|_| "The local engine is unavailable")?;
@@ -698,4 +734,18 @@ mod tests {
                     && metric["invocations"] == 1)
         );
     }
+}
+
+#[test]
+fn cancelled_source_fetch_does_not_start_inference_or_block_next_scan() {
+    let engine = EngineState::default();
+    let scan = engine.reserve_scan().unwrap();
+    assert!(engine.reserve_scan().is_err());
+    let path = engine.detection.lock().unwrap().clone().unwrap();
+    std::fs::write(path, []).unwrap();
+    let error = scan.run(Path::new("."), "Hello".into(), vec!["PERSON".into()],
+        vec![], Default::default(), None).unwrap_err();
+    assert_eq!(error, "Detection was cancelled.");
+    drop(engine.reserve_scan().unwrap());
+    assert!(engine.reserve_scan().is_ok());
 }

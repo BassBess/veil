@@ -304,7 +304,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
             </div>
             <textarea ref={source} className="document-text" aria-label="Original document"
               aria-describedby="original-shortcuts" aria-keyshortcuts="Control+Enter Meta+Enter"
-              dir="auto" spellCheck={false} value={text} readOnly={busy} maxLength={500000}
+              dir="auto" spellCheck={false} value={resultOnly ? "" : text} readOnly={busy}
               placeholder="Paste or type your document here…" onScroll={event => {
                 syncHighlightScroll();
                 syncComparison(event.currentTarget, resultPane.current);

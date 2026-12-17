@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rebaseDetections } from '../src/rebaseDetections.ts';
+import { rebaseDetections, rebaseExclusions } from '../src/rebaseDetections.ts';
 
 const entity = (text, start, end, status = 'accepted') => ({ id: 'kept-id', entity_type: 'PERSON', text, start, end, status, confidence: .9 });
 
@@ -64,4 +64,11 @@ test('editor changes inside a range or at a joined word require an individual de
   }
   const [unaffected] = rebaseDetections('John', 'John!', [item], { requireIndividualReview: true });
   assert.deepEqual(unaffected, item);
+});
+
+test('unrelated Unicode edits preserve exclusions while touched exclusions expire', () => {
+  const row = { start: 0, end: 3, text: 'Ann', reason: 'excluded' };
+  assert.deepEqual(rebaseExclusions('Ann', '😀 Ann', [row]), [{ ...row, start: 2, end: 5 }]);
+  assert.deepEqual(rebaseExclusions('Ann', 'Anna', [row]), []);
+  assert.deepEqual(rebaseExclusions('Ann', 'Ava', [row]), []);
 });

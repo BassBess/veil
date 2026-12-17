@@ -613,6 +613,8 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           {sharedLanguages(draft).map(language => languages[language]).join(", ")}: add a detector for broader coverage.
         </p>}
         <details className="engine-disclosure"><summary>Advanced limits</summary>
+          {draft.steps.some(step => step.component === "veil-tracer-79") &&
+            <p className="helper-note">For Tracer, 170000 disables the detection time limit. Enter a smaller value to enforce a limit.</p>}
           <div className="engine-budget">
             {([
               ["max_latency_ms", "Latency (ms)", 1, 170000],

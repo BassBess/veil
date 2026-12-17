@@ -824,7 +824,7 @@ fn serve_workspace(
                 return;
             };
             let result = (|| {
-                let extracted = workspace::validate(&file, &received)?;
+                let (extracted, warnings) = workspace::validate(&file, &received)?;
                 let mut service = service
                     .lock()
                     .map_err(|_| "Office storage is unavailable.")?;
@@ -837,7 +837,7 @@ fn serve_workspace(
                     .ok_or("The Office session ended. Sign in again.")?;
                 service
                     .store
-                    .finish_upload(&actor, &file, &received, &extracted)
+                    .finish_upload(&actor, &file, &received, &extracted, &warnings)
                     .map(Into::into)
             })();
             respond(stream, result);

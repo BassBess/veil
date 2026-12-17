@@ -191,6 +191,8 @@ pub enum Output {
     },
     Text {
         text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        warnings: Vec<String>,
     },
     Settings {
         overview: super::store::OfficeOverview,
@@ -203,6 +205,8 @@ pub enum Output {
         name: String,
         length: usize,
         sha256: [u8; 32],
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        warnings: Vec<String>,
     },
     Preview {
         text: String,
@@ -282,7 +286,10 @@ pub(super) fn file_format(name: &str) -> Result<&str, String> {
     }
 }
 
-pub(super) fn validate(file: &Upload, bytes: &[u8]) -> Result<Zeroizing<String>, String> {
+pub(super) fn validate(
+    file: &Upload,
+    bytes: &[u8],
+) -> Result<(Zeroizing<String>, Vec<String>), String> {
     if file.length == 0
         || file.length > FILE_LIMIT
         || bytes.len() != file.length
@@ -297,12 +304,13 @@ pub(super) fn validate(file: &Upload, bytes: &[u8]) -> Result<Zeroizing<String>,
         if text.contains('\0') || text.len() > 500_000 {
             return Err("Office text files must contain up to 500,000 bytes of text.".into());
         }
-        return Ok(Zeroizing::new(
-            text.replace("\r\n", "\n").replace('\r', "\n"),
+        return Ok((
+            Zeroizing::new(text.replace("\r\n", "\n").replace('\r', "\n")),
+            Vec::new(),
         ));
     }
     crate::documents::parse_snapshot(&file.name, bytes, FILE_LIMIT as u64)
-        .map(|doc| Zeroizing::new(doc.text))
+        .map(|doc| (Zeroizing::new(doc.text), doc.warnings))
         .map_err(|error| error.message().into())
 }
 
@@ -357,10 +365,10 @@ impl Office {
                     }
                     let _slot = super::network::TransferSlot::acquire()?;
                     let bytes = bytes.ok_or("Select a file to upload.")?;
-                    let extracted = validate(&file, bytes)?;
+                    let (extracted, warnings) = validate(&file, bytes)?;
                     return host.with_store(|store| {
                         store
-                            .finish_upload(&store.data.admin.clone(), &file, bytes, &extracted)
+                            .finish_upload(&store.data.admin.clone(), &file, bytes, &extracted, &warnings)
                             .map(Into::into)
                     });
                 }
@@ -418,10 +426,19 @@ pub async fn office_workspace(
                 }
                 Ok(Some(work(operation, None)?.output))
             }
-            WorkAction::ReadSource { source } => Ok(Some(Output::Text {
-                text: privacy::unpack_text(work(Operation::AnalysisSource { source }, None)?)?,
-            })),
+            WorkAction::ReadSource { source } => {
+                let mut transfer = work(Operation::AnalysisSource { source }, None)?;
+                let Output::File { warnings, .. } = &mut transfer.output else {
+                    return Err("Expected Office source text.".into());
+                };
+                let warnings = std::mem::take(warnings);
+                Ok(Some(Output::Text {
+                    text: privacy::unpack_text(transfer)?,
+                    warnings,
+                }))
+            }
             WorkAction::Restore { id, revision } => Ok(Some(Output::Text {
+                warnings: Vec::new(),
                 text: privacy::unpack_text(work(Operation::Restore { id, revision }, None)?)?,
             })),
             WorkAction::PublishReview {
@@ -521,6 +538,7 @@ pub async fn office_workspace(
                         name,
                         length,
                         sha256,
+                        ..
                     },
                     Some(bytes),
                 ) = (response.output, response.bytes)
@@ -571,20 +589,20 @@ pub async fn office_detect(
     language: String,
 ) -> Result<serde_json::Value, String> {
     let state = Arc::clone(&office.0);
-    let text = tauri::async_runtime::spawn_blocking(move || {
+    let root = crate::engine::engine_root(&app)?;
+    let scan = engine.reserve_scan()?;
+    tauri::async_runtime::spawn_blocking(move || {
         let transfer = state
             .lock()
             .map_err(|_| "The Office service is unavailable.")?
             .work(Operation::AnalysisSource { source }, None)?;
-        privacy::unpack_text(transfer)
+        let text = privacy::unpack_text(transfer)?;
+        let options = crate::protection::DetectionOptions {
+            language,
+            ..Default::default()
+        };
+        scan.run(&root, text, entities, vec![], options, None)
     })
     .await
-    .map_err(|_| "The Office document could not be opened.")??;
-    let options = crate::protection::DetectionOptions {
-        language,
-        ..Default::default()
-    };
-    options.validate()?;
-    crate::engine::detect_local(app, engine.inner().clone(), text, entities, vec![], options, None)
-        .await
+    .map_err(|_| "The Office detection task stopped unexpectedly.".to_string())?
 }

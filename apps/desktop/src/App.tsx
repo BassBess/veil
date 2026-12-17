@@ -1,3 +1,4 @@
+import { DetectionStatus } from "./DetectionStatus";
 import { useMemo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -14,7 +15,7 @@ import { HelpPanel } from "./HelpPanel";
 import { Icon } from "./Icon";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
-import { rebaseDetections, type SourceEdit } from "./rebaseDetections";
+import { rebaseDetections, rebaseExclusions, type SourceEdit } from "./rebaseDetections";
 import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
 import { completionSoundEnabled, prepareCompletionClick, setCompletionSoundEnabled } from "./completionSound";
 import { DocumentWorkspace, type DocumentWorkspaceHandle } from "./DocumentWorkspace";
@@ -91,6 +92,7 @@ type ParsedDocument = {
   pages: number | null;
   warnings: string[];
   source_id?: string | null;
+  pdf_layout_export?: boolean;
 };
 
 function importErrorMessage(error: unknown): string {
@@ -719,17 +721,20 @@ function App() {
     }
   }
 
-  async function exportDocx() {
+  async function exportWithOriginalLayout(format: "docx" | "pdf") {
     if (!currentPreview || !importedDocument?.source_id || loading || !acknowledgeOutput(currentPreview.record)) return;
     setLoading(true);
     setExportMessage("");
+    const epoch = outputEpoch.current;
+    const command = format === "pdf" ? "export_processed_pdf_layout" : "export_processed_docx";
     try {
-      const saved = await invoke<boolean>("export_processed_docx", {
+      const saved = await invoke<boolean>(command, {
         sourceId: importedDocument.source_id, recordId: currentPreview.record.id, acknowledgeResidual: true,
       });
-      setExportMessage(saved ? "Formatting-preserving Word document saved." : "");
+      const message = format === "pdf" ? "PDF with original layout saved." : "Formatting-preserving Word document saved.";
+      if (epoch === outputEpoch.current) setExportMessage(saved ? message : "");
     } catch (error) {
-      setExportMessage(String(error));
+      if (epoch === outputEpoch.current) setExportMessage(String(error));
     } finally {
       setLoading(false);
     }
@@ -854,7 +859,7 @@ function App() {
       setAnalyzed(false);
       setDocumentEdited(false);
     } else {
-      setDetections(current => rebaseDetections(text, value, current, { edit, requireIndividualReview: pseudonymizing }).map((item, index) => {
+      setDetections(current => rebaseDetections(text, value, current, { edit, requireIndividualReview: true }).map((item, index) => {
         const previous = current[index];
         if (item.text !== previous.text || item.needsCorrection || (item.requires_review && item.status === "pending"
           && (item.status !== previous.status || !previous.requires_review))) {
@@ -865,7 +870,7 @@ function App() {
       if (analyzed) setDocumentEdited(true);
     }
     setText(value);
-    setSuppressed([]);
+    setSuppressed(current => importedDocument && !pseudonymizing ? [] : rebaseExclusions(text, value, current, edit));
     setEditingId(null);
     setSelectionHint(false);
     setError("");
@@ -1102,21 +1107,8 @@ function App() {
     engineStatus.invalidate("detection");
     setLoading(true);
     setDetecting(true);
-    setInspectOccurrence(false);
-    documentWorkspace.current?.resetContext();
     setCancellingDetection(false);
     setError("");
-    setValidation(null);
-    setReviewError(""); setReviewNotice("");
-    setManualError("");
-    setManualSelection(null);
-    setDetections([]);
-    setIdentityReview(null);
-    setSuppressed([]);
-    setAnalyzed(false);
-    setReviewPage(0);
-    setEditingId(null);
-    setSelectionHint(false);
 
     try {
       const response = await invoke<DetectionResponse>("detect_with_rules", { projectId,
@@ -1129,15 +1121,24 @@ function App() {
       });
 
       if (epoch !== outputEpoch.current) return;
-      playCompletion();
-      setDetections(
-        response.detections.map((item, index) => ({
+      const nextDetections = response.detections.map((item, index) => ({
           ...item,
           id: `detection-${index}`,
-          status: "pending",
-        }))
-      );
-
+          status: "pending" as const,
+        }));
+      playCompletion();
+      documentWorkspace.current?.resetContext();
+      setInspectOccurrence(false);
+      setValidation(null);
+      setReviewError("");
+      setReviewNotice("");
+      setManualError("");
+      setManualSelection(null);
+      setIdentityReview(null);
+      setReviewPage(0);
+      setEditingId(null);
+      setSelectionHint(false);
+      setDetections(nextDetections);
       setSuppressed(response.suppressed ?? []);
       setAnalyzed(true);
       setDocumentEdited(false);
@@ -1369,7 +1370,6 @@ function App() {
       onChange={(event) => updateText(event.target.value)}
       disabled={loading}
       aria-describedby={editingDetection ? "input-size edit-instructions" : "input-size"}
-      maxLength={500000}
       placeholder="Paste your text here…"
       onSelect={(event) => {
         const input = event.currentTarget;
@@ -1400,12 +1400,16 @@ function App() {
   const hasOriginalDocx = importedDocument?.file_type === "docx" && !!importedDocument.source_id
     && text === importedDocument.text && !!currentPreview?.record.count;
 
+  const hasOriginalPdf = importedDocument?.file_type === "pdf" && importedDocument.pdf_layout_export
+    && !!importedDocument.source_id && text === importedDocument.text && !!currentPreview?.record.count;
+
   function saveDocument(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!currentPreview || loading) return;
     const format = new FormData(event.currentTarget).get("format");
     exportDialogRef.current?.close();
-    if (format === "original-docx" && hasOriginalDocx) void exportDocx();
+    if (format === "original-docx" && hasOriginalDocx) void exportWithOriginalLayout("docx");
+    else if (format === "original-pdf" && hasOriginalPdf) void exportWithOriginalLayout("pdf");
     else if (format === "txt" || format === "pdf" || format === "docx") void exportText(currentPreview.record, format);
   }
 
@@ -1847,7 +1851,7 @@ function App() {
           {settingsTab !== "inference" && vaultError && <div className="error" role="alert">{vaultError}</div>}
           {settingsTab !== "inference" && settingsMessage && <p role="status">{settingsMessage}</p>}
         </section>
-        {documentView && <div>
+        {documentView && <div className="personal-document">
         <div className={`mode-indicator ${pseudonymizing ? "mode-indicator-pseudonym" : ""}`}>
           <Icon name={pseudonymizing ? "vault" : "shield"} />
           <div><p>{pseudonymizing
@@ -1885,7 +1889,8 @@ function App() {
           {importedDocument?.warnings.map((warning, index) => <div className="document-warning" role="status" key={index}>{warning}</div>)}
           {documentInput}
           {correctionPanel}
-          {activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
+          {detecting ? <DetectionStatus profile={activeProfile} /> :
+            activeProfile && <p className="detection-help">{engineReady ? "Active profile" : "Last checked profile"} · {activeProfile}</p>}
           {engineReady && readiness.detail && <p className="detection-status" role="status">{readiness.detail}</p>}
           {!engineReady && statusRead.phase !== "detection" && <div role="status">
             <p>{statusRead.error || engineStatusText[statusRead.phase]} Manual review is available.</p>
@@ -1913,7 +1918,8 @@ function App() {
           </button>}
           {textBytes > 500_000 && <div className="error" role="alert">Text exceeds 500,000 UTF-8 bytes. Split the document before detection.</div>}
           {detectionEntities.length === 0 && <div className="error" role="alert">Select at least one sensitive data category.</div>}
-          {error && <div className="error" role="alert">Detection failed: {error}</div>}
+          {error === "Detection cancelled." ? <p role="status">{error}</p> :
+            error && <div className="error" role="alert">Detection failed: {error}</div>}
 
         </section>
 
@@ -1962,7 +1968,7 @@ function App() {
             </>}
             sourceStatus={null}
             actionStatus={<>
-              {!!exportMessage && <p className="document-action-status" role="status">{["TXT file saved.", "PDF file saved.", "DOCX file saved.", "Formatting-preserving Word document saved."].includes(exportMessage)
+              {!!exportMessage && <p className="document-action-status" role="status">{["TXT file saved.", "PDF file saved.", "DOCX file saved.", "Formatting-preserving Word document saved.", "PDF with original layout saved."].includes(exportMessage)
                 ? exportMessage : `Export failed: ${exportMessage}`}</p>}
             </>}
             resultOnlyStatus={(error || importError || (workspaceNotice && !workspaceNotice.success)) &&
@@ -2011,6 +2017,7 @@ function App() {
               <option value="txt">Plain text (.txt)</option>
               <option value="pdf">PDF (.pdf)</option>
               <option value="docx">Word (.docx)</option>
+              {hasOriginalPdf && <option value="original-pdf">PDF with original layout (.pdf)</option>}
               {hasOriginalDocx && <option value="original-docx">Word with original formatting (.docx)</option>}
             </select>
           </label>
