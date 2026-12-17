@@ -52,23 +52,39 @@ export function applyReviewDecision(
   source: string, items: ReviewItem[], ids: string[], status: Decision,
   addMissing = false, excluded: Pick<ReviewItem, "start" | "end">[] = [],
 ): { items: ReviewItem[]; changed: number; added: number; skipped: number } {
-  const chars = Array.from(source);
   const selected = new Set(ids);
-  const targets = items.filter(item => selected.has(item.id));
-  const invalid = new Set(items.filter(item => selected.has(item.id) && !currentRange(chars, item)).map(item => item.id));
-  const active = items.filter(item => currentRange(chars, item)
-    && (item.status !== "rejected" || selected.has(item.id)));
-  const conflicts = status === "accepted" ? conflictIds(active) : new Set<string>();
   let changed = 0, skipped = 0, added = 0;
+  // Rejection and reset never authorize a replacement, even for stale ranges.
+  if (status !== "accepted") {
+    const next = items.map(item => {
+      if (!selected.has(item.id) || item.status === status) return item;
+      changed++;
+      return { ...item, status };
+    });
+    return { items: next, changed, added, skipped };
+  }
+
+  const chars = Array.from(source);
+  const invalid = new Set<string>();
+  const active = items.filter(item => {
+    const targeted = selected.has(item.id);
+    if (item.status === "rejected" && !targeted) return false;
+    const valid = currentRange(chars, item);
+    if (!valid && targeted) invalid.add(item.id);
+    return valid;
+  });
+  const conflicts = conflictIds(active);
   const next = items.map(item => {
     if (!selected.has(item.id)) return item;
-    if (status === "accepted" && (invalid.has(item.id) || conflicts.has(item.id))) {
-      skipped++; return item;
+    if (invalid.has(item.id) || conflicts.has(item.id)) {
+      skipped++;
+      return item;
     }
-    if (item.status !== status) changed++;
+    if (item.status === status) return item;
+    changed++;
     return { ...item, status };
   });
-  if (status !== "accepted" || !addMissing) return { items: next, changed, added, skipped };
+  if (!addMissing) return { items: next, changed, added, skipped };
 
   // Index original ranges, including explicit rejections, so inferred mentions
   // cannot overwrite another category or a per-occurrence exception.
@@ -83,7 +99,8 @@ export function applyReviewDecision(
   offsets.set(0, 0);
   for (const char of source) { units += char.length; points++; offsets.set(units, points); }
   const seen = new Set<string>();
-  discovery: for (const target of targets) {
+  discovery: for (const target of items) {
+    if (!selected.has(target.id)) continue;
     const key = matchKey(target);
     if (seen.has(key) || invalid.has(target.id) || conflicts.has(target.id)) continue;
     seen.add(key);

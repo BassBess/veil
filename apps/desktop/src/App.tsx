@@ -171,6 +171,12 @@ function rangesOverlap(
   return first.start < second.end && first.end > second.start;
 }
 
+const noConfirmedLinks: string[] = [];
+
+function snapshotFor(context: string, rows: ReviewedDetection[], links: string[]) {
+  return JSON.stringify([context, rows, links]);
+}
+
 function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState("default");
@@ -359,18 +365,23 @@ function App() {
 
   const activeProjectName = projects.find((project) => project.id === projectId)?.name ?? (projectId === "default" ? "General" : "Loading project…");
 
-  const identityContext = JSON.stringify([text, workspaceView, projectId, documentLanguage, activeProfile]);
+  const identityContext = useMemo(
+    () => JSON.stringify([text, workspaceView, projectId, documentLanguage, activeProfile]),
+    [text, workspaceView, projectId, documentLanguage, activeProfile],
+  );
   const currentIdentityReview = identityReview?.rows === detections
     && identityReview.context === identityContext ? identityReview : null;
-  const confirmedIdentityLinks = currentIdentityReview?.confirmed ?? [];
-  function snapshotFor(rows: ReviewedDetection[], links: string[]) {
-    return JSON.stringify([identityContext, rows, links]);
-  }
-  const reviewSnapshot = snapshotFor(detections, confirmedIdentityLinks);
+  const confirmedIdentityLinks = currentIdentityReview?.confirmed ?? noConfirmedLinks;
+  const reviewSnapshot = useMemo(
+    () => snapshotFor(identityContext, detections, confirmedIdentityLinks),
+    [identityContext, detections, confirmedIdentityLinks],
+  );
   const currentPreview = processed?.snapshot === reviewSnapshot && processed.mode === workspaceView ? processed : null;
-  const unresolvedCount = detections.filter(item => item.status === "pending").length;
-  const rejectedCount = detections.filter(item => item.status === "rejected").length;
-  const acceptedCount = detections.filter(item => item.status === "accepted").length;
+  const { pending: unresolvedCount, rejected: rejectedCount, accepted: acceptedCount } = useMemo(() => {
+    const counts = { pending: 0, rejected: 0, accepted: 0 };
+    for (const item of detections) counts[item.status]++;
+    return counts;
+  }, [detections]);
   useEffect(() => {
     if (processed && reviewSnapshot !== processed.snapshot) {
       void invoke("invalidate_review_export", { recordId: processed.record.id }).catch(() => undefined);
@@ -775,7 +786,6 @@ function App() {
     && item.text.toLowerCase().includes(reviewQuery.trim().toLowerCase())
   ), [detections, reviewFilter, reviewCategory, reviewQuery]);
   const reviewGroups = useMemo(() => groupDetections(filteredDetections), [filteredDetections]);
-  const visibleDetections = reviewGroups.map(group => group.find(item => item.id === activeOccurrences[matchKey(group[0])]) ?? group[0]);
   const textBytes = useMemo(() => new TextEncoder().encode(text).length, [text]);
   const reviewPageCount = Math.max(1, Math.ceil(reviewGroups.length / 50));
   const visibleReviewPage = Math.min(reviewPage, reviewPageCount - 1);
@@ -1285,7 +1295,7 @@ function App() {
       }
       if (epoch !== outputEpoch.current) return;
       const confirmed = linkReview?.confirmed ?? [];
-      const snapshot = snapshotFor(rows, confirmed);
+      const snapshot = snapshotFor(identityContext, rows, confirmed);
       const pseudonyms = mode === "pseudonymize" ? Object.fromEntries(
         accepted.filter(item => item.pseudonym).map(item => [item.id, item.pseudonym]),
       ) : undefined;
@@ -1425,7 +1435,7 @@ function App() {
               </div>
               {reviewError && <div className="error" role="alert">{reviewError}</div>}
             </div>;
-  const identityControls = detections.filter(item => item.status === "accepted").length >= 2 && <>
+  const identityControls = acceptedCount >= 2 && <>
               <button className="secondary-button" disabled={loading || editingId !== null}
                 onClick={() => void reviewIdentityLinks()}>Find identity links</button>
               {currentIdentityReview && (currentIdentityReview.proposals.length === 0
@@ -1456,7 +1466,7 @@ function App() {
     return <>
           <div className="panel-header">
             <h2 id="results-heading">Review detections</h2>
-            <span className="result-count">{detections.filter((item) => item.status !== "pending").length} / {detections.length} reviewed</span>
+            <span className="result-count">{detections.length - unresolvedCount} / {detections.length} reviewed</span>
           </div>
           {documentEdited && <p className="selection-hint" role="status">Review the affected detections after editing.</p>}
           {reviewError && !editingDetection && <div className="error" role="alert">{reviewError}</div>}
@@ -1493,8 +1503,10 @@ function App() {
             <div className="empty-results">{analyzed ? "No detections to review." : "No detections yet."}</div>
           ) : (
             <div className="detection-list">
-              {visibleDetections.slice(visibleReviewPage * 50, (visibleReviewPage + 1) * 50).map(item => (
-                <div className={`detection-item review-row ${item.status} ${editingId === item.id ? "editing" : ""}`}
+              {reviewGroups.slice(visibleReviewPage * 50, (visibleReviewPage + 1) * 50).map(group => {
+                const activeId = activeOccurrences[matchKey(group[0])];
+                const item = group.find(occurrence => occurrence.id === activeId) ?? group[0];
+                return <div className={`detection-item review-row ${item.status} ${editingId === item.id ? "editing" : ""}`}
                   key={item.id}>
                   <div className="entity-text">
                     <button className="detected-text-link" disabled={loading || !!item.needsCorrection} onClick={() => revealDetection(item)}
@@ -1519,7 +1531,7 @@ function App() {
                         </select></label>
                         <button className="secondary-button edit-button" aria-label={`Edit ${item.text}`} disabled={loading || editingId !== null}
                           onClick={() => startEdit(item)}><Icon name="edit" />Edit range</button>
-                        {reviewGroups.some(group => group.length > 1 && group.includes(item)) && <button type="button" className="secondary-button"
+                        {group.length > 1 && <button type="button" className="secondary-button"
                           disabled={loading || editingId !== null} onClick={() => nextOccurrence(item)}>Next match</button>}
                         {item.suggested_entity_type === "EMPLOYEE_ID" && item.status === "pending" &&
                           <button className="secondary-button" disabled={loading || editingId !== null || item.needsCorrection}
@@ -1532,7 +1544,7 @@ function App() {
                     </details>
                   </div>
                 </div>
-              ))}
+              })}
             </div>
           )}
           {reviewGroups.length > 50 && <div className="review-pagination" aria-label="Detection pages">
