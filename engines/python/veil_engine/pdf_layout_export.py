@@ -145,11 +145,40 @@ def _placements(source, page_texts, page_glyphs, replacements):
     return edits
 
 
+def _extension_limit(page, bounds, top, bottom, occupied, fitz):
+    # Use a conservative strip along the baseline. Leave some separation
+    # from neighbouring content to account for glyph bearings and rounding.
+    lane = fitz.Rect(bounds.x1, top, page.rect.x1, bottom)
+    limit = lane.x1 - 1
+    for obstacle in occupied:
+        if lane.intersects(obstacle):
+            limit = min(limit, obstacle.x0 - 1)
+    return max(bounds.x1, limit)
+
+
+def _ink_bounds(alias, origin, size, horizontal_scale, font, fitz):
+    """Measure the actual painted glyphs rather than the allocated text box."""
+    bounds = fitz.Rect()
+    x, y = origin
+    horizontal_size = size * horizontal_scale
+    for character in alias:
+        codepoint = ord(character)
+        if not character.isspace():
+            glyph = font.glyph_bbox(codepoint)
+            bounds |= fitz.Rect(x + glyph.x0 * horizontal_size, y - glyph.y1 * size,
+                                x + glyph.x1 * horizontal_size, y - glyph.y0 * size)
+        x += font.glyph_advance(codepoint) * horizontal_size
+    return bounds
+
+
 def _edit_page(page, glyphs, edits, fitz):
     if page.rotation:
         _fail("An approved range is on a rotated page.", page.number)
     images = [fitz.Rect(image["bbox"]) for image in page.get_image_info()]
     planned = []
+    placed_ink = []
+    font = fitz.Font("helv")
+    occupied = None
     for start, end, alias in edits:
         selected = [glyph for glyph in glyphs[start:end] if not glyph.char.isspace()]
         first = selected[0]
@@ -172,13 +201,38 @@ def _edit_page(page, glyphs, edits, fitz):
             _fail("An approved range overlaps neighbouring text or uses incompatible glyphs.", page.number)
         width = fitz.get_text_length(alias, fontname="helv", fontsize=first.size)
         size = min(first.size, first.size * (area.x1 - first.origin[0]) / width)
-        if size < first.size * 0.8 or size < 4:
-            _fail("A pseudonym is too long for its original space. Choose a shorter pseudonym.", page.number)
-        if any(area.intersects(previous[0]) for previous in planned):
+        minimum_size = max(first.size * 0.8, 4)
+        placement = fitz.Rect(area)
+        horizontal_scale = 1.0
+        if size < minimum_size:
+            if occupied is None:
+                occupied = [fitz.Rect(glyph.box) for glyph in glyphs if not glyph.char.isspace()]
+                occupied.extend(fitz.Rect(box) for kind, box in page.get_bboxlog()
+                                if kind in {"fill-path", "stroke-path", "fill-image", "fill-shade"})
+            top = min(area.y0, first.origin[1] - first.size)
+            bottom = max(area.y1, first.origin[1] + first.size * 0.3)
+            limit = _extension_limit(page, area, top, bottom, occupied, fitz)
+            size = min(first.size, first.size * (limit - first.origin[0]) / width)
+            if size < minimum_size:
+                # Preserve the full pseudonym and its baseline. Compress only
+                # its width when uniform scaling would make the text too small.
+                size = minimum_size
+                horizontal_scale = (limit - first.origin[0]) / (width * size / first.size)
+                if horizontal_scale < 0.6:
+                    _fail("A full pseudonym would be too narrow to read in this layout.", page.number)
+            right = first.origin[0] + width * size / first.size * horizontal_scale
+            placement = fitz.Rect(area.x0, top, max(area.x1, right), bottom)
+        # The extension lane includes vertical clearance for nearby objects.
+        # That clearance may overlap another line even when the letters do not.
+        ink = _ink_bounds(alias, first.origin, size, horizontal_scale, font, fitz)
+        if not page.rect.contains(ink):
+            _fail("A pseudonym extends past the edge of the page.", page.number)
+        if any(ink.intersects(previous) for previous in placed_ink):
             _fail("Two approved replacements overlap on the page.", page.number)
-        planned.append((area, strip, first, size, alias))
+        placed_ink.append(ink)
+        planned.append((placement, strip, first, size, alias, horizontal_scale))
 
-    for _, strip, _, _, _ in planned:
+    for _, strip, _, _, _, _ in planned:
         page.add_redact_annot(strip, fill=False, cross_out=False)
     page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE)
 
@@ -187,12 +241,13 @@ def _edit_page(page, glyphs, edits, fitz):
     if _visible(_glyphs(page, fitz)) != expected:
         _fail("Veil could not verify removal of the original glyphs and preservation of surrounding text.", page.number)
 
-    for _, _, first, size, alias in planned:
-        if page.insert_text(first.origin, alias, fontname="helv", fontsize=size,
+    for _, _, first, size, alias, horizontal_scale in planned:
+        morph = (fitz.Point(first.origin), fitz.Matrix(horizontal_scale, 1)) if horizontal_scale < 1 else None
+        if page.insert_text(first.origin, alias, fontname="helv", fontsize=size, morph=morph,
                             color=fitz.sRGB_to_pdf(first.color)) != 1:
             _fail("Veil could not place a pseudonym on the page.", page.number)
     updated = _glyphs(page, fitz)
-    for area, _, first, _, alias in planned:
+    for area, _, first, _, alias, _ in planned:
         placed = [glyph.char for glyph in updated
                   if not glyph.char.isspace()
                   and abs(glyph.origin[1] - first.origin[1]) < 0.02

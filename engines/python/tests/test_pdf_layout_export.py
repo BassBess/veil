@@ -70,14 +70,96 @@ class PdfLayoutTests(unittest.TestCase):
     def test_unverified_spans_and_long_alias_fail(self):
         data = self.sample()
         source = parse_snapshot(data, "sample.pdf")["text"]
-        with self.assertRaisesRegex(DocumentError, "too long"):
-            export_pdf_layout(data, source, self.replacement(source, alias="A much longer replacement name"))
+        with self.assertRaisesRegex(DocumentError, "too narrow"):
+            export_pdf_layout(data, source, self.replacement(source, alias="W" * 50))
         with self.assertRaisesRegex(DocumentError, "no longer matches"):
             export_pdf_layout(data, source + "edited", self.replacement(source))
         edits = self.replacement(source)
         edits[0]["start"] -= 1
         with self.assertRaisesRegex(DocumentError, "reviewed range"):
             export_pdf_layout(data, source, edits)
+
+    def test_full_pseudonyms_use_open_space_on_the_slide(self):
+        with fitz.open() as document:
+            slide = document.new_page(width=500, height=300)
+            slide.insert_text((40, 65), "Fall 2026", fontsize=20)
+            slide.insert_text((300, 65), "Unchanged", fontsize=20)
+            data = document.tobytes()
+
+        source = parse_snapshot(data, "sample.pdf")["text"]
+        alias = "LONG_PSEUDONYM"
+        result = export_pdf_layout(data, source, self.replacement(source, "Fall 2026", alias))
+        with fitz.open(stream=data) as original, fitz.open(stream=result.pdf) as output:
+            before, after = original[0], output[0]
+            self.assertFalse(after.search_for("Fall 2026"))
+            self.assertGreater(after.search_for(alias)[0].x1, before.search_for("Fall 2026")[0].x1)
+            self.assertEqual(before.search_for("Unchanged"), after.search_for("Unchanged"))
+            self.assertEqual(before.rect, after.rect)
+
+    def test_condenses_full_pseudonym_when_graphics_block_expansion(self):
+        alias = "DATE_029"
+        with fitz.open() as document:
+            slide = document.new_page(width=500, height=300)
+            start = fitz.Point(40, 65)
+            slide.insert_text(start, "Fall 2026", fontsize=20, morph=(start, fitz.Matrix(0.8, 1)))
+            graphic = fitz.Rect(107, 45, 160, 70)
+            slide.draw_rect(graphic, color=None, fill=(1, 0, 0))
+            slide.insert_text((175, 65), "Unchanged", fontsize=20)
+            data = document.tobytes()
+
+        source = parse_snapshot(data, "sample.pdf")["text"]
+        result = export_pdf_layout(data, source, self.replacement(source, "Fall 2026", alias))
+        with fitz.open(stream=data) as original, fitz.open(stream=result.pdf) as output:
+            before, after = original[0], output[0]
+            self.assertFalse(after.search_for("Fall 2026"))
+            self.assertEqual(len(after.search_for(alias)), 1)
+            self.assertLess(after.search_for(alias)[0].x1, graphic.x0)
+            self.assertEqual(before.search_for("Unchanged"), after.search_for("Unchanged"))
+            self.assertEqual(before.get_pixmap(clip=graphic).samples, after.get_pixmap(clip=graphic).samples)
+
+    def test_condensed_pseudonym_can_fit_below_another_replacement(self):
+        for date_y in (73, 65):
+            with self.subTest(date_y=date_y):
+                with fitz.open() as document:
+                    slide = document.new_page(width=500, height=300)
+                    slide.insert_text((40, 53), "Mira Vale", fontsize=20)
+                    date_start = fitz.Point(40, date_y)
+                    slide.insert_text(date_start, "Fall 2026", fontsize=20,
+                                      morph=(date_start, fitz.Matrix(0.8, 1)))
+                    graphic = fitz.Rect(107, 60, 160, 90)
+                    slide.draw_rect(graphic, color=None, fill=(1, 0, 0))
+                    data = document.tobytes()
+
+                source = parse_snapshot(data, "sample.pdf")["text"]
+                replacements = (self.replacement(source, "Mira Vale", "PERSON_028")
+                                + self.replacement(source, "Fall 2026", "DATE_029"))
+                if date_y == 65:
+                    with self.assertRaisesRegex(DocumentError, "Two approved replacements overlap"):
+                        export_pdf_layout(data, source, replacements)
+                    continue
+                result = export_pdf_layout(data, source, replacements)
+                with fitz.open(stream=data) as original, fitz.open(stream=result.pdf) as output:
+                    before, after = original[0], output[0]
+                    self.assertFalse(after.search_for("Mira Vale"))
+                    self.assertFalse(after.search_for("Fall 2026"))
+                    self.assertEqual(len(after.search_for("PERSON_028")), 1)
+                    self.assertEqual(len(after.search_for("DATE_029")), 1)
+                    self.assertEqual(before.get_pixmap(clip=graphic).samples, after.get_pixmap(clip=graphic).samples)
+
+    def test_overflow_stops_at_neighbouring_content(self):
+        alias = "LONG_PSEUDONYM" * 3
+        for obstacle in ("text", "graphic"):
+            with self.subTest(obstacle=obstacle), fitz.open() as document:
+                slide = document.new_page(width=500, height=300)
+                slide.insert_text((40, 65), "Fall 2026", fontsize=20)
+                if obstacle == "text":
+                    slide.insert_text((135, 65), "Unchanged", fontsize=20)
+                else:
+                    slide.draw_rect(fitz.Rect(135, 40, 145, 70), fill=(1, 0, 0))
+                data = document.tobytes()
+                source = parse_snapshot(data, "sample.pdf")["text"]
+                with self.assertRaisesRegex(DocumentError, "too narrow"):
+                    export_pdf_layout(data, source, self.replacement(source, "Fall 2026", alias))
 
     def test_unsupported_pages_and_wrapped_ranges_fail(self):
         for data, reason in (
