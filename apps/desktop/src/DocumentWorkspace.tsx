@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { Fragment, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { documentProjection, type DocumentOccurrence, type Replacement, type TextSelection } from "./documentProjection";
 import { manualScalarSelection } from "./reviewActions";
@@ -256,7 +257,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
     }
   }, [addingSelection]);
 
-  return <section className="document-workspace" ref={root} aria-label="Document workspace" data-result-only={resultOnly}
+  return <section className="document-workspace" ref={root} aria-label={t("Document workspace")} data-result-only={resultOnly}
     onKeyDown={event => {
       if (event.key !== "Escape" || event.nativeEvent.isComposing || composing.current) return;
       if (visibleActive || addingSelection) dismissOccurrence();
@@ -265,19 +266,19 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
       event.stopPropagation();
     }}>
     <div className="document-chrome">
-      <div className="document-action-bar" role="group" aria-label="Document actions">
-        <h2>{output ? "Document comparison" : "Inspect document"}</h2>
+      <div className="document-action-bar" role="group" aria-label={t("Document actions")}>
+        <h2>{output ? t("Document comparison") : t("Inspect document")}</h2>
       </div>
       {output && <div className="document-view-bar">
-        <div className="document-view-controls" role="group" aria-label="Document view">
+        <div className="document-view-controls" role="group" aria-label={t("Document view")}>
           <button type="button" aria-pressed={effectiveView === "original"} onClick={() => changeView("original")}>Original</button>
-          <button type="button" aria-pressed={effectiveView === "both"} onClick={() => changeView("both")}>Side by side</button>
-          <button type="button" aria-pressed={resultOnly} onClick={() => changeView("result")}>{resultName}</button>
+          <button type="button" aria-pressed={effectiveView === "both"} onClick={() => changeView("both")}>{t("Side by side")}</button>
+          <button type="button" aria-pressed={resultOnly} onClick={() => changeView("result")}>{t(resultName)}</button>
         </div>
         {toolbar}
 
       </div>}
-      {stale && <p className="document-stale" role="status">Process the current review again to refresh the result.</p>}
+      {stale && <p className="document-stale" role="status">{t("Process the current review again to refresh the result.")}</p>}
       {output && resultStatus}
       {actionStatus}
       {resultOnly ? resultOnlyStatus : sourceStatus}
@@ -288,10 +289,10 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
           <header>
             <h2 id="original-title">Original</h2>
             {selection && <button type="button" className="secondary-button" disabled={busy || correcting}
-              onClick={() => { if (selection) addProtection(selection); }}><Icon name="plus" />Add to protection</button>}
+              onClick={() => { if (selection) addProtection(selection); }}><Icon name="plus" />{t("Add to protection")}</button>}
           </header>
-          <p id="original-shortcuts" className="sr-only">Press Control or Command plus Enter on a highlight to review it, or with text selected to add it for protection.</p>
-          {selectionError && <p className="document-selection-error" role="status">{selectionError}</p>}
+          <p id="original-shortcuts" className="sr-only">{t("Press Control or Command plus Enter on a highlight to review it, or with text selected to add it for protection.")}</p>
+          {selectionError && <p className="document-selection-error" role="status">{t(selectionError)}</p>}
           <div className="document-source">
             <div className="document-mirror document-text" ref={mirror} aria-hidden="true" dir="auto">
               {!resultOnly && projection.original.map((part, index) => {
@@ -302,10 +303,10 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
               })}
               {"\u200b"}
             </div>
-            <textarea ref={source} className="document-text" aria-label="Original document"
+            <textarea ref={source} className="document-text" aria-label={t("Original document")}
               aria-describedby="original-shortcuts" aria-keyshortcuts="Control+Enter Meta+Enter"
               dir="auto" spellCheck={false} value={resultOnly ? "" : text} readOnly={busy}
-              placeholder="Paste or type your document here…" onScroll={event => {
+              placeholder={t("Paste or type your document here…")} onScroll={event => {
                 syncHighlightScroll();
                 syncComparison(event.currentTarget, resultPane.current);
               }}
@@ -350,8 +351,8 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
           </div>
         </section>
         <section className="document-pane" data-pane="result" aria-labelledby="result-title" hidden={effectiveView === "original"}>
-          <header><h2 id="result-title">{resultName}</h2></header>
-          {output ? <div className="document-reading document-text" ref={resultPane} aria-label={resultName + " document"} tabIndex={0} dir="auto" onScroll={event => syncComparison(event.currentTarget, source.current)}>
+          <header><h2 id="result-title">{t(resultName)}</h2></header>
+          {output ? <div className="document-reading document-text" ref={resultPane} aria-label={t(resultName + " document")} tabIndex={0} dir="auto" onScroll={event => syncComparison(event.currentTarget, source.current)}>
             {projection.result.map((part, index) => part.id ? <span key={part.id} role="button" tabIndex={0}
               className="document-highlight accepted" data-occurrence={part.id} data-current={visibleActive?.id === part.id}
               aria-expanded={visibleActive?.id === part.id} aria-disabled={busy}
@@ -363,8 +364,8 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
                 }
               }}>{part.text}</span> : <Fragment key={index}>{part.text}</Fragment>)}
           </div> : <div className="document-result-empty"><p>{stale
-            ? "Pseudonymize the current review to refresh this preview."
-            : "Pseudonymize reviewed information to preview the document."}</p></div>}
+            ? t("Pseudonymize the current review to refresh this preview.")
+            : t("Pseudonymize reviewed information to preview the document.")}</p></div>}
         </section>
       </div>
     </div>
@@ -374,12 +375,12 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
           onClick={() => {
             focusReview.current = true;
             setReviewOpen(true);
-          }}>Review{pending ? ` (${pending} pending)` : ""}</button>
+          }}>{t("Review")}{pending ? ` (${pending} ${t("pending")})` : ""}</button>
     </div>}
       {reviewOpen && <aside className="document-review" id="document-review" aria-labelledby="document-review-title">
         <header className="document-review-header">
-          <h2 id="document-review-title">Review</h2>
-          <button ref={reviewClose} type="button" className="secondary-button" onClick={closeReview}>Close review</button>
+          <h2 id="document-review-title">{t("Review")}</h2>
+          <button ref={reviewClose} type="button" className="secondary-button" onClick={closeReview}>{t("Close review")}</button>
         </header>
         <div className="document-review-body" ref={reviewBody}>
           {!resultOnly && correcting && correction}
@@ -402,16 +403,16 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
                   <span className="document-review-entry-text"><bdi>{text}</bdi>
                     {replacement && <span className="document-review-token"><bdi>{replacement}</bdi></span>}
                   </span>
-                  <small>{categoryLabel.get(item.entity_type) ?? item.entity_type}
-                    {!replacement && !resultOnly && (item.needsCorrection ? " ? Needs correction"
-                      : item.status === "pending" ? " ? Pending" : item.status === "rejected" ? " ? Rejected" : "")}
+                  <small>{t(categoryLabel.get(item.entity_type) ?? item.entity_type)}
+                    {!replacement && !resultOnly && (item.needsCorrection ? " " + t("? Needs correction")
+                      : item.status === "pending" ? " · " + t("Pending review") : item.status === "rejected" ? " · " + t("rejected") : "")}
                   </small>
                 </button>
               </li>)}
             </ul>
             {reviewLimit < reviewEntries.length && <button type="button" className="secondary-button document-review-more"
-              onClick={() => setReviewLimit(limit => limit + 50)}>Show more</button>}
-          </> : <p className="document-review-empty">{resultOnly ? "No replacements to review." : "No detections to review."}</p>)}
+              onClick={() => setReviewLimit(limit => limit + 50)}>{t("Show more")}</button>}
+          </> : <p className="document-review-empty">{resultOnly ? t("No replacements to review.") : t("No detections to review.")}</p>)}
         </div>
       </aside>}
   </section>;
@@ -439,22 +440,22 @@ function OccurrenceEditor({ pseudonymizing, item, selectedText, assigned, groupI
   const [error, setError] = useState("");
   return <section className="document-context" aria-labelledby="occurrence-title">
     <header>
-      <h3 id="occurrence-title">Review occurrence</h3>
-      <button type="button" className="secondary-button" ref={closeRef} onClick={onClose}>Close</button>
+      <h3 id="occurrence-title">{t("Review occurrence")}</h3>
+      <button type="button" className="secondary-button" ref={closeRef} onClick={onClose}>{t("Close")}</button>
     </header>
-    <p><strong dir="auto">{selectedText}</strong> · {item.status}</p>
-    {resultOnly ? <p>{categories.find(category => category.value === item.entity_type)?.label ?? item.entity_type}</p>
-      : <><label>Category <select value={item.entity_type} disabled={busy} onChange={event => onCategory(item.id, event.target.value)}>
+    <p><strong dir="auto">{selectedText}</strong> · {t(item.status)}</p>
+    {resultOnly ? <p>{t(categories.find(category => category.value === item.entity_type)?.label ?? item.entity_type)}</p>
+      : <><label>{t("Category")} <select value={item.entity_type} disabled={busy} onChange={event => onCategory(item.id, event.target.value)}>
       {!categories.some(category => category.value === item.entity_type) && <option>{item.entity_type}</option>}
-      {categories.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}
+      {categories.map(category => <option key={category.value} value={category.value}>{t(category.label)}</option>)}
     </select></label>
     <div className="document-context-actions">
       {item.status !== "accepted" && <button type="button" className="secondary-button" disabled={busy || item.needsCorrection}
-        onClick={() => onDecision(item.id, "accepted")}>Accept</button>}
+        onClick={() => onDecision(item.id, "accepted")}>{t("Accept")}</button>}
       {item.status !== "rejected" && <button type="button" className="secondary-button" disabled={busy}
-        onClick={() => onDecision(item.id, "rejected")}>Reject</button>}
+        onClick={() => onDecision(item.id, "rejected")}>{t("Reject")}</button>}
       {item.status !== "pending" && <button type="button" className="secondary-button" disabled={busy}
-        onClick={() => onDecision(item.id, "pending")}>Reset review</button>}
+        onClick={() => onDecision(item.id, "pending")}>{t("Reset review")}</button>}
     </div>{extraActions}</>}
     {pseudonymizing && item.status !== "rejected" && !item.needsCorrection && <form onSubmit={async event => {
       event.preventDefault();
@@ -462,17 +463,17 @@ function OccurrenceEditor({ pseudonymizing, item, selectedText, assigned, groupI
       if (message) setError(resultOnly ? "Could not save this pseudonym. Choose a different value or try again." : message);
       else onClose();
     }}>
-      <label>Pseudonym<input value={value} disabled={busy} dir="auto" aria-describedby="pseudonym-scope"
-        placeholder={assigned === undefined ? "Generate automatically" : undefined} onChange={event => {
+      <label>{t("Pseudonym")}<input value={value} disabled={busy} dir="auto" aria-describedby="pseudonym-scope"
+        placeholder={assigned === undefined ? t("Generate automatically") : undefined} onChange={event => {
           setValue(event.target.value);
           setError("");
         }} /></label>
       <p id="pseudonym-scope">{assigned === undefined
-        ? "Applied during processing to this occurrence and any occurrences that share its Vault identity."
-        : groupIds.length === 1 ? "Changes this occurrence in this document."
-          : `Changes all ${groupIds.length} linked occurrences in this document.`}</p>
-      <button type="submit" className="primary" disabled={busy || current === value.trim() || (assigned !== undefined && !value.trim())}>Save pseudonym</button>
-      {error && <p className="error" role="alert">{error}</p>}
+        ? t("Applied during processing to this occurrence and any occurrences that share its Vault identity.")
+        : groupIds.length === 1 ? t("Changes this occurrence in this document.")
+          : t("Changes all {0} linked occurrences in this document.", groupIds.length)}</p>
+      <button type="submit" className="primary" disabled={busy || current === value.trim() || (assigned !== undefined && !value.trim())}>{t("Save pseudonym")}</button>
+      {error && <p className="error" role="alert">{t(error)}</p>}
     </form>}
   </section>;
 }
@@ -505,22 +506,22 @@ function ProtectionEditor({ pseudonymizing, selection, conflicts, categories, bu
     onAdd(selection, category === "custom" ? custom : category, pseudonym.trim(), replace ? conflicts.map(item => item.id) : []);
   }}>
     <header>
-      <h3 id="protection-title">Add to protection</h3>
-      <button type="button" className="secondary-button" ref={closeRef} onClick={onClose}>Close</button>
+      <h3 id="protection-title">{t("Add to protection")}</h3>
+      <button type="button" className="secondary-button" ref={closeRef} onClick={onClose}>{t("Close")}</button>
     </header>
     <p><strong dir="auto">{selection.text}</strong></p>
-    <label>Category<select value={category} onChange={event => setCategory(event.target.value)}>
-      {categories.map(entry => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
-      <option value="custom">Custom category code</option>
+    <label>{t("Category")}<select value={category} onChange={event => setCategory(event.target.value)}>
+      {categories.map(entry => <option key={entry.value} value={entry.value}>{t(entry.label)}</option>)}
+      <option value="custom">{t("Custom category code")}</option>
     </select></label>
-    {category === "custom" && <label>Custom code<input maxLength={39} value={custom} onChange={event => setCustom(event.target.value)} /></label>}
-    {pseudonymizing && <label>Pseudonym (optional)<input value={pseudonym} onChange={event => setPseudonym(event.target.value)} dir="auto"
-      placeholder="Generate automatically" /></label>}
+    {category === "custom" && <label>{t("Custom code")}<input maxLength={39} value={custom} onChange={event => setCustom(event.target.value)} /></label>}
+    {pseudonymizing && <label>{t("Pseudonym (optional)")}<input value={pseudonym} onChange={event => setPseudonym(event.target.value)} dir="auto"
+      placeholder={t("Generate automatically")} /></label>}
     {conflicts.length > 0 && <>
-      <p role="status">This selection overlaps {conflicts.map(item => `“${item.text}”`).join(", ")}. Adjust the selection or replace the overlapping occurrences.</p>
-      <label className="document-replace"><input type="checkbox" checked={replace} onChange={event => setReplace(event.target.checked)} /> Reject overlapping occurrences</label>
+      <p role="status">{t("This selection overlaps")} {conflicts.map(item => `“${item.text}”`).join(", ")}{t(". Adjust the selection or replace the overlapping occurrences.")}</p>
+      <label className="document-replace"><input type="checkbox" checked={replace} onChange={event => setReplace(event.target.checked)} /> {t("Reject overlapping occurrences")}</label>
     </>}
-    {error && <p className="error" role="alert">{error}</p>}
-    <button type="submit" className="primary" disabled={busy || (conflicts.length > 0 && !replace)}>Add for review</button>
+    {error && <p className="error" role="alert">{t(error)}</p>}
+    <button type="submit" className="primary" disabled={busy || (conflicts.length > 0 && !replace)}>{t("Add for review")}</button>
   </form>;
 }

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { ReactNode } from "react";
 
 type Tab<Id> = { id: Id; label: string };
@@ -10,7 +11,7 @@ export function SettingsTabs<Id extends string>({ name, tabs, active, onChange, 
   nested?: boolean;
 }) {
   const group = nested ? "inference" : "settings";
-  return <div role="tablist" aria-label={name} className={nested ? "inference-tabs" : "settings-tabs"}>
+  return <div role="tablist" aria-label={t(name)} className={nested ? "inference-tabs" : "settings-tabs"}>
     {tabs.map((tab, index) => <button key={tab.id} type="button" role="tab"
       id={`${group}-tab-${tab.id}`} aria-controls={`${group}-panel-${tab.id}`}
       aria-selected={tab.id === active} tabIndex={tab.id === active ? 0 : -1}
@@ -27,7 +28,7 @@ export function SettingsTabs<Id extends string>({ name, tabs, active, onChange, 
         onChange(tabs[next].id);
         document.getElementById(`${group}-tab-${tabs[next].id}`)?.focus();
       }}>
-      {tab.label}
+      {t(tab.label)}
     </button>)}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useEffect, useState } from "react";
 
 export function DetectionStatus({ profile }: { profile?: string }) {
@@ -13,7 +14,7 @@ export function DetectionStatus({ profile }: { profile?: string }) {
   const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
   const remainder = String(seconds % 60).padStart(2, "0");
   return <p className="detection-help">
-    <span role="status">Detecting locally · {profile || "Built-in detection"}</span>
-    {" · "}<span role="timer" aria-label="Elapsed time">{minutes}:{remainder}</span>
+    <span role="status">{t("Detecting locally ·")} {profile || t("Built-in detection")}</span>
+    {" · "}<span role="timer" aria-label={t("Elapsed time")}>{minutes}:{remainder}</span>
   </p>;
 }

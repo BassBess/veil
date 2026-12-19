@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { categoryLabels } from "./taxonomy";
@@ -73,34 +74,34 @@ export function HistoryRestoration({ id, projectId, mode, close }: {
   }
 
   const outputLabel = mode === "original" ? "Restored original" : "Selective restoration preview";
-  return <section className="processed-output" aria-label={outputLabel}>
-    <button className="secondary-button" onClick={close}>Hide restoration</button>
-    {error && <p role="alert">{error}</p>}
-    {!error && !page && output === null && <p role="status">Loading saved history…</p>}
-    {page?.availability === "unavailable" && <p>Occurrence details are unavailable for this document. Use Restore original to view its saved text.</p>}
+  return <section className="processed-output" aria-label={t(outputLabel)}>
+    <button className="secondary-button" onClick={close}>{t("Hide restoration")}</button>
+    {error && <p role="alert">{t(error)}</p>}
+    {!error && !page && output === null && <p role="status">{t("Loading saved history…")}</p>}
+    {page?.availability === "unavailable" && <p>{t("Occurrence details are unavailable for this document. Use Restore original to view its saved text.")}</p>}
     {page?.availability === "complete" && <>
-      <h3>Saved occurrences</h3>
-      <p>Showing {start + 1}–{start + page.items.length} of {page.count}. Select individual occurrences to restore in a preview.</p>
+      <h3>{t("Saved occurrences")}</h3>
+      <p>{t("Showing")} {start + 1}–{start + page.items.length} {t("of")} {page.count}{t(". Select individual occurrences to restore in a preview.")}</p>
       <ul>
         {page.items.map(item => <li key={item.ordinal}><label>
           <input type="checkbox" checked={selected.has(item.ordinal)} disabled={previewing} onChange={() => toggle(item.ordinal)} />
-          {" "}{item.ordinal + 1}. <bdi>{item.original}</bdi> → <bdi>{item.token}</bdi> · {categoryLabels.get(item.category) ?? item.category}
+          {" "}{item.ordinal + 1}. <bdi>{item.original}</bdi> → <bdi>{item.token}</bdi> · {t(categoryLabels.get(item.category) ?? item.category)}
         </label>
         {" · "}{item.group_ordinal !== null ? `Linked group at occurrence ${item.group_ordinal + 1} · ` : ""}
-        {item.live_mapping ? "Saved mapping" : item.document_token ? "Document pseudonym" : item.historical_mapping_id ? "Historical mapping deleted" : "Separate token"}
+        {item.live_mapping ? t("Saved mapping") : item.document_token ? t("Document pseudonym") : item.historical_mapping_id ? t("Historical mapping deleted") : t("Separate token")}
         </li>)}
       </ul>
       <button className="secondary-button" disabled={page.previous === null || previewing}
-        onClick={() => { if (page.previous !== null) navigate(page.previous); }}>Previous occurrences</button>
+        onClick={() => { if (page.previous !== null) navigate(page.previous); }}>{t("Previous occurrences")}</button>
       <button className="secondary-button" disabled={page.next === null || previewing}
-        onClick={() => { if (page.next !== null) navigate(page.next); }}>Next occurrences</button>
+        onClick={() => { if (page.next !== null) navigate(page.next); }}>{t("Next occurrences")}</button>
       <button className="secondary-button" disabled={!selected.size || previewing} onClick={() => void preview()}>
-        {previewing ? "Preparing preview…" : `Preview restoration (${selected.size})`}
+        {previewing ? t("Preparing preview…") : t("Preview restoration ({0})", selected.size)}
       </button>
     </>}
     {output !== null && <>
-      <h3>{outputLabel}</h3>
-      <p>This text contains original identifying information.</p>
+      <h3>{t(outputLabel)}</h3>
+      <p>{t("This text contains original identifying information.")}</p>
       <textarea readOnly dir="auto" aria-label={outputLabel + " text"} value={output} />
     </>}
   </section>;

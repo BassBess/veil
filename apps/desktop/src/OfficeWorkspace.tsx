@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { OfficeReview, type OfficeSource } from "./OfficeReview";
@@ -200,7 +201,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
       uploaded(transfer);
       setHistory(null);
       setPreview(null);
-      setNotice(`Revision ${result.revision} uploaded.`);
+      setNotice(t("Revision {0} uploaded.", result.revision));
       load();
     });
   }
@@ -232,7 +233,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
   }
 
   const canCreate = admin && (view === "client" || (view === "project" && client && !client.archived));
-  const currentTitle = view === "project" && client ? `Projects for ${client.name}` : project?.name ?? titles[view];
+  const currentTitle = view === "project" && client ? t("Projects for {0}", client.name) : project?.name ?? t(titles[view]);
   const historyDoc = list?.items.find((item) => item.id === history?.doc.id) ?? history?.doc;
   if (review) return <OfficeReview {...review} entities={entities} onInferenceSetup={onInferenceSetup} onClose={() => setReview(null)} onPublished={() => {
     setReview(null);
@@ -240,8 +241,8 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
     setNotice("Processed copy published. Open document history to view it.");
     load();
   }} />;
-  return <section className="view-details office-workspace" aria-label="Shared Office documents" aria-busy={busy}>
-    {parent && <nav className="office-document-path" aria-label="Office document location">
+  return <section className="view-details office-workspace" aria-label={t("Shared Office documents")} aria-busy={busy}>
+    {parent && <nav className="office-document-path" aria-label={t("Office document location")}>
       <button type="button" disabled={busy} onClick={() => go("client")}>Clients</button>
       {view === "document" && client && <>
         <span aria-hidden="true">/</span>
@@ -252,17 +253,17 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
       <h2>{currentTitle}</h2>
       <div className="office-controls">
         {canCreate && <button type="button" className="primary" disabled={busy} onClick={() => setEditor("new")}>
-          {view === "client" ? "Add client" : "Add project"}</button>}
-        {view === "document" && project?.edit && <button type="button" className="primary" disabled={busy} onClick={() => upload()}>Upload document</button>}
+          {view === "client" ? t("Add client") : t("Add project")}</button>}
+        {view === "document" && project?.edit && <button type="button" className="primary" disabled={busy} onClick={() => upload()}>{t("Upload document")}</button>}
         {view === "document" && project?.manage && <button type="button" className={project.edit ? "secondary-button" : "primary"} disabled={busy}
           onClick={() => ask({ action: "members", project: project.id }, (result) => {
             if (result.result === "members") setAssignments(result.items);
-          })}>Manage access</button>}
+          })}>{t("Manage access")}</button>}
       </div>
     </div>
-    {view === "client" && <p className="helper-note">Open a client, then a project, to see its shared documents.</p>}
-    {view === "project" && admin && !client && <p className="helper-note">Open a client to add a project.</p>}
-    {view === "document" && project && !project.edit && project.manage && <p>Use Manage access to grant yourself or an employee permission to upload.</p>}
+    {view === "client" && <p className="helper-note">{t("Open a client, then a project, to see its shared documents.")}</p>}
+    {view === "project" && admin && !client && <p className="helper-note">{t("Open a client to add a project.")}</p>}
+    {view === "document" && project && !project.edit && project.manage && <p>{t("Use Manage access to grant yourself or an employee permission to upload.")}</p>}
     <form key={`${view}:${parent ?? ""}`} className="office-controls office-search" onSubmit={(event) => {
       event.preventDefault();
       setQuery(String(new FormData(event.currentTarget).get("query") ?? ""));
@@ -272,37 +273,37 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
       setRestored(null);
       load();
     }}>
-      <label>Search {titles[view].toLowerCase()}<input name="query" maxLength={120} type="search" /></label>
-      <button type="submit" className="secondary-button" disabled={busy}>Search</button>
+      <label>{t("Search")} {t(titles[view]).toLowerCase()}<input name="query" maxLength={120} type="search" /></label>
+      <button type="submit" className="secondary-button" disabled={busy}>{t("Search")}</button>
       <details className="office-list-options">
-        <summary>View options</summary>
+        <summary>{t("View options")}</summary>
         <div className="office-controls">
-          <label>Browse all<select value={parent ? "" : view} disabled={busy} onChange={event => go(event.currentTarget.value as Kind)}>
-            {parent && <option value="" disabled>Choose a list</option>}
-            {(["client", "project", "document"] as const).map(kind => <option key={kind} value={kind}>{titles[kind]}</option>)}
+          <label>{t("Browse all")}<select value={parent ? "" : view} disabled={busy} onChange={event => go(event.currentTarget.value as Kind)}>
+            {parent && <option value="" disabled>{t("Choose a list")}</option>}
+            {(["client", "project", "document"] as const).map(kind => <option key={kind} value={kind}>{t(titles[kind])}</option>)}
           </select></label>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => {
             load();
             if (history) revisions(historyDoc ?? history.doc, history.offset);
             setAssignments(null);
             setEditor(null);
-          }}>Refresh</button>
+          }}>{t("Refresh")}</button>
           {view !== "project" && <label className="office-check"><input type="checkbox" checked={archived} disabled={busy}
-            onChange={(event) => { setArchived(event.currentTarget.checked); setOffset(0); load(); }} /> Include archived</label>}
+            onChange={(event) => { setArchived(event.currentTarget.checked); setOffset(0); load(); }} /> {t("Include archived")}</label>}
         </div>
       </details>
     </form>
-    {error && <p className="error" role="alert">{error}</p>}
+    {error && <p className="error" role="alert">{t(error)}</p>}
     {listError && <p className="error" role="alert">{listError}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {busy && <p role="status">Working…</p>}
+    {notice && <p role="status">{t(notice)}</p>}
+    {busy && <p role="status">{t("Working…")}</p>}
     {editor && <form key={editor === "new" ? "new" : `${editor.id}:${editor.version}`} className="office-controls office-edit" onSubmit={submitName}>
-      <label>{view === "client" ? "Client name" : view === "project" ? "Project name" : "Document name"}
+      <label>{view === "client" ? t("Client name") : view === "project" ? t("Project name") : t("Document name")}
         <input name="name" maxLength={120} required defaultValue={editor === "new" ? "" : editor.name} /></label>
-      <button type="submit" className="primary" disabled={busy}>Save</button>
-      <button type="button" className="secondary-button" onClick={() => setEditor(null)} disabled={busy}>Cancel</button>
+      <button type="submit" className="primary" disabled={busy}>{t("Save")}</button>
+      <button type="button" className="secondary-button" onClick={() => setEditor(null)} disabled={busy}>{t("Cancel")}</button>
     </form>}
-    {!list && !listError && <p role="status">Loading {titles[view].toLowerCase()}…</p>}
+    {!list && !listError && <p role="status">{t("Loading")} {t(titles[view]).toLowerCase()}…</p>}
     {list && (list.items.length ? <ul className="office-invite-list">
       {list.items.map((item) => {
         const canUploadRevision = view === "document" && !item.archived && item.edit;
@@ -311,99 +312,99 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
         const canArchive = view === "client" ? admin : view === "document" && item.archive;
         return <li key={item.id}>
         <div><strong>{item.name}</strong>{item.archived && " · Archived"}
-          {item.revision !== null && <div>Revision {item.revision}{item.author && ` · ${item.author}`}{item.uploaded_at !== null && ` · ${date(item.uploaded_at)}`}</div>}
+          {item.revision !== null && <div>{t("Revision")} {item.revision}{item.author && ` · ${item.author}`}{item.uploaded_at !== null && ` · ${date(item.uploaded_at)}`}</div>}
         </div>
         <div className="office-controls">
           {!item.archived && view !== "document" && <button type="button" className="secondary-button" disabled={busy}
-            onClick={() => go(view === "client" ? "project" : "document", item)}>{view === "client" ? "Open client" : "Open project"}</button>}
-          {view === "document" && !item.archived && !canReview && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>History</button>}
+            onClick={() => go(view === "client" ? "project" : "document", item)}>{view === "client" ? t("Open client") : t("Open project")}</button>}
+          {view === "document" && !item.archived && !canReview && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>{t("History")}</button>}
           {canReview &&
             <button type="button" className="secondary-button" disabled={busy}
-              onClick={() => reviewRevision(item)}>Review latest revision</button>}
+              onClick={() => reviewRevision(item)}>{t("Review latest revision")}</button>}
           {(canUploadRevision || canRename || canArchive) && <details className="office-row-actions">
-            <summary aria-label={`More actions for ${item.name}`}>More</summary>
+            <summary aria-label={t("More actions for {0}", item.name)}>{t("More")}</summary>
             <div className="office-controls">
-              {canReview && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>History</button>}
-              {canUploadRevision && <button type="button" className="secondary-button" disabled={busy} onClick={() => upload(item)}>Upload revision</button>}
+              {canReview && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>{t("History")}</button>}
+              {canUploadRevision && <button type="button" className="secondary-button" disabled={busy} onClick={() => upload(item)}>{t("Upload revision")}</button>}
               {canRename && <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditor(item)}>
-                {view === "project" ? "Rename project" : "Rename"}</button>}
-              {canArchive && <button type="button" className="secondary-button" disabled={busy} onClick={() => archive(item)}>{item.archived ? "Recover" : "Archive"}</button>}
+                {view === "project" ? t("Rename project") : t("Rename")}</button>}
+              {canArchive && <button type="button" className="secondary-button" disabled={busy} onClick={() => archive(item)}>{item.archived ? t("Recover") : t("Archive")}</button>}
             </div>
           </details>}
         </div>
         </li>;
       })}
-    </ul> : <p>{query ? "No results match this search."
-      : view === "client" ? (admin ? "Add a client to organize projects." : "Projects assigned to you appear under their clients.")
-        : view === "project" ? "There are no projects available here."
-          : project?.edit ? "Upload a PDF, DOCX, or TXT to start this project."
-            : "There are no documents available to you here."}</p>)}
+    </ul> : <p>{query ? t("No results match this search.")
+      : view === "client" ? (admin ? t("Add a client to organize projects.") : t("Projects assigned to you appear under their clients."))
+        : view === "project" ? t("There are no projects available here.")
+          : project?.edit ? t("Upload a PDF, DOCX, or TXT to start this project.")
+            : t("There are no documents available to you here.")}</p>)}
     {(offset > 0 || list?.more) && <div className="office-controls">
-      <button type="button" className="secondary-button" disabled={busy || offset === 0} onClick={() => { setOffset(offset - pageSize); load(); }}>Previous</button>
-      <button type="button" className="secondary-button" disabled={busy || !list?.more} onClick={() => { setOffset(offset + pageSize); load(); }}>Next</button>
+      <button type="button" className="secondary-button" disabled={busy || offset === 0} onClick={() => { setOffset(offset - pageSize); load(); }}>{t("Previous")}</button>
+      <button type="button" className="secondary-button" disabled={busy || !list?.more} onClick={() => { setOffset(offset + pageSize); load(); }}>{t("Next")}</button>
     </div>}
     {history && <div className="office-workspace-detail">
-      <div className="office-heading"><h3>History of {history.doc.name}</h3>
+      <div className="office-heading"><h3>{t("History of")} {history.doc.name}</h3>
         <button type="button" className="secondary-button" disabled={busy}
-          onClick={() => { setHistory(null); setPreview(null); setRestored(null); }}>Close history</button></div>
-      {history.revisions.length === 0 ? <p>No accessible revisions.</p> : <ul className="office-invite-list">
+          onClick={() => { setHistory(null); setPreview(null); setRestored(null); }}>{t("Close history")}</button></div>
+      {history.revisions.length === 0 ? <p>{t("No accessible revisions.")}</p> : <ul className="office-invite-list">
         {history.revisions.map((revision) => <li key={revision.number}>
-          <span>Revision {revision.number}{revision.author && ` · ${revision.author}`}{revision.created_at !== null && ` · ${date(revision.created_at)}`}</span>
+          <span>{t("Revision")} {revision.number}{revision.author && ` · ${revision.author}`}{revision.created_at !== null && ` · ${date(revision.created_at)}`}</span>
           <div className="office-controls">
             {revision.original && historyDoc?.original_view && historyDoc.edit && <button type="button" className="secondary-button" disabled={busy || !list}
-              onClick={() => reviewRevision(historyDoc, revision.number)}>Review and process</button>}
+              onClick={() => reviewRevision(historyDoc, revision.number)}>{t("Review and process")}</button>}
             {[[ "original", revision.original && history.doc.original_view, revision.original && history.doc.original_download ],
               [ "processed", revision.processed, revision.processed ]].map(([kind, canView, canSave]) => <span key={String(kind)} className="office-controls">
                 {canView && <button className="secondary-button" type="button" disabled={busy}
                   onClick={() => ask({ action: "preview", id: history.doc.id, revision: revision.number, kind: kind as FileKind }, (result) => {
                     if (result.result === "preview") setPreview(result);
-                  })}>View {kind}</button>}
+                  })}>{t("View")} {t(String(kind))}</button>}
                 {canSave && <button className="secondary-button" type="button" disabled={busy}
-                  onClick={() => void run({ action: "save_download", id: history.doc.id, revision: revision.number, kind: kind as FileKind }, () => setNotice("Document saved."))}>Download {kind}</button>}
+                  onClick={() => void run({ action: "save_download", id: history.doc.id, revision: revision.number, kind: kind as FileKind }, () => setNotice("Document saved."))}>{t("Download")} {t(String(kind))}</button>}
               </span>)}
             {revision.restorable && <button type="button" className="secondary-button" disabled={busy}
               onClick={() => {
-                if (!window.confirm("Reveal the original identities in this processed text? Veil records this action in the Office audit history.")) return;
+                if (!window.confirm(t("Reveal the original identities in this processed text? Veil records this action in the Office audit history."))) return;
                 setPreview(null);
                 void run({ action: "restore", id: history.doc.id, revision: revision.number }, (result) => {
                   if (result.result === "text") setRestored(result.text);
                 });
-              }}>Restore identities</button>}
+              }}>{t("Restore identities")}</button>}
           </div>
         </li>)}
       </ul>}
       {(history.offset > 0 || history.more) && <div className="office-controls">
         <button type="button" className="secondary-button" disabled={busy || history.offset === 0}
-          onClick={() => revisions(history.doc, history.offset - pageSize)}>Earlier page</button>
+          onClick={() => revisions(history.doc, history.offset - pageSize)}>{t("Earlier page")}</button>
         <button type="button" className="secondary-button" disabled={busy || !history.more}
-          onClick={() => revisions(history.doc, history.offset + pageSize)}>More revisions</button>
+          onClick={() => revisions(history.doc, history.offset + pageSize)}>{t("More revisions")}</button>
       </div>}
-      {preview && <div><h4>Text preview</h4><pre tabIndex={0} dir="auto">{preview.text || "No extractable text."}</pre>
-        {preview.truncated && <p>The preview shows the first 8,000 characters.</p>}
-        <button type="button" className="secondary-button" onClick={() => setPreview(null)}>Close preview</button></div>}
-      {restored !== null && <div><h4>Restored text</h4>
-        <p>This text contains original identifying information.</p>
+      {preview && <div><h4>{t("Text preview")}</h4><pre tabIndex={0} dir="auto">{preview.text || "No extractable text."}</pre>
+        {preview.truncated && <p>{t("The preview shows the first 8,000 characters.")}</p>}
+        <button type="button" className="secondary-button" onClick={() => setPreview(null)}>{t("Close preview")}</button></div>}
+      {restored !== null && <div><h4>{t("Restored text")}</h4>
+        <p>{t("This text contains original identifying information.")}</p>
         <pre tabIndex={0} dir="auto">{restored}</pre>
-        <button type="button" className="secondary-button" onClick={() => setRestored(null)}>Hide restored text</button>
+        <button type="button" className="secondary-button" onClick={() => setRestored(null)}>{t("Hide restored text")}</button>
       </div>}
     </div>}
     {assignments && project && <div className="office-workspace-detail">
-      <div className="office-heading"><h3>Assignments for {project.name}</h3>
-        <button type="button" className="secondary-button" onClick={() => setAssignments(null)}>Close assignments</button></div>
-      {assignments.length === 0 && <p>No active employees to assign.</p>}
+      <div className="office-heading"><h3>{t("Assignments for")} {project.name}</h3>
+        <button type="button" className="secondary-button" onClick={() => setAssignments(null)}>{t("Close assignments")}</button></div>
+      {assignments.length === 0 && <p>{t("No active employees to assign.")}</p>}
       {assignments.map((assignment) => <details key={assignment.employee.username}>
-        <summary>{assignment.employee.display_name} ({assignment.employee.username}) · {assignment.employee.role} · {assignment.permissions ? "Assigned" : "Unassigned"}</summary>
+        <summary>{assignment.employee.display_name} ({assignment.employee.username}) · {t(assignment.employee.role)} · {assignment.permissions ? t("Assigned") : t("Unassigned")}</summary>
         <form key={assignment.permissions?.join(",") ?? "unassigned"} onSubmit={(event) => {
           event.preventDefault();
           memberChanges(assignment, new FormData(event.currentTarget).getAll("permission").map(String) as Permission[]);
         }}>
           <fieldset disabled={busy} className="office-permissions">
-            <legend>Project permissions</legend>
+            <legend>{t("Project permissions")}</legend>
             {permissions.filter(([permission]) => assignment.employee.role !== "reviewer" || permission === "view_processed").map(([permission, label]) =>
               <label className="office-check" key={permission}><input type="checkbox" name="permission" value={permission}
-                defaultChecked={assignment.permissions?.includes(permission)} /> {label}</label>)}
-            <div className="office-controls"><button type="submit" className="primary">Save assignment</button>
-              {assignment.permissions && <button type="button" className="secondary-button" onClick={() => memberChanges(assignment, null)}>Remove assignment</button>}</div>
+                defaultChecked={assignment.permissions?.includes(permission)} /> {t(label)}</label>)}
+            <div className="office-controls"><button type="submit" className="primary">{t("Save assignment")}</button>
+              {assignment.permissions && <button type="button" className="secondary-button" onClick={() => memberChanges(assignment, null)}>{t("Remove assignment")}</button>}</div>
           </fieldset>
         </form>
       </details>)}

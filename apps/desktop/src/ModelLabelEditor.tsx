@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useState } from "react";
 import { categoryLabels } from "./taxonomy.ts";
 
@@ -65,42 +66,42 @@ export function ModelLabelEditor({ configuration, busy, onSave, onClose, resetPr
 
   if (resetPreview) {
     return <section className="settings-form label-editor" aria-labelledby="label-reset-title">
-      <h3 id="label-reset-title">Review recommended mappings</h3>
+      <h3 id="label-reset-title">{t("Review recommended mappings")}</h3>
       {resetPreview.changes.length > 0 ? <>
-        <p>Confirm to apply the shared taxonomy to all labels. This replaces the saved assignments shown below and discards edits in this form.</p>
+        <p>{t("Confirm to apply the shared taxonomy to all labels. This replaces the saved assignments shown below and discards edits in this form.")}</p>
         <div className="label-reset-changes">
-          <table aria-label="Proposed label mapping changes">
-            <thead><tr><th>Native label</th><th>Current mapping</th><th>Recommended mapping</th></tr></thead>
+          <table aria-label={t("Proposed label mapping changes")}>
+            <thead><tr><th>{t("Native label")}</th><th>{t("Current mapping")}</th><th>{t("Recommended mapping")}</th></tr></thead>
             <tbody>{resetPreview.changes.map(change => <tr key={`${change.adapter}:${change.label}`}>
               <th scope="row">{change.label}<small>{change.adapter}</small></th>
-              <td>{change.current === ignore ? "Ignored" : change.current ?? "Unresolved"}</td>
+              <td>{change.current === ignore ? t("Ignored") : change.current ?? "Unresolved"}</td>
               <td>{change.recommended}</td>
             </tr>)}</tbody>
           </table>
         </div>
       </> : <p>{resetPreview.applicable
-        ? "Confirm to save the recommended mappings for this adapter and discard edits in this form."
-        : "Saved mappings already match the recommendations."}</p>}
+        ? t("Confirm to save the recommended mappings for this adapter and discard edits in this form.")
+        : t("Saved mappings already match the recommendations.")}</p>}
       <div className="engine-actions">
         {resetPreview.applicable && <button className="primary" type="button" disabled={busy}
-          onClick={() => onConfirmReset(resetPreview.token)}>Confirm reset</button>}
+          onClick={() => onConfirmReset(resetPreview.token)}>{t("Confirm reset")}</button>}
         <button className="secondary-button" type="button" disabled={busy}
-          onClick={onCancelReset}>Back to label mapping</button>
+          onClick={onCancelReset}>{t("Back to label mapping")}</button>
       </div>
     </section>;
   }
 
   return <form className="settings-form label-editor" onSubmit={event => { event.preventDefault(); onSave(mappings); }}>
-    <h3>Model label mapping</h3>
-    <p>Apply Veil’s suggestions in one step or edit individual labels. Applying suggestions keeps your manual choices. Saved sensitive mappings can be reused for future imports.</p>
+    <h3>{t("Model label mapping")}</h3>
+    <p>{t("Apply Veil’s suggestions in one step or edit individual labels. Applying suggestions keeps your manual choices. Saved sensitive mappings can be reused for future imports.")}</p>
     <fieldset disabled={busy}>
       <div className="engine-actions">
-        <button className="primary" type="button" onClick={applySuggestions}>Apply all suggested mappings</button>
+        <button className="primary" type="button" onClick={applySuggestions}>{t("Apply all suggested mappings")}</button>
         <button className="secondary-button" type="button" disabled={!configuration.can_reset} onClick={onPreviewReset}>
-          Reset to recommended mappings
+          {t("Reset to recommended mappings")}
         </button>
       </div>
-      {!configuration.can_reset && <p>This installation lacks the original model labels needed for a reset.</p>}
+      {!configuration.can_reset && <p>{t("This installation lacks the original model labels needed for a reset.")}</p>}
       {configuration.adapters.map(adapter => {
         const decisions = mappings[adapter.adapter];
         const unresolved = adapter.groups.filter(group => !decisions[group.label] && !group.automatic).length;
@@ -108,9 +109,9 @@ export function ModelLabelEditor({ configuration, busy, onSave, onClose, resetPr
         return <section key={adapter.adapter} aria-label={adapter.adapter}>
           <div className="engine-actions">
             <strong>{adapter.adapter}</strong>
-            <span>{unresolved} unresolved · {ignored} ignored</span>
+            <span>{unresolved} {t("unresolved ·")} {ignored} {t("ignored")}</span>
           </div>
-          {adapter.missing.length > 0 && <p>Files needed for activation · {adapter.missing.join(", ")}</p>}
+          {adapter.missing.length > 0 && <p>{t("Files needed for activation ·")} {adapter.missing.join(", ")}</p>}
           <div className="label-editor-grid">
             {adapter.groups.map(group => {
               const value = decisions[group.label] ?? "";
@@ -123,13 +124,13 @@ export function ModelLabelEditor({ configuration, busy, onSave, onClose, resetPr
                       ? group.suggested.startsWith("CUSTOM_") && !configuration.categories.includes(group.suggested)
                         ? group.suggested : "CUSTOM_LABEL"
                       : event.target.value)}>
-                    <option value="">{automatic ? `Automatic · ${automatic}` : "Unresolved"}</option>
-                    {configuration.categories.map(category => <option key={category} value={category}>{categoryLabels.get(category) ?? category}</option>)}
-                    <option value={custom}>Custom category</option>
-                    <option value={ignore}>Ignore explicitly</option>
+                    <option value="">{automatic ? t("Automatic · {0}", automatic) : t("Unresolved")}</option>
+                    {configuration.categories.map(category => <option key={category} value={category}>{t(categoryLabels.get(category) ?? category)}</option>)}
+                    <option value={custom}>{t("Custom category")}</option>
+                    <option value={ignore}>{t("Ignore explicitly")}</option>
                   </select>
                 </label>
-                {customCode && <label>Custom category code for {group.label}
+                {customCode && <label>{t("Custom category code for")} {group.label}
                   <input required value={value.slice(7)} maxLength={32} pattern="[A-Z][A-Z0-9]*(_[A-Z0-9]+)*"
                     onChange={event => update(adapter.adapter, group.label, `CUSTOM_${event.target.value.toUpperCase()}`)} />
                 </label>}
@@ -139,10 +140,10 @@ export function ModelLabelEditor({ configuration, busy, onSave, onClose, resetPr
           </div>
         </section>;
       })}
-      <p>Explicit ignores apply to this model. Active custom categories are available for anonymization and Vault pseudonymization.</p>
+      <p>{t("Explicit ignores apply to this model. Active custom categories are available for anonymization and Vault pseudonymization.")}</p>
       <div className="engine-actions">
-        <button className="primary" type="submit">Save label mapping</button>
-        <button className="secondary-button" type="button" onClick={onClose}>Cancel</button>
+        <button className="primary" type="submit">{t("Save label mapping")}</button>
+        <button className="secondary-button" type="button" onClick={onClose}>{t("Cancel")}</button>
       </div>
     </fieldset>
   </form>;

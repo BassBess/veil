@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { DetectionStatus } from "./DetectionStatus";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -106,7 +107,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
     const decision = applyReviewDecision(text ?? "", rows, [row.id], status, findRepeats, excluded);
     setRows(decision.items);
     setError(decision.skipped ? "Ignore the overlapping suggestion before approving this occurrence." : "");
-    setNotice(decision.added ? `${decision.added} additional occurrence(s) added for review.` : "");
+    setNotice(decision.added ? t("{0} additional occurrence(s) added for review.", decision.added) : "");
   }
 
   function choose(row: ReviewRow, identity: Choice | undefined) {
@@ -152,7 +153,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
       })) };
       const key = JSON.stringify(review);
       if (receipt.current?.key !== key) {
-        if (!window.confirm("Publish this copy to authorized project members? It replaces any processed copy for this source revision. Check for remaining identifying information before sharing.")) return;
+        if (!window.confirm(t("Publish this copy to authorized project members? It replaces any processed copy for this source revision. Check for remaining identifying information before sharing."))) return;
         receipt.current = { key, id: crypto.randomUUID() };
       }
       const playCompletion = prepareCompletionClick();
@@ -167,81 +168,81 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
     }
   }
 
-  return <section className="view-details office-review" aria-label="Office document review" aria-busy={busy}>
-    <div className="office-heading"><div><h2>Review document</h2><p dir="auto">{name} · Revision {source.revision}</p></div>
-      <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>Back to history</button>
+  return <section className="view-details office-review" aria-label={t("Office document review")} aria-busy={busy}>
+    <div className="office-heading"><div><h2>{t("Review document")}</h2><p dir="auto">{name} {t("· Revision")} {source.revision}</p></div>
+      <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>{t("Back to history")}</button>
     </div>
-    {error && <p className="error" role="alert">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {text === null && !error && <p role="status">Opening the original text…</p>}
+    {error && <p className="error" role="alert">{t(error)}</p>}
+    {notice && <p role="status">{t(notice)}</p>}
+    {text === null && !error && <p role="status">{t("Opening the original text…")}</p>}
     {text !== null && <fieldset className="office-review-fields" disabled={busy}>
       <div className="office-controls">
-        <label>Output<select value={mode} onChange={(event) => setMode(event.currentTarget.value as Mode)}>
-          <option value="pseudonymize">Pseudonymize</option><option value="anonymize">Anonymize</option>
+        <label>{t("Output")}<select value={mode} onChange={(event) => setMode(event.currentTarget.value as Mode)}>
+          <option value="pseudonymize">{t("Pseudonymize")}</option><option value="anonymize">{t("Anonymize")}</option>
         </select></label>
-        <label>Document language<select value={language} onChange={(event) => setLanguage(event.currentTarget.value)}>
-          <option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="ar">العربية</option>
+        <label>{t("Document language")}<select value={language} onChange={(event) => setLanguage(event.currentTarget.value)}>
+          <option value="en">{t("English")}</option><option value="fr">Français</option><option value="es">{t("Español")}</option><option value="ar">{t("العربية")}</option>
         </select></label>
-        <button type="button" className="primary" disabled={!text.trim() || !entities.length || engine.phase !== "ready" || !readiness.available} onClick={() => void detect()}>Detect</button>
+        <button type="button" className="primary" disabled={!text.trim() || !entities.length || engine.phase !== "ready" || !readiness.available} onClick={() => void detect()}>{t("Detect")}</button>
       </div>
-      <p className="helper-note">Veil runs detection on this computer with its active profile and selected built-in categories. Review suggestions in context.</p>
-      {!entities.length && <p>Select built-in categories in Settings or mark text manually.</p>}
+      <p className="helper-note">{t("Veil runs detection on this computer with its active profile and selected built-in categories. Review suggestions in context.")}</p>
+      {!entities.length && <p>{t("Select built-in categories in Settings or mark text manually.")}</p>}
       {engine.phase !== "ready" && task !== "detect" && <p role="status">
-        {engine.error || engineStatusText[engine.phase]} Manual review is available.
-        {["error", "stale"].includes(engine.phase) && <> <button type="button" className="secondary-button" onClick={() => void engineStatus.refresh()}>Check engine</button></>}
+        {t(engine.error || engineStatusText[engine.phase])} {t("Manual review is available.")}
+        {["error", "stale"].includes(engine.phase) && <> <button type="button" className="secondary-button" onClick={() => void engineStatus.refresh()}>{t("Check engine")}</button></>}
       </p>}
       {engine.phase === "ready" && readiness.detail && <div role="status">
-        <p>{readiness.detail}</p>
-        {readiness.offerSetup && <button type="button" className="secondary-button" onClick={onInferenceSetup}>Open inference setup</button>}
+        <p>{t(readiness.detail)}</p>
+        {readiness.offerSetup && <button type="button" className="secondary-button" onClick={onInferenceSetup}>{t("Open inference setup")}</button>}
       </div>}
-      {warnings.map((warning, index) => <p key={index} className="document-warning" role="status">{warning}</p>)}
-      <label>Original text<textarea ref={editor} rows={8} readOnly value={text} dir="auto" /></label>
+      {warnings.map((warning, index) => <p key={index} className="document-warning" role="status">{t(warning)}</p>)}
+      <label>{t("Original text")}<textarea ref={editor} rows={8} readOnly value={text} dir="auto" /></label>
       <div className="office-controls">
-        <label>Manual category<select value={manualCategory} onChange={(event) => setManualCategory(event.currentTarget.value)}>
-          {privacyCategories.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        <label>{t("Manual category")}<select value={manualCategory} onChange={(event) => setManualCategory(event.currentTarget.value)}>
+          {privacyCategories.map(({ value, label }) => <option key={value} value={value}>{t(label)}</option>)}
         </select></label>
-        <button type="button" className="secondary-button" disabled={!text.trim()} onClick={markSelection}>Mark selected text</button>
+        <button type="button" className="secondary-button" disabled={!text.trim()} onClick={markSelection}>{t("Mark selected text")}</button>
       </div>
       <h3>Occurrences</h3>
       <p className="helper-note">{mode === "pseudonymize"
-        ? "Confirm links using the document context. The same spelling can refer to different people."
-        : "Veil uses category placeholders and saves no restoration record for this output."}</p>
-      {rows.length === 0 ? <p>Run detection or mark text to start review.</p> : <ul className="office-review-list">
+        ? t("Confirm links using the document context. The same spelling can refer to different people.")
+        : t("Veil uses category placeholders and saves no restoration record for this output.")}</p>
+      {rows.length === 0 ? <p>{t("Run detection or mark text to start review.")}</p> : <ul className="office-review-list">
         {ordered.slice(page * pageSize, (page + 1) * pageSize).map((row) => {
           const matches = suggestions[row.id];
           const earlier = accepted.filter((item) => item.start < row.start && item.entity_type === row.entity_type);
           return <li key={row.id}>
-            <p><strong>{categoryLabels.get(row.entity_type) ?? row.entity_type}</strong> · {row.status === "rejected" ? "Ignored" : row.status}</p>
+            <p><strong>{t(categoryLabels.get(row.entity_type) ?? row.entity_type)}</strong> · {row.status === "rejected" ? t("Ignored") : t(row.status)}</p>
             <p className="office-occurrence" dir="auto">{chars.slice(Math.max(0, row.start - 30), row.start).join("")}<mark>{row.text}</mark>{chars.slice(row.end, row.end + 30).join("")}</p>
             <div className="office-controls">
-              {row.status !== "accepted" && <button type="button" className="secondary-button" onClick={() => decide(row, "accepted")}>Approve</button>}
-              {row.status !== "rejected" && <button type="button" className="secondary-button" onClick={() => decide(row, "rejected")}>Ignore</button>}
-              {row.status !== "rejected" && <button type="button" className="secondary-button" onClick={() => decide(row, "accepted", true)}>Approve and find repeats</button>}
+              {row.status !== "accepted" && <button type="button" className="secondary-button" onClick={() => decide(row, "accepted")}>{t("Approve")}</button>}
+              {row.status !== "rejected" && <button type="button" className="secondary-button" onClick={() => decide(row, "rejected")}>{t("Ignore")}</button>}
+              {row.status !== "rejected" && <button type="button" className="secondary-button" onClick={() => decide(row, "accepted", true)}>{t("Approve and find repeats")}</button>}
             </div>
             {row.status === "accepted" && mode === "pseudonymize" && <div className="office-review-identity">
-              <label>Identity<select value={row.identity?.choice ?? ""} onChange={(event) => {
+              <label>{t("Identity")}<select value={row.identity?.choice ?? ""} onChange={(event) => {
                 const choice = event.currentTarget.value;
                 if (choice === "existing") choose(row, { choice, token: "" });
                 else if (choice === "earlier") choose(row, { choice, start: -1 });
                 else choose(row, choice === "new" ? { choice } : undefined);
               }}>
-                <option value="">Choose an identity</option><option value="new">Create new identity</option>
-                <option value="existing">Use an existing project token</option>
-                {(earlier.length > 0 || row.identity?.choice === "earlier") && <option value="earlier">Link to an earlier occurrence</option>}
+                <option value="">{t("Choose an identity")}</option><option value="new">{t("Create new identity")}</option>
+                <option value="existing">{t("Use an existing project token")}</option>
+                {(earlier.length > 0 || row.identity?.choice === "earlier") && <option value="earlier">{t("Link to an earlier occurrence")}</option>}
               </select></label>
               {row.identity?.choice === "existing" && <div className="office-controls">
-                <label>Confirmed token<input spellCheck={false} autoComplete="off" maxLength={80} value={row.identity.token}
+                <label>{t("Confirmed token")}<input spellCheck={false} autoComplete="off" maxLength={80} value={row.identity.token}
                   onChange={(event) => choose(row, { choice: "existing", token: event.currentTarget.value.trim() })} /></label>
-                <button type="button" className="secondary-button" onClick={() => void findMatches(row)}>Find matches in this project</button>
-                {matches && (matches.tokens.length ? <div className="office-controls" aria-label="Suggested project tokens">
+                <button type="button" className="secondary-button" onClick={() => void findMatches(row)}>{t("Find matches in this project")}</button>
+                {matches && (matches.tokens.length ? <div className="office-controls" aria-label={t("Suggested project tokens")}>
                   {matches.tokens.map((token) => <button type="button" className="secondary-button" key={token}
-                    onClick={() => choose(row, { choice: "existing", token })}>Use {token}</button>)}
-                  {matches.more && <p>More matches exist. Enter the confirmed token if you know it.</p>}
-                </div> : <p>No matching tokens. Enter a confirmed token to link a spelling variation.</p>)}
+                    onClick={() => choose(row, { choice: "existing", token })}>{t("Use")} {token}</button>)}
+                  {matches.more && <p>{t("More matches exist. Enter the confirmed token if you know it.")}</p>}
+                </div> : <p>{t("No matching tokens. Enter a confirmed token to link a spelling variation.")}</p>)}
               </div>}
-              {row.identity?.choice === "earlier" && <label>Earlier occurrence<select value={row.identity.start}
+              {row.identity?.choice === "earlier" && <label>{t("Earlier occurrence")}<select value={row.identity.start}
                 onChange={(event) => choose(row, { choice: "earlier", start: Number(event.currentTarget.value) })}>
-                <option value={-1}>Select an occurrence</option>
+                <option value={-1}>{t("Select an occurrence")}</option>
                 {earlier.map((item) => <option key={item.id} value={item.start}>{item.text} · Position {item.start + 1}</option>)}
               </select></label>}
             </div>}
@@ -249,21 +250,21 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
         })}
       </ul>}
       {rows.length > pageSize && <div className="office-controls">
-        <button type="button" className="secondary-button" disabled={!page} onClick={() => setPage(page - 1)}>Previous occurrences</button>
-        <span>Page {page + 1} of {Math.ceil(rows.length / pageSize)}</span>
-        <button type="button" className="secondary-button" disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)}>More occurrences</button>
+        <button type="button" className="secondary-button" disabled={!page} onClick={() => setPage(page - 1)}>{t("Previous occurrences")}</button>
+        <span>Page {page + 1} {t("of")} {Math.ceil(rows.length / pageSize)}</span>
+        <button type="button" className="secondary-button" disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)}>{t("More occurrences")}</button>
       </div>}
-      <p>Review the full text before sharing. Identifying information may remain.</p>
-      <button type="button" className="primary" disabled={!accepted.length || pending > 0} onClick={() => void publish()}>Publish {mode === "pseudonymize" ? "pseudonymized" : "anonymized"} copy</button>
-      {rows.length > 0 && <p>{accepted.length} approved · {pending} pending</p>}
+      <p>{t("Review the full text before sharing. Identifying information may remain.")}</p>
+      <button type="button" className="primary" disabled={!accepted.length || pending > 0} onClick={() => void publish()}>{t(mode === "pseudonymize" ? "Publish pseudonymized copy" : "Publish anonymized copy")}</button>
+      {rows.length > 0 && <p>{accepted.length} {t("approved ·")} {pending} {t("pending")}</p>}
     </fieldset>}
     {task === "detect" && <button type="button" className="secondary-button" onClick={() => {
       cancelled.current = true;
       setNotice("Cancelling detection…");
       void invoke("cancel_detection").catch((failure) => setError(String(failure)));
-    }}>Cancel detection</button>}
+    }}>{t("Cancel detection")}</button>}
     {task === "detect" ? <DetectionStatus profile={engine.snapshot?.profiles.find(
       profile => profile.id === engine.snapshot?.active_profile)?.name} /> :
-      busy && <p role="status">{task === "publish" ? "Publishing to the Office…" : "Checking project matches…"}</p>}
+      busy && <p role="status">{task === "publish" ? t("Publishing to the Office…") : t("Checking project matches…")}</p>}
   </section>;
 }
