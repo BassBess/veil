@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import "./PdfResultPreview.css";
 
 type PdfPage = { png: string; pages: number; unreviewed_pages: number[] };
+
+const zoomLevels = [50, 75, 100, 125, 150, 200, 250, 300] as const;
+const fitWidth = 2;
 
 export function PdfResultPreview({ sourceId, recordId }: { sourceId: string; recordId: string }) {
   const [open, setOpen] = useState(false);
@@ -9,6 +13,12 @@ export function PdfResultPreview({ sourceId, recordId }: { sourceId: string; rec
   const [pageInput, setPageInput] = useState("1");
   const [total, setTotal] = useState<number>();
   const [result, setResult] = useState<{ page: number; image?: PdfPage; error?: string }>();
+  const [view, setView] = useState<number | "fit-page">("fit-page");
+  const [dragging, setDragging] = useState(false);
+  const viewport = useRef<HTMLDivElement>(null);
+  const zoomAnchor = useRef<{ x: number; y: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null);
+  const zoomIndex = view === "fit-page" ? fitWidth : view;
 
   useEffect(() => {
     if (!open) return;
@@ -23,41 +33,130 @@ export function PdfResultPreview({ sourceId, recordId }: { sourceId: string; rec
     return () => { active = false; };
   }, [open, page, recordId, sourceId]);
 
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    const anchor = zoomAnchor.current;
+    zoomAnchor.current = null;
+    if (element && anchor) {
+      element.scrollTo(
+        anchor.x * element.scrollWidth - element.clientWidth / 2,
+        anchor.y * element.scrollHeight - element.clientHeight / 2,
+      );
+    }
+  }, [view]);
+
   const current = result?.page === page ? result : undefined;
   const busy = open && !current;
+  const canNavigate = total !== undefined;
+
   function goTo(next: number) {
     if (!Number.isInteger(next) || next < 1 || (total !== undefined && next > total) || next === page) return;
+    drag.current = null;
+    setDragging(false);
+    viewport.current?.scrollTo(0, 0);
     setResult(undefined);
     setPage(next);
     setPageInput(String(next));
   }
 
+  function changeView(next: typeof view) {
+    const element = viewport.current;
+    if (next === view || !element) return;
+    zoomAnchor.current = {
+      x: (element.scrollLeft + element.clientWidth / 2) / element.scrollWidth,
+      y: (element.scrollTop + element.clientHeight / 2) / element.scrollHeight,
+    };
+    setView(next);
+  }
+
+  function startDrag(event: PointerEvent<HTMLDivElement>) {
+    const element = event.currentTarget;
+    if (event.pointerType !== "mouse" || event.button !== 0 ||
+        (element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight)) return;
+    element.setPointerCapture(event.pointerId);
+    drag.current = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      left: element.scrollLeft, top: element.scrollTop,
+    };
+    setDragging(true);
+  }
+
+  function moveDrag(event: PointerEvent<HTMLDivElement>) {
+    const start = drag.current;
+    if (!start || start.id !== event.pointerId) return;
+    event.currentTarget.scrollTo(start.left + start.x - event.clientX, start.top + start.y - event.clientY);
+  }
+
+  function stopDrag() {
+    drag.current = null;
+    setDragging(false);
+  }
+
+  function handleKeys(event: KeyboardEvent<HTMLDivElement>) {
+    const offsets: Record<string, [number, number]> = {
+      ArrowLeft: [-64, 0], ArrowRight: [64, 0], ArrowUp: [0, -64], ArrowDown: [0, 64],
+    };
+    if (event.key === "PageUp" || event.key === "PageDown") {
+      event.preventDefault();
+      goTo(page + (event.key === "PageUp" ? -1 : 1));
+    } else if (offsets[event.key]) {
+      event.preventDefault();
+      event.currentTarget.scrollBy(...offsets[event.key]);
+    }
+  }
+
   return <section className="pdf-result-preview" aria-label="PDF layout preview">
     <button type="button" className="secondary-button" aria-expanded={open} onClick={() => {
-      if (open) setResult(undefined);
+      if (open) {
+        setResult(undefined);
+        stopDrag();
+      }
       setOpen(!open);
     }}>{open ? "Close PDF preview" : "Preview PDF layout"}</button>
     {open && <div aria-busy={busy}>
-      <form className="pdf-preview-controls" onSubmit={event => {
-        event.preventDefault();
-        goTo(Number(pageInput));
-      }}>
-        <button type="button" className="secondary-button" disabled={busy || page <= 1}
-          onClick={() => goTo(page - 1)}>Previous page</button>
-        <label>Page <input type="number" min={1} max={total} value={pageInput} required
-          disabled={!total} onChange={event => setPageInput(event.target.value)} /></label>
-        {total && <span>of {total}</span>}
-        <button type="submit" className="secondary-button" disabled={busy || !total}>Go</button>
-        <button type="button" className="secondary-button" disabled={busy || !total || page >= total}
-          onClick={() => goTo(page + 1)}>Next page</button>
-      </form>
+      <div className="pdf-preview-toolbar">
+        <form className="pdf-preview-controls" onSubmit={event => {
+          event.preventDefault();
+          goTo(Number(pageInput));
+        }}>
+          <button type="button" className="secondary-button" aria-label="Previous page" title="Previous page"
+            disabled={!canNavigate || page <= 1} onClick={() => goTo(page - 1)}>←</button>
+          <label>Page <input type="number" min={1} max={total} value={pageInput} required
+            disabled={!canNavigate} onChange={event => setPageInput(event.target.value)} /></label>
+          {total !== undefined && <span>of {total}</span>}
+          <button type="submit" className="secondary-button" disabled={!canNavigate}>Go</button>
+          <button type="button" className="secondary-button" aria-label="Next page" title="Next page"
+            disabled={total === undefined || page >= total} onClick={() => goTo(page + 1)}>→</button>
+        </form>
+        <div className="pdf-preview-controls" role="group" aria-label="Zoom">
+          <button type="button" className="secondary-button" aria-label="Zoom out" title="Zoom out"
+            disabled={!current?.image || zoomIndex === 0} onClick={() => changeView(zoomIndex - 1)}>−</button>
+          <button type="button" className="secondary-button" aria-label="Zoom in" title="Zoom in"
+            disabled={!current?.image || zoomIndex === zoomLevels.length - 1}
+            onClick={() => changeView(zoomIndex + 1)}>+</button>
+          <button type="button" className="secondary-button" aria-pressed={view === "fit-page"}
+            disabled={!current?.image} onClick={() => changeView("fit-page")}>Fit page</button>
+          <button type="button" className="secondary-button" aria-pressed={view === fitWidth}
+            disabled={!current?.image} onClick={() => changeView(fitWidth)}>Fit width</button>
+          {view !== "fit-page" && <output aria-label="Zoom relative to fit width">{zoomLevels[view]}%</output>}
+        </div>
+      </div>
       {busy && <p role="status">Rendering page {page}…</p>}
       {current?.error && <p role="alert">{current.error}</p>}
-      {current?.image && <>
-        {current.image.unreviewed_pages.includes(page) &&
-          <p>This page has no selectable text. Check the image for sensitive information.</p>}
-        <img src={`data:image/png;base64,${current.image.png}`} alt={`Page ${page} of the processed PDF`} />
-      </>}
+      {current?.image?.unreviewed_pages.includes(page) &&
+        <p>This page has no selectable text. Check the image for sensitive information.</p>}
+      {(canNavigate || current?.image) &&
+        <div ref={viewport} className={`pdf-viewer-viewport${dragging ? " is-dragging" : ""}`}
+          role="region" aria-label="PDF page. Arrow keys pan. Page Up and Page Down change pages."
+          tabIndex={0} onKeyDown={handleKeys} onPointerDown={startDrag} onPointerMove={moveDrag}
+          onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}>
+          {current?.image && <div className="pdf-viewer-stage">
+            <img className={`pdf-viewer-page${view === "fit-page" ? " is-fit-page" : ""}`} draggable={false}
+              style={{ width: `calc((100cqw - 32px) * ${zoomLevels[zoomIndex] / 100})` }}
+              src={`data:image/png;base64,${current.image.png}`} alt={`Page ${page} of the processed PDF`} />
+          </div>}
+        </div>
+      }
     </div>}
   </section>;
 }
