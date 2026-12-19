@@ -153,8 +153,18 @@ pub(crate) fn parse_snapshot(
     data: &[u8],
     max_file_bytes: u64,
 ) -> Result<ParsedDocument, DocumentError> {
+    parse_snapshot_with_layout(file_name, data, max_file_bytes, false)
+}
+
+fn parse_snapshot_with_layout(
+    file_name: &str,
+    data: &[u8],
+    max_file_bytes: u64,
+    pdf_layout: bool,
+) -> Result<ParsedDocument, DocumentError> {
     let request = serde_json::json!({"action": "parse_snapshot", "file_name": file_name,
-        "size": data.len(), "max_file_bytes": max_file_bytes, "include_structure": true});
+        "size": data.len(), "max_file_bytes": max_file_bytes, "include_structure": true,
+        "pdf_layout": pdf_layout});
     let mut bytes = serde_json::to_vec(&request)
         .map_err(|_| DocumentError::new("invalid_request", "Unable to prepare the parsing request."))?;
     bytes.reserve(data.len() + 1);
@@ -215,7 +225,9 @@ pub(crate) fn import_path_with_limit(
     if before.len() != bytes.len() as u64 || before.modified().ok() != after.modified().ok() {
         return Err(DocumentError::new("stale_file", "The file changed during import. Select it again."));
     }
-    let mut document = parse_snapshot(name, &bytes, max_file_bytes)?;
+    let mut document = parse_snapshot_with_layout(
+        name, &bytes, max_file_bytes, crate::docx::pdf_layout_preview_enabled(),
+    )?;
     let structure = document.structure.take();
     use crate::docx::LayoutFormat;
     let layout_format = match document.file_type.as_str() {

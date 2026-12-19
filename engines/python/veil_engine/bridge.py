@@ -32,6 +32,9 @@ def main():
                     raise DocumentError("invalid_request", "Incomplete document snapshot.")
                 result = parse_snapshot(data, request["file_name"], limit,
                                         include_structure=request.get("include_structure") is True)
+                if request.get("pdf_layout") is True and result["file_type"] == "pdf":
+                    from veil_engine.pdf_layout_export import review_pdf_layout
+                    result = review_pdf_layout(data, result)
                 json.dump({"document": result}, sys.stdout)
             except DocumentError as error:
                 json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
@@ -51,11 +54,26 @@ def main():
                 except (ValueError, binascii.Error):
                     raise DocumentError("invalid_file", "The original PDF data is invalid. Import it again.") from None
                 result = export_pdf_layout(original, request.get("text"), request.get("replacements"))
-                json.dump({
-                    "pdf": base64.b64encode(result.pdf).decode("ascii"),
-                    "unreviewed_pages": result.unreviewed_pages,
-                    "removed_links": result.removed_links,
-                }, sys.stdout)
+                preview_page = request.get("preview_page")
+                if preview_page is not None:
+                    import pymupdf
+                    with pymupdf.open(stream=result.pdf, filetype="pdf") as pdf:
+                        if type(preview_page) is not int or not 1 <= preview_page <= len(pdf):
+                            raise DocumentError("invalid_page", "Choose a page in the PDF preview.")
+                        page = pdf[preview_page - 1]
+                        longest_edge = max(page.rect.width, page.rect.height)
+                        if longest_edge <= 0:
+                            raise DocumentError("invalid_page", "This PDF page has no visible area.")
+                        scale = min(2.0, 1200 / longest_edge)
+                        image = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+                        json.dump({"png": base64.b64encode(image.tobytes("png")).decode("ascii"),
+                                   "pages": len(pdf), "unreviewed_pages": result.unreviewed_pages}, sys.stdout)
+                else:
+                    json.dump({
+                        "pdf": base64.b64encode(result.pdf).decode("ascii"),
+                        "unreviewed_pages": result.unreviewed_pages,
+                        "removed_links": result.removed_links,
+                    }, sys.stdout)
             except DocumentError as error:
                 json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
             return

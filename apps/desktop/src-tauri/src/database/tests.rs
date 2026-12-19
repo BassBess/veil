@@ -1130,6 +1130,8 @@ fn document_pseudonyms_update_linked_mentions_and_keep_prior_exports_restorable(
     assert_eq!(export.record.export_replacements.iter().map(|replacement| replacement.replacement.as_str()).collect::<Vec<_>>(),
         ["Rowan Quinn", "PERSON_002", "Rowan Quinn", "Project Lantern", "Rowan Quinn"]);
     assert!(!export.verification.needs_confirmation());
+    assert_eq!(vault.repo.history_export_text("default", edited_id).unwrap(),
+        "🧪 [Rowan Quinn] met [PERSON_002].\n[Rowan Quinn] returned the [Project Lantern]. [Rowan Quinn] filed it.");
 
     let links = confirmed_links(source, "default", &approved, &confirmed).unwrap();
     let conflicting = HashMap::from([(approved[0].id.clone(), "PERSON_002".into())]);

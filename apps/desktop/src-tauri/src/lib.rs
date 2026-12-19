@@ -278,6 +278,7 @@ pub fn run() {
             protection::export_processed_text,
             docx::export_processed_docx,
             docx::export_processed_pdf_layout,
+            docx::preview_processed_pdf_page,
             docx::clear_docx_source,
             documents::parse_document,
             documents::parse_dropped_document,

@@ -1,4 +1,5 @@
 import { changeLanguage, language, t } from "./i18n";
+import { PdfResultPreview } from "./PdfResultPreview";
 import { DetectionStatus } from "./DetectionStatus";
 import { useMemo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -42,7 +43,7 @@ type DetectionRule = { phrase: string; entity_type: string };
 type SavedIdentity = { id: string; entity_type: string; original: string; pseudonym: string };
 type Verification = { exact: number; token_matches: number; variant_advisory: boolean; limited: boolean; offsets_utf8: number[] };
 type ProcessedRecord = { id: string; mode: string; text: string; count: number; verification?: Verification };
-type ProcessedPreview = ProcessedRecord & { replacements: Replacement[] };
+type ProcessedPreview = ProcessedRecord & { replacements: Replacement[]; bracketed_pseudonyms?: boolean };
 type Detection = {
   entity_type: string;
   text: string;
@@ -722,14 +723,14 @@ function App() {
     return true;
   }
 
-  async function exportText(record: ProcessedRecord, format = "txt", history = false) {
+  async function exportText(record: ProcessedRecord, format = "txt", history = false, openAfterSave = false) {
     if (loading || (!history && (currentPreview?.record.id !== record.id || !acknowledgeOutput(record)))) return;
     setLoading(true);
     setExportMessage("");
     const epoch = outputEpoch.current;
     try {
       const saved = await invoke<boolean>("export_processed_text", {
-        recordId: record.id, format, historyProject: history ? projectId : null, acknowledgeResidual: true,
+        recordId: record.id, format, historyProject: history ? projectId : null, acknowledgeResidual: true, openAfterSave,
       });
       if (epoch === outputEpoch.current) setExportMessage(saved ? `${format.toUpperCase()} file saved.` : "");
     } catch (error) {
@@ -739,7 +740,7 @@ function App() {
     }
   }
 
-  async function exportWithOriginalLayout(format: "docx" | "pdf") {
+  async function exportWithOriginalLayout(format: "docx" | "pdf", openAfterSave: boolean) {
     if (!currentPreview || !importedDocument?.source_id || loading || !acknowledgeOutput(currentPreview.record)) return;
     setLoading(true);
     setExportMessage("");
@@ -747,7 +748,7 @@ function App() {
     const command = format === "pdf" ? "export_processed_pdf_layout" : "export_processed_docx";
     try {
       const saved = await invoke<boolean>(command, {
-        sourceId: importedDocument.source_id, recordId: currentPreview.record.id, acknowledgeResidual: true,
+        sourceId: importedDocument.source_id, recordId: currentPreview.record.id, acknowledgeResidual: true, openAfterSave,
       });
       const message = format === "pdf" ? "PDF with original layout saved." : "Formatting-preserving Word document saved.";
       if (epoch === outputEpoch.current) setExportMessage(saved ? message : "");
@@ -1416,14 +1417,22 @@ function App() {
   const hasOriginalPdf = importedDocument?.file_type === "pdf" && importedDocument.pdf_layout_export
     && !!importedDocument.source_id && text === importedDocument.text && !!currentPreview?.record.count;
 
+  const importedFormat = importedDocument?.file_type;
+  const preferredExportFormat = hasOriginalDocx ? "original-docx"
+    : importedFormat === "pdf" || importedFormat === "docx" ? importedFormat
+    : "txt";
+  const spreadsheetImport = importedFormat === "csv" || importedFormat === "xlsx";
+
   function saveDocument(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!currentPreview || loading) return;
-    const format = new FormData(event.currentTarget).get("format");
+    const form = new FormData(event.currentTarget);
+    const format = form.get("format");
+    const openAfterSave = form.has("open-after-save");
     exportDialogRef.current?.close();
-    if (format === "original-docx" && hasOriginalDocx) void exportWithOriginalLayout("docx");
-    else if (format === "original-pdf" && hasOriginalPdf) void exportWithOriginalLayout("pdf");
-    else if (format === "txt" || format === "pdf" || format === "docx") void exportText(currentPreview.record, format);
+    if (format === "original-docx" && hasOriginalDocx) void exportWithOriginalLayout("docx", openAfterSave);
+    else if (format === "original-pdf" && hasOriginalPdf) void exportWithOriginalLayout("pdf", openAfterSave);
+    else if (format === "txt" || format === "pdf" || format === "docx") void exportText(currentPreview.record, format, false, openAfterSave);
   }
 
   const correctionPanel = editingDetection && <div className="edit-panel" aria-label={t("Correct detection")}>
@@ -1998,6 +2007,7 @@ function App() {
             sourceStatus={null}
             actionStatus={<>
               {!!exportMessage && <p className="document-action-status" role="status">{["TXT file saved.", "PDF file saved.", "DOCX file saved.", "Formatting-preserving Word document saved.", "PDF with original layout saved."].includes(exportMessage)
+                || exportMessage.startsWith("File saved.")
                 ? t(exportMessage) : t("Export failed: {0}", t(exportMessage))}</p>}
             </>}
             resultOnlyStatus={(error || importError || (workspaceNotice && !workspaceNotice.success)) &&
@@ -2010,6 +2020,10 @@ function App() {
               {verificationDetails}
             </details>}
           />
+          {hasOriginalPdf && importedDocument?.source_id && currentPreview && (
+            <PdfResultPreview key={currentPreview.record.id}
+              sourceId={importedDocument.source_id} recordId={currentPreview.record.id} />
+          )}
           </div>
         </div>}
         </>}
@@ -2038,18 +2052,21 @@ function App() {
           <div className="data-actions"><button type="button" className="secondary-button" disabled={vaultBusy} onClick={() => projectDeleteDialogRef.current?.close()}>{t("Cancel")}</button><button className="danger-button" disabled={vaultBusy}>{t("Delete project")}</button></div>
         </form>
       </dialog>
-      <dialog ref={exportDialogRef} className="vault-prompt" aria-labelledby="export-document-title">
+      <dialog ref={exportDialogRef} className="vault-prompt" aria-labelledby="export-document-title"
+        onClose={event => event.currentTarget.querySelector("form")?.reset()}>
         <form onSubmit={saveDocument}>
           <h2 id="export-document-title">{t("Export document")}</h2>
           <label className="export-format">Format
-            <select name="format" defaultValue="txt">
+            <select key={preferredExportFormat} name="format" defaultValue={preferredExportFormat}>
               <option value="txt">{t("Plain text (.txt)")}</option>
-              <option value="pdf">PDF (.pdf)</option>
-              <option value="docx">Word (.docx)</option>
+              <option value="pdf">{t("PDF from reviewed text (.pdf)")}</option>
+              <option value="docx">{t("Word from reviewed text (.docx)")}</option>
               {hasOriginalPdf && <option value="original-pdf">{t("PDF with original layout (.pdf)")}</option>}
               {hasOriginalDocx && <option value="original-docx">{t("Word with original formatting (.docx)")}</option>}
             </select>
           </label>
+          <label><input type="checkbox" name="open-after-save" /> {t("Open the saved copy in my default app")}</label>
+          {spreadsheetImport && <p>{t("Export uses the reviewed text. CSV and Excel export are currently unavailable.")}</p>}
           <div className="vault-prompt-actions">
             <button type="button" className="secondary-button" onClick={() => exportDialogRef.current?.close()}>{t("Cancel")}</button>
             <button type="submit" className="primary" disabled={loading || !currentPreview}>{t("Save")}</button>

@@ -10,7 +10,7 @@ except ImportError:
     fitz = None
 
 from veil_engine.document_parser import DocumentError, parse_snapshot
-from veil_engine.pdf_layout_export import _glyphs, export_pdf_layout
+from veil_engine.pdf_layout_export import _glyphs, _placements, export_pdf_layout
 
 
 @unittest.skipIf(fitz is None, "layout preview requires PyMuPDF")
@@ -62,16 +62,14 @@ class PdfLayoutTests(unittest.TestCase):
             export_pdf_layout(data, source, self.replacement(source))
             self.assertFalse(fitz.TOOLS.set_small_glyph_heights())
             with self.assertRaises(DocumentError):
-                export_pdf_layout(data, source, self.replacement(source, alias="A" * 200))
+                export_pdf_layout(data, source, self.replacement(source, alias="A" * 1001))
             self.assertFalse(fitz.TOOLS.set_small_glyph_heights())
         finally:
             fitz.TOOLS.set_small_glyph_heights(bool(previous))
 
-    def test_unverified_spans_and_long_alias_fail(self):
+    def test_unverified_spans_fail(self):
         data = self.sample()
         source = parse_snapshot(data, "sample.pdf")["text"]
-        with self.assertRaisesRegex(DocumentError, "too narrow"):
-            export_pdf_layout(data, source, self.replacement(source, alias="W" * 50))
         with self.assertRaisesRegex(DocumentError, "no longer matches"):
             export_pdf_layout(data, source + "edited", self.replacement(source))
         edits = self.replacement(source)
@@ -96,7 +94,7 @@ class PdfLayoutTests(unittest.TestCase):
             self.assertEqual(before.search_for("Unchanged"), after.search_for("Unchanged"))
             self.assertEqual(before.rect, after.rect)
 
-    def test_condenses_full_pseudonym_when_graphics_block_expansion(self):
+    def test_moves_full_size_pseudonym_when_graphics_block_expansion(self):
         alias = "DATE_029"
         with fitz.open() as document:
             slide = document.new_page(width=500, height=300)
@@ -113,11 +111,12 @@ class PdfLayoutTests(unittest.TestCase):
             before, after = original[0], output[0]
             self.assertFalse(after.search_for("Fall 2026"))
             self.assertEqual(len(after.search_for(alias)), 1)
-            self.assertLess(after.search_for(alias)[0].x1, graphic.x0)
+            self.assertAlmostEqual(next(g.size for g in _glyphs(after, fitz) if g.char == "D"),
+                                   next(g.size for g in _glyphs(before, fitz) if g.char == "F"), places=4)
             self.assertEqual(before.search_for("Unchanged"), after.search_for("Unchanged"))
             self.assertEqual(before.get_pixmap(clip=graphic).samples, after.get_pixmap(clip=graphic).samples)
 
-    def test_condensed_pseudonym_can_fit_below_another_replacement(self):
+    def test_nearby_replacements_preserve_graphic(self):
         for date_y in (73, 65):
             with self.subTest(date_y=date_y):
                 with fitz.open() as document:
@@ -134,7 +133,7 @@ class PdfLayoutTests(unittest.TestCase):
                 replacements = (self.replacement(source, "Mira Vale", "PERSON_028")
                                 + self.replacement(source, "Fall 2026", "DATE_029"))
                 if date_y == 65:
-                    with self.assertRaisesRegex(DocumentError, "Two approved replacements overlap"):
+                    with self.assertRaisesRegex(DocumentError, "verify removal"):
                         export_pdf_layout(data, source, replacements)
                     continue
                 result = export_pdf_layout(data, source, replacements)
@@ -146,7 +145,7 @@ class PdfLayoutTests(unittest.TestCase):
                     self.assertEqual(len(after.search_for("DATE_029")), 1)
                     self.assertEqual(before.get_pixmap(clip=graphic).samples, after.get_pixmap(clip=graphic).samples)
 
-    def test_overflow_stops_at_neighbouring_content(self):
+    def test_page_expands_for_long_pseudonym_without_covering_other_content(self):
         alias = "LONG_PSEUDONYM" * 3
         for obstacle in ("text", "graphic"):
             with self.subTest(obstacle=obstacle), fitz.open() as document:
@@ -158,8 +157,35 @@ class PdfLayoutTests(unittest.TestCase):
                     slide.draw_rect(fitz.Rect(135, 40, 145, 70), fill=(1, 0, 0))
                 data = document.tobytes()
                 source = parse_snapshot(data, "sample.pdf")["text"]
-                with self.assertRaisesRegex(DocumentError, "too narrow"):
-                    export_pdf_layout(data, source, self.replacement(source, "Fall 2026", alias))
+                result = export_pdf_layout(data, source, self.replacement(source, "Fall 2026", alias))
+                with fitz.open(stream=data) as original, fitz.open(stream=result.pdf) as output:
+                    before, after = original[0], output[0]
+                    self.assertFalse(after.search_for("Fall 2026"))
+                    self.assertEqual(len(after.search_for(alias)), 1)
+                    self.assertGreater(after.search_for(alias)[0].y0, before.rect.y1)
+                    self.assertGreater(after.rect.width, before.rect.width)
+                    self.assertAlmostEqual(next(g.size for g in _glyphs(after, fitz) if g.char == "L"), 20, places=4)
+                    if obstacle == "text":
+                        self.assertEqual(before.search_for("Unchanged"), after.search_for("Unchanged"))
+                    else:
+                        region = fitz.Rect(135, 40, 145, 70)
+                        self.assertEqual(before.get_pixmap(clip=region).samples,
+                                         after.get_pixmap(clip=region).samples)
+
+    def test_adjacent_glyph_is_shifted_and_preserved(self):
+        with fitz.open() as document:
+            page = document.new_page()
+            page.insert_text((40, 70), "A", fontsize=20)
+            page.insert_text((52, 70), "B", fontsize=20)
+            page.insert_text((40, 110), "Keep", fontsize=20)
+            data = document.tobytes()
+        source = parse_snapshot(data, "sample.pdf")["text"]
+        result = export_pdf_layout(data, source, self.replacement(source, "A", "[X]"))
+        with fitz.open(stream=data) as original, fitz.open(stream=result.pdf) as output:
+            self.assertNotIn("AB", output[0].get_text())
+            self.assertFalse(any(glyph.char == "A" for glyph in _glyphs(output[0], fitz)))
+            self.assertGreater(output[0].search_for("B")[0].x0, original[0].search_for("B")[0].x0)
+            self.assertEqual(len(output[0].search_for("[X]B")), 1)
 
     def test_unsupported_pages_and_wrapped_ranges_fail(self):
         for data, reason in (
@@ -207,6 +233,140 @@ class PdfLayoutTests(unittest.TestCase):
             for xref in range(1, output.xref_length()):
                 self.assertNotIn(target, output.xref_object(xref))
 
+    def test_replaces_selectable_text_overlapping_an_image(self):
+        with fitz.open() as document, fitz.open() as artwork:
+            graphic = artwork.new_page(width=180, height=80)
+            graphic.draw_rect(graphic.rect, fill=(0.75, 0.85, 1))
+            graphic.draw_circle((120, 45), 24, fill=(0, 0.5, 0.7))
+            page = document.new_page(width=430, height=240)
+            page.insert_image(fitz.Rect(30, 40, 210, 120), pixmap=graphic.get_pixmap())
+            page.insert_text((45, 65), "Mike", fontsize=18)
+            page.insert_text((135, 65), "Keep this label", fontsize=12)
+            page.insert_text((45, 150), "Mike", fontsize=18)
+            data = document.tobytes()
+
+        source = parse_snapshot(data, "slide.pdf")["text"]
+        edits = [{"start": 0, "end": 4, "text": "Mike", "replacement": "[PERSON_001]"}]
+        result = export_pdf_layout(data, source, edits)
+        with fitz.open(stream=data) as original, fitz.open(stream=result.pdf) as output:
+            before, after = original[0], output[0]
+            self.assertEqual(after.search_for("Mike"), before.search_for("Mike")[1:])
+            self.assertEqual(len(after.search_for("[PERSON_001]")), 1)
+            self.assertEqual(after.search_for("Keep this label"), before.search_for("Keep this label"))
+            self.assertEqual(after.rect, before.rect)
+            for key in ("bbox", "digest"):
+                self.assertEqual(after.get_image_info(hashes=True)[0][key],
+                                 before.get_image_info(hashes=True)[0][key])
+
+    def test_full_size_pseudonym_moves_trailing_words_or_wraps_them(self):
+        alias = "[PERSON_001]"
+        for wrap in (False, True):
+            with self.subTest(wrap=wrap), fitz.open() as document:
+                page = document.new_page(width=350, height=220)
+                page.draw_rect(page.rect, color=None, fill=(1, 1, 1))
+                page.insert_text((30, 65), "Mike reviewed this", fontsize=18)
+                if wrap:
+                    page.draw_rect(fitz.Rect(176, 48, 310, 68), color=None, fill=(0, 0, 1))
+                page.insert_text((30, 145), "Mike", fontsize=18)
+                data = document.tobytes()
+
+                source = parse_snapshot(data, "slide.pdf")["text"]
+                start = source.index("Mike")
+                edit = {"start": start, "end": start + 4, "text": "Mike", "replacement": alias}
+                result = export_pdf_layout(data, source, [edit])
+                with fitz.open(stream=result.pdf) as output:
+                    after = output[0]
+                    chars = _glyphs(after, fitz)
+                    replacement = next(glyph for glyph in chars if glyph.char == "[")
+                    suffix = next(glyph for glyph in chars if glyph.char == "r")
+                    self.assertAlmostEqual(replacement.size, 18, places=4)
+                    self.assertAlmostEqual(suffix.size, 18, places=4)
+                    self.assertEqual(suffix.origin[1] > replacement.origin[1], wrap)
+                    self.assertEqual(len(after.search_for("reviewed this")), 1)
+                    self.assertEqual(after.search_for("Mike"), page.search_for("Mike")[1:])
+                    self.assertEqual(after.get_drawings(), page.get_drawings())
+
+    def test_two_partial_numbers_share_full_size_line(self):
+        with fitz.open() as document:
+            page = document.new_page(width=490, height=240)
+            page.draw_rect(page.rect, color=None, fill=(1, 1, 1))
+            page.insert_text((30, 65), "Stereopsis (1832-1855)", fontsize=18)
+            page.insert_text((30, 145), "Keep 3 and 185 here", fontsize=18)
+            data = document.tobytes()
+        source = parse_snapshot(data, "slide.pdf")["text"]
+        starts = [source.index("1832") + 2, source.index("1855")]
+        edits = [{"start": start, "end": start + len(value), "text": value, "replacement": alias}
+                 for start, value, alias in zip(starts, ("3", "185"), ("[DATE_031]", "[DATE_032]"))]
+        result = export_pdf_layout(data, source, edits)
+        with fitz.open(stream=result.pdf) as output:
+            page = output[0]
+            self.assertIn("Stereopsis (18[DATE_031]2-[DATE_032]5)", page.get_text())
+            self.assertIn("Keep 3 and 185 here", page.get_text())
+            self.assertEqual(page.rect, fitz.Rect(0, 0, 490, 240))
+            self.assertTrue(all(abs(glyph.size - 18) < 0.001 for glyph in _glyphs(page, fitz)
+                                if glyph.char == "["))
+
+    def test_filled_and_stroked_cell_keeps_replacement_inside(self):
+        with fitz.open() as document:
+            page = document.new_page(width=350, height=220)
+            cell = fitz.Rect(25, 45, 175, 84)
+            page.draw_rect(cell, color=(0.4, 0.5, 0.5), fill=(0.9, 0.95, 0.9))
+            page.draw_line((175, 45), (175, 84))
+            page.insert_text((35, 70), "Mike", fontsize=14, fontname="cour")
+            page.insert_text((186, 70), "Unselected neighbour", fontsize=12)
+            data = document.tobytes()
+        source = parse_snapshot(data, "table.pdf")["text"]
+        result = export_pdf_layout(data, source, self.replacement(source, "Mike", "[PERSON_001]"))
+        with fitz.open(stream=result.pdf) as output:
+            page = output[0]
+            self.assertEqual(page.rect, fitz.Rect(0, 0, 350, 220))
+            self.assertTrue(cell.contains(page.search_for("[PERSON_001]")[0]))
+            self.assertEqual(next(span["font"] for block in page.get_text("dict")["blocks"]
+                                  for line in block.get("lines", []) for span in line["spans"]
+                                  if "[PERSON_001]" in span["text"]), "Courier")
+            self.assertIn("Unselected neighbour", page.get_text())
+
+    def test_standalone_alias_can_expand_left_at_original_size(self):
+        with fitz.open() as document:
+            page = document.new_page(width=320, height=200)
+            page.insert_text((275, 75), "Ivy", fontsize=16)
+            page.insert_text((30, 75), "Preserve this label", fontsize=11)
+            data = document.tobytes()
+        source = parse_snapshot(data, "right-label.pdf")["text"]
+        result = export_pdf_layout(data, source, self.replacement(source, "Ivy", "[PERSON_001]"))
+        with fitz.open(stream=result.pdf) as output:
+            page = output[0]
+            mark = next(glyph for glyph in _glyphs(page, fitz) if glyph.char == "[")
+            self.assertEqual(page.rect, fitz.Rect(0, 0, 320, 200))
+            self.assertLess(mark.origin[0], 275)
+            self.assertEqual(mark.origin[1], 75)
+            self.assertEqual(mark.size, 16)
+            self.assertIn("Preserve this label", page.get_text())
+
+    def test_white_caption_stays_visible_even_if_it_has_to_leave_panel(self):
+        for width in (250, 70):
+            with self.subTest(width=width), fitz.open() as document, fitz.open() as artwork:
+                page = document.new_page(width=320, height=190)
+                panel = fitz.Rect(30, 40, 30 + width, 83)
+                image = artwork.new_page(width=250, height=60)
+                image.draw_rect(image.rect, fill=(0.4, 0.7, 0.5))
+                page.insert_image(fitz.Rect(30, 30, 280, 90), pixmap=image.get_pixmap())
+                page.draw_rect(panel, color=None, fill=(0.05, 0.1, 0.1))
+                page.insert_text((38, 66), "Mike", fontsize=14, color=(1, 1, 1))
+                data = document.tobytes()
+                source = parse_snapshot(data, "caption.pdf")["text"]
+                result = export_pdf_layout(data, source, self.replacement(source, "Mike", "[PERSON_001]"))
+                with fitz.open(stream=result.pdf) as output:
+                    after = output[0]
+                    mark = next(glyph for glyph in _glyphs(after, fitz) if glyph.char == "[")
+                    if width == 250:
+                        self.assertTrue(panel.contains(after.search_for("[PERSON_001]")[0]))
+                        self.assertEqual(mark.color, 0xffffff)
+                    else:
+                        self.assertGreater(mark.origin[1], 190)
+                        self.assertEqual(mark.color, 0)
+                    self.assertEqual(mark.size, 14)
+
     def extraction_mismatch(self, *, repeat_on_selected_page=False):
         with fitz.open() as document:
             first = document.new_page()
@@ -238,11 +398,53 @@ class PdfLayoutTests(unittest.TestCase):
             self.assertFalse(output[2].search_for("Mira Vale"))
             self.assertTrue(output[2].search_for("R. Quinn"))
 
-    def test_different_extraction_order_rejects_ambiguous_occurrences(self):
+    def test_whitespace_difference_preserves_selected_duplicate(self):
         data = self.extraction_mismatch(repeat_on_selected_page=True)
         source = parse_snapshot(data, "test.pdf")["text"]
-        with self.assertRaisesRegex(DocumentError, "Page 3:.*located uniquely"):
-            export_pdf_layout(data, source, self.replacement(source))
+        result = export_pdf_layout(data, source, self.replacement(source))
+        with fitz.open(stream=result.pdf) as output:
+            self.assertTrue(output[2].search_for("Employee: Mira Vale"))
+            self.assertFalse(output[2].search_for("Manager: Mira Vale"))
+            self.assertTrue(output[2].search_for("Manager: R. Quinn"))
+
+    def test_layout_import_and_export_use_the_same_text(self):
+        data = self.extraction_mismatch(repeat_on_selected_page=True)
+        request = {"action": "parse_snapshot", "file_name": "slides.pdf",
+                   "size": len(data), "pdf_layout": True}
+        reply = subprocess.run(
+            [sys.executable, "-m", "veil_engine.bridge"],
+            input=json.dumps(request).encode() + b"\n" + data,
+            capture_output=True, check=True, timeout=30,
+        )
+        source = json.loads(reply.stdout)["document"]["text"]
+        self.assertIn("Field\nStatus", source)
+        self.assertNotEqual(source, parse_snapshot(data, "slides.pdf")["text"])
+        result = export_pdf_layout(data, source, self.replacement(source, alias="[R. Quinn]"))
+        with fitz.open(stream=result.pdf) as output:
+            self.assertTrue(output[2].search_for("Employee: Mira Vale"))
+            self.assertFalse(output[2].search_for("Manager: Mira Vale"))
+            self.assertTrue(output[2].search_for("Manager: [R. Quinn]"))
+
+    def test_reordered_lines_match_repeated_value_by_complete_line(self):
+        data = self.extraction_mismatch(repeat_on_selected_page=True)
+        with fitz.open(stream=data) as original:
+            glyphs = _glyphs(original[2], fitz)
+        source = "Manager: Mira Vale\nFieldStatus\nEmployee: Mira Vale"
+        edits = _placements(source, [source], [glyphs], self.replacement(source))
+        start, end, alias = edits[0][0]
+        self.assertEqual(alias, "R. Quinn")
+        self.assertEqual("".join(g.char for g in glyphs[glyphs[start].line:end]), "Employee: Mira Vale")
+
+    def test_reordered_lines_reject_ambiguous_occurrences(self):
+        with fitz.open() as document:
+            page = document.new_page()
+            page.insert_text((40, 80), "Field")
+            page.insert_text((40, 130), "Employee: Mira Vale")
+            page.insert_text((40, 180), "Employee: Mira Vale")
+            glyphs = _glyphs(page, fitz)
+        source = "Employee: Mira Vale\nField\nEmployee: Mira Vale"
+        with self.assertRaisesRegex(DocumentError, "Page 1:.*located uniquely"):
+            _placements(source, [source], [glyphs], self.replacement(source))
 
     def test_approved_range_cannot_cross_pages(self):
         data = self.extraction_mismatch()
@@ -250,6 +452,27 @@ class PdfLayoutTests(unittest.TestCase):
         value = "Mira Vale\nFieldStatus"
         with self.assertRaisesRegex(DocumentError, "crosses a page boundary"):
             export_pdf_layout(data, source, self.replacement(source, name=value))
+
+    def test_bridge_renders_the_requested_output_page(self):
+        data = self.sample()
+        source = parse_snapshot(data, "sample.pdf")["text"]
+        request = {
+            "action": "export_pdf_layout", "preview_page": 2,
+            "source_pdf": base64.b64encode(data).decode("ascii"), "text": source,
+            "replacements": self.replacement(source),
+        }
+        reply = subprocess.run(
+            [sys.executable, "-m", "veil_engine.bridge"],
+            input=json.dumps(request) + "\n", capture_output=True, text=True,
+            check=True, timeout=30,
+        )
+        response = json.loads(reply.stdout)
+        self.assertEqual(response["pages"], 2)
+        self.assertNotIn("pdf", response)
+        preview = fitz.Pixmap(base64.b64decode(response["png"]))
+        result = export_pdf_layout(data, source, request["replacements"])
+        with fitz.open(stream=result.pdf) as expected:
+            self.assertEqual(preview.samples, expected[1].get_pixmap(matrix=fitz.Matrix(2, 2)).samples)
 
     def test_local_bridge_returns_verified_pdf(self):
         data = self.sample()

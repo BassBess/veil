@@ -203,6 +203,7 @@ pub async fn export_processed_docx(
     source_id: String,
     record_id: String,
     acknowledge_residual: Option<bool>,
+    open_after_save: Option<bool>,
     state: tauri::State<'_, DocxState>,
 ) -> Result<bool, String> {
     let state = state.inner().clone();
@@ -240,6 +241,9 @@ pub async fn export_processed_docx(
             state.source(&source_id)?;
             exports.while_current(&record_id, || crate::protection::publish_output(pending, &path))
         })?;
+        if open_after_save == Some(true) {
+            crate::protection::open_saved_copy(&path)?;
+        }
         Ok(true)
     }).await.map_err(|_| "The Word export task stopped unexpectedly".to_string())?
 }
@@ -273,12 +277,57 @@ fn pdf_layout_confirmation(review: &PdfLayoutReview) -> String {
     message
 }
 
+fn pdf_layout_response(
+    source: &Source,
+    replacements: &[Replacement],
+    preview_page: Option<u32>,
+) -> Result<serde_json::Value, String> {
+    let request = serde_json::json!({
+        "action": "export_pdf_layout",
+        "source_pdf": base64::engine::general_purpose::STANDARD.encode(&*source.bytes),
+        "text": &*source.text,
+        "replacements": replacements,
+        "preview_page": preview_page,
+    });
+    let max_reply = if preview_page.is_some() { 8_000_000 } else { 145_000_000 };
+    let response = crate::process::run(crate::engine_command()?, &request, 145_000_000,
+        max_reply, Duration::from_secs(90))?;
+    if let Some(error) = response.get("error") {
+        return Err(error["message"].as_str().unwrap_or("PDF layout export failed.").into());
+    }
+    Ok(response)
+}
+
+#[tauri::command]
+pub async fn preview_processed_pdf_page(
+    app: tauri::AppHandle,
+    source_id: String,
+    record_id: String,
+    page: u32,
+    state: tauri::State<'_, DocxState>,
+) -> Result<serde_json::Value, String> {
+    if !pdf_layout_preview_enabled() {
+        return Err("The PDF layout preview is available in the local development preview.".into());
+    }
+    let state = state.inner().clone();
+    let source = state.layout_source(&source_id, LayoutFormat::Pdf)?;
+    let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
+    validate_output(&source.text, &preview.record.text, &preview.record.export_replacements)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let response = pdf_layout_response(&source, &preview.record.export_replacements, Some(page))?;
+        state.layout_source(&source_id, LayoutFormat::Pdf)?;
+        app.state::<crate::export_review::ReviewExports>()
+            .while_current(&record_id, || Ok(response))
+    }).await.map_err(|_| "The PDF preview task stopped unexpectedly.".to_string())?
+}
+
 #[tauri::command]
 pub async fn export_processed_pdf_layout(
     app: tauri::AppHandle,
     source_id: String,
     record_id: String,
     acknowledge_residual: Option<bool>,
+    open_after_save: Option<bool>,
     state: tauri::State<'_, DocxState>,
 ) -> Result<bool, String> {
     if !pdf_layout_preview_enabled() {
@@ -292,17 +341,7 @@ pub async fn export_processed_pdf_layout(
     }
     validate_output(&source.text, &preview.record.text, &preview.record.export_replacements)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let request = serde_json::json!({
-            "action": "export_pdf_layout",
-            "source_pdf": base64::engine::general_purpose::STANDARD.encode(&*source.bytes),
-            "text": &*source.text,
-            "replacements": preview.record.export_replacements,
-        });
-        let response = crate::process::run(crate::engine_command()?, &request, 145_000_000,
-            145_000_000, Duration::from_secs(90))?;
-        if let Some(error) = response.get("error") {
-            return Err(error["message"].as_str().unwrap_or("PDF layout export failed.").into());
-        }
+        let response = pdf_layout_response(&source, &preview.record.export_replacements, None)?;
         let bytes = base64::engine::general_purpose::STANDARD.decode(
             response["pdf"].as_str().ok_or("Missing PDF export output.")?
         ).map_err(|_| "Invalid PDF export output.")?;
@@ -328,6 +367,9 @@ pub async fn export_processed_pdf_layout(
             state.layout_source(&source_id, LayoutFormat::Pdf)?;
             exports.while_current(&record_id, || crate::protection::publish_output(pending, &path))
         })?;
+        if open_after_save == Some(true) {
+            crate::protection::open_saved_copy(&path)?;
+        }
         Ok(true)
     }).await.map_err(|_| "The PDF layout export task stopped unexpectedly.".to_string())?
 }

@@ -85,7 +85,7 @@ pub(super) fn insert(
             document_token: false,
         });
     }
-    reconcile(source, &record.text, &occurrences, &[])?;
+    reconcile(source, &record.text, &occurrences, &[], false)?;
     let mut stmt = conn
         .prepare(
             "INSERT INTO replacement_occurrences
@@ -208,6 +208,31 @@ impl Repository {
         })
     }
 
+    pub(crate) fn history_export_text(&self, project: &str, id: &str) -> Result<String> {
+        let (source, processed, count, can_bracket) = self
+            .0
+            .query_row(
+                "SELECT original_text, processed_text, replacement_count,
+                        ledger_complete AND mode='pseudonymize'
+                 FROM processing_history WHERE project_id=?1 AND record_id=?2",
+                [project, id],
+                |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?,
+                         read_integer(r, 2)?, r.get::<_, bool>(3)?)),
+            )
+            .optional()
+            .vault()?
+            .ok_or("The record is no longer in the Vault")?;
+        if !can_bracket {
+            return Ok(processed);
+        }
+        let source = source.ok_or(INVALID_LEDGER)?;
+        let occurrences = self.occurrence_rows(project, id, 0, MAX_REVIEW_ITEMS + 1)?;
+        if count > MAX_REVIEW_ITEMS || occurrences.len() != count {
+            return Err(INVALID_LEDGER.into());
+        }
+        reconcile(&source, &processed, &occurrences, &[], true)
+    }
+
     pub(crate) fn preview_restoration(
         &self,
         project: &str,
@@ -244,7 +269,7 @@ impl Repository {
         if count > MAX_REVIEW_ITEMS || occurrences.len() != count {
             return Err(INVALID_LEDGER.into());
         }
-        reconcile(&source, &processed, &occurrences, &selected)
+        reconcile(&source, &processed, &occurrences, &selected, false)
     }
 }
 
@@ -255,6 +280,7 @@ fn reconcile(
     processed: &str,
     occurrences: &[Occurrence],
     selected: &[usize],
+    bracket_tokens: bool,
 ) -> Result<String> {
     fn byte_offsets(text: &str) -> Vec<usize> {
         text.char_indices()
@@ -291,11 +317,13 @@ fn reconcile(
         {
             return Err(INVALID_LEDGER.into());
         }
-        if !selected.is_empty() {
+        if bracket_tokens || !selected.is_empty() {
             preview.push_str(&processed[output_cursor..os]);
             if selection.peek() == Some(&&ordinal) {
                 preview.push_str(&entry.original);
                 selection.next();
+            } else if bracket_tokens {
+                crate::protection::push_display_pseudonym(&mut preview, &entry.token);
             } else {
                 preview.push_str(&entry.token);
             }
@@ -305,7 +333,7 @@ fn reconcile(
     if source[source_cursor..] != processed[output_cursor..] || selection.next().is_some() {
         return Err(INVALID_LEDGER.into());
     }
-    if !selected.is_empty() {
+    if bracket_tokens || !selected.is_empty() {
         preview.push_str(&processed[output_cursor..]);
     }
     Ok(preview)

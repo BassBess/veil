@@ -27,3 +27,18 @@ test("projects repeated and adjacent occurrences across Unicode source and resul
   assert.deepEqual(projection.groups.get("PERSON_002"), ["jules"]);
   assert.ok(!projection.original.some(part => part.id === alias.id));
 });
+
+test("bracketed output keeps the raw token for edits and groups", () => {
+  const source = "🧪 Ann and Ann";
+  const first = { id: "first", text: "Ann", start: 2, end: 5, status: "accepted", entity_type: "PERSON", confidence: null };
+  const second = { ...first, id: "second", start: 10, end: 13 };
+  const output = {
+    text: "🧪 [PERSON_001] and [PERSON_001]",
+    bracketed_pseudonyms: true,
+    replacements: [first, second].map(row => ({ ...row, replacement: "[PERSON_001]" })),
+  };
+  const projection = documentProjection(source, [first, second], output);
+  assert.equal(projection.result.map(part => part.text).join(""), output.text);
+  assert.equal(projection.assigned.get("first"), "PERSON_001");
+  assert.deepEqual(projection.groups.get("PERSON_001"), ["first", "second"]);
+});

@@ -27,12 +27,14 @@ pub struct ProcessedResponse {
     record: ProcessedRecord,
     replacements: Vec<crate::docx::Replacement>,
     verification: crate::export_review::Verification,
+    bracketed_pseudonyms: bool,
 }
 
 impl ProcessedResponse {
     fn new(mut record: ProcessedRecord, verification: crate::export_review::Verification) -> Self {
         let replacements = std::mem::take(&mut record.export_replacements);
         Self {
+            bracketed_pseudonyms: record.mode == "pseudonymize",
             record,
             replacements,
             verification,
@@ -745,6 +747,37 @@ pub(crate) fn process_document(
     })
 }
 
+pub(crate) fn push_display_pseudonym(output: &mut String, token: &str) {
+    output.push('[');
+    output.push_str(token);
+    output.push(']');
+}
+
+fn make_review_preview(
+    source: &str,
+    mut record: ProcessedRecord,
+) -> Result<crate::export_review::Preview, String> {
+    if record.mode == "pseudonymize" && !record.export_replacements.is_empty() {
+        let chars: Vec<char> = source.chars().collect();
+        let mut output = String::with_capacity(record.text.len() + record.count * 2);
+        let mut cursor = 0;
+        for replacement in &mut record.export_replacements {
+            let unchanged = chars.get(cursor..replacement.start)
+                .ok_or("Reviewed replacements no longer match the source.")?;
+            output.extend(unchanged.iter());
+            let mut displayed = String::with_capacity(replacement.replacement.len() + 2);
+            push_display_pseudonym(&mut displayed, &replacement.replacement);
+            output.push_str(&displayed);
+            replacement.replacement = displayed;
+            cursor = replacement.end;
+        }
+        output.extend(chars.get(cursor..).ok_or("Reviewed replacements no longer match the source.")?.iter());
+        record.text = output;
+    }
+    let verification = crate::export_review::verify_preview(source, &record)?;
+    Ok(crate::export_review::Preview { record, verification })
+}
+
 #[tauri::command]
 pub fn process_reviewed_text(
     project_id: Option<String>,
@@ -773,10 +806,7 @@ pub fn process_reviewed_text(
     let links = crate::identity_links::confirmed_links(
         &text, project, &approved, confirmed_identity_links.as_deref().unwrap_or_default(),
     )?;
-    let make_preview = |record| {
-        let verification = crate::export_review::verify_preview(&text, &record)?;
-        Ok(crate::export_review::Preview { record, verification })
-    };
+    let make_preview = |record| make_review_preview(&text, record);
     let preview = match MappingMode::resolve(&mode)? {
         MappingMode::Document => exports.process(revision, || {
             make_preview(process_document(&text, &approved, &links)?)
@@ -789,7 +819,10 @@ pub fn process_reviewed_text(
                     opened.repo.require_project(project)?;
                     make_preview(render_processed(&text, &approved, &mode, |_| unreachable!())?)
                 } else {
-                    opened.repo.process_with_pseudonyms(project, text.clone(), approved, operation_id, links, pseudonyms)
+                    let stored = opened.repo.process_with_pseudonyms(
+                        project, text.clone(), approved, operation_id, links, pseudonyms,
+                    )?;
+                    make_preview(stored.record)
                 }
             }))?
         }
@@ -989,6 +1022,27 @@ pub(crate) fn output_path(file: tauri_plugin_dialog::FilePath, extension: &str) 
     Ok(path)
 }
 
+pub(crate) fn open_saved_copy(path: &std::path::Path) -> Result<(), String> {
+    const OPEN_ERROR: &str = "File saved. Veil could not open it automatically. Open the saved file from its folder.";
+    if !path.is_absolute() {
+        return Err(OPEN_ERROR.into());
+    }
+    let opener = match std::env::consts::OS {
+        "linux" => "xdg-open",
+        "macos" => "open",
+        "windows" => "explorer.exe",
+        _ => return Err(OPEN_ERROR.into()),
+    };
+    // Pass only the destination selected in the native save dialog.
+    let mut child = std::process::Command::new(opener).arg(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn().map_err(|_| OPEN_ERROR.to_string())?;
+    std::thread::spawn(move || { let _ = child.wait(); });
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn export_processed_text(
     app: tauri::AppHandle,
@@ -996,6 +1050,7 @@ pub async fn export_processed_text(
     history_project: Option<String>,
     format: Option<String>,
     acknowledge_residual: Option<bool>,
+    open_after_save: Option<bool>,
 ) -> Result<bool, String> {
     let format = format.unwrap_or_else(|| "txt".into());
     if record_id.len() > 128 || !matches!(format.as_str(), "txt" | "pdf" | "docx") {
@@ -1009,8 +1064,8 @@ pub async fn export_processed_text(
         let (text, history_epoch) = if let Some(project) = &history_project {
             let session = vault.enter()?;
             let record = session.opened.as_ref().ok_or("Unlock the Vault first")?
-                .repo.record(project, &record_id)?;
-            (record.text, Some(session.epoch))
+                .repo.history_export_text(project, &record_id)?;
+            (record, Some(session.epoch))
         } else {
             let preview = exports.preview(&record_id)?;
             if (preview.record.count == 0 || preview.verification.needs_confirmation())
@@ -1046,6 +1101,9 @@ pub async fn export_processed_text(
                 exports.while_current(&record_id, || publish_output(pending, &path))
             }
         })?;
+        if open_after_save == Some(true) {
+            open_saved_copy(&path)?;
+        }
         Ok(true)
     })
     .await
@@ -1054,6 +1112,20 @@ pub async fn export_processed_text(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preview_brackets_pseudonyms_without_changing_the_stored_record() {
+        let source = "🧭 Mira and BLUE";
+        let entity = crate::review::ReviewedEntity {
+            id: "1".into(), entity_type: "PERSON".into(), text: "Mira".into(), start: 2, end: 6,
+        };
+        let raw = super::render_processed(source, &[entity], "pseudonymize", |_| Ok("BLUE".into())).unwrap();
+        let preview = super::make_review_preview(source, raw.clone()).unwrap();
+        assert_eq!(raw.text, "🧭 BLUE and BLUE");
+        assert_eq!(raw.export_replacements[0].replacement, "BLUE");
+        assert_eq!(preview.record.text, "🧭 [BLUE] and BLUE");
+        assert_eq!(preview.record.export_replacements[0].replacement, "[BLUE]");
+    }
+
     use super::*;
 
     fn entity(id: &str, value: &str, start: usize) -> ReviewedEntity {

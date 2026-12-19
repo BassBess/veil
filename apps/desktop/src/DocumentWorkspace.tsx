@@ -24,7 +24,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
   ref: Ref<DocumentWorkspaceHandle>;
   text: string;
   items: DocumentOccurrence[];
-  output?: { text: string; replacements: Replacement[] };
+  output?: { text: string; replacements: Replacement[]; bracketed_pseudonyms?: boolean };
   stale: boolean;
   busy: boolean;
   correcting: boolean;
@@ -76,10 +76,10 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
   const reviewEntries = useMemo(() => resultOnly
     ? [...projection.groups].flatMap(([token, ids]) => {
       const item = byId.get(ids[0]);
-      return item ? [{ item, text: token, replacement: undefined }] : [];
+      return item ? [{ item, text: output?.bracketed_pseudonyms ? `[${token}]` : token, replacement: undefined }] : [];
     })
     : items.map(item => ({ item, text: item.text, replacement: projection.assigned.get(item.id) })),
-  [resultOnly, projection, byId, items]);
+  [resultOnly, projection, byId, items, output?.bracketed_pseudonyms]);
   const active = opened ? byId.get(opened.id) : undefined;
   const assigned = active ? projection.assigned.get(active.id) : undefined;
   const visibleActive = active && (!resultOnly || (opened?.pane === "result" && assigned !== undefined)) ? active : undefined;
@@ -401,7 +401,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
                 <button type="button" className="document-review-entry" disabled={busy || correcting}
                   onClick={() => openOccurrence(item.id, resultOnly ? "result" : "original")}>
                   <span className="document-review-entry-text"><bdi>{text}</bdi>
-                    {replacement && <span className="document-review-token"><bdi>{replacement}</bdi></span>}
+                    {replacement && <span className="document-review-token"><bdi>{output?.bracketed_pseudonyms ? `[${replacement}]` : replacement}</bdi></span>}
                   </span>
                   <small>{t(categoryLabel.get(item.entity_type) ?? item.entity_type)}
                     {!replacement && !resultOnly && (item.needsCorrection ? " " + t("? Needs correction")

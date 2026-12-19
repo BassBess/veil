@@ -20,7 +20,7 @@ function pieces(text: string, highlights: Highlight[]): Piece[] {
 }
 
 export function documentProjection(source: string, items: DocumentOccurrence[], output?: {
-  text: string; replacements: Replacement[];
+  text: string; replacements: Replacement[]; bracketed_pseudonyms?: boolean;
 }) {
   const assigned = new Map<string, string>();
   const groups = new Map<string, string[]>();
@@ -71,10 +71,13 @@ export function documentProjection(source: string, items: DocumentOccurrence[], 
     if (!item || item.end !== replacement.end || item.text !== replacement.text
         || output.text.slice(start, outputEnd) !== replacement.replacement) continue;
     replacements.push({ id: item.id, start, end: outputEnd });
-    assigned.set(item.id, replacement.replacement);
-    const group = groups.get(replacement.replacement);
+    const displayed = replacement.replacement;
+    const token = output.bracketed_pseudonyms && displayed.startsWith("[") && displayed.endsWith("]")
+      ? displayed.slice(1, -1) : displayed;
+    assigned.set(item.id, token);
+    const group = groups.get(token);
     if (group) group.push(item.id);
-    else groups.set(replacement.replacement, [item.id]);
+    else groups.set(token, [item.id]);
   }
   return { original, result: pieces(output.text, replacements), assigned, groups };
 }

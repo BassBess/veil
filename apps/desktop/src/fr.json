@@ -1,4 +1,9 @@
 {
+  "Format": "Format",
+  "PDF from reviewed text (.pdf)": "PDF à partir du texte révisé (.pdf)",
+  "Word from reviewed text (.docx)": "Word à partir du texte révisé (.docx)",
+  "Open the saved copy in my default app": "Ouvrir la copie enregistrée dans mon application par défaut",
+  "Export uses the reviewed text. CSV and Excel export are currently unavailable.": "L’exportation utilise le texte révisé. L’exportation au format CSV ou Excel est actuellement indisponible.",
   "Detection Categories": "Catégories de détection",
   "Saved phrases": "Expressions enregistrées",
   "Inference": "Inférence",
