@@ -726,18 +726,6 @@ function App() {
     finally { setVaultBusy(false); }
   }
 
-  function acknowledgeOutput(record: ProcessedRecord) {
-    if (record.mode === "restore") {
-      return window.confirm("This copy contains restored original values. Continue saving?");
-    }
-    const report = record.verification;
-    if (!record.count) return window.confirm(t("No entities were selected. Save this unchanged text?"));
-    if (report && (report.exact || report.token_matches || report.variant_advisory || report.limited)) {
-      return window.confirm(t("Review the known-value findings in the preview. Continue saving this output?"));
-    }
-    return true;
-  }
-
   async function exportText(record: ProcessedRecord, format = "txt", history = false, openAfterSave = false) {
     if (loading || (!history && currentPreview?.record.id !== record.id)) return;
     setLoading(true);
@@ -756,7 +744,7 @@ function App() {
   }
 
   async function exportWithOriginalLayout(format: "docx" | "pdf" | "csv" | "xlsx" | "pptx", openAfterSave: boolean) {
-    if (!currentPreview || !importedDocument?.source_id || loading || !acknowledgeOutput(currentPreview.record)) return;
+    if (!currentPreview || !importedDocument?.source_id || loading) return;
     setLoading(true);
     setExportMessage("");
     const epoch = outputEpoch.current;
@@ -764,7 +752,7 @@ function App() {
       : format === "docx" ? "export_processed_docx" : "export_processed_native";
     try {
       const saved = await invoke<boolean>(command, {
-        sourceId: importedDocument.source_id, recordId: currentPreview.record.id, acknowledgeResidual: true, openAfterSave,
+        sourceId: importedDocument.source_id, recordId: currentPreview.record.id, interfaceLanguage, openAfterSave,
         ...(command === "export_processed_native" ? { format } : {}),
       });
       const message = format === "pdf" ? "PDF with original layout saved."
@@ -1515,11 +1503,17 @@ function App() {
     ? importedFormat : null;
   const canExportOriginalData = !!originalDataFormat && !!importedDocument?.source_id
     && text === importedDocument.text && !!currentPreview?.record.count;
-  const preferredExportFormat = canExportOriginalData ? originalDataFormat ?? "txt"
-    : hasOriginalDocx ? "original-docx"
-    : hasOriginalPdf && currentPreview?.record.mode === "restore" ? "original-pdf"
-    : importedFormat === "pdf" || importedFormat === "docx" ? importedFormat
-    : "txt";
+  const [exportChoice, setExportChoice] = useState("txt");
+  const exportScope: Record<string, string> = {
+    txt: "Fresh copy from processed text. Source formatting and package components are excluded.",
+    pdf: "Fresh copy from processed text. Source formatting and package components are excluded.",
+    docx: "Fresh copy from processed text. Source formatting and package components are excluded.",
+    "original-docx": "Edits supported Word text. Properties, notes, revisions, objects and links can remain. Images are outside text review.",
+    "original-pdf": "Edits selectable PDF text and preserves page graphics. Images and scanned content are outside text review.",
+    csv: "Edits reviewed CSV fields and preserves the other fields and record structure.",
+    xlsx: "Edits supported cells. Hidden content, formulas, cached values, worksheet names, comments, links and objects can remain.",
+    pptx: "Edits supported slide text. Notes, masters, fields, links, charts and images can remain. Check long replacements for clipping.",
+  };
 
   function saveDocument(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -2256,11 +2250,11 @@ function App() {
         </form>
       </dialog>
       <dialog ref={exportDialogRef} className="vault-prompt" aria-labelledby="export-document-title"
-        onClose={event => event.currentTarget.querySelector("form")?.reset()}>
+        onClose={event => { event.currentTarget.querySelector("form")?.reset(); setExportChoice("txt"); }}>
         <form onSubmit={saveDocument}>
           <h2 id="export-document-title">{t("Export document")}</h2>
           <label className="export-format">{t("Format")}
-            <select key={preferredExportFormat} name="format" defaultValue={preferredExportFormat}>
+            <select name="format" value={exportChoice} onChange={event => setExportChoice(event.target.value)}>
               <option value="txt">{t("Plain text (.txt)")}</option>
               <option value="pdf">{t("PDF from reviewed text (.pdf)")}</option>
               <option value="docx">{t("Word from reviewed text (.docx)")}</option>
@@ -2269,6 +2263,10 @@ function App() {
               {canExportOriginalData && originalDataFormat && <option value={originalDataFormat}>{originalDataFormat.toUpperCase()} (.{originalDataFormat})</option>}
             </select>
           </label>
+          <p role="status">{t(exportScope[exportChoice])}</p>
+          {currentPreview && <details><summary>{t("Processed text")}</summary>
+            <textarea readOnly rows={5} dir="auto" aria-label={t("Processed text")} value={currentPreview.record.text} />
+          </details>}
           <label><input type="checkbox" name="open-after-save" /> {t("Open the saved copy in my default app")}</label>
           <div className="vault-prompt-actions">
             <button type="button" className="secondary-button" onClick={() => exportDialogRef.current?.close()}>{t("Cancel")}</button>

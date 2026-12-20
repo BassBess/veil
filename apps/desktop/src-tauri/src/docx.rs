@@ -166,7 +166,8 @@ fn validate_output(original: &str, output: &str, replacements: &[Replacement]) -
 struct PackageReview {
     text: ZeroizingString,
     limited: bool,
-    opaque: bool,
+    #[serde(rename = "opaque")]
+    _opaque: bool,
 }
 
 #[derive(Deserialize)]
@@ -177,6 +178,28 @@ impl Drop for ZeroizingString {
         use zeroize::Zeroize;
         self.0.zeroize();
     }
+}
+
+fn confirm_package(
+    app: &tauri::AppHandle, format: LayoutFormat, package: &PackageReview,
+    report: &crate::export_review::Verification, converted: u64, french: bool,
+) -> bool {
+    let detail = match (format, french) {
+        (LayoutFormat::Word, false) => "Properties, notes, revisions, objects and links can remain.",
+        (LayoutFormat::Spreadsheet, false) => "Formulas, cached values, names, links, comments and hidden content can remain. Formulas may recalculate.",
+        (_, false) => "Notes, masters, media, charts and links can remain. Long replacements can clip.",
+        (LayoutFormat::Word, true) => "Les propriétés, notes, révisions, objets et liens peuvent subsister.",
+        (LayoutFormat::Spreadsheet, true) => "Les formules, valeurs mises en cache, noms, liens, commentaires et contenus masqués peuvent subsister. Les formules peuvent être recalculées.",
+        (_, true) => "Les notes, masques, médias, graphiques et liens peuvent subsister. Les remplacements longs peuvent être tronqués.",
+    };
+    let limited = package.limited || report.limited;
+    let message = if french {
+        format!("{detail}\n\nValeurs connues dans le XML et les noms ou commentaires ZIP inspectés : {}. Variante possible : {}. Recherche limitée : {}. Les médias et autres composants binaires sont hors du contrôle textuel. Cellules numériques ou logiques converties en texte : {converted}. Continuer ?", report.exact, if report.variant_advisory { "oui" } else { "non" }, if limited { "oui" } else { "non" })
+    } else {
+        format!("{detail}\n\nKnown-value matches in inspected XML and ZIP names or comments: {}. Possible normalized variant: {}. Search limited: {limited}. Media and other binary components are outside text inspection. Numeric or logical cells converted to text: {converted}. Continue saving?", report.exact, report.variant_advisory)
+    };
+    app.dialog().message(message).title(if french { "Copie avec mise en forme" } else { "Formatting-preserving copy" })
+        .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
 }
 
 fn render_docx(source: &Source, replacements: &[Replacement]) -> Result<(Vec<u8>, PackageReview), String> {
@@ -208,33 +231,23 @@ pub async fn export_processed_docx(
     app: tauri::AppHandle,
     source_id: String,
     record_id: String,
-    acknowledge_residual: Option<bool>,
+    interface_language: Option<String>,
     open_after_save: Option<bool>,
     state: tauri::State<'_, DocxState>,
 ) -> Result<bool, String> {
     let state = state.inner().clone();
     let source = state.source(&source_id)?;
     let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
-    if preview.verification.needs_confirmation() && acknowledge_residual != Some(true) {
-        return Err("Acknowledge the verification findings before exporting.".into());
-    }
     validate_output(&source.text, &preview.record.text, &preview.record.export_replacements)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let french = interface_language.as_deref() == Some("fr");
+        if !crate::protection::confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
+            return Ok(false);
+        }
         let (bytes, package) = render_docx(&source, &preview.record.export_replacements)?;
         let known = crate::export_review::KnownValues::new(&preview.record.export_replacements)?;
         let report = known.check(&package.text.0, &[]);
-        let scope = if package.opaque || package.limited || report.limited {
-            "Some package content is outside the check."
-        } else {
-            "The check covers decoded XML and ZIP names or comments."
-        };
-        let message = format!(
-            "This export can retain source content in properties, revisions, notes, media and links. Use text-derived DOCX for a fresh package.\n\nKnown-value matches in inspected parts: {}. Normalized match advisory: {}. {scope}\n\nContinue with formatting-preserving export?",
-            report.exact, if report.variant_advisory { "yes" } else { "no" }
-        );
-        if !app.dialog().message(message).title("Formatting-preserving Word export")
-            .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
-        {
+        if !confirm_package(&app, LayoutFormat::Word, &package, &report, 0, french) {
             return Ok(false);
         }
         let Some(file) = app.dialog().file().add_filter("Word document", &["docx"])
@@ -260,7 +273,7 @@ pub async fn export_processed_native(
     source_id: String,
     record_id: String,
     format: String,
-    acknowledge_residual: Option<bool>,
+    interface_language: Option<String>,
     open_after_save: Option<bool>,
     state: tauri::State<'_, DocxState>,
 ) -> Result<bool, String> {
@@ -273,11 +286,12 @@ pub async fn export_processed_native(
     let state = state.inner().clone();
     let source = state.layout_source(&source_id, layout)?;
     let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
-    if preview.verification.needs_confirmation() && acknowledge_residual != Some(true) {
-        return Err("Acknowledge the verification findings before exporting.".into());
-    }
     validate_output(&source.text, &preview.record.text, &preview.record.export_replacements)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let french = interface_language.as_deref() == Some("fr");
+        if !crate::protection::confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
+            return Ok(false);
+        }
         let request = serde_json::json!({
             "action": "export_native",
             "format": format.as_str(),
@@ -301,24 +315,8 @@ pub async fn export_processed_native(
                 .map_err(|_| "Unable to inspect the formatting-preserving output.")?;
             let known = crate::export_review::KnownValues::new(&preview.record.export_replacements)?;
             let report = known.check(&package.text.0, &[]);
-            let detail = if layout == LayoutFormat::Spreadsheet {
-                "Workbook formulas, links, comments, and objects can retain information. Formulas may recalculate when opened."
-            } else {
-                "Slide notes, masters, media, charts, and links can retain information. Longer replacements may wrap or clip in fixed slide boxes."
-            };
-            let scope = if package.opaque || package.limited || report.limited {
-                " Some package content is outside the check."
-            } else { "" };
             let inputs = response["xlsx_inputs_converted_to_text"].as_u64().unwrap_or(0);
-            let calculation_warning = if inputs > 0 {
-                format!("\n\nApproved replacements convert {inputs} numeric or logical cells into text. Formulas and charts that use those cells can return errors or different results.")
-            } else {
-                String::new()
-            };
-            let message = format!("{detail}{calculation_warning}\n\nKnown-value matches in inspected parts: {}.{scope}\n\nContinue saving?", report.exact);
-            if !app.dialog().message(message).title("Same-format export")
-                .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
-            {
+            if !confirm_package(&app, layout, &package, &report, inputs, french) {
                 return Ok(false);
             }
         }
@@ -414,18 +412,19 @@ pub async fn export_processed_pdf_layout(
     app: tauri::AppHandle,
     source_id: String,
     record_id: String,
-    acknowledge_residual: Option<bool>,
+    interface_language: Option<String>,
     open_after_save: Option<bool>,
     state: tauri::State<'_, DocxState>,
 ) -> Result<bool, String> {
     let state = state.inner().clone();
     let source = state.layout_source(&source_id, LayoutFormat::Pdf)?;
     let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
-    if preview.verification.needs_confirmation() && acknowledge_residual != Some(true) {
-        return Err("Acknowledge the verification findings before exporting.".into());
-    }
     validate_output(&source.text, &preview.record.text, &preview.record.export_replacements)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let french = interface_language.as_deref() == Some("fr");
+        if !crate::protection::confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
+            return Ok(false);
+        }
         let response = pdf_layout_response(&source, &preview.record.export_replacements, None)?;
         let bytes = base64::engine::general_purpose::STANDARD.decode(
             response["pdf"].as_str().ok_or("Missing PDF export output.")?
