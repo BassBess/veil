@@ -24,7 +24,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
   ref: Ref<DocumentWorkspaceHandle>;
   text: string;
   items: DocumentOccurrence[];
-  output?: { text: string; replacements: Replacement[]; bracketed_pseudonyms?: boolean };
+  output?: { mode?: string; text: string; replacements: Replacement[]; bracketed_pseudonyms?: boolean };
   stale: boolean;
   busy: boolean;
   correcting: boolean;
@@ -71,7 +71,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
   const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
   const categoryLabel = useMemo(() => new Map(categories.map(category => [category.value, category.label])), [categories]);
   const effectiveView = output ? view : "original";
-  const resultName = pseudonymizing ? "Pseudonymized" : "Anonymized";
+  const resultName = output?.mode === "restore" ? "Restored" : pseudonymizing ? "Pseudonymized" : "Anonymized";
   const resultOnly = effectiveView === "result";
   const reviewEntries = useMemo(() => resultOnly
     ? [...projection.groups].flatMap(([token, ids]) => {

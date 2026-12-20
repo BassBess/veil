@@ -830,6 +830,97 @@ pub fn process_reviewed_text(
     Ok(ProcessedResponse::new(preview.record.clone(), preview.verification.clone()))
 }
 
+#[derive(Serialize)]
+pub struct ImportedRestoration {
+    #[serde(flatten)]
+    preview: ProcessedResponse,
+    unresolved: usize,
+}
+
+fn restore_project_tokens(
+    source: &str,
+    mappings: &[SavedIdentity],
+) -> Result<(ProcessedRecord, usize), String> {
+    const MAX_TEXT_BYTES: usize = 500_000;
+    static TOKENS: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"\[([^\[\]\r\n]{1,1000})\]").unwrap());
+
+    if source.len() > MAX_TEXT_BYTES {
+        return Err("The document exceeds the restoration size limit.".into());
+    }
+    let mut by_token = HashMap::new();
+    for mapping in mappings {
+        let original = mapping.original.as_str();
+        by_token
+            .entry(mapping.pseudonym.as_str())
+            .and_modify(|value| {
+                if *value != Some(original) {
+                    *value = None;
+                }
+            })
+            .or_insert(Some(original));
+    }
+
+    let mut output = String::with_capacity(source.len());
+    let mut replacements = Vec::new();
+    let mut unresolved = 0;
+    let mut byte_cursor = 0;
+    let mut scalar_cursor = 0;
+    for token in TOKENS.captures_iter(source) {
+        let whole = token.get(0).expect("complete bracketed token");
+        let Some(Some(original)) = by_token.get(&token[1]).copied() else {
+            unresolved += 1;
+            continue;
+        };
+        let prefix = &source[byte_cursor..whole.start()];
+        let start = scalar_cursor + prefix.chars().count();
+        let end = start + whole.as_str().chars().count();
+        output.push_str(prefix);
+        output.push_str(original);
+        if output.len() > 5_000_000 {
+            return Err("Restored text exceeds the export size limit.".into());
+        }
+        replacements.push(crate::docx::Replacement {
+            start,
+            end,
+            text: whole.as_str().into(),
+            replacement: original.into(),
+        });
+        byte_cursor = whole.end();
+        scalar_cursor = end;
+    }
+    output.push_str(&source[byte_cursor..]);
+    if output.len() > 5_000_000 {
+        return Err("Restored text exceeds the export size limit.".into());
+    }
+
+    Ok((ProcessedRecord {
+        id: uuid::Uuid::new_v4().to_string(),
+        mode: "restore".into(),
+        text: output,
+        count: replacements.len(),
+        export_replacements: replacements,
+    }, unresolved))
+}
+
+#[tauri::command]
+pub fn restore_imported_project_text(
+    project_id: String,
+    text: String,
+    review_revision: u64,
+    vault: State<'_, VaultState>,
+    exports: State<'_, crate::export_review::ReviewExports>,
+) -> Result<ImportedRestoration, String> {
+    vault.read(|opened| {
+        let (record, unresolved) = restore_project_tokens(&text, &opened.repo.mappings(&project_id)?)?;
+        let preview = exports.process(review_revision, || make_review_preview(&text, record))?;
+        Ok(ImportedRestoration {
+            preview: ProcessedResponse::new(preview.record.clone(), preview.verification.clone()),
+            unresolved,
+        })
+    })
+}
+
 fn scope(project: &Option<String>) -> &str {
     project.as_deref().unwrap_or("default")
 }
@@ -1112,6 +1203,29 @@ pub async fn export_processed_text(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn restores_complete_project_tokens_once_with_scalar_offsets() {
+        let mapping = |id: &str, pseudonym: &str, original: &str| super::SavedIdentity {
+            id: id.into(),
+            entity_type: "PERSON".into(),
+            original: original.into(),
+            pseudonym: pseudonym.into(),
+        };
+        let source = "🧪 [PERSON_001], [PERSON_001]; [SHARED], [UNKNOWN] and PERSON_001.";
+        let mappings = [
+            mapping("1", "PERSON_001", "Maya [UNKNOWN]"),
+            mapping("2", "SHARED", "One"),
+            mapping("3", "SHARED", "Two"),
+        ];
+        let (restored, unresolved) = super::restore_project_tokens(source, &mappings).unwrap();
+        assert_eq!(restored.text,
+            "🧪 Maya [UNKNOWN], Maya [UNKNOWN]; [SHARED], [UNKNOWN] and PERSON_001.");
+        assert_eq!(restored.count, 2);
+        assert_eq!(unresolved, 2);
+        assert_eq!(restored.export_replacements[0].start, 2);
+        super::make_review_preview(source, restored).unwrap();
+    }
+
     #[test]
     fn preview_brackets_pseudonyms_without_changing_the_stored_record() {
         let source = "🧭 Mira and BLUE";
