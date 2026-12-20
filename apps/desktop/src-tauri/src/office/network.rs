@@ -192,7 +192,7 @@ impl Pairing {
             .add(CertificateDer::from(self.certificate.clone()))
             .map_err(|_| "The pairing code contains an invalid Office certificate.")?;
         let mut config =
-            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            ClientConfig::builder_with_provider(office_tls_provider())
                 .with_protocol_versions(&[&rustls::version::TLS13])
                 .map_err(|_| "Could not configure Office TLS.")?
                 .with_root_certificates(roots)
@@ -618,7 +618,7 @@ impl Host {
         };
         let key = PrivatePkcs8KeyDer::from(store.data.private_key.to_vec());
         let mut tls =
-            ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            ServerConfig::builder_with_provider(office_tls_provider())
                 .with_protocol_versions(&[&rustls::version::TLS13])
                 .map_err(|_| "Could not configure Office TLS.")?
                 .with_no_client_auth()
@@ -786,17 +786,25 @@ fn serve_peer(
     let _ = write_frame(&mut stream, &response, MAX_REPLY);
 }
 
+// Keep the configured Office TLS provider shared by the client and host.
+#[allow(deprecated, reason = "Provider migration requires Windows and Linux Office interoperability tests")]
+fn office_tls_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 // The host bounds simultaneous large transfers and parser workers independently of
 // ordinary sign-in, browsing and status connections.
 pub(super) struct TransferSlot;
 impl TransferSlot {
     pub fn acquire() -> Result<Self, String> {
-        TRANSFERS
-            .fetch_update(Ordering::AcqRel, Ordering::Relaxed, |count| {
-                (count < 2).then_some(count + 1)
-            })
-            .map_err(|_| "The Office host is busy transferring files. Try again shortly.")?;
-        Ok(Self)
+        let mut count = TRANSFERS.load(Ordering::Relaxed);
+        while count < 2 {
+            match TRANSFERS.compare_exchange_weak(count, count + 1, Ordering::AcqRel, Ordering::Relaxed) {
+                Ok(_) => return Ok(Self),
+                Err(current) => count = current,
+            }
+        }
+        Err("The Office host is busy transferring files. Try again shortly.".into())
     }
 }
 impl Drop for TransferSlot {

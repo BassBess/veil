@@ -47,7 +47,7 @@ impl Store {
         .ok_or_else(|| DENIED.into())
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, any(windows, target_os = "macos")))]
     pub(in crate::office) fn put_content(
         &mut self,
         actor: &str,
