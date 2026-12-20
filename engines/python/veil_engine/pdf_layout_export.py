@@ -346,7 +346,7 @@ def _wrap_words(text, width, size, font):
     return lines
 
 
-def _place_run(page, glyphs, start, end, text, graphics, placed, font, fitz):
+def _place_run(page, glyphs, start, end, text, graphics, placed, font, fitz, *, wrap_alias=False):
     first = glyphs[start]
     x, y = first.origin
     leading = first.size * 1.2
@@ -386,6 +386,31 @@ def _place_run(page, glyphs, start, end, text, graphics, placed, font, fitz):
         if low <= high:
             offset = min(max(0, low), high)
             candidates.append([(line, x, y + offset + leading * i) for i, line in enumerate(whole)])
+    if wrap_alias and region != page.rect:
+        # A long bracketed alias can occupy multiple lines within its cell.
+        # Keep every character and break on underscores without adding ink.
+        pieces = re.findall(r"[^_]+_?|_", text)
+        if re.fullmatch(r"\[[^\s\[\]]+\]", text) and len(pieces) > 1:
+            for left_edge in dict.fromkeys((x, min(x, region.x0 + 2))):
+                width = region.x1 - left_edge - 1
+                wrapped = []
+                line = ""
+                for piece in pieces:
+                    if line and font.text_length(line + piece, fontsize=first.size) > width:
+                        wrapped.append(line)
+                        line = piece
+                    else:
+                        line += piece
+                wrapped.append(line)
+                if len(wrapped) > 1:
+                    ink = [_ink_bounds(line, (left_edge, y + leading * i), first.size, font, fitz)
+                           for i, line in enumerate(wrapped)]
+                    low = region.y0 + 1 - min(box.y0 for box in ink)
+                    high = region.y1 - 1 - max(box.y1 for box in ink)
+                    if low <= high:
+                        offset = min(max(0, low), high)
+                        candidates.append([(line, left_edge, y + offset + leading * i)
+                                           for i, line in enumerate(wrapped)])
     for baseline in (y + leading, y - leading * len(whole), y + 2 * leading,
                      y - leading * (len(whole) + 1)):
         candidates.append([(line, x, baseline + leading * i) for i, line in enumerate(whole)])
@@ -429,6 +454,9 @@ def _edit_page(page, glyphs, edits, fitz):
             result = _place_run(page, glyphs, start, end, text, graphics, placed, font_for(regular), fitz)
             if result is not None:
                 glyph = regular
+        if result is None:
+            result = _place_run(page, glyphs, start, end, text, graphics, placed,
+                                font_for(glyph), fitz, wrap_alias=True)
         return glyph, result
 
     by_line = {}

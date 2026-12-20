@@ -404,6 +404,32 @@ class PdfLayoutTests(unittest.TestCase):
             self.assertTrue(cell.contains(_ink_bounds("[PERSON_045]", first.origin, first.size,
                                                       fitz.Font(first.face), fitz)))
 
+    def test_wraps_long_bracketed_alias_inside_roster_cell(self):
+        alias = "[FIELD_EQUIPMENT_COORDINATOR_001]"
+        with fitz.open() as document:
+            page = document.new_page(width=595, height=842)
+            cell = fitz.Rect(46, 174, 161, 217)
+            page.draw_rect(cell, fill=(0.9, 0.95, 0.92))
+            page.draw_rect(fitz.Rect(161, 174, 405, 217), fill=(1, 1, 1))
+            page.insert_text((55, 202), "Ivy Li", fontsize=11)
+            page.insert_text((170, 202), "ivy.li@example.org", fontsize=11)
+            page.insert_text((46, 810), "Page 2", fontsize=9)
+            data = document.tobytes()
+        source = parse_snapshot(data, "test.pdf")["text"]
+        result = export_pdf_layout(data, source, self.replacement(source, "Ivy Li", alias))
+        with fitz.open(stream=result.pdf) as output:
+            page = output[0]
+            self.assertEqual(page.rect, fitz.Rect(0, 0, 595, 842))
+            self.assertNotIn("Ivy Li", page.get_text())
+            glyphs = [g for g in _glyphs(page, fitz) if g.box and not g.char.isspace()
+                      and cell.contains(fitz.Point(g.origin))]
+            self.assertEqual("".join(g.char for g in glyphs), alias)
+            self.assertEqual({g.size for g in glyphs}, {11})
+            self.assertEqual(len({g.origin[1] for g in glyphs}), 2)
+            with fitz.open(stream=data) as original:
+                for retained in ("ivy.li@example.org", "Page 2"):
+                    self.assertEqual(page.search_for(retained), original[0].search_for(retained))
+
     def extraction_mismatch(self, *, repeat_on_selected_page=False):
         with fitz.open() as document:
             first = document.new_page()

@@ -28,6 +28,11 @@ class NativeFormatExportTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "formula-like"):
             self.apply(data, "csv", "Mira Vale", "=1+1")
 
+    def test_csv_preserves_quoting_and_record_endings_byte_for_byte(self):
+        original = b'\xef\xbb\xbf"Name",Notes\r"Mike","line 1\r\nline 2"\nNora,001'
+        expected = original.replace(b"Mike", b"[PERSON_001]")
+        self.assertEqual(self.apply(original, "csv", "Mike"), expected)
+
     def test_csv_rejects_a_range_across_two_cells(self):
         with self.assertRaisesRegex(DocumentError, "crosses a cell"):
             self.apply(b"Mira,Vale\n", "csv", "Mira | Vale")

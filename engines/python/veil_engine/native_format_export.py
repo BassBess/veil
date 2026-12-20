@@ -4,6 +4,7 @@ from collections import defaultdict
 import csv
 from io import BytesIO, StringIO
 import posixpath
+import re
 from zipfile import ZipFile
 
 from lxml import etree
@@ -109,28 +110,54 @@ def _table_spans(parsed):
 
 
 def _csv_bytes(data, groups):
-    rows = list(csv.reader(StringIO(data.decode("utf-8-sig"), newline=""), strict=True))
-    numbered = [row for row in rows if row]
+    text = data.decode("utf-8-sig")
+    # Use the reader's physical line offsets to retain untouched records and
+    # distinguish newlines inside quoted fields from record separators.
+    physical = StringIO(text, newline="")
+    lines = physical.readlines()
+    reader = csv.reader(lines, strict=True)
+    edits_by_row = defaultdict(dict)
     for (_, row, column), edits in groups.items():
-        cell = numbered[row][column]
-        result = _replacement_text(cell, edits)
-        if result.lstrip().startswith(("=", "+", "-", "@")):
-            _fail("A CSV replacement would produce a formula-like field. Use a bracketed pseudonym.")
-        numbered[row][column] = result
-    # Keep the source's dominant newline convention and UTF-8 BOM.
-    newline = b"\r\n" if b"\r\n" in data else b"\n"
+        edits_by_row[row][column] = edits
+    fields = re.compile(r'(?:"(?:[^"]|"")*"|[^,]*)')
+    output = []
+    previous = 0
+    row_index = 0
+    for row in reader:
+        record = "".join(lines[previous:reader.line_num])
+        previous = reader.line_num
+        if not row:
+            output.append(record)
+            continue
+        edits = edits_by_row.get(row_index)
+        row_index += 1
+        if not edits:
+            output.append(record)
+            continue
+        ending = next((marker for marker in ("\r\n", "\n", "\r") if record.endswith(marker)), "")
+        body = record.removesuffix(ending)
+        raw = []
+        offset = 0
+        for column, value in enumerate(row):
+            match = fields.match(body, offset)
+            stop = match.end()
+            raw_field = match.group()
+            if column in edits:
+                value = _replacement_text(value, edits[column])
+                if value.lstrip().startswith(("=", "+", "-", "@")):
+                    _fail("A CSV replacement would produce a formula-like field. Use a bracketed pseudonym.")
+                if raw_field.startswith('"') or any(char in value for char in ',"\r\n') or (len(row) == 1 and not value):
+                    value = '"' + value.replace('"', '""') + '"'
+                raw_field = value
+            raw.append(raw_field)
+            if column < len(row) - 1 and body[stop:stop + 1] != ",":
+                _fail("A CSV field could not be safely located.")
+            offset = stop + 1
+        if stop != len(body):
+            _fail("A CSV record could not be safely located.")
+        output.append(",".join(raw) + ending)
     encoding = "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8"
-    output = StringIO(newline="")
-    writer = csv.writer(output, lineterminator="\r\n")
-    with BytesIO() as result:
-        result.write("".encode(encoding))
-        for row in rows:
-            output.seek(0)
-            output.truncate()
-            writer.writerow(row)
-            result.write(output.getvalue()[:-2].encode("utf-8"))
-            result.write(newline)
-        return result.getvalue()
+    return "".join(output).encode(encoding)
 
 
 def _rewrite(archive, parts):
