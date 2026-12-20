@@ -10,7 +10,7 @@ except ImportError:
     fitz = None
 
 from veil_engine.document_parser import DocumentError, parse_snapshot
-from veil_engine.pdf_layout_export import _glyphs, _placements, export_pdf_layout
+from veil_engine.pdf_layout_export import _glyphs, _ink_bounds, _placements, export_pdf_layout
 
 
 @unittest.skipIf(fitz is None, "layout preview requires PyMuPDF")
@@ -366,6 +366,43 @@ class PdfLayoutTests(unittest.TestCase):
                         self.assertGreater(mark.origin[1], 190)
                         self.assertEqual(mark.color, 0)
                     self.assertEqual(mark.size, 14)
+
+    def test_wraps_long_alias_line_inside_filled_panel(self):
+        with fitz.open() as document:
+            page = document.new_page(width=595, height=842)
+            panel = fitz.Rect(46, 193, 551, 258)
+            page.draw_rect(panel, color=None, fill=(0.9, 0.95, 0.92))
+            page.insert_text((60, 233), "Archives (1802-75) / Reference copy", fontsize=20)
+            data = document.tobytes()
+        source = parse_snapshot(data, "test.pdf")["text"]
+        edits = (self.replacement(source, "1802", "[POSTCODE_009]")
+                 + self.replacement(source, "7", "[POSTCODE_010]"))
+        result = export_pdf_layout(data, source, edits)
+        with fitz.open(stream=result.pdf) as output:
+            page = output[0]
+            self.assertEqual(page.rect, fitz.Rect(0, 0, 595, 842))
+            self.assertTrue(panel.contains(page.search_for("[POSTCODE_009]")[0]))
+            self.assertGreater(page.search_for("copy")[0].y0, page.search_for("Archives")[0].y0)
+
+    def test_tight_cell_can_keep_alias_at_original_size_with_regular_weight(self):
+        with fitz.open() as document:
+            page = document.new_page(width=400, height=230)
+            cell = fitz.Rect(46, 60, 158, 121)
+            page.draw_rect(cell, color=(0.5, 0.6, 0.6), fill=(1, 1, 1))
+            page.draw_rect(fitz.Rect(158, 60, 370, 121), fill=(0.9, 0.95, 0.92))
+            page.insert_text((53, 97), "Ivy Li", fontsize=16, fontname="hebo")
+            page.insert_text((178, 97), "Equipment control", fontsize=12)
+            data = document.tobytes()
+        source = parse_snapshot(data, "test.pdf")["text"]
+        result = export_pdf_layout(data, source, self.replacement(source, "Ivy Li", "[PERSON_045]"))
+        with fitz.open(stream=result.pdf) as output:
+            page = output[0]
+            self.assertEqual(page.rect, fitz.Rect(0, 0, 400, 230))
+            first = next(g for g in _glyphs(page, fitz) if g.char == "[")
+            self.assertEqual(first.size, 16)
+            self.assertEqual(first.face, "Helvetica")
+            self.assertTrue(cell.contains(_ink_bounds("[PERSON_045]", first.origin, first.size,
+                                                      fitz.Font(first.face), fitz)))
 
     def extraction_mismatch(self, *, repeat_on_selected_page=False):
         with fitz.open() as document:

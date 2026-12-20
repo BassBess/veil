@@ -15,7 +15,7 @@ MAX_MEMBERS = 4096
 MAX_WORKBOOK_CELLS = 1_000_000
 MAX_WORKBOOK_COLUMNS = 4096
 MAX_STRUCTURED_CELLS = 25_000
-SUPPORTED_TYPES = {"txt", "docx", "pdf", "csv", "xlsx"}
+SUPPORTED_TYPES = {"txt", "docx", "pdf", "csv", "xlsx", "pptx"}
 PDF_WARNING = "This PDF may be scanned or image-based. OCR is not yet supported."
 
 
@@ -371,7 +371,7 @@ def parse_document(file_path, max_file_bytes=None):
     path = Path(file_path)
     limit = validate_limit(max_file_bytes)
     if path.suffix.lower().lstrip(".") not in SUPPORTED_TYPES:
-        raise DocumentError("unsupported_type", "Choose a TXT, DOCX, PDF, CSV, or XLSX document.")
+        raise DocumentError("unsupported_type", "Choose a TXT, DOCX, PDF, CSV, XLSX, or PPTX document.")
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise DocumentError("invalid_file", "Select a regular document file.")
     try:
@@ -395,19 +395,22 @@ def parse_snapshot(data, name, max_file_bytes=None, *, include_structure=False, 
     limit = validate_limit(max_file_bytes)
     kind = PurePosixPath(name).suffix.lower().lstrip(".")
     if kind not in SUPPORTED_TYPES:
-        raise DocumentError("unsupported_type", "Choose a TXT, DOCX, PDF, CSV, or XLSX document.")
+        raise DocumentError("unsupported_type", "Choose a TXT, DOCX, PDF, CSV, XLSX, or PPTX document.")
     if len(data) > limit:
         raise DocumentError("file_too_large", f"The file exceeds your {limit // (1024 * 1024)} MB import limit. Change it in Settings (maximum 100 MB).")
     if not data:
         raise DocumentError("empty_file", "The selected file is empty.")
     try:
         source = io.BytesIO(data)
-        if kind in {"docx", "xlsx"}:
+        if kind in {"docx", "xlsx", "pptx"}:
             _check_archive(source)
         layout = _TableLayout() if include_structure and kind in {"csv", "xlsx"} else None
         pdf_page_texts = [] if include_pdf_pages and kind == "pdf" else None
         if kind == "pdf":
             text, pages, warnings = _pdf(source, pdf_page_texts)
+        elif kind == "pptx":
+            from veil_engine.native_format_export import extract_pptx
+            text, pages, warnings = extract_pptx(source)
         elif kind in {"csv", "xlsx"}:
             text, pages, warnings = {"csv": _csv, "xlsx": _xlsx}[kind](source, layout)
         else:

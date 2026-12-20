@@ -740,17 +740,20 @@ function App() {
     }
   }
 
-  async function exportWithOriginalLayout(format: "docx" | "pdf", openAfterSave: boolean) {
+  async function exportWithOriginalLayout(format: "docx" | "pdf" | "csv" | "xlsx" | "pptx", openAfterSave: boolean) {
     if (!currentPreview || !importedDocument?.source_id || loading || !acknowledgeOutput(currentPreview.record)) return;
     setLoading(true);
     setExportMessage("");
     const epoch = outputEpoch.current;
-    const command = format === "pdf" ? "export_processed_pdf_layout" : "export_processed_docx";
+    const command = format === "pdf" ? "export_processed_pdf_layout"
+      : format === "docx" ? "export_processed_docx" : "export_processed_native";
     try {
       const saved = await invoke<boolean>(command, {
         sourceId: importedDocument.source_id, recordId: currentPreview.record.id, acknowledgeResidual: true, openAfterSave,
+        ...(command === "export_processed_native" ? { format } : {}),
       });
-      const message = format === "pdf" ? "PDF with original layout saved." : "Formatting-preserving Word document saved.";
+      const message = format === "pdf" ? "PDF with original layout saved."
+        : format === "docx" ? "Formatting-preserving Word document saved." : "File saved.";
       if (epoch === outputEpoch.current) setExportMessage(saved ? message : "");
     } catch (error) {
       if (epoch === outputEpoch.current) setExportMessage(String(error));
@@ -1418,10 +1421,14 @@ function App() {
     && !!importedDocument.source_id && text === importedDocument.text && !!currentPreview?.record.count;
 
   const importedFormat = importedDocument?.file_type;
-  const preferredExportFormat = hasOriginalDocx ? "original-docx"
+  const originalDataFormat = importedFormat === "csv" || importedFormat === "xlsx" || importedFormat === "pptx"
+    ? importedFormat : null;
+  const canExportOriginalData = !!originalDataFormat && !!importedDocument?.source_id
+    && text === importedDocument.text && !!currentPreview?.record.count;
+  const preferredExportFormat = canExportOriginalData ? originalDataFormat ?? "txt"
+    : hasOriginalDocx ? "original-docx"
     : importedFormat === "pdf" || importedFormat === "docx" ? importedFormat
     : "txt";
-  const spreadsheetImport = importedFormat === "csv" || importedFormat === "xlsx";
 
   function saveDocument(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1432,6 +1439,9 @@ function App() {
     exportDialogRef.current?.close();
     if (format === "original-docx" && hasOriginalDocx) void exportWithOriginalLayout("docx", openAfterSave);
     else if (format === "original-pdf" && hasOriginalPdf) void exportWithOriginalLayout("pdf", openAfterSave);
+    else if (canExportOriginalData && originalDataFormat && format === originalDataFormat) {
+      void exportWithOriginalLayout(originalDataFormat, openAfterSave);
+    }
     else if (format === "txt" || format === "pdf" || format === "docx") void exportText(currentPreview.record, format, false, openAfterSave);
   }
 
@@ -1913,7 +1923,7 @@ function App() {
               inputRef.current?.focus();
             }}><Icon name="document" />{t("Paste text")}</button>
             <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? t("Opening document…") : importedDocument ? t("Replace document") : t("Upload document")}</button>
-            <span className="upload-help">{t("TXT, DOCX, PDF, CSV, XLSX · Up to")} {importLimitMb} {t("MB")}</span>
+            <span className="upload-help">{t("TXT, DOCX, PDF, CSV, XLSX, PPTX · Up to")} {importLimitMb} {t("MB")}</span>
             <button className="document-inference-link" type="button" disabled={loading || engineBusy} onClick={openInferenceSetup}>{t("Inference settings")}</button>
           </div>
           {importedDocument && (
@@ -2063,10 +2073,10 @@ function App() {
               <option value="docx">{t("Word from reviewed text (.docx)")}</option>
               {hasOriginalPdf && <option value="original-pdf">{t("PDF with original layout (.pdf)")}</option>}
               {hasOriginalDocx && <option value="original-docx">{t("Word with original formatting (.docx)")}</option>}
+              {canExportOriginalData && originalDataFormat && <option value={originalDataFormat}>{originalDataFormat.toUpperCase()} (.{originalDataFormat})</option>}
             </select>
           </label>
           <label><input type="checkbox" name="open-after-save" /> {t("Open the saved copy in my default app")}</label>
-          {spreadsheetImport && <p>{t("Export uses the reviewed text. CSV and Excel export are currently unavailable.")}</p>}
           <div className="vault-prompt-actions">
             <button type="button" className="secondary-button" onClick={() => exportDialogRef.current?.close()}>{t("Cancel")}</button>
             <button type="submit" className="primary" disabled={loading || !currentPreview}>{t("Save")}</button>

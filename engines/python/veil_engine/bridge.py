@@ -15,7 +15,7 @@ def main():
             raise ValueError("Local engine request exceeds the size limit.")
         request = json.loads(line)
         if request.get("action") in {"parse_snapshot", "parse_document", "export_docx",
-                                      "export_fresh_docx", "export_pdf", "export_pdf_layout"}:
+                                      "export_fresh_docx", "export_pdf", "export_pdf_layout", "export_native"}:
             for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
                 os.environ[name] = "1"
             limit_document_worker()
@@ -74,6 +74,31 @@ def main():
                         "unreviewed_pages": result.unreviewed_pages,
                         "removed_links": result.removed_links,
                     }, sys.stdout)
+            except DocumentError as error:
+                json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
+            return
+
+        if request.get("action") == "export_native":
+            import base64
+            from veil_engine.document_parser import DocumentError, MAX_FILE_BYTES
+            from veil_engine.native_format_export import export_native
+            try:
+                source = request.get("source")
+                if not isinstance(source, str) or len(source) > 4 * ((MAX_FILE_BYTES + 2) // 3):
+                    raise DocumentError("invalid_file", "Choose a source file within the import size limit.")
+                review = {}
+                try:
+                    output = export_native(base64.b64decode(source, validate=True), request.get("format"),
+                                           request.get("text"), request.get("replacements"), review=review)
+                except (MemoryError, DocumentError):
+                    raise
+                except Exception:
+                    raise DocumentError("native_export_failed", "Veil could not safely rewrite this document.") from None
+                payload = {"document": base64.b64encode(output).decode("ascii"), **review}
+                if request["format"] in {"xlsx", "pptx"}:
+                    from veil_engine.docx_export import inspect_package
+                    payload["package"] = inspect_package(output)
+                json.dump(payload, sys.stdout)
             except DocumentError as error:
                 json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
             return

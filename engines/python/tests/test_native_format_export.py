@@ -1,0 +1,102 @@
+import csv
+from io import BytesIO, StringIO
+import unittest
+from zipfile import ZipFile
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
+
+from veil_engine.document_parser import DocumentError, parse_snapshot
+from veil_engine.native_format_export import export_native
+
+
+class NativeFormatExportTests(unittest.TestCase):
+    def apply(self, data, kind, value, alias="[PERSON_001]"):
+        source = parse_snapshot(data, f"fixture.{kind}")["text"]
+        start = source.index(value)
+        replacement = {"start": start, "end": start + len(value),
+                       "text": value, "replacement": alias}
+        return export_native(data, kind, source, [replacement])
+
+    def test_csv_preserves_occurrences_bom_and_quoted_fields(self):
+        data = b'\xef\xbb\xbfName,Notes\r\nMira Vale,"comma, and new\r\nline"\r\nMira Vale,0042\r\n'
+        output = self.apply(data, "csv", "Mira Vale")
+        self.assertTrue(output.startswith(b"\xef\xbb\xbf"))
+        self.assertEqual(list(csv.reader(StringIO(output.decode("utf-8-sig"), newline=""))),
+                         [["Name", "Notes"], ["[PERSON_001]", "comma, and new\r\nline"],
+                          ["Mira Vale", "0042"]])
+        with self.assertRaisesRegex(DocumentError, "formula-like"):
+            self.apply(data, "csv", "Mira Vale", "=1+1")
+
+    def test_csv_rejects_a_range_across_two_cells(self):
+        with self.assertRaisesRegex(DocumentError, "crosses a cell"):
+            self.apply(b"Mira,Vale\n", "csv", "Mira | Vale")
+
+    def test_xlsx_preserves_style_formulas_and_other_occurrences(self):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet["A1"] = "Mira Vale"
+        sheet["A1"].font = Font(bold=True)
+        sheet["A2"] = "Mira Vale"
+        sheet["B1"] = "=1+2"
+        sheet.column_dimensions["A"].width = 27
+        workbook.create_sheet("Next")["A1"] = "Mira Vale"
+        buffer = BytesIO()
+        workbook.save(buffer)
+        output = self.apply(buffer.getvalue(), "xlsx", "Mira Vale")
+        result = load_workbook(BytesIO(output))
+        self.assertEqual(result.active["A1"].value, "[PERSON_001]")
+        self.assertTrue(result.active["A1"].font.bold)
+        self.assertEqual(result.active["A2"].value, "Mira Vale")
+        self.assertEqual(result.active["B1"].value, "=1+2")
+        self.assertEqual(result.active.column_dimensions["A"].width, 27)
+        self.assertEqual(result["Next"]["A1"].value, "Mira Vale")
+
+    def test_pptx_replaces_across_runs_and_preserves_other_parts(self):
+        r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        p = "http://schemas.openxmlformats.org/presentationml/2006/main"
+        a = "http://schemas.openxmlformats.org/drawingml/2006/main"
+        slides = {
+            "ppt/presentation.xml": f'<p:presentation xmlns:p="{p}" xmlns:r="{r}">'
+                                    '<p:sldIdLst><p:sldId r:id="r2"/><p:sldId r:id="r1"/>'
+                                    '</p:sldIdLst></p:presentation>',
+            "ppt/_rels/presentation.xml.rels": '<Relationships>'
+                '<Relationship Id="r1" Target="slides/slide1.xml"/>'
+                '<Relationship Id="r2" Target="slides/slide2.xml"/></Relationships>',
+        }
+        slide = f'<p:sld xmlns:p="{p}" xmlns:a="{a}"><p:cSld><p:spTree><p:sp><p:txBody>' \
+            '<a:p><a:r><a:rPr b="1"/><a:t>Mira</a:t></a:r><a:r><a:t> Vale</a:t></a:r></a:p>' \
+            '</p:txBody></p:sp></p:spTree></p:cSld></p:sld>'
+        slides["ppt/slides/slide1.xml"] = slides["ppt/slides/slide2.xml"] = slide
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            for name, content in slides.items():
+                archive.writestr(name, content)
+        data = buffer.getvalue()
+        self.assertEqual(parse_snapshot(data, "fixture.pptx")["text"], "Mira Vale\nMira Vale")
+        with self.assertRaisesRegex(DocumentError, "separate slide text regions"):
+            self.apply(data, "pptx", "Vale\nMira")
+        output = self.apply(data, "pptx", "Mira Vale")
+        self.assertEqual(parse_snapshot(output, "fixture.pptx")["text"],
+                         "[PERSON_001]\nMira Vale")
+        with ZipFile(BytesIO(output)) as archive:
+            self.assertEqual(archive.read("ppt/slides/slide1.xml"), slide.encode())
+            edited = archive.read("ppt/slides/slide2.xml")
+            self.assertIn(b'b="1"', edited)
+            self.assertNotIn(b"Mira", edited)
+
+    def test_xlsx_reports_numeric_inputs_converted_to_text(self):
+        workbook = Workbook()
+        workbook.active.append([42, "42", "=A1*2"])
+        buffer = BytesIO()
+        workbook.save(buffer)
+        data = buffer.getvalue()
+        source = parse_snapshot(data, "fixture.xlsx")["text"]
+        start = source.index("42")
+        review = {}
+        result = export_native(data, "xlsx", source, [
+            {"start": start, "end": start + 2, "text": "42", "replacement": "[NUMBER_001]"},
+            {"start": start + 5, "end": start + 7, "text": "42", "replacement": "[NUMBER_002]"},
+        ], review=review)
+        self.assertEqual(review["xlsx_inputs_converted_to_text"], 1)
+        self.assertEqual(load_workbook(BytesIO(result)).active["C1"].value, "=A1*2")

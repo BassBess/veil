@@ -76,10 +76,10 @@ pub(crate) fn open_document(path: &Path, max_file_bytes: u64) -> Result<File, Do
         .and_then(|value| value.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !matches!(extension.as_str(), "txt" | "docx" | "pdf" | "csv" | "xlsx") {
+    if !matches!(extension.as_str(), "txt" | "docx" | "pdf" | "csv" | "xlsx" | "pptx") {
         return Err(DocumentError::new(
             "unsupported_type",
-            "Choose a TXT, DOCX, PDF, CSV, or XLSX document.",
+            "Choose a TXT, DOCX, PDF, CSV, XLSX, or PPTX document.",
         ));
     }
     let (file, metadata) = open_regular_file(path)?;
@@ -232,6 +232,9 @@ pub(crate) fn import_path_with_limit(
     use crate::docx::LayoutFormat;
     let layout_format = match document.file_type.as_str() {
         "docx" => Some(LayoutFormat::Word),
+        "csv" => Some(LayoutFormat::Csv),
+        "xlsx" => Some(LayoutFormat::Spreadsheet),
+        "pptx" => Some(LayoutFormat::Presentation),
         "pdf" if crate::docx::pdf_layout_preview_enabled() => Some(LayoutFormat::Pdf),
         _ => None,
     };
@@ -255,7 +258,7 @@ pub async fn parse_document(
         let selected = app
             .dialog()
             .file()
-            .add_filter("Documents", &["txt", "docx", "pdf", "csv", "xlsx"])
+            .add_filter("Documents", &["txt", "docx", "pdf", "csv", "xlsx", "pptx"])
             .blocking_pick_file();
         let Some(selected) = selected else {
             return Ok(None);

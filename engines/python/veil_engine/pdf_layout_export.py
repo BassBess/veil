@@ -376,6 +376,16 @@ def _place_run(page, glyphs, start, end, text, graphics, placed, font, fitz):
         candidates.append([(first_line[0], x, y),
                            *((line, left, y + leading * i) for i, line in enumerate(tail, 1))])
     whole = _wrap_words(text, right - x - 1, first.size, font)
+    if len(whole) > 1 and start == first.line and region != page.rect:
+        # Move a wrapped label up within its panel if the original baseline
+        # leaves too little room below it for the continuation.
+        ink = [_ink_bounds(line, (x, y + leading * i), first.size, font, fitz)
+               for i, line in enumerate(whole)]
+        low = region.y0 + 1 - min(box.y0 for box in ink)
+        high = region.y1 - 1 - max(box.y1 for box in ink)
+        if low <= high:
+            offset = min(max(0, low), high)
+            candidates.append([(line, x, y + offset + leading * i) for i, line in enumerate(whole)])
     for baseline in (y + leading, y - leading * len(whole), y + 2 * leading,
                      y - leading * (len(whole) + 1)):
         candidates.append([(line, x, baseline + leading * i) for i, line in enumerate(whole)])
@@ -408,6 +418,19 @@ def _edit_page(page, glyphs, edits, fitz):
     placed = []
     removed = set()
     overflow = []
+
+    def place(start, end, text):
+        glyph = glyphs[start]
+        result = _place_run(page, glyphs, start, end, text, graphics, placed, font_for(glyph), fitz)
+        # Keep the font size. A regular-weight face can fit a tight label that
+        # would otherwise leave its cell and move into an extension margin.
+        if result is None and glyph.face == "Helvetica-Bold":
+            regular = replace(glyph, face="Helvetica")
+            result = _place_run(page, glyphs, start, end, text, graphics, placed, font_for(regular), fitz)
+            if result is not None:
+                glyph = regular
+        return glyph, result
+
     by_line = {}
     for start, end, alias in edits:
         by_line.setdefault(glyphs[start].line, []).append((start, end, alias))
@@ -416,13 +439,12 @@ def _edit_page(page, glyphs, edits, fitz):
         combined = _edited_line(glyphs, line_edits)
         if combined is not None:
             start, end, text = combined
-            placement = _place_run(page, glyphs, start, end, text, graphics, placed, font_for(glyphs[start]), fitz)
+            first, placement = place(start, end, text)
             if placement is None and start != glyphs[start].line:
                 full_line = _edited_line(glyphs, line_edits, include_prefix=True)
                 if full_line is not None:
                     start, end, text = full_line
-                    placement = _place_run(page, glyphs, start, end, text, graphics, placed,
-                                           font_for(glyphs[start]), fitz)
+                    first, placement = place(start, end, text)
             marks = _isolated_marks(glyphs, [index for index in range(start, end)
                                              if not glyphs[index].char.isspace()], fitz)
             if marks is not None and (placement is not None or len(line_edits) > 1
@@ -432,7 +454,7 @@ def _edit_page(page, glyphs, edits, fitz):
                     overflow.append((glyphs[start], text, marks))
                 else:
                     lines, boxes = placement
-                    planned.append((glyphs[start], lines, marks))
+                    planned.append((first, lines, marks))
                     placed.extend(boxes)
                 continue
         for start, end, alias in line_edits:
@@ -441,12 +463,12 @@ def _edit_page(page, glyphs, edits, fitz):
             if marks is None:
                 _fail("The approved letters could not be isolated from neighbouring text.", page.number)
             removed.update(range(start, end))
-            placement = _place_run(page, glyphs, start, end, alias, graphics, placed, font_for(glyphs[start]), fitz)
+            first, placement = place(start, end, alias)
             if placement is None:
                 overflow.append((glyphs[start], alias, marks))
                 continue
             lines, boxes = placement
-            planned.append((glyphs[start], lines, marks))
+            planned.append((first, lines, marks))
             placed.extend(boxes)
 
     if overflow:

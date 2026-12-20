@@ -20,6 +20,9 @@ pub struct Replacement {
 pub(crate) enum LayoutFormat {
     Word,
     Pdf,
+    Csv,
+    Spreadsheet,
+    Presentation,
 }
 
 pub(crate) fn pdf_layout_preview_enabled() -> bool {
@@ -246,6 +249,91 @@ pub async fn export_processed_docx(
         }
         Ok(true)
     }).await.map_err(|_| "The Word export task stopped unexpectedly".to_string())?
+}
+
+#[tauri::command]
+pub async fn export_processed_native(
+    app: tauri::AppHandle,
+    source_id: String,
+    record_id: String,
+    format: String,
+    acknowledge_residual: Option<bool>,
+    open_after_save: Option<bool>,
+    state: tauri::State<'_, DocxState>,
+) -> Result<bool, String> {
+    let layout = match format.as_str() {
+        "csv" => LayoutFormat::Csv,
+        "xlsx" => LayoutFormat::Spreadsheet,
+        "pptx" => LayoutFormat::Presentation,
+        _ => return Err("Choose CSV, Excel, or PowerPoint export.".into()),
+    };
+    let state = state.inner().clone();
+    let source = state.layout_source(&source_id, layout)?;
+    let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
+    if preview.verification.needs_confirmation() && acknowledge_residual != Some(true) {
+        return Err("Acknowledge the verification findings before exporting.".into());
+    }
+    validate_output(&source.text, &preview.record.text, &preview.record.export_replacements)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let request = serde_json::json!({
+            "action": "export_native",
+            "format": format.as_str(),
+            "source": base64::engine::general_purpose::STANDARD.encode(&*source.bytes),
+            "text": &*source.text,
+            "replacements": &preview.record.export_replacements,
+        });
+        let response = crate::process::run(crate::engine_command()?, &request, 145_000_000,
+            180_000_000, Duration::from_secs(90))?;
+        if let Some(error) = response.get("error") {
+            return Err(error["message"].as_str().unwrap_or("Same-format export failed.").into());
+        }
+        let bytes = base64::engine::general_purpose::STANDARD.decode(
+            response["document"].as_str().ok_or("Missing document export output")?
+        ).map_err(|_| "Invalid document export output")?;
+        if layout != LayoutFormat::Csv {
+            if !bytes.starts_with(b"PK\x03\x04") {
+                return Err("The exporter did not return a valid Office package.".into());
+            }
+            let package: PackageReview = serde_json::from_value(response["package"].clone())
+                .map_err(|_| "Unable to inspect the formatting-preserving output.")?;
+            let known = crate::export_review::KnownValues::new(&preview.record.export_replacements)?;
+            let report = known.check(&package.text.0, &[]);
+            let detail = if layout == LayoutFormat::Spreadsheet {
+                "Workbook formulas, links, comments, and objects can retain information. Formulas may recalculate when opened."
+            } else {
+                "Slide notes, masters, media, charts, and links can retain information. Longer replacements may wrap or clip in fixed slide boxes."
+            };
+            let scope = if package.opaque || package.limited || report.limited {
+                " Some package content is outside the check."
+            } else { "" };
+            let inputs = response["xlsx_inputs_converted_to_text"].as_u64().unwrap_or(0);
+            let calculation_warning = if inputs > 0 {
+                format!("\n\nApproved replacements convert {inputs} numeric or logical cells into text. Formulas and charts that use those cells can return errors or different results.")
+            } else {
+                String::new()
+            };
+            let message = format!("{detail}{calculation_warning}\n\nKnown-value matches in inspected parts: {}.{scope}\n\nContinue saving?", report.exact);
+            if !app.dialog().message(message).title("Same-format export")
+                .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
+            {
+                return Ok(false);
+            }
+        }
+        let Some(file) = app.dialog().file().add_filter(&format.to_uppercase(), &[format.as_str()])
+            .set_file_name(format!("veil-formatted.{format}")).blocking_save_file() else {
+                return Ok(false);
+            };
+        let path = crate::protection::output_path(file, &format)?;
+        let exports = app.state::<crate::export_review::ReviewExports>();
+        crate::protection::save_output(&path, &bytes, &state, |pending| {
+            state.layout_source(&source_id, layout)?;
+            exports.while_current(&record_id, || crate::protection::publish_output(pending, &path))
+        })?;
+        if open_after_save == Some(true) {
+            crate::protection::open_saved_copy(&path)?;
+        }
+        Ok(true)
+    }).await.map_err(|_| "The same-format export task stopped unexpectedly".to_string())?
 }
 
 #[derive(Deserialize)]

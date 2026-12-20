@@ -277,6 +277,7 @@ pub fn run() {
             protection::delete_vault_record,
             protection::export_processed_text,
             docx::export_processed_docx,
+            docx::export_processed_native,
             docx::export_processed_pdf_layout,
             docx::preview_processed_pdf_page,
             docx::clear_docx_source,
