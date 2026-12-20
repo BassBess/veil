@@ -34,3 +34,9 @@ See [shared documents](OFFICE_PHASE6.md) and [shared pseudonymization](OFFICE_PH
 Backup files preserve the Office identity and document history. Veil uses a separately keyed SQLCipher snapshot and wraps its key with a passphrase-derived key. Verification checks the complete snapshot digest, page authentication, database integrity, and foreign keys. Creating backups is a manual host action. [SQLCipher export and integrity checks](https://www.zetetic.net/sqlcipher/sqlcipher-api/)
 
 The Office panel checks a connected host while visible and makes up to five automatic reconnect attempts after a connection loss. Use **Reconnect** to try again. If the host restarted or revoked your session, use **Sign in again**.
+
+## Review the copy before publishing
+
+Choose **Preview publication** after reviewing the occurrences. The Office host prepares the processed text without saving a published copy or retaining new mappings. Inspect the preview and any residual findings before choosing **Confirm and publish this copy**. Return to review to change your selections. If the source version, permissions or resulting pseudonyms change, Veil asks you to generate and review a new preview.
+
+Update both the host and clients together for this feature. Veil's Office protocol negotiation requires a matching version before review data can be sent. A client that cannot connect after an upgrade should check the host version and confirm the pairing details.
