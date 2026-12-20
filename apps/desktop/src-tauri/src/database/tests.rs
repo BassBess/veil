@@ -482,6 +482,9 @@ fn legacy_migration_reopens_exact_data_and_preserves_recovery() {
         "سارة met PERSON_001.\n "
     );
     assert!(vault.repo.restore(&project, &absent_id).is_err());
+    let (legacy_export, residual) = vault.repo.history_export(&project, &record_id).unwrap();
+    assert_eq!(legacy_export, vault.repo.record(&project, &record_id).unwrap().text);
+    assert!(residual.is_none());
     assert_eq!(vault.repo.rules(&project).unwrap().len(), 2);
     assert_eq!(
         vault

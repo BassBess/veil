@@ -172,7 +172,7 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
 }
 
 function invalidCustomPseudonym(value: string) {
-  return Array.from(value).length > 64 || /[\[\]\p{Cc}\u2028\u2029]/u.test(value) || value.startsWith("ANON: ");
+  return Array.from(value).length > 64 || /[\u005b\u005d\p{Cc}\u2028\u2029]/u.test(value) || value.startsWith("ANON: ");
 }
 
 function rangesOverlap(
