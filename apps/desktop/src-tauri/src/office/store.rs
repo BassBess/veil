@@ -155,6 +155,7 @@ pub(super) struct Store {
     _lock: File,
     recent_sessions: HashMap<String, i64>,
     enrollment: Option<devices::Enrollment>,
+    publication_previews: HashMap<uuid::Uuid, privacy::PublicationPreview>,
 
     pub data: HostIdentity,
 }
@@ -501,6 +502,7 @@ fn reopen(path: &Path, lock: File) -> Result<Store> {
         _lock: lock,
         recent_sessions: HashMap::new(),
         enrollment: None,
+        publication_previews: HashMap::new(),
         data,
     })
 }

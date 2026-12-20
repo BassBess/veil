@@ -2,14 +2,14 @@
 use crate::docx::Replacement;
 use crate::protection::ProcessedRecord;
 use aho_corasick::AhoCorasick;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
 const MAX_REPORTED_MATCHES: usize = 100;
 const MAX_SCANNED_MATCHES: usize = 10_000;
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub struct Verification {
     pub exact: usize,
     pub token_matches: usize,

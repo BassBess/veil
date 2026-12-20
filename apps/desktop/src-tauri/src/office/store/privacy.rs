@@ -21,6 +21,16 @@ use super::{
 
 const CONFLICT: &str = "This Office document changed. Refresh its history before reviewing again.";
 
+pub(super) struct PublicationPreview {
+    expires: std::time::Instant,
+    actor: String,
+    session_scope: String,
+    source: Source,
+    request_id: Uuid,
+    review_hash: [u8; 32],
+    output_hash: [u8; 32],
+}
+
 impl Store {
     fn review_project(&self, actor: &str, source: &Source) -> Result<String> {
         let project = self.document_project(&source.id)?;
@@ -130,6 +140,7 @@ impl Store {
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         ).optional())?;
         if let Some((hash, id, revision)) = previous {
+            if request.preview { return Err("This review was already published.".into()); }
             if hash == publication_hash(request)
                 && id == request.source.id
                 && revision == request.source.revision
@@ -147,14 +158,29 @@ impl Store {
         actor: &str,
         request: &Publish,
         body: &[u8],
-    ) -> Result<Output> {
+        session_scope: &str,
+    ) -> Result<Transfer> {
         let ready = self.prepare_publication(actor, request)?;
         if !matches!(ready, Output::ReviewReady) {
-            return Ok(ready);
+            return Ok(ready.into());
         }
         if body.len() != request.length || sha(body) != request.sha256 {
             return Err("Office review transfer failed its integrity check.".into());
         }
+        let now = std::time::Instant::now();
+        self.publication_previews.retain(|_, preview| preview.expires > now);
+        let authorized = if request.preview {
+            None
+        } else {
+            let authorized = request.confirmation.and_then(|id| self.publication_previews.get(&id))
+                .filter(|preview| {
+                    preview.actor == actor && preview.session_scope == session_scope
+                        && preview.request_id == request.request_id && preview.review_hash == request.sha256
+                        && preview.source.id == request.source.id && preview.source.version == request.source.version
+                        && preview.source.revision == request.source.revision
+                }).ok_or("Review and confirm a current Office publication preview.")?;
+            Some(authorized.output_hash)
+        };
         let mut review: Review =
             serde_json::from_slice(body).map_err(|_| "Invalid Office review.")?;
         if review.replacements.is_empty() || review.replacements.len() > privacy::REVIEW_ITEMS {
@@ -180,6 +206,7 @@ impl Store {
 
         let mut output = Zeroizing::new(String::with_capacity(text.len()));
         let mut ledger = Vec::new();
+        let mut verification_replacements = Vec::new();
         let mut approved = HashMap::<usize, (String, String, String)>::new();
         let mut cursor = 0;
         for row in &review.replacements {
@@ -240,8 +267,42 @@ impl Store {
                     });
                 }
             }
+            verification_replacements.push(crate::docx::Replacement {
+                start: row.span.start, end: row.span.end, text: original.into(),
+                replacement: output[output_start..].into(),
+            });
         }
         output.push_str(&text[cursor..]);
+
+        let output_hash = sha(output.as_bytes());
+        if request.preview {
+            let record = crate::protection::ProcessedRecord {
+                id: String::new(), mode: "office".into(), count: verification_replacements.len(),
+                text: output.to_string(), export_replacements: verification_replacements,
+            };
+            let verification = crate::export_review::verify_preview(text, &record)?;
+            let preview = PublicationPreview {
+                expires: now + std::time::Duration::from_secs(300),
+                actor: actor.into(), session_scope: session_scope.into(), source: source.clone(),
+                request_id: request.request_id, review_hash: request.sha256, output_hash,
+            };
+            db(tx.rollback())?;
+            if self.publication_previews.len() >= 64 {
+                return Err("Too many Office previews are active. Wait for an earlier preview to expire.".into());
+            }
+            let confirmation = Uuid::new_v4();
+            self.publication_previews.insert(confirmation, preview);
+            let bytes = Zeroizing::new(output.as_bytes().to_vec());
+            return Ok(Transfer {
+                output: Output::PublicationPreview {
+                    confirmation, length: bytes.len(), sha256: output_hash, verification,
+                },
+                bytes: Some(bytes),
+            });
+        }
+        if authorized != Some(output_hash) {
+            return Err("The Office processed copy changed. Generate a new preview.".into());
+        }
 
         db(tx.execute(
             "DELETE FROM document_content WHERE document_id=?1 AND revision=?2
@@ -283,10 +344,13 @@ impl Store {
         };
         audit(&tx, Some(actor), event)?;
         db(tx.commit())?;
+        if let Some(confirmation) = request.confirmation {
+            self.publication_previews.remove(&confirmation);
+        }
         Ok(Output::Uploaded {
             id: source.id.clone(),
             revision: source.revision,
-        })
+        }.into())
     }
 
     pub(in crate::office) fn restore_publication(

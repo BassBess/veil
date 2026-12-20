@@ -29,8 +29,20 @@ impl EmployeeClient {
     }
 
     fn publish(&self, source: &Source, review: Review) -> Result<Transfer, String> {
-        let (review, body) = publication(source, review);
+        let (header, body) = publication(source, review);
+        let review = self.confirm_preview(header, &body)?;
         self.work(Operation::Publish { review }, Some(&body))
+    }
+
+    fn confirm_preview(&self, mut review: Publish, body: &[u8]) -> Result<Publish, String> {
+        review.preview = true;
+        let response = self.work(Operation::Publish { review: review.clone() }, Some(body))?;
+        let Output::PublicationPreview { confirmation, .. } = response.output else {
+            return Err("Expected Office publication preview".into());
+        };
+        review.preview = false;
+        review.confirmation = Some(confirmation);
+        Ok(review)
     }
 
     fn processed(&self, source: &Source) -> String {
@@ -82,6 +94,8 @@ fn publication(source: &Source, review: Review) -> (Publish, Vec<u8>) {
         request_id: uuid::Uuid::new_v4(),
         length: body.len(),
         sha256: sha(&body),
+        preview: false,
+        confirmation: None,
     };
     (header, body)
 }
@@ -252,6 +266,8 @@ fn shared_pseudonyms_and_restoration_work_across_independent_tls_clients() {
             )
             .is_err()
     );
+    assert!(writer.work(Operation::Publish { review: header.clone() }, Some(&body)).is_err());
+    let header = writer.confirm_preview(header, &body).unwrap();
     writer
         .work(
             Operation::Publish {

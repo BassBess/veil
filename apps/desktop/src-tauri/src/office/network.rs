@@ -251,7 +251,7 @@ impl Pairing {
             stream.sock.1 = Instant::now() + VALIDATE_TIMEOUT;
             response = workspace_reply(&mut stream)?;
         }
-        let bytes = if let Output::File { length, sha256, .. } = &response {
+        let bytes = if let Output::File { length, sha256, .. } | Output::PublicationPreview { length, sha256, .. } = &response {
             if *length > FILE_LIMIT {
                 return Err("The Office download exceeds 8 MiB.".into());
             }
@@ -942,8 +942,7 @@ fn serve_workspace(
                     .ok_or("The Office session ended. Sign in again.")?;
                 service
                     .store
-                    .finish_publication(&actor, &review, &received)
-                    .map(Into::into)
+                    .finish_publication(&actor, &review, &received, &super::store::digest(session))
             })();
             respond(stream, result);
         }
