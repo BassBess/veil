@@ -582,5 +582,5 @@ class PdfLayoutTests(unittest.TestCase):
         parsed = parse_snapshot(data, "fixture.pdf")
         reviewed = review_pdf_layout(data, parsed)
         self.assertEqual(reviewed["text"], parsed["text"])
-        self.assertEqual(reviewed["pdf_layout_reason"], "unsupported_structure")
+        self.assertEqual(reviewed["pdf_layout_reason"], "annotations_or_forms")
         self.assertFalse(reviewed.get("pdf_layout_export", False))

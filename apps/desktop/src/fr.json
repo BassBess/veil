@@ -1156,5 +1156,7 @@
   "Review and confirm a current Office publication preview.": "Examinez et confirmez un aperçu Office à jour.",
   "The Office processed copy changed. Generate a new preview.": "La copie traitée a changé. Générez un nouvel aperçu.",
   "This review was already published.": "Cette vérification a déjà été publiée.",
-  "Too many Office previews are active. Wait for an earlier preview to expire.": "Trop d’aperçus Office sont actifs. Attendez l’expiration d’un aperçu précédent."
+  "Too many Office previews are active. Wait for an earlier preview to expire.": "Trop d’aperçus Office sont actifs. Attendez l’expiration d’un aperçu précédent.",
+  "This PDF contains annotations or forms. Choose a fresh PDF.": "Ce PDF contient des annotations ou des formulaires. Choisissez un nouveau PDF.",
+  "This PDF contains hidden text. Review the extracted text and choose a fresh PDF.": "Ce PDF contient du texte masqué. Examinez le texte extrait et choisissez un nouveau PDF."
 }

@@ -1509,6 +1509,8 @@ function App() {
   const pdfLayoutMessages: Record<string, string> = {
     missing_runtime: "Original-layout PDF is unavailable in this runtime. Choose a fresh PDF.",
     unsupported_structure: "This PDF has unsupported structure for original-layout export. Choose a fresh PDF.",
+    annotations_or_forms: "This PDF contains annotations or forms. Choose a fresh PDF.",
+    hidden_text: "This PDF contains hidden text. Review the extracted text and choose a fresh PDF.",
     page_mismatch: "PDF readers disagree on the page count. Choose a fresh PDF.",
     could_not_inspect: "Veil could not inspect the original PDF layout. Choose a fresh PDF.",
     no_selectable_text: "This PDF has no selectable text. Veil does not review scanned images.",

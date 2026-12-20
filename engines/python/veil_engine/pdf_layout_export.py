@@ -29,10 +29,10 @@ class LayoutExport:
     inspection_limited: bool
 
 
-def _fail(message, page=None):
+def _fail(message, page=None, *, code="pdf_layout_unsupported"):
     if page is not None:
         message = f"Page {page + 1}: {message}"
-    raise DocumentError("pdf_layout_unsupported", message + " Use the regular PDF export for a fresh layout.")
+    raise DocumentError(code, message + " Use the regular PDF export for a fresh layout.")
 
 
 def _glyphs(page, fitz):
@@ -571,15 +571,15 @@ def _layout_structure(document):
     blocked = ("AcroForm", "AF", "OCProperties", "StructTreeRoot", "Perms")
     if (document.is_repaired or document.is_encrypted or document.embfile_count()
             or any(document.xref_get_key(document.pdf_catalog(), key)[0] != "null" for key in blocked)):
-        _fail("This PDF has repaired, protected, tagged, layered, or interactive content.")
+        _fail("This PDF has repaired, protected, tagged, layered, or interactive content.", code="unsupported_structure")
     unreviewed = []
     removed_links = 0
     for page in document:
         number = page.number + 1
         if page.first_annot or page.first_widget:
-            _fail(f"Page {number} contains annotations or form fields.")
+            _fail(f"Page {number} contains annotations or form fields.", code="annotations_or_forms")
         if any(span["type"] == 3 or span["opacity"] == 0 for span in page.get_texttrace()):
-            _fail(f"Page {number} contains hidden text.")
+            _fail(f"Page {number} contains hidden text.", code="hidden_text")
         if not page.get_text().strip():
             unreviewed.append(number)
         removed_links += len(page.get_links())
@@ -599,8 +599,10 @@ def review_pdf_layout(data, parsed):
                 return {**parsed, "pdf_layout_reason": "page_mismatch"}
             _layout_structure(document)
             text, _ = _review_text(_glyphs(page, fitz) for page in document)
-    except DocumentError:
-        return {**parsed, "pdf_layout_reason": "unsupported_structure"}
+    except DocumentError as error:
+        return {**parsed, "pdf_layout_reason": (error.code if error.code in {
+            "unsupported_structure", "annotations_or_forms", "hidden_text",
+        } else "could_not_inspect")}
     except (RuntimeError, ValueError):
         return {**parsed, "pdf_layout_reason": "could_not_inspect"}
     if not text.strip():
