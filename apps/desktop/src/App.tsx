@@ -739,13 +739,13 @@ function App() {
   }
 
   async function exportText(record: ProcessedRecord, format = "txt", history = false, openAfterSave = false) {
-    if (loading || (!history && (currentPreview?.record.id !== record.id || !acknowledgeOutput(record)))) return;
+    if (loading || (!history && currentPreview?.record.id !== record.id)) return;
     setLoading(true);
     setExportMessage("");
     const epoch = outputEpoch.current;
     try {
       const saved = await invoke<boolean>("export_processed_text", {
-        recordId: record.id, format, historyProject: history ? projectId : null, acknowledgeResidual: true, openAfterSave,
+        recordId: record.id, format, historyProject: history ? projectId : null, interfaceLanguage, openAfterSave,
       });
       if (epoch === outputEpoch.current) setExportMessage(saved ? `${format.toUpperCase()} file saved.` : "");
     } catch (error) {

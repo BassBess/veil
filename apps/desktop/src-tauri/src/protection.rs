@@ -1144,13 +1144,52 @@ pub(crate) fn open_saved_copy(path: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn confirm_export(
+    app: &tauri::AppHandle,
+    mode: &str,
+    count: usize,
+    report: Option<&crate::export_review::Verification>,
+    french: bool,
+) -> bool {
+    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+    let message = match report {
+        _ if mode == "restore" => if french {
+            "Cette copie contient des informations originales identifiantes. Continuer ?".into()
+        } else {
+            "This copy contains restored identifying information. Continue?".into()
+        },
+        None => if french {
+            "Impossible de vérifier les valeurs restantes pour cet ancien document. Continuer ?".into()
+        } else {
+            "Residual verification is unavailable for this older record. Continue?".into()
+        },
+        Some(_) if count == 0 => if french {
+            "Aucun remplacement. Enregistrer le texte inchangé ?".into()
+        } else {
+            "No replacements were made. Save unchanged text?".into()
+        },
+        Some(report) if report.needs_confirmation() => {
+            let offsets = report.offsets_utf8.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+            if french {
+                format!("Valeurs connues dans le texte inchangé : {}. Correspondances dans les pseudonymes : {}. Variante possible : {}. Recherche limitée : {}. Positions UTF-8 : {}. Continuer ?", report.exact, report.token_matches, if report.variant_advisory { "oui" } else { "non" }, if report.limited { "oui" } else { "non" }, offsets)
+            } else {
+                format!("Known values in unchanged text: {}. Matches in pseudonyms: {}. Possible normalized variant: {}. Search limited: {}. UTF-8 positions: {}. Continue?", report.exact, report.token_matches, report.variant_advisory, report.limited, offsets)
+            }
+        },
+        Some(_) => return true,
+    };
+    app.dialog().message(message)
+        .title(if french { "Vérification de la copie" } else { "Review this copy" })
+        .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
+}
+
 #[tauri::command]
 pub async fn export_processed_text(
     app: tauri::AppHandle,
     record_id: String,
     history_project: Option<String>,
     format: Option<String>,
-    acknowledge_residual: Option<bool>,
+    interface_language: Option<String>,
     open_after_save: Option<bool>,
 ) -> Result<bool, String> {
     let format = format.unwrap_or_else(|| "txt".into());
@@ -1162,17 +1201,22 @@ pub async fn export_processed_text(
         let vault = app.state::<VaultState>();
         let source = app.state::<crate::docx::DocxState>();
         let revision = exports.revision()?;
+        let french = interface_language.as_deref() == Some("fr");
         let (text, history_epoch) = if let Some(project) = &history_project {
-            let session = vault.enter()?;
-            let record = session.opened.as_ref().ok_or("Unlock the Vault first")?
-                .repo.history_export_text(project, &record_id)?;
-            (record, Some(session.epoch))
+            let (record, report, epoch) = {
+                let session = vault.enter()?;
+                let (record, report) = session.opened.as_ref().ok_or("Unlock the Vault first")?
+                    .repo.history_export(project, &record_id)?;
+                (record, report, session.epoch)
+            };
+            if !confirm_export(&app, "pseudonymize", 1, report.as_ref(), french) {
+                return Ok(false);
+            }
+            (record, Some(epoch))
         } else {
             let preview = exports.preview(&record_id)?;
-            if (preview.record.count == 0 || preview.verification.needs_confirmation())
-                && acknowledge_residual != Some(true)
-            {
-                return Err("Acknowledge the verification findings before exporting.".into());
+            if !confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
+                return Ok(false);
             }
             (preview.record.text.clone(), None)
         };

@@ -208,7 +208,14 @@ impl Repository {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn history_export_text(&self, project: &str, id: &str) -> Result<String> {
+        self.history_export(project, id).map(|(text, _)| text)
+    }
+
+    pub(crate) fn history_export(
+        &self, project: &str, id: &str,
+    ) -> Result<(String, Option<crate::export_review::Verification>)> {
         let (source, processed, count, can_bracket) = self
             .0
             .query_row(
@@ -223,14 +230,28 @@ impl Repository {
             .vault()?
             .ok_or("The record is no longer in the Vault")?;
         if !can_bracket {
-            return Ok(processed);
+            return Ok((processed, None));
         }
         let source = source.ok_or(INVALID_LEDGER)?;
         let occurrences = self.occurrence_rows(project, id, 0, MAX_REVIEW_ITEMS + 1)?;
         if count > MAX_REVIEW_ITEMS || occurrences.len() != count {
             return Err(INVALID_LEDGER.into());
         }
-        reconcile(&source, &processed, &occurrences, &[], true)
+        let text = reconcile(&source, &processed, &occurrences, &[], true)?;
+        let record = ProcessedRecord {
+            id: id.to_owned(),
+            mode: "pseudonymize".into(),
+            count,
+            text,
+            export_replacements: occurrences.into_iter().map(|entry| crate::docx::Replacement {
+                start: entry.source_start,
+                end: entry.source_end,
+                text: entry.original,
+                replacement: format!("[{}]", entry.token),
+            }).collect(),
+        };
+        let report = crate::export_review::verify_preview(&source, &record)?;
+        Ok((record.text, Some(report)))
     }
 
     pub(crate) fn preview_restoration(
