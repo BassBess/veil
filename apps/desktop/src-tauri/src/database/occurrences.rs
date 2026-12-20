@@ -216,6 +216,14 @@ impl Repository {
     pub(crate) fn history_export(
         &self, project: &str, id: &str,
     ) -> Result<(String, Option<crate::export_review::Verification>)> {
+        let (record, source) = self.history_document(project, id)?;
+        let report = source.as_deref().map(|source| crate::export_review::verify_preview(source, &record)).transpose()?;
+        Ok((record.text, report))
+    }
+
+    pub(crate) fn history_document(
+        &self, project: &str, id: &str,
+    ) -> Result<(ProcessedRecord, Option<String>)> {
         let (source, processed, count, can_bracket) = self
             .0
             .query_row(
@@ -230,7 +238,10 @@ impl Repository {
             .vault()?
             .ok_or("The record is no longer in the Vault")?;
         if !can_bracket {
-            return Ok((processed, None));
+            return Ok((ProcessedRecord {
+                id: id.into(), mode: "pseudonymize".into(), count, text: processed,
+                export_replacements: vec![],
+            }, None));
         }
         let source = source.ok_or(INVALID_LEDGER)?;
         let occurrences = self.occurrence_rows(project, id, 0, MAX_REVIEW_ITEMS + 1)?;
@@ -250,8 +261,7 @@ impl Repository {
                 replacement: format!("[{}]", entry.token),
             }).collect(),
         };
-        let report = crate::export_review::verify_preview(&source, &record)?;
-        Ok((record.text, Some(report)))
+        Ok((record, Some(source)))
     }
 
     pub(crate) fn preview_restoration(

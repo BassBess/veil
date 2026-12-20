@@ -62,13 +62,20 @@ impl DocxState {
         let source = Source {
             id: id.clone(),
             bytes: Zeroizing::new(if layout_format.is_some() { bytes } else { Vec::new() }),
-            text: Zeroizing::new(if layout_format.is_some() { text } else { String::new() }),
+            text: Zeroizing::new(text),
             original,
             layout_format,
             structure,
         };
         *self.0.lock().map_err(|_| "The imported document is unavailable")? = Some(Arc::new(source));
         Ok(id)
+    }
+
+    pub(crate) fn imported_text(&self, id: &str) -> Result<Zeroizing<String>, String> {
+        self.0.lock().map_err(|_| "The imported document is unavailable")?
+            .as_ref().filter(|source| source.id == id)
+            .map(|source| source.text.clone())
+            .ok_or_else(|| "Import the source again before restoring it.".into())
     }
 
     pub(crate) fn table_layout(

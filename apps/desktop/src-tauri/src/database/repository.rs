@@ -489,10 +489,8 @@ fn document_pseudonyms(
         let Some(value) = pseudonyms.get(&entity.id) else { continue };
         matched += 1;
         let value = value.trim();
-        if value.is_empty() || value.chars().count() > 64
-            || value.chars().any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}'))
-        {
-            return Err("Enter a pseudonym of 1–64 characters on one line.".into());
+        if !protection::valid_custom_token(value) || (protection::allocated_token(value) && value != token) {
+            return Err("Choose a pseudonym of 1–64 characters without brackets or reserved token syntax.".into());
         }
         if overrides.insert(token.as_str(), value).is_some_and(|previous| previous != value) {
             return Err("Linked occurrences have different custom pseudonyms. Assign them the same pseudonym and try again.".into());

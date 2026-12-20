@@ -778,7 +778,7 @@ function App() {
   }
 
   async function clearVault() {
-    if (!window.confirm(t("Clear document history for this project? Document restoration will no longer be available. Your saved identities and pseudonyms will be kept."))) return;
+    if (!window.confirm(t("Clear this project’s history? Exact restoration and recovery of document-only pseudonyms may be lost. Current project mappings will be kept."))) return;
     setVaultBusy(true);
     try {
       await invoke("clear_vault_records", { projectId });
@@ -1306,39 +1306,60 @@ function App() {
     if (currentIdentityReview) setIdentityReview({ ...currentIdentityReview, rows });
   }
 
-  async function restoreImportedDocument() {
-    if (workspaceView !== "Vault" || vaultTab !== "restore" || !vaultStatus.unlocked
-      || !restoreInput || restoreInput !== importedDocument || !text.trim()
-      || importing || loading || vaultBusy) return;
-    const ready = invalidateOutput();
+  const [restorationPlan, setRestorationPlan] = useState<{
+    context: string; mode: "exact" | "mapping"; historyId?: string;
+    matches: string[]; occurrences: Replacement[]; unmatched: number; fingerprint: string;
+  } | null>(null);
+  const [restoreSelected, setRestoreSelected] = useState<number[]>([]);
+  const activeRestoration = restorationPlan?.context === reviewSnapshot && vaultStatus.unlocked
+    && vaultTab === "restore" && workspaceView === "Vault" ? restorationPlan : null;
+
+  async function inspectRestoration(mode: "exact" | "mapping", historyId?: string) {
+    if (!restoreInput?.source_id || loading || !vaultStatus.unlocked) return;
+    void invalidateOutput();
     const epoch = outputEpoch.current;
+    setRestorationPlan(null);
+    setRestoreSelected([]);
     setLoading(true);
     setValidation(null);
     try {
-      const reviewRevision = await ready;
-      if (epoch !== outputEpoch.current) return;
-      if (reviewRevision === undefined) throw new Error("The review session is unavailable. Try again.");
-      const result = await invoke<ProcessedPreview & { unresolved: number }>(
-        "restore_imported_project_text", { projectId, text, reviewRevision },
+      const result = await invoke<Pick<NonNullable<typeof restorationPlan>, "matches" | "occurrences" | "unmatched" | "fingerprint">>(
+        "inspect_imported_restoration", { projectId, sourceId: restoreInput.source_id, mode, historyId },
       );
+      if (epoch !== outputEpoch.current) return;
+      setRestorationPlan({ ...result, mode, historyId, context: reviewSnapshot });
+    } catch (error) {
+      if (epoch === outputEpoch.current) setValidation({ snapshot: reviewSnapshot, success: false, message: String(error) });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function restoreImportedDocument() {
+    if (!activeRestoration || !restoreSelected.length || !restoreInput?.source_id || loading) return;
+    const ready = invalidateOutput();
+    const epoch = outputEpoch.current;
+    setLoading(true);
+    try {
+      const reviewRevision = await ready;
+      if (epoch !== outputEpoch.current || reviewRevision === undefined) return;
+      const result = await invoke<ProcessedPreview>("restore_imported_project_text", {
+        projectId, sourceId: restoreInput.source_id, mode: activeRestoration.mode,
+        historyId: activeRestoration.historyId, fingerprint: activeRestoration.fingerprint,
+        selected: restoreSelected, reviewRevision,
+      });
       if (epoch !== outputEpoch.current) {
         void invoke("invalidate_review_export", { recordId: result.id }).catch(() => undefined);
         return;
       }
-      if (result.count) {
-        setProcessed({ record: result, snapshot: reviewSnapshot, mode: workspaceView, revision: reviewRevision });
-      }
+      setProcessed({ record: result, snapshot: reviewSnapshot, mode: workspaceView, revision: reviewRevision });
       setValidation({
-        snapshot: reviewSnapshot,
-        success: result.count > 0,
-        message: result.count
-          ? `Restored ${result.count} occurrence(s). ${result.unresolved} unmatched or ambiguous bracketed item(s) kept.`
-          : `No matching project pseudonyms found. ${result.unresolved} unmatched or ambiguous bracketed item(s) kept.`,
+        snapshot: reviewSnapshot, success: true,
+        message: t("{0} occurrences restored. {1} proposed occurrences left unchanged. {2} unmatched tokens.",
+          result.count, activeRestoration.occurrences.length - result.count, activeRestoration.unmatched),
       });
     } catch (error) {
-      if (epoch === outputEpoch.current) setValidation({
-        snapshot: reviewSnapshot, success: false, message: String(error),
-      });
+      if (epoch === outputEpoch.current) setValidation({ snapshot: reviewSnapshot, success: false, message: String(error) });
     } finally {
       setLoading(false);
     }
@@ -2017,15 +2038,40 @@ function App() {
                 <p>{t("Use saved mappings in {0} to restore an uploaded pseudonymized document.", activeProjectName)}</p>
                 <div className="data-actions">
                   <button type="button" className="secondary-button" disabled={loading || vaultBusy}
-                    onClick={() => void uploadDocument()}>{restoreInput && restoreInput === importedDocument ? "Replace file" : "Open file"}</button>
+                    onClick={() => void uploadDocument()}>{t(restoreInput && restoreInput === importedDocument ? "Replace file" : "Open file")}</button>
                   <button type="button" className="primary"
                     disabled={loading || vaultBusy || !restoreInput || restoreInput !== importedDocument || !text.trim()}
-                    onClick={() => void restoreImportedDocument()}>{t("Restore project pseudonyms")}</button>
+                    onClick={() => void inspectRestoration("mapping")}>{t("Preview project mappings")}</button>
+                  <button type="button" className="secondary-button" disabled={loading || !restoreInput?.source_id}
+                    onClick={() => void inspectRestoration("exact")}>{t("Find exact history matches")}</button>
                 </div>
                 {restoreInput && restoreInput === importedDocument && <p>{t("Imported format:")} {restoreInput.file_type.toUpperCase()}</p>}
                 {importError && <p className="error" role="alert">{importError}</p>}
                 {validation?.snapshot === reviewSnapshot && <p role={validation.success ? "status" : "alert"}>
                   {validation.message}</p>}
+                <p>{t("Exact restoration uses a matching history record to recover original wording as text. Current project mappings can restore a different spelling.")}</p>
+                {activeRestoration?.mode === "exact" && !activeRestoration.historyId && (
+                  activeRestoration.matches.length ? activeRestoration.matches.map(id =>
+                    <button type="button" key={id} disabled={loading} onClick={() => void inspectRestoration("exact", id)}>
+                      {t("Review history document {0}", vaultRecords.length - vaultRecords.findIndex(record => record.id === id))}
+                    </button>) : <p role="status">{t("No exact history match. Use project mappings if available.")}</p>
+                )}
+                {activeRestoration && (activeRestoration.mode === "mapping" || activeRestoration.historyId) && <>
+                  <p role="status">{t("{0} proposed occurrences. {1} unmatched tokens.", activeRestoration.occurrences.length, activeRestoration.unmatched)}</p>
+                  <button type="button" disabled={loading} onClick={() => {
+                    void invalidateOutput(); setRestoreSelected(activeRestoration.occurrences.map((_, index) => index));
+                  }}>{t("Select all")}</button>
+                  <div style={{ maxHeight: "16rem", overflow: "auto" }}>
+                    {activeRestoration.occurrences.map((item, index) => <div key={item.start}><label>
+                      <input type="checkbox" disabled={loading} checked={restoreSelected.includes(index)} onChange={event => {
+                        void invalidateOutput();
+                        setRestoreSelected(event.target.checked ? [...restoreSelected, index] : restoreSelected.filter(value => value !== index));
+                      }} /> <bdi>{item.text}</bdi> → <bdi>{item.replacement}</bdi> · {item.start + 1}
+                    </label></div>)}
+                  </div>
+                  <button type="button" disabled={loading || !restoreSelected.length}
+                    onClick={() => void restoreImportedDocument()}>{t("Preview selected restoration")}</button>
+                </>}
                 {currentPreview?.record.mode === "restore" && <>
                   <label>{t("Restored text")}<textarea readOnly rows={12} value={currentPreview.record.text} /></label>
                   <button type="button" className="secondary-button" disabled={loading}

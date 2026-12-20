@@ -838,10 +838,24 @@ pub fn process_reviewed_text(
 }
 
 #[derive(Serialize)]
-pub struct ImportedRestoration {
-    #[serde(flatten)]
-    preview: ProcessedResponse,
-    unresolved: usize,
+pub struct RestorationPlan {
+    matches: Vec<String>,
+    occurrences: Vec<crate::docx::Replacement>,
+    unmatched: usize,
+    fingerprint: String,
+}
+
+pub(crate) fn valid_custom_token(value: &str) -> bool {
+    !value.is_empty() && value.chars().count() <= 64
+        && !value.starts_with("ANON: ")
+        && !value.chars().any(|ch| ch.is_control() || matches!(ch, '[' | ']' | '\u{2028}' | '\u{2029}'))
+}
+
+pub(crate) fn allocated_token(value: &str) -> bool {
+    value.rsplit_once('_').is_some_and(|(prefix, number)| {
+        !prefix.is_empty() && prefix.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+            && number.len() >= 3 && number.bytes().all(|c| c.is_ascii_digit())
+    })
 }
 
 fn restore_project_tokens(
@@ -875,7 +889,7 @@ fn restore_project_tokens(
     let mut scalar_cursor = 0;
     for token in TOKENS.captures_iter(source) {
         let whole = token.get(0).expect("complete bracketed token");
-        if token[1].starts_with("ANON: ") {
+        if !allocated_token(&token[1]) && !(valid_custom_token(&token[1]) && by_token.contains_key(&token[1])) {
             continue;
         }
         let Some(Some(original)) = by_token.get(&token[1]).copied() else {
@@ -913,21 +927,90 @@ fn restore_project_tokens(
     }, unresolved))
 }
 
+fn restoration_plan(
+    repo: &database::repository::Repository, project: &str, text: &str, mode: &str,
+    history_id: Option<&str>,
+) -> Result<RestorationPlan, String> {
+    use sha2::{Digest, Sha256};
+    let (matches, occurrences, unmatched) = match mode {
+        "mapping" => {
+            let (record, unmatched) = restore_project_tokens(text, &repo.mappings(project)?)?;
+            (vec![], record.export_replacements, unmatched)
+        }
+        "exact" => {
+            let mut matches = Vec::new();
+            let mut occurrences = Vec::new();
+            for record in repo.records(project)? {
+                if history_id.is_some_and(|id| id != record.id) { continue; }
+                let (document, source) = repo.history_document(project, &record.id)?;
+                if source.is_none() || document.text != text { continue; }
+                if history_id.is_some() {
+                    let (mut source_end, mut output_end) = (0, 0);
+                    for item in document.export_replacements {
+                        let start = output_end + item.start - source_end;
+                        let end = start + item.replacement.chars().count();
+                        occurrences.push(crate::docx::Replacement {
+                            start, end, text: item.replacement, replacement: item.text,
+                        });
+                        source_end = item.end;
+                        output_end = end;
+                    }
+                }
+                matches.push(record.id);
+            }
+            (matches, occurrences, 0)
+        }
+        _ => return Err("Choose exact or mapping restoration.".into()),
+    };
+    let bytes = serde_json::to_vec(&(project, text, mode, history_id, &matches, &occurrences, unmatched))
+        .map_err(|_| "Unable to verify the restoration selection.")?;
+    let fingerprint = format!("{:x}", Sha256::digest(bytes));
+    Ok(RestorationPlan { matches, occurrences, unmatched, fingerprint })
+}
+
+#[tauri::command]
+pub fn inspect_imported_restoration(
+    project_id: String, source_id: String, mode: String, history_id: Option<String>,
+    vault: State<'_, VaultState>, sources: State<'_, crate::docx::DocxState>,
+) -> Result<RestorationPlan, String> {
+    let text = sources.imported_text(&source_id)?;
+    vault.read(|opened| restoration_plan(&opened.repo, &project_id, &text, &mode, history_id.as_deref()))
+}
+
 #[tauri::command]
 pub fn restore_imported_project_text(
-    project_id: String,
-    text: String,
-    review_revision: u64,
-    vault: State<'_, VaultState>,
+    project_id: String, source_id: String, mode: String, history_id: Option<String>,
+    fingerprint: String, selected: Vec<usize>, review_revision: u64,
+    vault: State<'_, VaultState>, sources: State<'_, crate::docx::DocxState>,
     exports: State<'_, crate::export_review::ReviewExports>,
-) -> Result<ImportedRestoration, String> {
+) -> Result<ProcessedResponse, String> {
+    let text = sources.imported_text(&source_id)?;
     vault.read(|opened| {
-        let (record, unresolved) = restore_project_tokens(&text, &opened.repo.mappings(&project_id)?)?;
+        let plan = restoration_plan(&opened.repo, &project_id, &text, &mode, history_id.as_deref())?;
+        let selected = selected.into_iter().collect::<std::collections::BTreeSet<_>>();
+        if plan.fingerprint != fingerprint || selected.is_empty()
+            || selected.last().is_some_and(|index| *index >= plan.occurrences.len()) {
+            return Err("Restoration changed. Review the matching occurrences again.".into());
+        }
+        let chars: Vec<_> = text.chars().collect();
+        let mut output = String::new();
+        let mut cursor = 0;
+        let mut replacements = Vec::with_capacity(selected.len());
+        for (index, item) in plan.occurrences.into_iter().enumerate() {
+            if !selected.contains(&index) { continue; }
+            output.extend(chars[cursor..item.start].iter());
+            output.push_str(&item.replacement);
+            cursor = item.end;
+            replacements.push(item);
+        }
+        output.extend(chars[cursor..].iter());
+        if output.len() > 5_000_000 { return Err("Restored text exceeds the export size limit.".into()); }
+        let record = ProcessedRecord {
+            id: uuid::Uuid::new_v4().to_string(), mode: "restore".into(),
+            count: replacements.len(), text: output, export_replacements: replacements,
+        };
         let preview = exports.process(review_revision, || make_review_preview(&text, record))?;
-        Ok(ImportedRestoration {
-            preview: ProcessedResponse::new(preview.record.clone(), preview.verification.clone()),
-            unresolved,
-        })
+        Ok(ProcessedResponse::new(preview.record.clone(), preview.verification.clone()))
     })
 }
 
@@ -1275,7 +1358,7 @@ mod tests {
         assert_eq!(restored.text,
             "🧪 Maya [UNKNOWN], Maya [UNKNOWN]; [SHARED], [UNKNOWN] and PERSON_001.");
         assert_eq!(restored.count, 2);
-        assert_eq!(unresolved, 2);
+        assert_eq!(unresolved, 1);
         assert_eq!(restored.export_replacements[0].start, 2);
         super::make_review_preview(source, restored).unwrap();
     }
