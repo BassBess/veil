@@ -1,3 +1,4 @@
+import { exportOutcomes, type SaveOutcome } from "./saveOutcome";
 import { t } from "./i18n";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -30,6 +31,7 @@ type Assignment = {
   permissions: Permission[] | null;
 };
 type Result =
+  | { result: "download_saved"; outcome: SaveOutcome }
   | { result: "entries"; items: Entry[]; more: boolean }
   | { result: "project"; item: Entry }
   | { result: "history"; revisions: Revision[]; more: boolean }
@@ -148,6 +150,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
     try {
       const response = await invoke<Result | null>("office_workspace", { action });
       if (response) done(response);
+      else if (action.action === "pick_upload") setNotice("Upload cancelled.");
     } catch (failure) {
       setError(String(failure));
     } finally {
@@ -360,7 +363,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
                     if (result.result === "preview") setPreview(result);
                   })}>{t("View")} {t(String(kind))}</button>}
                 {canSave && <button className="secondary-button" type="button" disabled={busy}
-                  onClick={() => void run({ action: "save_download", id: history.doc.id, revision: revision.number, kind: kind as FileKind }, () => setNotice("Document saved."))}>{t("Download")} {t(String(kind))}</button>}
+                  onClick={() => void run({ action: "save_download", id: history.doc.id, revision: revision.number, kind: kind as FileKind }, result => { if (result.result === "download_saved") setNotice(exportOutcomes[result.outcome]); })}>{t("Download")} {t(String(kind))}</button>}
               </span>)}
             {revision.restorable && <button type="button" className="secondary-button" disabled={busy}
               onClick={() => {

@@ -1,3 +1,4 @@
+import { exportOutcomes, type SaveOutcome } from "./saveOutcome";
 import { changeLanguage, language, t } from "./i18n";
 import { PdfResultPreview } from "./PdfResultPreview";
 import { EverydayDetectionContext, initialDeveloperMode, saveDeveloperMode, useEverydayDetection } from "./useEverydayDetection";
@@ -736,15 +737,15 @@ function App() {
   async function exportText(record: ProcessedRecord, format = "txt", history = false, openAfterSave = false) {
     if (loading || (!history && currentPreview?.record.id !== record.id)) return;
     setLoading(true);
-    setExportMessage("");
+    setExportMessage("Preparing export…");
     const epoch = outputEpoch.current;
     try {
-      const saved = await invoke<boolean>("export_processed_text", {
+      const saved = await invoke<SaveOutcome>("export_processed_text", {
         recordId: record.id, format, historyProject: history ? projectId : null, interfaceLanguage, openAfterSave,
       });
-      if (epoch === outputEpoch.current) setExportMessage(saved ? `${format.toUpperCase()} file saved.` : "");
+      if (epoch === outputEpoch.current) setExportMessage(exportOutcomes[saved]);
     } catch (error) {
-      if (epoch === outputEpoch.current) setExportMessage(String(error));
+      if (epoch === outputEpoch.current) setExportMessage(t("Export failed: {0}", t(String(error))));
     } finally {
       setLoading(false);
     }
@@ -753,20 +754,18 @@ function App() {
   async function exportWithOriginalLayout(format: "docx" | "pdf" | "csv" | "xlsx" | "pptx", openAfterSave: boolean) {
     if (!currentPreview || !importedDocument?.source_id || loading) return;
     setLoading(true);
-    setExportMessage("");
+    setExportMessage("Preparing export…");
     const epoch = outputEpoch.current;
     const command = format === "pdf" ? "export_processed_pdf_layout"
       : format === "docx" ? "export_processed_docx" : "export_processed_native";
     try {
-      const saved = await invoke<boolean>(command, {
+      const saved = await invoke<SaveOutcome>(command, {
         sourceId: importedDocument.source_id, recordId: currentPreview.record.id, interfaceLanguage, openAfterSave,
         ...(command === "export_processed_native" ? { format } : {}),
       });
-      const message = format === "pdf" ? "PDF with original layout saved."
-        : format === "docx" ? "Formatting-preserving Word document saved." : "File saved.";
-      if (epoch === outputEpoch.current) setExportMessage(saved ? message : "");
+      if (epoch === outputEpoch.current) setExportMessage(exportOutcomes[saved]);
     } catch (error) {
-      if (epoch === outputEpoch.current) setExportMessage(String(error));
+      if (epoch === outputEpoch.current) setExportMessage(t("Export failed: {0}", t(String(error))));
     } finally {
       setLoading(false);
     }
@@ -2233,9 +2232,7 @@ function App() {
             </>}
             sourceStatus={null}
             actionStatus={<>
-              {!!exportMessage && <p className="document-action-status" role="status">{["TXT file saved.", "PDF file saved.", "DOCX file saved.", "Formatting-preserving Word document saved.", "PDF with original layout saved."].includes(exportMessage)
-                || exportMessage.startsWith("File saved.")
-                ? t(exportMessage) : t("Export failed: {0}", t(exportMessage))}</p>}
+              {!!exportMessage && <p className="document-action-status" role="status">{t(exportMessage)}</p>}
             </>}
             resultOnlyStatus={(error || importError || (workspaceNotice && !workspaceNotice.success)) &&
               <p className="document-action-status" role="alert">{t("The document action could not finish. Check Original for details.")}</p>}

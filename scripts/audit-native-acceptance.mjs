@@ -113,7 +113,7 @@ try {
     const handle = await warning();
     xdo("windowfocus", handle);
     xdo("key", "Escape");
-    assert.equal(await pending, false);
+    assert.equal(await pending, "cancelled");
   }
   console.log("Native live export and both history attempts required confirmation and cancelled");
   const input = checked('return invoke("parse_document");');

@@ -384,7 +384,7 @@ try {
         const preview = await makePreview();
         const saving = checked('return invoke("export_processed_text",{recordId:args[0],format:args[1]});', preview.id, format);
         await enterFilename("Save", path);
-        assert.equal(await saving, true);
+        assert.equal(await saving, "saved");
         assert.ok(existsSync(path));
         exports.push(format);
       }

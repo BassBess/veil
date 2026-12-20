@@ -1,3 +1,4 @@
+use crate::protection::{SaveOutcome, finish_save};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -242,7 +243,7 @@ pub async fn export_processed_docx(
     interface_language: Option<String>,
     open_after_save: Option<bool>,
     state: tauri::State<'_, DocxState>,
-) -> Result<bool, String> {
+) -> Result<SaveOutcome, String> {
     let state = state.inner().clone();
     let source = state.source(&source_id)?;
     let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
@@ -250,28 +251,25 @@ pub async fn export_processed_docx(
     tauri::async_runtime::spawn_blocking(move || {
         let french = interface_language.as_deref() == Some("fr");
         if !crate::protection::confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
-            return Ok(false);
+            return Ok(SaveOutcome::Cancelled);
         }
         let (bytes, package) = render_docx(&source, &preview.record.export_replacements)?;
         let known = crate::export_review::KnownValues::new(&preview.record.export_replacements)?;
         let report = known.check(&package.text.0, &[]);
         if !confirm_package(&app, LayoutFormat::Word, &package, &report, 0, french) {
-            return Ok(false);
+            return Ok(SaveOutcome::Cancelled);
         }
         let Some(file) = app.dialog().file().add_filter("Word document", &["docx"])
             .set_file_name("veil-formatted.docx").blocking_save_file() else {
-                return Ok(false);
+                return Ok(SaveOutcome::Cancelled);
             };
         let path = crate::protection::output_path(file, "docx")?;
         let exports = app.state::<crate::export_review::ReviewExports>();
-        crate::protection::save_output(&path, &bytes, &state, |pending| {
+        let outcome = crate::protection::save_output(&path, &bytes, &state, |pending| {
             state.source(&source_id)?;
             exports.while_current(&record_id, || crate::protection::publish_output(pending, &path))
         })?;
-        if open_after_save == Some(true) {
-            crate::protection::open_saved_copy(&path)?;
-        }
-        Ok(true)
+        Ok(finish_save(outcome, &path, open_after_save == Some(true)))
     }).await.map_err(|_| "The Word export task stopped unexpectedly".to_string())?
 }
 
@@ -284,7 +282,7 @@ pub async fn export_processed_native(
     interface_language: Option<String>,
     open_after_save: Option<bool>,
     state: tauri::State<'_, DocxState>,
-) -> Result<bool, String> {
+) -> Result<SaveOutcome, String> {
     let layout = match format.as_str() {
         "csv" => LayoutFormat::Csv,
         "xlsx" => LayoutFormat::Spreadsheet,
@@ -298,7 +296,7 @@ pub async fn export_processed_native(
     tauri::async_runtime::spawn_blocking(move || {
         let french = interface_language.as_deref() == Some("fr");
         if !crate::protection::confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
-            return Ok(false);
+            return Ok(SaveOutcome::Cancelled);
         }
         let request = serde_json::json!({
             "action": "export_native",
@@ -325,23 +323,20 @@ pub async fn export_processed_native(
             let report = known.check(&package.text.0, &[]);
             let inputs = response["xlsx_inputs_converted_to_text"].as_u64().unwrap_or(0);
             if !confirm_package(&app, layout, &package, &report, inputs, french) {
-                return Ok(false);
+                return Ok(SaveOutcome::Cancelled);
             }
         }
         let Some(file) = app.dialog().file().add_filter(&format.to_uppercase(), &[format.as_str()])
             .set_file_name(format!("veil-formatted.{format}")).blocking_save_file() else {
-                return Ok(false);
+                return Ok(SaveOutcome::Cancelled);
             };
         let path = crate::protection::output_path(file, &format)?;
         let exports = app.state::<crate::export_review::ReviewExports>();
-        crate::protection::save_output(&path, &bytes, &state, |pending| {
+        let outcome = crate::protection::save_output(&path, &bytes, &state, |pending| {
             state.layout_source(&source_id, layout)?;
             exports.while_current(&record_id, || crate::protection::publish_output(pending, &path))
         })?;
-        if open_after_save == Some(true) {
-            crate::protection::open_saved_copy(&path)?;
-        }
-        Ok(true)
+        Ok(finish_save(outcome, &path, open_after_save == Some(true)))
     }).await.map_err(|_| "The same-format export task stopped unexpectedly".to_string())?
 }
 
@@ -415,7 +410,7 @@ pub async fn export_processed_pdf_layout(
     interface_language: Option<String>,
     open_after_save: Option<bool>,
     state: tauri::State<'_, DocxState>,
-) -> Result<bool, String> {
+) -> Result<SaveOutcome, String> {
     let state = state.inner().clone();
     let source = state.layout_source(&source_id, LayoutFormat::Pdf)?;
     let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
@@ -423,7 +418,7 @@ pub async fn export_processed_pdf_layout(
     tauri::async_runtime::spawn_blocking(move || {
         let french = interface_language.as_deref() == Some("fr");
         if !crate::protection::confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
-            return Ok(false);
+            return Ok(SaveOutcome::Cancelled);
         }
         let response = pdf_layout_response(&source, &preview.record.export_replacements, None)?;
         let bytes = base64::engine::general_purpose::STANDARD.decode(
@@ -444,22 +439,19 @@ pub async fn export_processed_pdf_layout(
             .title(if french { "PDF avec mise en page originale" } else { "PDF with original layout" })
             .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
         {
-            return Ok(false);
+            return Ok(SaveOutcome::Cancelled);
         }
         let Some(file) = app.dialog().file().add_filter("PDF document", &["pdf"])
             .set_file_name("veil-formatted.pdf").blocking_save_file() else {
-                return Ok(false);
+                return Ok(SaveOutcome::Cancelled);
             };
         let path = crate::protection::output_path(file, "pdf")?;
         let exports = app.state::<crate::export_review::ReviewExports>();
-        crate::protection::save_output(&path, &bytes, &state, |pending| {
+        let outcome = crate::protection::save_output(&path, &bytes, &state, |pending| {
             state.layout_source(&source_id, LayoutFormat::Pdf)?;
             exports.while_current(&record_id, || crate::protection::publish_output(pending, &path))
         })?;
-        if open_after_save == Some(true) {
-            crate::protection::open_saved_copy(&path)?;
-        }
-        Ok(true)
+        Ok(finish_save(outcome, &path, open_after_save == Some(true)))
     }).await.map_err(|_| "The PDF layout export task stopped unexpectedly.".to_string())?
 }
 

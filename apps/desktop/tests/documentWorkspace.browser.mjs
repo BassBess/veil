@@ -86,7 +86,7 @@ function mock() {
     if (cmd === "export_processed_text") {
       if (!args.historyProject && previewId !== args.recordId) throw Error("The review changed.");
       exports.push({ format: args.format, id: args.recordId, text: records.get(args.recordId).text });
-      return true;
+      return "saved";
     }
     if (cmd === "restore_vault_record") return records.get(args.id)?.source;
     if (cmd === "plugin:window|scale_factor") return 1;

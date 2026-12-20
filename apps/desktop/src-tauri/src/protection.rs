@@ -1164,10 +1164,19 @@ pub(crate) fn render_fresh_document(text: &str, format: &str) -> Result<Vec<u8>,
     Ok(output)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SaveOutcome {
+    Cancelled,
+    Saved,
+    SavedOpenFailed,
+    SavedSyncFailed,
+}
+
 pub(crate) fn save_output(
     path: &std::path::Path, bytes: &[u8], source: &crate::docx::DocxState,
-    authorize: impl FnOnce(tempfile::NamedTempFile) -> Result<(), String>,
-) -> Result<(), String> {
+    authorize: impl FnOnce(tempfile::NamedTempFile) -> Result<SaveOutcome, String>,
+) -> Result<SaveOutcome, String> {
     use std::io::Write;
     source.ensure_destination(path)?;
     let mut pending =
@@ -1181,7 +1190,7 @@ pub(crate) fn save_output(
 
 pub(crate) fn publish_output(
     pending: tempfile::NamedTempFile, path: &std::path::Path,
-) -> Result<(), String> {
+) -> Result<SaveOutcome, String> {
     #[cfg(all(test, target_os = "linux"))]
     crate::foundation_tests::crash_checkpoint("export-pre-rename");
     pending.persist(path).map_err(|_| "Unable to replace the output file")?;
@@ -1191,9 +1200,9 @@ pub(crate) fn publish_output(
     if std::fs::File::open(path.parent().ok_or("Invalid output folder")?)
         .and_then(|directory| directory.sync_all()).is_err()
     {
-        return Err("The file was replaced, but the output folder could not be synced.".into());
+        return Ok(SaveOutcome::SavedSyncFailed);
     }
-    Ok(())
+    Ok(SaveOutcome::Saved)
 }
 
 pub(crate) fn output_path(file: tauri_plugin_dialog::FilePath, extension: &str) -> Result<std::path::PathBuf, String> {
@@ -1206,25 +1215,53 @@ pub(crate) fn output_path(file: tauri_plugin_dialog::FilePath, extension: &str) 
     Ok(path)
 }
 
-pub(crate) fn open_saved_copy(path: &std::path::Path) -> Result<(), String> {
-    const OPEN_ERROR: &str = "File saved. Veil could not open it automatically. Open the saved file from its folder.";
+pub(crate) fn finish_save(
+    outcome: SaveOutcome, path: &std::path::Path, open_after_save: bool,
+) -> SaveOutcome {
+    if outcome == SaveOutcome::Saved && open_after_save && !open_saved_copy(path) {
+        SaveOutcome::SavedOpenFailed
+    } else {
+        outcome
+    }
+}
+
+fn open_saved_copy(path: &std::path::Path) -> bool {
     if !path.is_absolute() {
-        return Err(OPEN_ERROR.into());
+        return false;
     }
     let opener = match std::env::consts::OS {
         "linux" => "xdg-open",
         "macos" => "open",
         "windows" => "explorer.exe",
-        _ => return Err(OPEN_ERROR.into()),
+        _ => return false,
     };
-    // Pass only the destination selected in the native save dialog.
-    let mut child = std::process::Command::new(opener).arg(path)
+    let Ok(mut child) = std::process::Command::new(opener).arg(path)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .spawn().map_err(|_| OPEN_ERROR.to_string())?;
-    std::thread::spawn(move || { let _ = child.wait(); });
-    Ok(())
+        .spawn() else { return false };
+    // Some desktop launchers stay alive with the viewer. Bound the wait
+    // while still checking failures reported during launch.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(750);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                #[cfg(windows)]
+                if status.code() == Some(1) {
+                    // Explorer can return 1 when handing off to the shell.
+                    return true;
+                }
+                return status.success();
+            }
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            result => {
+                std::thread::spawn(move || { let _ = child.wait(); });
+                return result.is_ok();
+            }
+        }
+    }
 }
 
 pub(crate) fn confirm_export(
@@ -1274,7 +1311,7 @@ pub async fn export_processed_text(
     format: Option<String>,
     interface_language: Option<String>,
     open_after_save: Option<bool>,
-) -> Result<bool, String> {
+) -> Result<SaveOutcome, String> {
     let format = format.unwrap_or_else(|| "txt".into());
     if record_id.len() > 128 || !matches!(format.as_str(), "txt" | "pdf" | "docx") {
         return Err("Choose a processed record and TXT, PDF or DOCX export.".into());
@@ -1293,13 +1330,13 @@ pub async fn export_processed_text(
                 (record, report, session.epoch)
             };
             if !confirm_export(&app, "pseudonymize", 1, report.as_ref(), french) {
-                return Ok(false);
+                return Ok(SaveOutcome::Cancelled);
             }
             (record, Some(epoch))
         } else {
             let preview = exports.preview(&record_id)?;
             if !confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
-                return Ok(false);
+                return Ok(SaveOutcome::Cancelled);
             }
             (preview.record.text.clone(), None)
         };
@@ -1314,10 +1351,10 @@ pub async fn export_processed_text(
         let Some(file) = app.dialog().file().add_filter(&format.to_uppercase(), &[format.as_str()])
             .set_file_name(format!("veil-processed.{format}")).blocking_save_file()
         else {
-            return Ok(false);
+            return Ok(SaveOutcome::Cancelled);
         };
         let path = output_path(file, &format)?;
-        save_output(&path, &bytes, &source, |pending| {
+        let outcome = save_output(&path, &bytes, &source, |pending| {
             if let Some((epoch, project)) = history_epoch.zip(history_project.as_deref()) {
                 let session = vault.enter()?;
                 if session.epoch != epoch {
@@ -1329,10 +1366,7 @@ pub async fn export_processed_text(
                 exports.while_current(&record_id, || publish_output(pending, &path))
             }
         })?;
-        if open_after_save == Some(true) {
-            open_saved_copy(&path)?;
-        }
-        Ok(true)
+        Ok(finish_save(outcome, &path, open_after_save == Some(true)))
     })
     .await
     .map_err(|_| "The export task stopped unexpectedly".to_string())?
@@ -1340,6 +1374,16 @@ pub async fn export_processed_text(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn export_outcomes_preserve_success_even_when_open_fails() {
+        use super::{SaveOutcome, finish_save};
+        let path = std::path::Path::new("relative-fixture.txt");
+        assert_eq!(finish_save(SaveOutcome::Saved, path, false), SaveOutcome::Saved);
+        assert_eq!(finish_save(SaveOutcome::Saved, path, true), SaveOutcome::SavedOpenFailed);
+        assert_eq!(finish_save(SaveOutcome::SavedSyncFailed, path, true), SaveOutcome::SavedSyncFailed);
+        assert_eq!(finish_save(SaveOutcome::Cancelled, path, true), SaveOutcome::Cancelled);
+    }
+
     #[test]
     fn restores_complete_project_tokens_once_with_scalar_offsets() {
         let mapping = |id: &str, pseudonym: &str, original: &str| super::SavedIdentity {
