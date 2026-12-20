@@ -201,7 +201,7 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let config = app.config().app.windows.first().ok_or("Missing main window configuration")?;
-            tauri::WebviewWindowBuilder::from_config(app, config)?
+            let _window = tauri::WebviewWindowBuilder::from_config(app, config)?
                 .on_navigation(|url| {
                     let host = url.host_str();
                     let local = (url.scheme() == "tauri" && host == Some("localhost"))
@@ -211,6 +211,8 @@ pub fn run() {
                     local
                 })
                 .build()?;
+            #[cfg(windows)]
+            office::device_lock::watch(&_window);
             Ok(())
         })
         .manage(protection::VaultState::default())

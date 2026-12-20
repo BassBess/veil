@@ -36,7 +36,10 @@ const MAX_ACCOUNTS: u32 = 100;
 const MAX_INVITES: u32 = 100;
 const INVITE_LIFETIME: i64 = 24 * 60 * 60;
 const APP_ID: i64 = 0x564f4643;
-const VERSION: i64 = 3;
+mod devices;
+pub(super) use devices::{Device, DeviceLogin};
+
+const VERSION: i64 = 4;
 const DENIED: &str = "Office access denied.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -151,6 +154,7 @@ pub(super) struct Store {
     conn: rusqlite::Connection,
     _lock: File,
     recent_sessions: HashMap<String, i64>,
+    enrollment: Option<devices::Enrollment>,
 
     pub data: HostIdentity,
 }
@@ -377,7 +381,10 @@ fn connection(dir: &Path, create: bool, key: &[u8; 32]) -> Result<Connection> {
             if version == 1 {
                 db(tx.execute_batch(include_str!("workspace.sql")))?;
             }
-            db(tx.execute_batch(include_str!("privacy.sql")))?;
+            if version < 3 {
+                db(tx.execute_batch(include_str!("privacy.sql")))?;
+            }
+            db(tx.execute_batch(include_str!("devices.sql")))?;
             db(tx.pragma_update(None, "user_version", VERSION))?;
             db(tx.commit())?;
         }
@@ -385,7 +392,7 @@ fn connection(dir: &Path, create: bool, key: &[u8; 32]) -> Result<Connection> {
     Ok(conn)
 }
 
-fn provision(path: &Path, data: &Data) -> Result<()> {
+fn provision(path: &Path, data: &Data, device_host: bool) -> Result<()> {
     let dir = location(path);
     let stage = tempfile::Builder::new()
         .prefix(".office-stage-")
@@ -405,6 +412,13 @@ fn provision(path: &Path, data: &Data) -> Result<()> {
     db(tx.execute_batch(include_str!("schema.sql")))?;
     db(tx.execute_batch(include_str!("workspace.sql")))?;
     db(tx.execute_batch(include_str!("privacy.sql")))?;
+    db(tx.execute_batch(include_str!("devices.sql")))?;
+    if device_host {
+        db(tx.execute(
+            "INSERT INTO office_settings VALUES ('device_host', '1')",
+            [],
+        ))?;
+    }
     db(tx.pragma_update(None, "application_id", APP_ID))?;
     db(tx.pragma_update(None, "user_version", VERSION))?;
     for (username, account) in &data.accounts {
@@ -486,6 +500,7 @@ fn reopen(path: &Path, lock: File) -> Result<Store> {
         conn,
         _lock: lock,
         recent_sessions: HashMap::new(),
+        enrollment: None,
         data,
     })
 }
@@ -516,6 +531,47 @@ impl Store {
         certificate: Vec<u8>,
         private_key: Zeroizing<Vec<u8>>,
     ) -> Result<Self> {
+        Self::create_with_hash(
+            path,
+            name,
+            display_name,
+            admin,
+            password_hash(password)?,
+            certificate,
+            private_key,
+            false,
+        )
+    }
+
+    pub fn create_device_host(
+        path: &Path,
+        name: &str,
+        display_name: &str,
+        certificate: Vec<u8>,
+        private_key: Zeroizing<Vec<u8>>,
+    ) -> Result<Self> {
+        Self::create_with_hash(
+            path,
+            name,
+            display_name,
+            "host",
+            devices::disabled_password()?,
+            certificate,
+            private_key,
+            true,
+        )
+    }
+
+    fn create_with_hash(
+        path: &Path,
+        name: &str,
+        display_name: &str,
+        admin: &str,
+        hash: String,
+        certificate: Vec<u8>,
+        private_key: Zeroizing<Vec<u8>>,
+        device_host: bool,
+    ) -> Result<Self> {
         let lock = acquire(path)?;
         if Self::exists(path)? {
             return Err("An Office already exists on this device.".into());
@@ -523,7 +579,7 @@ impl Store {
         let admin = username(admin)?;
         let account = Account {
             display_name: label(display_name)?,
-            hash: password_hash(password)?,
+            hash,
         };
         let seed = Data {
             name: label(name)?,
@@ -533,7 +589,7 @@ impl Store {
             accounts: [(admin, account)].into(),
             invites: BTreeMap::new(),
         };
-        provision(path, &seed)?;
+        provision(path, &seed, device_host)?;
         reopen(path, lock)
     }
 
@@ -545,7 +601,7 @@ impl Store {
             .map_err(|_| "Could not check Office storage.")?
         {
             let data = open_legacy(path, password)?;
-            provision(path, &data)?;
+            provision(path, &data, false)?;
         }
         let store = reopen(path, lock)?;
         store.verify(&store.data.admin, password)?;
@@ -776,6 +832,10 @@ impl Store {
     }
 
     pub fn start_session(&mut self, user: &str) -> Result<String> {
+        self.create_session(user, None)
+    }
+
+    fn create_session(&mut self, user: &str, device: Option<&str>) -> Result<String> {
         let tx = db(self.conn.transaction())?;
         let time = now();
         db(tx.execute("DELETE FROM sessions WHERE expires_at<=?1", [time]))?;
@@ -789,6 +849,12 @@ impl Store {
             "INSERT INTO sessions VALUES (?1,?2,?3)",
             params![hash, user, time + 8 * 60 * 60],
         ))?;
+        if let Some(device) = device {
+            db(tx.execute(
+                "INSERT INTO office_device_sessions VALUES (?1,?2)",
+                params![hash, device],
+            ))?;
+        }
         audit(&tx, Some(user), "login")?;
         db(tx.commit())?;
         self.note_session(hash, time);

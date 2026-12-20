@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use super::store::{Employee, EmployeeAction, Invitation, Permission, Role, Store};
+use super::store::{DeviceLogin, Employee, EmployeeAction, Invitation, Permission, Role, Store};
 use super::workspace::{self, FILE_LIMIT, Operation, Output, Transfer};
 
 const NAME: &str = "veil-office.local";
@@ -49,6 +49,20 @@ pub(super) enum Request {
     Login {
         username: String,
         password: Zeroizing<String>,
+    },
+    RequestDevice {
+        code: Zeroizing<String>,
+        token: Zeroizing<String>,
+        name: String,
+        device: String,
+    },
+    EnrollCurrentDevice {
+        session: Zeroizing<String>,
+        token: Zeroizing<String>,
+        device: String,
+    },
+    LoginDevice {
+        token: Zeroizing<String>,
     },
     Status {
         session: Zeroizing<String>,
@@ -116,6 +130,7 @@ pub(super) enum Reply {
         identity: Identity,
     },
     SignedOut,
+    DevicePending,
     SessionExpired,
     Employees {
         employees: Vec<Employee>,
@@ -425,6 +440,46 @@ impl Service {
             Request::Login { username, password } => {
                 self.auth_slot(&username)?;
                 self.store.verify(&username, &password)?
+            }
+            Request::RequestDevice {
+                code,
+                token,
+                name,
+                device,
+            } => {
+                self.auth_slot("device-enrollment")?;
+                self.store
+                    .request_device(&code, &token, &name, &device, None)?;
+                return Ok(Reply::DevicePending);
+            }
+            Request::EnrollCurrentDevice {
+                session,
+                token,
+                device,
+            } => {
+                let Some(user) = self.store.session(&session)? else {
+                    return Ok(Reply::SessionExpired);
+                };
+                self.auth_slot(&user)?;
+                let employee = self.store.employee(&user)?;
+                self.store.request_device(
+                    "",
+                    &token,
+                    &employee.display_name,
+                    &device,
+                    Some(&user),
+                )?;
+                return Ok(Reply::DevicePending);
+            }
+            Request::LoginDevice { token } => {
+                self.auth_slot(token.get(..32).unwrap_or("invalid-device"))?;
+                return Ok(match self.store.device_login(&token)? {
+                    DeviceLogin::Pending => Reply::DevicePending,
+                    DeviceLogin::Approved { username, session } => Reply::SignedIn {
+                        identity: self.identity(&username)?,
+                        session,
+                    },
+                });
             }
             Request::Register {
                 invitation,

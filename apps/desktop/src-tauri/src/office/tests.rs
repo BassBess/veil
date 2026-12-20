@@ -61,6 +61,51 @@ fn connect(pairing: &Pairing, request: Request) -> Zeroizing<String> {
     }
 }
 
+#[test]
+fn device_approval_and_revocation_over_pinned_loopback() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("host/bootstrap.v1");
+    let store = setup(&path);
+    let listener = listener();
+    let host = Host::start(listener, store).unwrap();
+    let (code, ids) = host.with_store(|store| {
+        store.enable_device_host()?;
+        store.change_enrollment(true)?;
+        Ok((store.enrollment().unwrap().0.to_owned(), store.devices()?.len()))
+    }).unwrap();
+    assert_eq!(ids, 0);
+    let token = |byte: char| Zeroizing::new(byte.to_string().repeat(43));
+    let request = |code: &str, token| Request::RequestDevice {
+        code: Zeroizing::new(code.into()), token, name: "Morgan Example".into(), device: "Fictional laptop".into(),
+    };
+    let pairing = Pairing::from_code(&host.pairing.code().unwrap(), None).unwrap();
+    assert!(matches!(pairing.send(request("invalid", token('a'))).unwrap(), Reply::Rejected { .. }));
+    assert!(matches!(pairing.send(request(&code, token('a'))).unwrap(), Reply::DevicePending));
+    assert!(matches!(pairing.send(request(&code, token('b'))).unwrap(), Reply::DevicePending));
+    let login_device = |token| Request::LoginDevice { token };
+    assert!(matches!(pairing.send(login_device(token('a'))).unwrap(), Reply::DevicePending));
+    let devices = host.with_store(|store| store.devices()).unwrap();
+    // Match requests by the server record, never by the submitted name.
+    host.with_store(|store| store.review_fixture_devices(&code)).unwrap();
+    assert_eq!(devices.len(), 2);
+    let (identity, session) = match pairing.send(login_device(token('a'))).unwrap() {
+        Reply::SignedIn { identity, session } => (identity, session),
+        _ => panic!("expected approved device"),
+    };
+    assert_ne!(identity.username, "admin");
+    assert_eq!(identity.role, Role::Member);
+    assert!(matches!(pairing.send(Request::Employees { session: session.clone() }).unwrap(), Reply::Rejected { .. }));
+    assert!(matches!(pairing.send(login_device(token('b'))).unwrap(), Reply::Rejected { .. }));
+    assert!(matches!(pairing.send(request(&code, token('c'))).unwrap(), Reply::Rejected { .. }));
+    let second = connect(&pairing, login_device(token('a')));
+    assert_ne!(session, second);
+    host.with_store(|store| store.revoke_fixture_device()).unwrap();
+    for session in [session, second] {
+        assert!(matches!(pairing.send(Request::Status { session }).unwrap(), Reply::SessionExpired));
+    }
+    assert!(matches!(pairing.send(login_device(token('a'))).unwrap(), Reply::Rejected { .. }));
+}
+
 fn saved(response: Transfer) -> String {
     match response.output {
         Output::Saved { id } => id,

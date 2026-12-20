@@ -1,13 +1,20 @@
 // Native verification is an application lock. Encryption keys remain account-bound
 // in DPAPI / Keychain; the app never receives the user's OS password or biometrics.
 pub async fn verify(window: tauri::Window) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || verify_native(&window))
+    tauri::async_runtime::spawn_blocking(move || verify_native(&window, false))
         .await
         .map_err(|_| "System sign-in could not finish. The Vault remains locked.")?
 }
 
+pub async fn verify_office(window: tauri::Window) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || verify_native(&window, true))
+        .await
+        .map_err(|_| "System sign-in could not finish.")?
+        .map_err(|_| "Veil Office could not verify your system sign-in. Check your device sign-in settings and try again.".into())
+}
+
 #[cfg(windows)]
-fn verify_native(window: &tauri::Window) -> Result<(), String> {
+fn verify_native(window: &tauri::Window, office: bool) -> Result<(), String> {
     use windows::{
         Security::Credentials::UI::{UserConsentVerificationResult, UserConsentVerifier},
         Win32::{Foundation::HWND, System::WinRT::IUserConsentVerifierInterop},
@@ -24,7 +31,11 @@ fn verify_native(window: &tauri::Window) -> Result<(), String> {
     let operation: windows_future::IAsyncOperation<UserConsentVerificationResult> = unsafe {
         interop.RequestVerificationForWindowAsync(
             HWND(handle.0),
-            &HSTRING::from("Verify your identity to access the VEIL Vault"),
+            &HSTRING::from(if office {
+                "Verify your identity to access Veil Office"
+            } else {
+                "Verify your identity to access the VEIL Vault"
+            }),
         )
     }
     .map_err(|_| "Windows could not show its sign-in prompt. The Vault remains locked.")?;
@@ -83,7 +94,7 @@ fn windows_result(
 }
 
 #[cfg(target_os = "macos")]
-fn verify_native(_window: &tauri::Window) -> Result<(), String> {
+fn verify_native(_window: &tauri::Window, office: bool) -> Result<(), String> {
     use block2::RcBlock;
     use objc2::runtime::Bool;
     use objc2_foundation::{NSError, NSString};
@@ -97,7 +108,11 @@ fn verify_native(_window: &tauri::Window) -> Result<(), String> {
     let reply = RcBlock::new(move |success: Bool, _error: *mut NSError| {
         let _ = sender.send(success.as_bool());
     });
-    let reason = NSString::from_str("access your VEIL Vault");
+    let reason = NSString::from_str(if office {
+        "access Veil Office"
+    } else {
+        "access your VEIL Vault"
+    });
     unsafe { context.evaluatePolicy_localizedReason_reply(policy, &reason, &reply) };
     let verified = receiver
         .recv_timeout(std::time::Duration::from_secs(120))
@@ -111,7 +126,7 @@ fn verify_native(_window: &tauri::Window) -> Result<(), String> {
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
-fn verify_native(_window: &tauri::Window) -> Result<(), String> {
+fn verify_native(_window: &tauri::Window, _office: bool) -> Result<(), String> {
     Err("System sign-in is supported on Windows and macOS. Choose a Vault passphrase.".into())
 }
 

@@ -4,6 +4,35 @@ const PASSWORD: &str = "OfficeDemo39";
 const REPLACEMENT: &str = "NewOffice739";
 
 #[test]
+fn office_v3_migration_keeps_existing_accounts_and_documents() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bootstrap.v1");
+    let store = create(&path);
+    store.conn.execute_batch(
+        "INSERT INTO clients(id,name) VALUES ('client','Fictional client');
+         INSERT INTO projects(id,client_id,name) VALUES ('project','client','Fictional project');
+         INSERT INTO documents(id,project_id,name) VALUES ('document','project','fictional.txt');
+         INSERT INTO document_revisions VALUES ('document',1,'host',1);
+         DROP TABLE office_device_sessions;
+         DROP TABLE office_devices;
+         PRAGMA user_version=3;",
+    ).unwrap();
+    drop(store);
+    assert!(Store::open_device_host(&path).is_err());
+    let store = Store::open(&path, PASSWORD).unwrap();
+    assert_eq!(store.verify("host", PASSWORD).unwrap(), "host");
+    let filename: String = store.conn.query_row(
+        "SELECT name FROM documents JOIN document_revisions ON id=document_id WHERE id='document'",
+        [], |row| row.get(0),
+    ).unwrap();
+    assert_eq!(filename, "fictional.txt");
+    assert!(store.devices().unwrap().is_empty());
+    store.enable_device_host().unwrap();
+    drop(store);
+    assert!(Store::open_device_host(&path).is_ok());
+}
+
+#[test]
 fn new_passwords_require_letters_and_digits_but_existing_passwords_work() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("bootstrap.v1");
@@ -64,7 +93,9 @@ fn migrates_v1_relational_database_without_replacing_its_rows_or_pairing() {
     office
         .conn
         .execute_batch(
-            "DROP TABLE privacy_receipts;
+            "DROP TABLE office_device_sessions;
+        DROP TABLE office_devices;
+        DROP TABLE privacy_receipts;
         DROP TABLE privacy_alias_sources;
         DROP TABLE pseudonym_counters;
         DROP INDEX identity_alias_lookup;
@@ -83,7 +114,7 @@ fn migrates_v1_relational_database_without_replacing_its_rows_or_pairing() {
             .conn
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap(),
-        3
+        VERSION
     );
     assert_eq!(
         migrated

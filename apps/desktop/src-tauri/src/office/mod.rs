@@ -1,4 +1,6 @@
 pub(crate) mod backup;
+mod device_access;
+pub(crate) mod device_lock;
 mod network;
 mod privacy;
 mod store;
@@ -35,14 +37,27 @@ struct Client {
     identity: Identity,
     session: Option<Zeroizing<String>>,
     warning: Option<String>,
+    device_epoch: Option<usize>,
 }
 
 impl Client {
+    fn active_session(&self) -> Option<Zeroizing<String>> {
+        if self
+            .device_epoch
+            .is_some_and(|epoch| device_lock::epoch() != epoch)
+        {
+            return None;
+        }
+        self.session.clone()
+    }
+
     fn request(
         &mut self,
         make: impl FnOnce(Zeroizing<String>) -> Request,
     ) -> Result<Reply, String> {
-        let session = self.session.clone().ok_or("Sign in to the Office again.")?;
+        let session = self
+            .active_session()
+            .ok_or("Sign in to the Office again.")?;
         match self.pairing.send(make(session))? {
             Reply::Rejected { message } => Err(message),
             Reply::SessionExpired => {
@@ -61,6 +76,7 @@ impl Client {
                 identity,
                 session: Some(session),
                 warning: None,
+                device_epoch: None,
             }),
             Reply::Rejected { message } => Err(message),
             _ => Err("The host returned an unexpected sign-in reply.".into()),
@@ -68,7 +84,7 @@ impl Client {
     }
 
     fn check(&mut self) {
-        let Some(session) = self.session.clone() else {
+        let Some(session) = self.active_session() else {
             return;
         };
         match self.pairing.send(Request::Status { session }) {
@@ -101,6 +117,9 @@ impl Client {
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Action {
     Status,
+    Device {
+        operation: device_access::Operation,
+    },
     Personal,
     Create {
         address: String,
@@ -171,6 +190,13 @@ pub struct Status {
     warning: Option<String>,
     employees: Option<Vec<Employee>>,
     recovery_code: Option<Zeroizing<String>>,
+    device_access: bool,
+    saved_device: bool,
+    device_session: bool,
+    device_host: bool,
+    devices: Vec<store::Device>,
+    join_code: Option<Zeroizing<String>>,
+    join_code_expires_at: Option<i64>,
 }
 
 impl Office {
@@ -197,6 +223,7 @@ impl Office {
         let mut recovery_code = None;
         match action {
             Action::Status => {}
+            Action::Device { .. } => return Err("Use the Office device access command.".into()),
             Action::Personal | Action::Logout => {
                 if let Self::Client(client) = self {
                     notice = client.sign_out();
@@ -400,6 +427,13 @@ impl Office {
             warning: notice,
             employees,
             recovery_code,
+            device_access: device_lock::available(),
+            saved_device: device_access::path(path).is_file(),
+            device_session: false,
+            device_host: false,
+            devices: vec![],
+            join_code: None,
+            join_code_expires_at: None,
         };
         match self {
             Self::Personal => {}
@@ -414,9 +448,22 @@ impl Office {
                 status.pairing = Some(host.pairing.code()?);
                 status.fingerprint = Some(host.pairing.fingerprint());
                 status.invitations = Some(host.invitations()?);
+                if status.device_access && host.healthy() {
+                    host.with_store(|store| {
+                        status.device_host = store.device_host_enabled()?;
+                        status.devices = store.devices()?;
+                        if let Some((token, expires_at)) = store.enrollment() {
+                            status.join_code =
+                                Some(Zeroizing::new(format!("{}.{token}", host.pairing.code()?)));
+                            status.join_code_expires_at = Some(expires_at);
+                        }
+                        Ok(())
+                    })?;
+                }
             }
             Self::Client(client) => {
-                status.mode = if client.session.is_none() {
+                status.device_session = client.device_epoch.is_some();
+                status.mode = if client.active_session().is_none() {
                     "signed_out"
                 } else if client.warning.is_some() {
                     "disconnected"
@@ -457,6 +504,7 @@ pub fn office_host_addresses() -> Result<Vec<String>, String> {
 #[tauri::command]
 pub async fn office_action(
     app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, OfficeState>,
     action: Action,
 ) -> Result<Status, String> {
@@ -464,25 +512,43 @@ pub async fn office_action(
         .join("office-host")
         .join("bootstrap.v1");
     let state = Arc::clone(&state.0);
+    let epoch = device_lock::epoch();
+    if let Action::Device { operation } = &action {
+        if !device_lock::available() {
+            return Err("Device sign-in for Veil Office is unavailable on this computer.".into());
+        }
+        if operation.requires_verification() {
+            crate::os_auth::verify_office(window).await?;
+        }
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let mut state = state
             .lock()
             .map_err(|_| "The Office service is unavailable.")?;
-        if let Action::StartRecovered { address, password } = action {
+        if let Action::Device { operation } = action {
+            if device_lock::epoch() != epoch {
+                return Err("The device was locked during sign-in. Try again.".into());
+            }
+            if matches!(operation, device_access::Operation::Start { recovered: true, .. }) {
+                state.require_personal()?;
+                let Some(path) = recovered_office(&app)? else {
+                    return state.perform(&default_path, Action::Status);
+                };
+                if device_lock::epoch() != epoch {
+                    return Err("The device was locked during sign-in. Try again.".into());
+                }
+                let mut status = state.perform_device(&path, operation, epoch)?;
+                status.has_local_office = Store::exists(&default_path)?;
+                return Ok(status);
+            }
+            state.perform_device(&default_path, operation, epoch)
+        } else if let Action::StartRecovered { address, password } = action {
             state.require_personal()?;
-            let Some(folder) = app.dialog().file().blocking_pick_folder() else {
+            let Some(path) = recovered_office(&app)? else {
                 return state.perform(&default_path, Action::Status);
             };
-            let folder = folder
-                .into_path()
-                .map_err(|_| "Choose a local Office recovery folder.")?;
-            if !folder.join("storage.v1").join("protected-key").is_file()
-                || !folder.join("storage.v1").join("office.db").is_file()
-            {
-                return Err("Choose the recovered folder created by Veil.".into());
-            }
             let mut status = state.perform(
-                &folder.join("bootstrap.v1"),
+                &path,
                 Action::Start { address, password },
             )?;
             status.has_local_office = Store::exists(&default_path)?;
@@ -493,6 +559,16 @@ pub async fn office_action(
     })
     .await
     .map_err(|_| "The Office operation could not complete.")?
+}
+
+fn recovered_office(app: &tauri::AppHandle) -> Result<Option<std::path::PathBuf>, String> {
+    let Some(folder) = app.dialog().file().blocking_pick_folder() else { return Ok(None); };
+    let folder = folder.into_path().map_err(|_| "Choose a local Office recovery folder.")?;
+    let storage = folder.join("storage.v1");
+    if !storage.join("protected-key").is_file() || !storage.join("office.db").is_file() {
+        return Err("Choose the recovered folder created by Veil.".into());
+    }
+    Ok(Some(folder.join("bootstrap.v1")))
 }
 
 #[cfg(windows)]

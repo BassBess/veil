@@ -386,8 +386,7 @@ impl Office {
             }
             Self::Client(client) => {
                 let session = client
-                    .session
-                    .clone()
+                    .active_session()
                     .ok_or("Sign in to the Office again.")?;
                 client.pairing.work(session, operation, bytes)
             }
