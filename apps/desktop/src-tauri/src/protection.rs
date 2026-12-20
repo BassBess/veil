@@ -839,8 +839,8 @@ pub fn process_reviewed_text(
 
 #[derive(Serialize)]
 pub struct RestorationPlan {
-    matches: Vec<String>,
-    occurrences: Vec<crate::docx::Replacement>,
+    pub(crate) matches: Vec<String>,
+    pub(crate) occurrences: Vec<crate::docx::Replacement>,
     unmatched: usize,
     fingerprint: String,
 }
@@ -927,7 +927,7 @@ fn restore_project_tokens(
     }, unresolved))
 }
 
-fn restoration_plan(
+pub(crate) fn restoration_plan(
     repo: &database::repository::Repository, project: &str, text: &str, mode: &str,
     history_id: Option<&str>,
 ) -> Result<RestorationPlan, String> {
@@ -1252,11 +1252,11 @@ pub(crate) fn confirm_export(
             "No replacements were made. Save unchanged text?".into()
         },
         Some(report) if report.needs_confirmation() => {
-            let offsets = report.offsets_utf8.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+            let locations = report.sample.join("\n");
             if french {
-                format!("Valeurs connues dans le texte inchangé : {}. Correspondances dans les pseudonymes : {}. Variante possible : {}. Recherche limitée : {}. Positions UTF-8 : {}. Continuer ?", report.exact, report.token_matches, if report.variant_advisory { "oui" } else { "non" }, if report.limited { "oui" } else { "non" }, offsets)
+                format!("Valeurs connues dans le texte inchangé : {}. Correspondances dans les pseudonymes : {}. Variante possible : {}. Recherche limitée : {}.\n\nExemples et positions UTF-8 :\n{}\n\nContinuer ?", report.exact, report.token_matches, if report.variant_advisory { "oui" } else { "non" }, if report.limited { "oui" } else { "non" }, locations)
             } else {
-                format!("Known values in unchanged text: {}. Matches in pseudonyms: {}. Possible normalized variant: {}. Search limited: {}. UTF-8 positions: {}. Continue?", report.exact, report.token_matches, report.variant_advisory, report.limited, offsets)
+                format!("Known values in unchanged text: {}. Matches in pseudonyms: {}. Possible normalized variant: {}. Search limited: {}.\n\nExamples and UTF-8 positions:\n{}\n\nContinue?", report.exact, report.token_matches, report.variant_advisory, report.limited, locations)
             }
         },
         Some(_) => return true,

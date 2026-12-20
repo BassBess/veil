@@ -284,7 +284,20 @@ impl Repository {
             allocation.push((Some(identity.id.clone()), links.group_ordinal(entity)));
             tokens.push(identity.pseudonym.clone());
         }
-        let tokens = document_pseudonyms(&approved, tokens, &pseudonyms)?;
+        let overrides = document_pseudonyms(&approved, tokens.clone(), &pseudonyms)?;
+        for ((item, allocated), token) in approved.iter().zip(tokens).zip(&overrides) {
+            if token == &allocated || !protection::allocated_token(token) { continue; }
+            let prior_separate = links.separate(item) && tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM replacement_occurrences o
+                 JOIN processing_history h USING(record_id)
+                 WHERE h.project_id=?1 AND h.original_text=?2 AND o.source_start=?3
+                 AND o.source_end=?4 AND o.token=?5 AND o.historical_mapping_id IS NULL)",
+                params![project, text, write_integer(item.start)?, write_integer(item.end)?, token],
+                |row| row.get::<_, bool>(0),
+            ).vault()?;
+            if !prior_separate { return Err("Use a different pseudonym. This token syntax is reserved.".into()); }
+        }
+        let tokens = overrides;
         let mut tokens = tokens.into_iter();
         let mut record = protection::render_processed(&text, &approved, "pseudonymize", |_| {
             Ok(tokens.next().expect("one token per approved occurrence"))
@@ -489,8 +502,8 @@ fn document_pseudonyms(
         let Some(value) = pseudonyms.get(&entity.id) else { continue };
         matched += 1;
         let value = value.trim();
-        if !protection::valid_custom_token(value) || (protection::allocated_token(value) && value != token) {
-            return Err("Choose a pseudonym of 1–64 characters without brackets or reserved token syntax.".into());
+        if !protection::valid_custom_token(value) {
+            return Err("Choose a pseudonym of 1–64 characters without brackets or reserved prefixes.".into());
         }
         if overrides.insert(token.as_str(), value).is_some_and(|previous| previous != value) {
             return Err("Linked occurrences have different custom pseudonyms. Assign them the same pseudonym and try again.".into());

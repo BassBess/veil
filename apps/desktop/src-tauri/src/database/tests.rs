@@ -1171,3 +1171,29 @@ fn document_pseudonyms_can_edit_one_of_two_explicitly_separate_homonyms() {
     assert_eq!(edited.record.text, "PERSON_001 called a different Robin Field.");
     assert_eq!(vault.repo.preview_restoration("default", &edited.record.id, vec![0, 1]).unwrap(), source);
 }
+
+#[test]
+fn imported_exact_association_checks_complete_project_text_and_keeps_original_spellings() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut vault = fresh(&directory.path().join("association.vault"));
+    let source = "🧪 Mira Vale met MIRA VALE. Mira Vale.";
+    let first = entity("first", "Mira Vale", 2, "PERSON");
+    let second_start = source[..source.find("MIRA VALE").unwrap()].chars().count();
+    let second = entity("second", "MIRA VALE", second_start, "PERSON");
+    let one = process(&mut vault, "default", source, vec![first.clone(), second.clone()]).unwrap();
+    let two = process(&mut vault, "default", source, vec![first, second]).unwrap();
+    let (exported, verification) = vault.repo.history_export("default", &one.id).unwrap();
+    assert_eq!(verification.unwrap().exact, 1);
+    for mapping in vault.repo.mappings("default").unwrap() {
+        vault.repo.delete_mapping("default", &mapping.id).unwrap();
+    }
+    let plan = crate::protection::restoration_plan(&vault.repo, "default", &exported, "exact", None).unwrap();
+    assert_eq!(plan.matches, [two.id, one.id.clone()]);
+    let plan = crate::protection::restoration_plan(&vault.repo, "default", &exported, "exact", Some(&one.id)).unwrap();
+    assert_eq!(plan.occurrences.iter().map(|item| item.replacement.as_str()).collect::<Vec<_>>(), ["Mira Vale", "MIRA VALE"]);
+    assert!(crate::protection::restoration_plan(&vault.repo, "default", &(exported.clone() + "."), "exact", None).unwrap().matches.is_empty());
+    let other = vault.repo.create_project("Fictional Other".into()).unwrap();
+    assert!(crate::protection::restoration_plan(&vault.repo, &other, &exported, "exact", None).unwrap().matches.is_empty());
+    vault.repo.clear_history("default").unwrap();
+    assert!(crate::protection::restoration_plan(&vault.repo, "default", &exported, "exact", None).unwrap().matches.is_empty());
+}

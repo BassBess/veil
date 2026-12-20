@@ -171,6 +171,10 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
   </div>;
 }
 
+function invalidCustomPseudonym(value: string) {
+  return Array.from(value).length > 64 || /[\[\]\p{Cc}\u2028\u2029]/u.test(value) || value.startsWith("ANON: ");
+}
+
 function rangesOverlap(
   first: { start: number; end: number },
   second: { start: number; end: number }
@@ -469,6 +473,7 @@ function App() {
     ++vaultLoadRef.current;
     ++vaultActionEpoch.current;
     setProjectId(id);
+    setRestorationPlan(null);
     setSavedIdentities([]); setVaultRecords([]); setSavedRules([]); setRulesDraft(null);
     setExpandedHistoryId(null);
     setHistoryRestoration(null); setProcessed(null); setIdentityQuery(""); setSettingsMessage("");
@@ -598,6 +603,7 @@ function App() {
       animateVaultLock.current = true;
       setVaultStatus((status) => ({ ...status, unlocked: false }));
       setRestoreInput(null);
+      setRestorationPlan(null);
       setSavedIdentities([]);
       setVaultRecords([]);
       setExpandedHistoryId(null);
@@ -1242,6 +1248,10 @@ function App() {
 
   function addWorkspaceSelection(selection: ManualSelection, entity_type: string, pseudonym: string, superseded: string[]) {
     if (loading || editingId !== null) return;
+    if (invalidCustomPseudonym(pseudonym) || /^[A-Z0-9_]+_\d{3,}$/.test(pseudonym)) {
+      setManualError("Choose a pseudonym of 1–64 characters without brackets or reserved prefixes.");
+      return;
+    }
     const replacementIds = new Set(superseded);
     const original = Array.from(text).slice(selection.start, selection.end).join("");
     if (!selection.text.trim() || original !== selection.text) {
@@ -1271,8 +1281,8 @@ function App() {
 
   async function saveWorkspacePseudonym(ids: string[], value: string): Promise<string | undefined> {
     if (loading || processingInFlight.current || editingId !== null) return "Wait for the current review action to finish.";
-    if (Array.from(value).length > 64 || /[\p{Cc}\u2028\u2029]/u.test(value)) {
-      return "Enter a pseudonym of up to 64 characters on one line.";
+    if (invalidCustomPseudonym(value)) {
+      return "Choose a pseudonym of 1–64 characters without brackets or reserved prefixes.";
     }
     const targets = new Set(ids);
     const previous = new Map(currentPreview?.record.replacements.map(replacement => [replacement.start, replacement.replacement]));
@@ -1285,7 +1295,8 @@ function App() {
     const rows = detections.map(item => {
       if (targets.has(item.id)) return { ...item, pseudonym: value || undefined };
       if (editingPreview && separate.has(item.id) && item.status === "accepted" && item.pseudonym === undefined) {
-        return { ...item, pseudonym: previous.get(item.start) };
+        const token = previous.get(item.start);
+        return { ...item, pseudonym: currentPreview?.record.bracketed_pseudonyms ? token?.slice(1, -1) : token };
       }
       return item;
     });
@@ -1299,7 +1310,8 @@ function App() {
     context: string; mode: "exact" | "mapping"; historyId?: string;
     matches: string[]; occurrences: Replacement[]; unmatched: number; fingerprint: string;
   } | null>(null);
-  const [restoreSelected, setRestoreSelected] = useState<number[]>([]);
+  const [restoreSelected, setRestoreSelected] = useState<Set<number>>(new Set());
+  const [restoreLimit, setRestoreLimit] = useState(100);
   const activeRestoration = restorationPlan?.context === reviewSnapshot && vaultStatus.unlocked
     && vaultTab === "restore" && workspaceView === "Vault" ? restorationPlan : null;
 
@@ -1308,7 +1320,8 @@ function App() {
     void invalidateOutput();
     const epoch = outputEpoch.current;
     setRestorationPlan(null);
-    setRestoreSelected([]);
+    setRestoreSelected(new Set());
+    setRestoreLimit(100);
     setLoading(true);
     setValidation(null);
     try {
@@ -1325,7 +1338,7 @@ function App() {
   }
 
   async function restoreImportedDocument() {
-    if (!activeRestoration || !restoreSelected.length || !restoreInput?.source_id || loading) return;
+    if (!activeRestoration || !restoreSelected.size || !restoreInput?.source_id || loading) return;
     const ready = invalidateOutput();
     const epoch = outputEpoch.current;
     setLoading(true);
@@ -1335,7 +1348,7 @@ function App() {
       const result = await invoke<ProcessedPreview>("restore_imported_project_text", {
         projectId, sourceId: restoreInput.source_id, mode: activeRestoration.mode,
         historyId: activeRestoration.historyId, fingerprint: activeRestoration.fingerprint,
-        selected: restoreSelected, reviewRevision,
+        selected: [...restoreSelected], reviewRevision,
       });
       if (epoch !== outputEpoch.current) {
         void invoke("invalidate_review_export", { recordId: result.id }).catch(() => undefined);
@@ -1970,7 +1983,7 @@ function App() {
                 const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
                 tabs[next]?.focus(); tabs[next]?.click();
               }}>
-                {([{ id: "identities", label: "Identities", icon: "users" }, { id: "history", label: "Document history", icon: "document" }, { id: "restore", label: "Restore from file", icon: "document" }, { id: "phrases", label: "Saved phrases", icon: "phrases" }] as const).map((tab) => <button type="button" key={tab.id} id={`vault-tab-${tab.id}`} role="tab" aria-selected={vaultTab === tab.id} aria-controls={`vault-panel-${tab.id}`} tabIndex={vaultTab === tab.id ? 0 : -1} onClick={() => { if (tab.id !== vaultTab && vaultTab === "restore") { void invalidateOutput(); setValidation(null); } if (tab.id !== vaultTab) setExpandedHistoryId(null); setVaultTab(tab.id); setHistoryRestoration(null); setExportMessage(""); }}><Icon name={tab.icon} />{t(tab.label)}</button>)}
+                {([{ id: "identities", label: "Identities", icon: "users" }, { id: "history", label: "Document history", icon: "document" }, { id: "restore", label: "Restore from file", icon: "document" }, { id: "phrases", label: "Saved phrases", icon: "phrases" }] as const).map((tab) => <button type="button" key={tab.id} id={`vault-tab-${tab.id}`} role="tab" aria-selected={vaultTab === tab.id} aria-controls={`vault-panel-${tab.id}`} tabIndex={vaultTab === tab.id ? 0 : -1} onClick={() => { if (tab.id !== vaultTab && vaultTab === "restore") { void invalidateOutput(); setValidation(null); setRestorationPlan(null); } if (tab.id !== vaultTab) setExpandedHistoryId(null); setVaultTab(tab.id); setHistoryRestoration(null); setExportMessage(""); }}><Icon name={tab.icon} />{t(tab.label)}</button>)}
               </div>
               {vaultError && <div className="error" role="alert">{t(vaultError)}</div>}
               {vaultTab === "identities" && <div role="tabpanel" id="vault-panel-identities" aria-labelledby="vault-tab-identities" className="vault-tab-content">
@@ -2038,7 +2051,7 @@ function App() {
               </div>}
               {vaultTab === "restore" && <div role="tabpanel" id="vault-panel-restore" aria-labelledby="vault-tab-restore" className="vault-tab-content">
                 <h3>{t("Restore from file")}</h3>
-                <p>{t("Use saved mappings in {0} to restore an uploaded pseudonymized document.", activeProjectName)}</p>
+                <p>{t("Restoration uses history and mappings from {0}. Document-only aliases may require a matching history record.", activeProjectName)}</p>
                 <div className="data-actions">
                   <button type="button" className="secondary-button" disabled={loading || vaultBusy}
                     onClick={() => void uploadDocument()}>{t(restoreInput && restoreInput === importedDocument ? "Replace file" : "Open file")}</button>
@@ -2051,7 +2064,7 @@ function App() {
                 {restoreInput && restoreInput === importedDocument && <p>{t("Imported format:")} {restoreInput.file_type.toUpperCase()}</p>}
                 {importError && <p className="error" role="alert">{importError}</p>}
                 {validation?.snapshot === reviewSnapshot && <p role={validation.success ? "status" : "alert"}>
-                  {validation.message}</p>}
+                  {t(validation.message)}</p>}
                 <p>{t("Exact restoration uses a matching history record to recover original wording as text. Current project mappings can restore a different spelling.")}</p>
                 {activeRestoration?.mode === "exact" && !activeRestoration.historyId && (
                   activeRestoration.matches.length ? activeRestoration.matches.map(id =>
@@ -2062,17 +2075,22 @@ function App() {
                 {activeRestoration && (activeRestoration.mode === "mapping" || activeRestoration.historyId) && <>
                   <p role="status">{t("{0} proposed occurrences. {1} unmatched tokens.", activeRestoration.occurrences.length, activeRestoration.unmatched)}</p>
                   <button type="button" disabled={loading} onClick={() => {
-                    void invalidateOutput(); setRestoreSelected(activeRestoration.occurrences.map((_, index) => index));
+                    void invalidateOutput(); setRestoreSelected(new Set(activeRestoration.occurrences.map((_, index) => index)));
                   }}>{t("Select all")}</button>
                   <div style={{ maxHeight: "16rem", overflow: "auto" }}>
-                    {activeRestoration.occurrences.map((item, index) => <div key={item.start}><label>
-                      <input type="checkbox" disabled={loading} checked={restoreSelected.includes(index)} onChange={event => {
+                    {activeRestoration.occurrences.slice(0, restoreLimit).map((item, index) => <div key={item.start}><label>
+                      <input type="checkbox" disabled={loading} checked={restoreSelected.has(index)} onChange={event => {
                         void invalidateOutput();
-                        setRestoreSelected(event.target.checked ? [...restoreSelected, index] : restoreSelected.filter(value => value !== index));
+                        const next = new Set(restoreSelected);
+                        if (event.target.checked) next.add(index);
+                        else next.delete(index);
+                        setRestoreSelected(next);
                       }} /> <bdi>{item.text}</bdi> → <bdi>{item.replacement}</bdi> · {item.start + 1}
                     </label></div>)}
                   </div>
-                  <button type="button" disabled={loading || !restoreSelected.length}
+                  {restoreLimit < activeRestoration.occurrences.length && <button type="button" disabled={loading}
+                    onClick={() => setRestoreLimit(restoreLimit + 100)}>{t("Show more")}</button>}
+                  <button type="button" disabled={loading || !restoreSelected.size}
                     onClick={() => void restoreImportedDocument()}>{t("Preview selected restoration")}</button>
                 </>}
                 {currentPreview?.record.mode === "restore" && <>
@@ -2080,7 +2098,7 @@ function App() {
                   <button type="button" className="secondary-button" disabled={loading}
                     onClick={() => { setExportMessage(""); exportDialogRef.current?.showModal(); }}>{t("Export restored copy")}</button>
                 </>}
-                {exportMessage && <p role="status">{exportMessage}</p>}
+                {exportMessage && <p role="status">{t(exportMessage)}</p>}
               </div>}
               {vaultTab === "phrases" && <div role="tabpanel" id="vault-panel-phrases" aria-labelledby="vault-tab-phrases" className="vault-tab-content">
                 <h3>{t("Saved phrases")}</h3><p>{t("Enter one identifying phrase per line to suggest it during detection in")} <strong>{activeProjectName}</strong>.</p>

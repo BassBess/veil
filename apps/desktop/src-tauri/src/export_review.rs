@@ -16,6 +16,8 @@ pub struct Verification {
     pub variant_advisory: bool,
     pub limited: bool,
     pub offsets_utf8: Vec<usize>,
+    #[serde(skip)]
+    pub sample: Vec<String>,
 }
 
 impl Verification {
@@ -78,6 +80,11 @@ impl KnownValues {
                     report.exact += 1;
                     if report.offsets_utf8.len() < MAX_REPORTED_MATCHES {
                         report.offsets_utf8.push(hit.start());
+                    }
+                    if report.sample.len() < 8 {
+                        let value = value.chars().take(80).map(|ch| if ch.is_control() { ' ' } else { ch }).collect::<String>();
+                        let value = format!("{} · {}", hit.start(), value);
+                        report.sample.push(value);
                     }
                 }
             }

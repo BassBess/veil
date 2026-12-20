@@ -450,3 +450,77 @@ fn allocate(
     ))?;
     Ok((id, token))
 }
+
+#[cfg(test)]
+mod publication_preview_tests {
+    use super::*;
+
+    #[test]
+    fn preview_rolls_back_and_publication_is_bound_and_idempotent() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../schema.sql")).unwrap();
+        conn.execute_batch(include_str!("../workspace.sql")).unwrap();
+        conn.execute_batch(include_str!("../privacy.sql")).unwrap();
+        conn.execute_batch("
+            PRAGMA foreign_keys=ON;
+            INSERT INTO users(username,display_name,password_hash,role)
+                VALUES ('writer','Fictional Writer','fixture','member');
+            INSERT INTO offices VALUES (1,'Fictional Office','writer',X'00',X'00',NULL);
+            INSERT INTO clients(id,name) VALUES ('client','Fictional Client');
+            INSERT INTO projects(id,client_id,name) VALUES ('project','client','Fictional Project');
+            INSERT INTO project_memberships VALUES ('project','writer');
+            INSERT INTO project_permissions VALUES ('project','writer','view_original'),
+                ('project','writer','edit_document');
+            INSERT INTO documents(id,project_id,name) VALUES ('fixture','project','fixture.txt');
+            INSERT INTO document_revisions VALUES ('fixture',1,'writer',0);
+        ").unwrap();
+        let mut store = Store {
+            conn, _lock: tempfile::tempfile().unwrap(), recent_sessions: HashMap::new(),
+            enrollment: None, publication_previews: HashMap::new(),
+            data: super::super::HostIdentity {
+                name: "Fictional Office".into(), admin: "writer".into(),
+                certificate: vec![], private_key: Zeroizing::new(vec![]),
+            },
+        };
+        insert_content(&store.conn, "fixture", 1, ContentKind::Extracted, "🧪 Mira Vale. Mira Vale.".as_bytes()).unwrap();
+        let review = Review {
+            mode: Mode::Pseudonymize,
+            replacements: vec![privacy::Replacement {
+                span: Span { category: "PERSON".into(), start: 2, end: 11 },
+                identity: Some(Identity::New),
+            }],
+        };
+        let body = serde_json::to_vec(&review).unwrap();
+        let mut request = Publish {
+            source: Source { id: "fixture".into(), version: 1, revision: 1 },
+            request_id: Uuid::new_v4(), length: body.len(), sha256: sha(&body),
+            preview: false, confirmation: None,
+        };
+        assert!(store.finish_publication("writer", &request, &body, "session-a").is_err());
+        request.preview = true;
+        let preview = store.finish_publication("writer", &request, &body, "session-a").unwrap();
+        let Output::PublicationPreview { confirmation, verification, .. } = preview.output else {
+            panic!("expected a preview");
+        };
+        assert_eq!(verification.exact, 1);
+        assert_eq!(store.conn.query_row("SELECT count(*) FROM identities", [], |row| row.get::<_, u32>(0)).unwrap(), 0);
+        assert!(store.checked_content("fixture", 1, ContentKind::Processed).is_err());
+        request.preview = false;
+        request.confirmation = Some(confirmation);
+        assert!(store.finish_publication("writer", &request, &body, "session-b").is_err());
+
+        store.conn.execute("INSERT INTO pseudonym_counters VALUES ('project','PERSON',1)", []).unwrap();
+        assert!(store.finish_publication("writer", &request, &body, "session-a").is_err());
+        assert!(store.checked_content("fixture", 1, ContentKind::Processed).is_err());
+        store.conn.execute("DELETE FROM pseudonym_counters", []).unwrap();
+        store.conn.execute("DELETE FROM project_permissions WHERE permission='edit_document'", []).unwrap();
+        assert!(store.finish_publication("writer", &request, &body, "session-a").is_err());
+        store.conn.execute("INSERT INTO project_permissions VALUES ('project','writer','edit_document')", []).unwrap();
+
+        for _ in 0..2 {
+            assert!(matches!(store.finish_publication("writer", &request, &body, "session-a").unwrap().output, Output::Uploaded { .. }));
+        }
+        assert_eq!(&*store.checked_content("fixture", 1, ContentKind::Processed).unwrap(), &**preview.bytes.as_ref().unwrap());
+        assert_eq!(store.conn.query_row("SELECT count(*) FROM privacy_receipts", [], |row| row.get::<_, u32>(0)).unwrap(), 1);
+    }
+}
