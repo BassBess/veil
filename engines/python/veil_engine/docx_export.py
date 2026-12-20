@@ -249,6 +249,7 @@ def inspect_package(data):
     from veil_engine.document_parser import xml_root
 
     material = []
+    parts = [(0, "ZIP archive")]
     size = 0
     limited = False
     opaque = False
@@ -266,6 +267,9 @@ def inspect_package(data):
     with ZipFile(BytesIO(data)) as archive:
         add(archive.comment.decode("utf-8", "replace"))
         for entry in archive.infolist():
+            if limited:
+                break
+            parts.append((size, entry.filename))
             add(entry.filename)
             add(entry.comment.decode("utf-8", "replace"))
             if not entry.filename.lower().endswith((".xml", ".rels")):
@@ -283,4 +287,4 @@ def inspect_package(data):
                     add(node.text)
                 if node.tail:
                     add(node.tail)
-    return {"text": "\n".join(material), "limited": limited, "opaque": opaque}
+    return {"text": "\n".join(material), "limited": limited, "opaque": opaque, "parts": parts}

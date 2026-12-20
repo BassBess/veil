@@ -23,7 +23,8 @@ use super::store::{DeviceLogin, Employee, EmployeeAction, Invitation, Permission
 use super::workspace::{self, FILE_LIMIT, Operation, Output, Transfer};
 
 const NAME: &str = "veil-office.local";
-const PROTOCOL: &[u8] = b"veil-office/1";
+// An older host could interpret a preview as a publication. Negotiate the new protocol before sending reviews.
+const PROTOCOL: &[u8] = b"veil-office/2";
 const MAX_REQUEST: usize = 8 * 1024;
 const MAX_REPLY: usize = 64 * 1024;
 const CONNECTIONS: usize = 12;
@@ -251,7 +252,7 @@ impl Pairing {
             stream.sock.1 = Instant::now() + VALIDATE_TIMEOUT;
             response = workspace_reply(&mut stream)?;
         }
-        let bytes = if let Output::File { length, sha256, .. } = &response {
+        let bytes = if let Output::File { length, sha256, .. } | Output::PublicationPreview { length, sha256, .. } = &response {
             if *length > FILE_LIMIT {
                 return Err("The Office download exceeds 8 MiB.".into());
             }
@@ -942,8 +943,7 @@ fn serve_workspace(
                     .ok_or("The Office session ended. Sign in again.")?;
                 service
                     .store
-                    .finish_publication(&actor, &review, &received)
-                    .map(Into::into)
+                    .finish_publication(&actor, &review, &received, &super::store::digest(session))
             })();
             respond(stream, result);
         }

@@ -142,7 +142,12 @@ try {
   }
   async function exportAs(format) {
     await click("Export", ".document-view-bar");
-    await evaluate(`q('#export-document-title').closest('dialog').querySelector('select').value = ${JSON.stringify(format)}`);
+    await evaluate(`{
+      const select = q('#export-document-title').closest('dialog').querySelector('select');
+      if (select.value !== 'txt') throw Error('Fresh TXT must be the default');
+      select.value = ${JSON.stringify(format)};
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }`);
     await click("Save", 'dialog[aria-labelledby="export-document-title"]');
     await until(`fixture.exports.some(entry => entry.format === "${format}") && !q('#export-document-title').closest('dialog').open`);
   }
@@ -153,7 +158,8 @@ try {
   await evaluate(`window.q = selector => document.querySelector(selector);
     window.clickText = (scope, value) => {
       const button = [...document.querySelectorAll(scope + " button")].find(el =>
-        el.getClientRects().length && !el.disabled && el.textContent.trim() === value);
+        el.getClientRects().length && !el.disabled &&
+        (el.querySelector(".document-review-entry-text") ?? el).textContent.trim() === value);
       button?.click();
       return !!button;
     };

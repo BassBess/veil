@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { language as interfaceLanguage, t } from "./i18n";
 import { EverydayDetectionSetup } from "./EverydayDetection";
 import { useDetectionPreference } from "./useEverydayDetection";
 import { Icon } from "./Icon";
@@ -38,6 +38,11 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
+  const [publication, setPublication] = useState<{
+    confirmation: string; text: string;
+    verification: { exact: number; token_matches: number; variant_advisory: boolean; limited: boolean };
+    key: string;
+  } | null>(null);
   const receipt = useRef<{ key: string; id: string } | null>(null);
   const engine = useEngineStatus();
   const readiness = inferenceReadiness(engine.snapshot, language);
@@ -134,7 +139,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
     }
   }
 
-  async function publish() {
+  async function publish(confirm = false) {
     setError(""); setNotice("");
     try {
       if (pending) throw new Error("Approve or ignore every suggestion before publishing.");
@@ -157,14 +162,28 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
         ...span(row),
         identity: mode === "pseudonymize" ? row.identity : null,
       })) };
-      const key = JSON.stringify(review);
-      if (receipt.current?.key !== key) {
-        if (!window.confirm(t("Publish this copy to authorized project members? It replaces any processed copy for this source revision. Check for remaining identifying information before sharing."))) return;
-        receipt.current = { key, id: crypto.randomUUID() };
+      const key = JSON.stringify([source, review]);
+      setTask("publish");
+      if (!confirm) {
+        const id = crypto.randomUUID();
+        setPublication(null);
+        const result = await invoke<Omit<NonNullable<typeof publication>, "key">>("office_workspace", {
+          action: { action: "publish_review", source, request_id: id, review, preview: true },
+        });
+        receipt.current = { key, id };
+        setPublication({ ...result, key });
+        return;
+      }
+      if (publication?.key !== key || receipt.current?.key !== key) {
+        setPublication(null);
+        throw new Error("The Office review changed. Generate a new preview.");
       }
       const playCompletion = prepareCompletionClick();
-      setTask("publish");
-      await invoke("office_workspace", { action: { action: "publish_review", source, request_id: receipt.current.id, review } });
+      const outcome = await invoke("office_workspace", { action: {
+        action: "publish_review", source, request_id: receipt.current.id, review,
+        confirmation: publication.confirmation, interface_language: interfaceLanguage,
+      } });
+      if (!outcome) return;
       playCompletion();
       onPublished();
     } catch (failure) {
@@ -181,7 +200,16 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
     {error && <p className="error" role="alert">{t(error)}</p>}
     {notice && <p role="status">{t(notice)}</p>}
     {text === null && !error && <p role="status">{t("Opening the original text…")}</p>}
-    {text !== null && <fieldset className="office-review-fields" disabled={busy}>
+    {publication && <section aria-label={t("Office publication preview")}>
+      <h3>{t("Office publication preview")}</h3>
+      <textarea readOnly rows={10} dir="auto" aria-label={t("Processed text")} value={publication.text} />
+      <p>{t("This preview is the text the Office will share. Images and other source content are outside the text review.")}</p>
+      {(publication.verification.exact > 0 || publication.verification.token_matches > 0 || publication.verification.variant_advisory || publication.verification.limited) &&
+        <p role="alert">{t("Known-value findings remain or the check was limited. Continue only after reviewing the copy.")} {t("{0} known matches in unchanged text.", publication.verification.exact)}</p>}
+      <button type="button" disabled={busy} onClick={() => setPublication(null)}>{t("Return to review")}</button>
+      <button type="button" className="primary" disabled={busy} onClick={() => void publish(true)}>{t("Confirm and publish this copy")}</button>
+    </section>}
+    {text !== null && <fieldset className="office-review-fields" disabled={busy || !!publication} hidden={!!publication}>
       <div className="office-controls">
         <label>{t("Output")}<select value={mode} onChange={(event) => setMode(event.currentTarget.value as Mode)}>
           <option value="pseudonymize">{t("Pseudonymize")}</option><option value="anonymize">{t("Anonymize")}</option>
@@ -261,7 +289,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
         <button type="button" className="secondary-button" disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)}>{t("More occurrences")}</button>
       </div>}
       <p>{t("Review the full text before sharing. Identifying information may remain.")}</p>
-      <button type="button" className="primary" disabled={!accepted.length || pending > 0} onClick={() => void publish()}>{t(mode === "pseudonymize" ? "Publish pseudonymized copy" : "Publish anonymized copy")}</button>
+      <button type="button" className="primary" disabled={!accepted.length || pending > 0} onClick={() => void publish()}>{t("Preview publication")}</button>
       {rows.length > 0 && <p>{accepted.length} {t("approved ·")} {pending} {t("pending")}</p>}
     </fieldset>}
     {task === "detect" && <button type="button" className="secondary-button" onClick={() => {

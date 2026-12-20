@@ -208,7 +208,22 @@ impl Repository {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn history_export_text(&self, project: &str, id: &str) -> Result<String> {
+        self.history_export(project, id).map(|(text, _)| text)
+    }
+
+    pub(crate) fn history_export(
+        &self, project: &str, id: &str,
+    ) -> Result<(String, Option<crate::export_review::Verification>)> {
+        let (record, source) = self.history_document(project, id)?;
+        let report = source.as_deref().map(|source| crate::export_review::verify_preview(source, &record)).transpose()?;
+        Ok((record.text, report))
+    }
+
+    pub(crate) fn history_document(
+        &self, project: &str, id: &str,
+    ) -> Result<(ProcessedRecord, Option<String>)> {
         let (source, processed, count, can_bracket) = self
             .0
             .query_row(
@@ -223,14 +238,30 @@ impl Repository {
             .vault()?
             .ok_or("The record is no longer in the Vault")?;
         if !can_bracket {
-            return Ok(processed);
+            return Ok((ProcessedRecord {
+                id: id.into(), mode: "pseudonymize".into(), count, text: processed,
+                export_replacements: vec![],
+            }, None));
         }
         let source = source.ok_or(INVALID_LEDGER)?;
         let occurrences = self.occurrence_rows(project, id, 0, MAX_REVIEW_ITEMS + 1)?;
         if count > MAX_REVIEW_ITEMS || occurrences.len() != count {
             return Err(INVALID_LEDGER.into());
         }
-        reconcile(&source, &processed, &occurrences, &[], true)
+        let text = reconcile(&source, &processed, &occurrences, &[], true)?;
+        let record = ProcessedRecord {
+            id: id.to_owned(),
+            mode: "pseudonymize".into(),
+            count,
+            text,
+            export_replacements: occurrences.into_iter().map(|entry| crate::docx::Replacement {
+                start: entry.source_start,
+                end: entry.source_end,
+                text: entry.original,
+                replacement: format!("[{}]", entry.token),
+            }).collect(),
+        };
+        Ok((record, Some(source)))
     }
 
     pub(crate) fn preview_restoration(

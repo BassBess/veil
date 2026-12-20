@@ -1,6 +1,6 @@
 # Local document import
 
-Veil accepts TXT, DOCX, PDF, CSV and XLSX files through **Upload document** beside
+Veil accepts TXT, DOCX, PDF, CSV, XLSX and PPTX files through **Upload document** beside
 **Paste text**. The picker is the operating system's native dialog. Parsing and
 PII detection run on the device; documents are never uploaded and source files
 are never modified.
@@ -173,3 +173,17 @@ Manual desktop smoke check (native dialogs require a running desktop window):
 - Process accepted items alone or include pending detections eligible for bulk processing. The preview action reports unresolved, rejected and skipped items and asks for explicit acknowledgement when applicable. Stale or overlapping accepted selections still need correction.
 - Text extraction rejects oversized content without truncation. Detection processes long text in 20,000-character windows with 1,024-character overlap and globally resolves overlapping results.
 - File size and extracted-text limits are independent. A large image-heavy PDF can contain little extractable text; OCR and preservation of the original PDF layout remain separate features.
+
+## Exporting and restoring reviewed documents
+
+The export dialog starts with a fresh TXT copy. Fresh PDF and Word copies are also built from the processed text. These copies exclude original package components and can lose document formatting or functionality. A fresh copy can still contain identifying information. Formatting-preserving copies are available for eligible imports and may retain content outside text review. Read the inspection scope and review the saved artifact before sharing.
+
+History export checks known values again using the saved occurrence ledger. Older entries without enough verification data require acknowledgment before export. A warning is specific to that export attempt.
+
+**Vault → Restore from file** offers two paths. Exact restoration finds history entries in the current project with identical canonical processed text and uses their saved occurrences to recover the original wording. It cannot reconstruct the original binary document. External edits or a file format that changes text during extraction can make exact matching unavailable. Project mapping restoration proposes replacements from current mappings, lets you exclude occurrences, and may return a canonical name with different spelling from the original. Keep the relevant history for document-specific aliases and separate tokens. Saving restored content requires confirming that the copy contains original identifying information.
+
+### Original-layout PDF runtime
+
+Layout export and page preview require PyMuPDF in the actual Veil Python runtime. The current development and test overlays pin version 1.26.7. Current pinned Linux and Windows release runtimes exclude it. Veil will show when that feature is unavailable and offers fresh PDF for eligible reviewed text. Veil does not install the dependency during import. Any release that includes it needs an approved distribution arrangement and separate installed-runtime acceptance. See the [implementation platform matrix](PROJECT_AUDIT_HIGH_SEVERITY_IMPLEMENTATION.md#platform-and-dependency-matrix).
+
+Layout checks run when importing a PDF with the optional backend. The renderer can still reject an individual replacement when it cannot verify placement or surrounding text. Images, graphics and pages without selectable text require visual review. Fresh PDF remains available when an original layout cannot be exported.

@@ -269,6 +269,7 @@ pub fn run() {
             protection::delete_saved_identity,
             protection::find_saved_identity,
             protection::process_reviewed_text,
+            protection::inspect_imported_restoration,
             protection::restore_imported_project_text,
             export_review::invalidate_review_export,
             identity_links::propose_identity_links,

@@ -99,6 +99,7 @@ type ParsedDocument = {
   warnings: string[];
   source_id?: string | null;
   pdf_layout_export?: boolean;
+  pdf_layout_reason?: string;
 };
 
 function importErrorMessage(error: unknown): string {
@@ -168,6 +169,10 @@ function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disable
         <div className="taxonomy-choices">{activeGroup.entries.map(checkbox)}</div>
       </section>
   </div>;
+}
+
+function invalidCustomPseudonym(value: string) {
+  return Array.from(value).length > 64 || /[\u005b\u005d\p{Cc}\u2028\u2029]/u.test(value) || value.startsWith("ANON: ");
 }
 
 function rangesOverlap(
@@ -286,7 +291,7 @@ function App() {
     return () => { current = false; };
   }, []);
   function setWorkspaceView(view: string) {
-    if (view !== workspaceView) { setHistoryRestoration(null); setInspectOccurrence(false); }
+    if (view !== workspaceView) { setHistoryRestoration(null); setRestorationPlan(null); setInspectOccurrence(false); }
     setHelpOpen(false);
     updateWorkspaceView(view);
   }
@@ -468,6 +473,7 @@ function App() {
     ++vaultLoadRef.current;
     ++vaultActionEpoch.current;
     setProjectId(id);
+    setRestorationPlan(null);
     setSavedIdentities([]); setVaultRecords([]); setSavedRules([]); setRulesDraft(null);
     setExpandedHistoryId(null);
     setHistoryRestoration(null); setProcessed(null); setIdentityQuery(""); setSettingsMessage("");
@@ -597,6 +603,7 @@ function App() {
       animateVaultLock.current = true;
       setVaultStatus((status) => ({ ...status, unlocked: false }));
       setRestoreInput(null);
+      setRestorationPlan(null);
       setSavedIdentities([]);
       setVaultRecords([]);
       setExpandedHistoryId(null);
@@ -726,26 +733,14 @@ function App() {
     finally { setVaultBusy(false); }
   }
 
-  function acknowledgeOutput(record: ProcessedRecord) {
-    if (record.mode === "restore") {
-      return window.confirm("This copy contains restored original values. Continue saving?");
-    }
-    const report = record.verification;
-    if (!record.count) return window.confirm(t("No entities were selected. Save this unchanged text?"));
-    if (report && (report.exact || report.token_matches || report.variant_advisory || report.limited)) {
-      return window.confirm(t("Review the known-value findings in the preview. Continue saving this output?"));
-    }
-    return true;
-  }
-
   async function exportText(record: ProcessedRecord, format = "txt", history = false, openAfterSave = false) {
-    if (loading || (!history && (currentPreview?.record.id !== record.id || !acknowledgeOutput(record)))) return;
+    if (loading || (!history && currentPreview?.record.id !== record.id)) return;
     setLoading(true);
     setExportMessage("");
     const epoch = outputEpoch.current;
     try {
       const saved = await invoke<boolean>("export_processed_text", {
-        recordId: record.id, format, historyProject: history ? projectId : null, acknowledgeResidual: true, openAfterSave,
+        recordId: record.id, format, historyProject: history ? projectId : null, interfaceLanguage, openAfterSave,
       });
       if (epoch === outputEpoch.current) setExportMessage(saved ? `${format.toUpperCase()} file saved.` : "");
     } catch (error) {
@@ -756,7 +751,7 @@ function App() {
   }
 
   async function exportWithOriginalLayout(format: "docx" | "pdf" | "csv" | "xlsx" | "pptx", openAfterSave: boolean) {
-    if (!currentPreview || !importedDocument?.source_id || loading || !acknowledgeOutput(currentPreview.record)) return;
+    if (!currentPreview || !importedDocument?.source_id || loading) return;
     setLoading(true);
     setExportMessage("");
     const epoch = outputEpoch.current;
@@ -764,7 +759,7 @@ function App() {
       : format === "docx" ? "export_processed_docx" : "export_processed_native";
     try {
       const saved = await invoke<boolean>(command, {
-        sourceId: importedDocument.source_id, recordId: currentPreview.record.id, acknowledgeResidual: true, openAfterSave,
+        sourceId: importedDocument.source_id, recordId: currentPreview.record.id, interfaceLanguage, openAfterSave,
         ...(command === "export_processed_native" ? { format } : {}),
       });
       const message = format === "pdf" ? "PDF with original layout saved."
@@ -778,7 +773,7 @@ function App() {
   }
 
   async function clearVault() {
-    if (!window.confirm(t("Clear document history for this project? Document restoration will no longer be available. Your saved identities and pseudonyms will be kept."))) return;
+    if (!window.confirm(t("Clear this project’s history? Exact restoration and recovery of document-only pseudonyms may be lost. Current project mappings will be kept."))) return;
     setVaultBusy(true);
     try {
       await invoke("clear_vault_records", { projectId });
@@ -1253,6 +1248,10 @@ function App() {
 
   function addWorkspaceSelection(selection: ManualSelection, entity_type: string, pseudonym: string, superseded: string[]) {
     if (loading || editingId !== null) return;
+    if (invalidCustomPseudonym(pseudonym) || /^[A-Z0-9_]+_\d{3,}$/.test(pseudonym)) {
+      setManualError("Choose a pseudonym of 1–64 characters without brackets or reserved prefixes.");
+      return;
+    }
     const replacementIds = new Set(superseded);
     const original = Array.from(text).slice(selection.start, selection.end).join("");
     if (!selection.text.trim() || original !== selection.text) {
@@ -1282,8 +1281,8 @@ function App() {
 
   async function saveWorkspacePseudonym(ids: string[], value: string): Promise<string | undefined> {
     if (loading || processingInFlight.current || editingId !== null) return "Wait for the current review action to finish.";
-    if (Array.from(value).length > 64 || /[\p{Cc}\u2028\u2029]/u.test(value)) {
-      return "Enter a pseudonym of up to 64 characters on one line.";
+    if (invalidCustomPseudonym(value)) {
+      return "Choose a pseudonym of 1–64 characters without brackets or reserved prefixes.";
     }
     const targets = new Set(ids);
     const previous = new Map(currentPreview?.record.replacements.map(replacement => [replacement.start, replacement.replacement]));
@@ -1296,7 +1295,8 @@ function App() {
     const rows = detections.map(item => {
       if (targets.has(item.id)) return { ...item, pseudonym: value || undefined };
       if (editingPreview && separate.has(item.id) && item.status === "accepted" && item.pseudonym === undefined) {
-        return { ...item, pseudonym: previous.get(item.start) };
+        const token = previous.get(item.start);
+        return { ...item, pseudonym: currentPreview?.record.bracketed_pseudonyms ? token?.slice(1, -1) : token };
       }
       return item;
     });
@@ -1306,39 +1306,62 @@ function App() {
     if (currentIdentityReview) setIdentityReview({ ...currentIdentityReview, rows });
   }
 
-  async function restoreImportedDocument() {
-    if (workspaceView !== "Vault" || vaultTab !== "restore" || !vaultStatus.unlocked
-      || !restoreInput || restoreInput !== importedDocument || !text.trim()
-      || importing || loading || vaultBusy) return;
-    const ready = invalidateOutput();
+  const [restorationPlan, setRestorationPlan] = useState<{
+    context: string; mode: "exact" | "mapping"; historyId?: string;
+    matches: string[]; occurrences: Replacement[]; unmatched: number; fingerprint: string;
+  } | null>(null);
+  const [restoreSelected, setRestoreSelected] = useState<Set<number>>(new Set());
+  const [restoreLimit, setRestoreLimit] = useState(100);
+  const activeRestoration = restorationPlan?.context === reviewSnapshot && vaultStatus.unlocked
+    && vaultTab === "restore" && workspaceView === "Vault" ? restorationPlan : null;
+
+  async function inspectRestoration(mode: "exact" | "mapping", historyId?: string) {
+    if (!restoreInput?.source_id || loading || !vaultStatus.unlocked) return;
+    void invalidateOutput();
     const epoch = outputEpoch.current;
+    setRestorationPlan(null);
+    setRestoreSelected(new Set());
+    setRestoreLimit(100);
     setLoading(true);
     setValidation(null);
     try {
-      const reviewRevision = await ready;
-      if (epoch !== outputEpoch.current) return;
-      if (reviewRevision === undefined) throw new Error("The review session is unavailable. Try again.");
-      const result = await invoke<ProcessedPreview & { unresolved: number }>(
-        "restore_imported_project_text", { projectId, text, reviewRevision },
+      const result = await invoke<Pick<NonNullable<typeof restorationPlan>, "matches" | "occurrences" | "unmatched" | "fingerprint">>(
+        "inspect_imported_restoration", { projectId, sourceId: restoreInput.source_id, mode, historyId },
       );
+      if (epoch !== outputEpoch.current) return;
+      setRestorationPlan({ ...result, mode, historyId, context: reviewSnapshot });
+    } catch (error) {
+      if (epoch === outputEpoch.current) setValidation({ snapshot: reviewSnapshot, success: false, message: String(error) });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function restoreImportedDocument() {
+    if (!activeRestoration || !restoreSelected.size || !restoreInput?.source_id || loading) return;
+    const ready = invalidateOutput();
+    const epoch = outputEpoch.current;
+    setLoading(true);
+    try {
+      const reviewRevision = await ready;
+      if (epoch !== outputEpoch.current || reviewRevision === undefined) return;
+      const result = await invoke<ProcessedPreview>("restore_imported_project_text", {
+        projectId, sourceId: restoreInput.source_id, mode: activeRestoration.mode,
+        historyId: activeRestoration.historyId, fingerprint: activeRestoration.fingerprint,
+        selected: [...restoreSelected], reviewRevision,
+      });
       if (epoch !== outputEpoch.current) {
         void invoke("invalidate_review_export", { recordId: result.id }).catch(() => undefined);
         return;
       }
-      if (result.count) {
-        setProcessed({ record: result, snapshot: reviewSnapshot, mode: workspaceView, revision: reviewRevision });
-      }
+      setProcessed({ record: result, snapshot: reviewSnapshot, mode: workspaceView, revision: reviewRevision });
       setValidation({
-        snapshot: reviewSnapshot,
-        success: result.count > 0,
-        message: result.count
-          ? `Restored ${result.count} occurrence(s). ${result.unresolved} unmatched or ambiguous bracketed item(s) kept.`
-          : `No matching project pseudonyms found. ${result.unresolved} unmatched or ambiguous bracketed item(s) kept.`,
+        snapshot: reviewSnapshot, success: true,
+        message: t("{0} occurrences restored. {1} proposed occurrences left unchanged. {2} unmatched tokens.",
+          result.count, activeRestoration.occurrences.length - result.count, activeRestoration.unmatched),
       });
     } catch (error) {
-      if (epoch === outputEpoch.current) setValidation({
-        snapshot: reviewSnapshot, success: false, message: String(error),
-      });
+      if (epoch === outputEpoch.current) setValidation({ snapshot: reviewSnapshot, success: false, message: String(error) });
     } finally {
       setLoading(false);
     }
@@ -1483,6 +1506,16 @@ function App() {
     {!!currentPreview.record.verification?.offsets_utf8.length && <details><summary>{t("Known-value locations in the preview")}</summary>
       <p>{t("UTF-8 byte offsets start at zero.")} {currentPreview.record.verification.offsets_utf8.join(", ")}</p></details>}
   </>;
+  const pdfLayoutMessages: Record<string, string> = {
+    missing_runtime: "Original-layout PDF is unavailable in this runtime. Choose a fresh PDF.",
+    unsupported_structure: "This PDF has unsupported structure for original-layout export. Choose a fresh PDF.",
+    annotations_or_forms: "This PDF contains annotations or forms. Choose a fresh PDF.",
+    hidden_text: "This PDF contains hidden text. Review the extracted text and choose a fresh PDF.",
+    page_mismatch: "PDF readers disagree on the page count. Choose a fresh PDF.",
+    could_not_inspect: "Veil could not inspect the original PDF layout. Choose a fresh PDF.",
+    no_selectable_text: "This PDF has no selectable text. Veil does not review scanned images.",
+  };
+  const pdfLayoutReason = importedDocument?.pdf_layout_reason;
   const hasOriginalDocx = importedDocument?.file_type === "docx" && !!importedDocument.source_id
     && text === importedDocument.text && !!currentPreview?.record.count;
 
@@ -1494,11 +1527,17 @@ function App() {
     ? importedFormat : null;
   const canExportOriginalData = !!originalDataFormat && !!importedDocument?.source_id
     && text === importedDocument.text && !!currentPreview?.record.count;
-  const preferredExportFormat = canExportOriginalData ? originalDataFormat ?? "txt"
-    : hasOriginalDocx ? "original-docx"
-    : hasOriginalPdf && currentPreview?.record.mode === "restore" ? "original-pdf"
-    : importedFormat === "pdf" || importedFormat === "docx" ? importedFormat
-    : "txt";
+  const [exportChoice, setExportChoice] = useState("txt");
+  const exportScope: Record<string, string> = {
+    txt: "Fresh copy from processed text. Source formatting and package components are excluded.",
+    pdf: "Fresh copy from processed text. Source formatting and package components are excluded.",
+    docx: "Fresh copy from processed text. Source formatting and package components are excluded.",
+    "original-docx": "Edits supported Word text. Properties, notes, revisions, objects and links can remain. Images are outside text review.",
+    "original-pdf": "Edits selectable PDF text and preserves page graphics. Images and scanned content are outside text review.",
+    csv: "Edits reviewed CSV fields and preserves the other fields and record structure.",
+    xlsx: "Edits supported cells. Hidden content, formulas, cached values, worksheet names, comments, links and objects can remain.",
+    pptx: "Edits supported slide text. Notes, masters, fields, links, charts and images can remain. Check long replacements for clipping.",
+  };
 
   function saveDocument(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1946,7 +1985,7 @@ function App() {
                 const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
                 tabs[next]?.focus(); tabs[next]?.click();
               }}>
-                {([{ id: "identities", label: "Identities", icon: "users" }, { id: "history", label: "Document history", icon: "document" }, { id: "restore", label: "Restore from file", icon: "document" }, { id: "phrases", label: "Saved phrases", icon: "phrases" }] as const).map((tab) => <button type="button" key={tab.id} id={`vault-tab-${tab.id}`} role="tab" aria-selected={vaultTab === tab.id} aria-controls={`vault-panel-${tab.id}`} tabIndex={vaultTab === tab.id ? 0 : -1} onClick={() => { if (tab.id !== vaultTab && vaultTab === "restore") { void invalidateOutput(); setValidation(null); } if (tab.id !== vaultTab) setExpandedHistoryId(null); setVaultTab(tab.id); setHistoryRestoration(null); setExportMessage(""); }}><Icon name={tab.icon} />{t(tab.label)}</button>)}
+                {([{ id: "identities", label: "Identities", icon: "users" }, { id: "history", label: "Document history", icon: "document" }, { id: "restore", label: "Restore from file", icon: "document" }, { id: "phrases", label: "Saved phrases", icon: "phrases" }] as const).map((tab) => <button type="button" key={tab.id} id={`vault-tab-${tab.id}`} role="tab" aria-selected={vaultTab === tab.id} aria-controls={`vault-panel-${tab.id}`} tabIndex={vaultTab === tab.id ? 0 : -1} onClick={() => { if (tab.id !== vaultTab && vaultTab === "restore") { void invalidateOutput(); setValidation(null); setRestorationPlan(null); } if (tab.id !== vaultTab) setExpandedHistoryId(null); setVaultTab(tab.id); setHistoryRestoration(null); setExportMessage(""); }}><Icon name={tab.icon} />{t(tab.label)}</button>)}
               </div>
               {vaultError && <div className="error" role="alert">{t(vaultError)}</div>}
               {vaultTab === "identities" && <div role="tabpanel" id="vault-panel-identities" aria-labelledby="vault-tab-identities" className="vault-tab-content">
@@ -2014,24 +2053,54 @@ function App() {
               </div>}
               {vaultTab === "restore" && <div role="tabpanel" id="vault-panel-restore" aria-labelledby="vault-tab-restore" className="vault-tab-content">
                 <h3>{t("Restore from file")}</h3>
-                <p>{t("Use saved mappings in {0} to restore an uploaded pseudonymized document.", activeProjectName)}</p>
+                <p>{t("Restoration uses history and mappings from {0}. Document-only aliases may require a matching history record.", activeProjectName)}</p>
                 <div className="data-actions">
                   <button type="button" className="secondary-button" disabled={loading || vaultBusy}
-                    onClick={() => void uploadDocument()}>{restoreInput && restoreInput === importedDocument ? "Replace file" : "Open file"}</button>
+                    onClick={() => void uploadDocument()}>{t(restoreInput && restoreInput === importedDocument ? "Replace file" : "Open file")}</button>
                   <button type="button" className="primary"
                     disabled={loading || vaultBusy || !restoreInput || restoreInput !== importedDocument || !text.trim()}
-                    onClick={() => void restoreImportedDocument()}>{t("Restore project pseudonyms")}</button>
+                    onClick={() => void inspectRestoration("mapping")}>{t("Preview project mappings")}</button>
+                  <button type="button" className="secondary-button" disabled={loading || !restoreInput?.source_id}
+                    onClick={() => void inspectRestoration("exact")}>{t("Find exact history matches")}</button>
                 </div>
                 {restoreInput && restoreInput === importedDocument && <p>{t("Imported format:")} {restoreInput.file_type.toUpperCase()}</p>}
                 {importError && <p className="error" role="alert">{importError}</p>}
                 {validation?.snapshot === reviewSnapshot && <p role={validation.success ? "status" : "alert"}>
-                  {validation.message}</p>}
+                  {t(validation.message)}</p>}
+                <p>{t("Exact restoration uses a matching history record to recover original wording as text. Current project mappings can restore a different spelling.")}</p>
+                {activeRestoration?.mode === "exact" && !activeRestoration.historyId && (
+                  activeRestoration.matches.length ? activeRestoration.matches.map(id =>
+                    <button type="button" key={id} disabled={loading} onClick={() => void inspectRestoration("exact", id)}>
+                      {t("Review history document {0}", vaultRecords.length - vaultRecords.findIndex(record => record.id === id))}
+                    </button>) : <p role="status">{t("No exact history match. Use project mappings if available.")}</p>
+                )}
+                {activeRestoration && (activeRestoration.mode === "mapping" || activeRestoration.historyId) && <>
+                  <p role="status">{t("{0} proposed occurrences. {1} unmatched tokens.", activeRestoration.occurrences.length, activeRestoration.unmatched)}</p>
+                  <button type="button" disabled={loading} onClick={() => {
+                    void invalidateOutput(); setRestoreSelected(new Set(activeRestoration.occurrences.map((_, index) => index)));
+                  }}>{t("Select all")}</button>
+                  <div style={{ maxHeight: "16rem", overflow: "auto" }}>
+                    {activeRestoration.occurrences.slice(0, restoreLimit).map((item, index) => <div key={item.start}><label>
+                      <input type="checkbox" disabled={loading} checked={restoreSelected.has(index)} onChange={event => {
+                        void invalidateOutput();
+                        const next = new Set(restoreSelected);
+                        if (event.target.checked) next.add(index);
+                        else next.delete(index);
+                        setRestoreSelected(next);
+                      }} /> <bdi>{item.text}</bdi> → <bdi>{item.replacement}</bdi> · {item.start + 1}
+                    </label></div>)}
+                  </div>
+                  {restoreLimit < activeRestoration.occurrences.length && <button type="button" disabled={loading}
+                    onClick={() => setRestoreLimit(restoreLimit + 100)}>{t("Show more")}</button>}
+                  <button type="button" disabled={loading || !restoreSelected.size}
+                    onClick={() => void restoreImportedDocument()}>{t("Preview selected restoration")}</button>
+                </>}
                 {currentPreview?.record.mode === "restore" && <>
                   <label>{t("Restored text")}<textarea readOnly rows={12} value={currentPreview.record.text} /></label>
                   <button type="button" className="secondary-button" disabled={loading}
                     onClick={() => { setExportMessage(""); exportDialogRef.current?.showModal(); }}>{t("Export restored copy")}</button>
                 </>}
-                {exportMessage && <p role="status">{exportMessage}</p>}
+                {exportMessage && <p role="status">{t(exportMessage)}</p>}
               </div>}
               {vaultTab === "phrases" && <div role="tabpanel" id="vault-panel-phrases" aria-labelledby="vault-tab-phrases" className="vault-tab-content">
                 <h3>{t("Saved phrases")}</h3><p>{t("Enter one identifying phrase per line to suggest it during detection in")} <strong>{activeProjectName}</strong>.</p>
@@ -2077,6 +2146,7 @@ function App() {
               <button className="document-file-remove" type="button" disabled={loading} onClick={removeDocument}>{t("Remove file")}</button>
             </div>
           )}
+          {pdfLayoutReason && <p className="document-warning" role="status">{t(pdfLayoutMessages[pdfLayoutReason] ?? pdfLayoutReason)}</p>}
           {importing && <p className="selection-hint" role="status">{t("Choose a document in the local file picker. Its text will be extracted on this device.")}</p>}
           {importError && <div className="error" role="alert">{t(importError)}</div>}
           {importedDocument?.warnings.map((warning, index) => <div className="document-warning" role="status" key={index}>{t(warning)}</div>)}
@@ -2210,11 +2280,11 @@ function App() {
         </form>
       </dialog>
       <dialog ref={exportDialogRef} className="vault-prompt" aria-labelledby="export-document-title"
-        onClose={event => event.currentTarget.querySelector("form")?.reset()}>
+        onClose={event => { event.currentTarget.querySelector("form")?.reset(); setExportChoice("txt"); }}>
         <form onSubmit={saveDocument}>
           <h2 id="export-document-title">{t("Export document")}</h2>
           <label className="export-format">{t("Format")}
-            <select key={preferredExportFormat} name="format" defaultValue={preferredExportFormat}>
+            <select name="format" value={exportChoice} onChange={event => setExportChoice(event.target.value)}>
               <option value="txt">{t("Plain text (.txt)")}</option>
               <option value="pdf">{t("PDF from reviewed text (.pdf)")}</option>
               <option value="docx">{t("Word from reviewed text (.docx)")}</option>
@@ -2223,6 +2293,11 @@ function App() {
               {canExportOriginalData && originalDataFormat && <option value={originalDataFormat}>{originalDataFormat.toUpperCase()} (.{originalDataFormat})</option>}
             </select>
           </label>
+          {pdfLayoutReason && <p role="status">{t(pdfLayoutMessages[pdfLayoutReason] ?? pdfLayoutReason)}</p>}
+          <p role="status">{t(exportScope[exportChoice])}</p>
+          {currentPreview && <details><summary>{t("Processed text")}</summary>
+            <textarea readOnly rows={5} dir="auto" aria-label={t("Processed text")} value={currentPreview.record.text} />
+          </details>}
           <label><input type="checkbox" name="open-after-save" /> {t("Open the saved copy in my default app")}</label>
           <div className="vault-prompt-actions">
             <button type="button" className="secondary-button" onClick={() => exportDialogRef.current?.close()}>{t("Cancel")}</button>

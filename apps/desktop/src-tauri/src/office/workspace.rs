@@ -208,6 +208,17 @@ pub enum Output {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         warnings: Vec<String>,
     },
+    PublicationPreview {
+        confirmation: uuid::Uuid,
+        length: usize,
+        sha256: [u8; 32],
+        verification: crate::export_review::Verification,
+    },
+    PublicationText {
+        confirmation: uuid::Uuid,
+        text: String,
+        verification: crate::export_review::Verification,
+    },
     Preview {
         text: String,
         truncated: bool,
@@ -338,6 +349,9 @@ pub enum WorkAction {
         source: Source,
         request_id: uuid::Uuid,
         review: Review,
+        preview: Option<bool>,
+        confirmation: Option<uuid::Uuid>,
+        interface_language: Option<String>,
     },
     Restore {
         id: String,
@@ -376,10 +390,9 @@ impl Office {
                     return host.with_store(|store| {
                         let actor = store.data.admin.clone();
                         match bytes {
-                            Some(body) => store.finish_publication(&actor, &review, body),
-                            None => store.prepare_publication(&actor, &review),
+                            Some(body) => store.finish_publication(&actor, &review, body, "local-host"),
+                            None => store.prepare_publication(&actor, &review).map(Into::into),
                         }
-                        .map(Into::into)
                     });
                 }
                 host.with_store(|store| store.work(&store.data.admin.clone(), operation))
@@ -444,6 +457,9 @@ pub async fn office_workspace(
                 source,
                 request_id,
                 review,
+                preview,
+                confirmation,
+                interface_language,
             } => {
                 if review.replacements.len() > privacy::REVIEW_ITEMS {
                     return Err("Approve at most 1,000 replacements per Office review.".into());
@@ -455,15 +471,39 @@ pub async fn office_workspace(
                 if body.len() > privacy::REVIEW_BYTES {
                     return Err("The Office review exceeds the allowed size.".into());
                 }
+                if preview != Some(true) {
+                    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+                    if confirmation.is_none() {
+                        return Err("Review and confirm a current Office publication preview.".into());
+                    }
+                    let french = interface_language.as_deref() == Some("fr");
+                    if !app.dialog().message(if french {
+                        "Publier le texte de l’aperçu aux membres autorisés du projet ?"
+                    } else {
+                        "Publish the previewed text to authorized project members?"
+                    }).title(if french { "Confirmer la publication Office" } else { "Confirm Office publication" })
+                        .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
+                    {
+                        return Ok(None);
+                    }
+                }
                 let review = Publish {
                     source,
                     request_id,
                     length: body.len(),
                     sha256: sha(&body),
+                    preview: preview.unwrap_or(false),
+                    confirmation,
                 };
-                Ok(Some(
-                    work(Operation::Publish { review }, Some(&body))?.output,
-                ))
+                let Transfer { output, bytes } = work(Operation::Publish { review }, Some(&body))?;
+                if let Output::PublicationPreview { confirmation, length, sha256, verification } = output {
+                    let bytes = bytes.filter(|bytes| bytes.len() == length && sha(bytes) == sha256)
+                        .ok_or("Office preview transfer failed its integrity check.")?;
+                    let text = std::str::from_utf8(&bytes).map_err(|_| "Invalid Office preview text.")?;
+                    Ok(Some(Output::PublicationText { confirmation, text: text.into(), verification }))
+                } else {
+                    Ok(Some(output))
+                }
             }
             WorkAction::PickUpload {
                 project,

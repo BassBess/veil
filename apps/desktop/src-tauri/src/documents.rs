@@ -50,6 +50,8 @@ pub struct ParsedDocument {
     pub(crate) source_id: Option<String>,
     #[serde(default)]
     pdf_layout_export: bool,
+    #[serde(default)]
+    pdf_layout_reason: Option<String>,
     #[serde(default, skip_serializing)]
     structure: Option<TableLayout>,
 }

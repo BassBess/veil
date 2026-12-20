@@ -838,10 +838,24 @@ pub fn process_reviewed_text(
 }
 
 #[derive(Serialize)]
-pub struct ImportedRestoration {
-    #[serde(flatten)]
-    preview: ProcessedResponse,
-    unresolved: usize,
+pub struct RestorationPlan {
+    pub(crate) matches: Vec<String>,
+    pub(crate) occurrences: Vec<crate::docx::Replacement>,
+    unmatched: usize,
+    fingerprint: String,
+}
+
+pub(crate) fn valid_custom_token(value: &str) -> bool {
+    !value.is_empty() && value.chars().count() <= 64
+        && !value.starts_with("ANON: ")
+        && !value.chars().any(|ch| ch.is_control() || matches!(ch, '[' | ']' | '\u{2028}' | '\u{2029}'))
+}
+
+pub(crate) fn allocated_token(value: &str) -> bool {
+    value.rsplit_once('_').is_some_and(|(prefix, number)| {
+        !prefix.is_empty() && prefix.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+            && number.len() >= 3 && number.bytes().all(|c| c.is_ascii_digit())
+    })
 }
 
 fn restore_project_tokens(
@@ -875,7 +889,7 @@ fn restore_project_tokens(
     let mut scalar_cursor = 0;
     for token in TOKENS.captures_iter(source) {
         let whole = token.get(0).expect("complete bracketed token");
-        if token[1].starts_with("ANON: ") {
+        if !allocated_token(&token[1]) && !(valid_custom_token(&token[1]) && by_token.contains_key(&token[1])) {
             continue;
         }
         let Some(Some(original)) = by_token.get(&token[1]).copied() else {
@@ -913,21 +927,90 @@ fn restore_project_tokens(
     }, unresolved))
 }
 
+pub(crate) fn restoration_plan(
+    repo: &database::repository::Repository, project: &str, text: &str, mode: &str,
+    history_id: Option<&str>,
+) -> Result<RestorationPlan, String> {
+    use sha2::{Digest, Sha256};
+    let (matches, occurrences, unmatched) = match mode {
+        "mapping" => {
+            let (record, unmatched) = restore_project_tokens(text, &repo.mappings(project)?)?;
+            (vec![], record.export_replacements, unmatched)
+        }
+        "exact" => {
+            let mut matches = Vec::new();
+            let mut occurrences = Vec::new();
+            for record in repo.records(project)? {
+                if history_id.is_some_and(|id| id != record.id) { continue; }
+                let (document, source) = repo.history_document(project, &record.id)?;
+                if source.is_none() || document.text != text { continue; }
+                if history_id.is_some() {
+                    let (mut source_end, mut output_end) = (0, 0);
+                    for item in document.export_replacements {
+                        let start = output_end + item.start - source_end;
+                        let end = start + item.replacement.chars().count();
+                        occurrences.push(crate::docx::Replacement {
+                            start, end, text: item.replacement, replacement: item.text,
+                        });
+                        source_end = item.end;
+                        output_end = end;
+                    }
+                }
+                matches.push(record.id);
+            }
+            (matches, occurrences, 0)
+        }
+        _ => return Err("Choose exact or mapping restoration.".into()),
+    };
+    let bytes = serde_json::to_vec(&(project, text, mode, history_id, &matches, &occurrences, unmatched))
+        .map_err(|_| "Unable to verify the restoration selection.")?;
+    let fingerprint = format!("{:x}", Sha256::digest(bytes));
+    Ok(RestorationPlan { matches, occurrences, unmatched, fingerprint })
+}
+
+#[tauri::command]
+pub fn inspect_imported_restoration(
+    project_id: String, source_id: String, mode: String, history_id: Option<String>,
+    vault: State<'_, VaultState>, sources: State<'_, crate::docx::DocxState>,
+) -> Result<RestorationPlan, String> {
+    let text = sources.imported_text(&source_id)?;
+    vault.read(|opened| restoration_plan(&opened.repo, &project_id, &text, &mode, history_id.as_deref()))
+}
+
 #[tauri::command]
 pub fn restore_imported_project_text(
-    project_id: String,
-    text: String,
-    review_revision: u64,
-    vault: State<'_, VaultState>,
+    project_id: String, source_id: String, mode: String, history_id: Option<String>,
+    fingerprint: String, selected: Vec<usize>, review_revision: u64,
+    vault: State<'_, VaultState>, sources: State<'_, crate::docx::DocxState>,
     exports: State<'_, crate::export_review::ReviewExports>,
-) -> Result<ImportedRestoration, String> {
+) -> Result<ProcessedResponse, String> {
+    let text = sources.imported_text(&source_id)?;
     vault.read(|opened| {
-        let (record, unresolved) = restore_project_tokens(&text, &opened.repo.mappings(&project_id)?)?;
+        let plan = restoration_plan(&opened.repo, &project_id, &text, &mode, history_id.as_deref())?;
+        let selected = selected.into_iter().collect::<std::collections::BTreeSet<_>>();
+        if plan.fingerprint != fingerprint || selected.is_empty()
+            || selected.last().is_some_and(|index| *index >= plan.occurrences.len()) {
+            return Err("Restoration changed. Review the matching occurrences again.".into());
+        }
+        let chars: Vec<_> = text.chars().collect();
+        let mut output = String::new();
+        let mut cursor = 0;
+        let mut replacements = Vec::with_capacity(selected.len());
+        for (index, item) in plan.occurrences.into_iter().enumerate() {
+            if !selected.contains(&index) { continue; }
+            output.extend(chars[cursor..item.start].iter());
+            output.push_str(&item.replacement);
+            cursor = item.end;
+            replacements.push(item);
+        }
+        output.extend(chars[cursor..].iter());
+        if output.len() > 5_000_000 { return Err("Restored text exceeds the export size limit.".into()); }
+        let record = ProcessedRecord {
+            id: uuid::Uuid::new_v4().to_string(), mode: "restore".into(),
+            count: replacements.len(), text: output, export_replacements: replacements,
+        };
         let preview = exports.process(review_revision, || make_review_preview(&text, record))?;
-        Ok(ImportedRestoration {
-            preview: ProcessedResponse::new(preview.record.clone(), preview.verification.clone()),
-            unresolved,
-        })
+        Ok(ProcessedResponse::new(preview.record.clone(), preview.verification.clone()))
     })
 }
 
@@ -1144,13 +1227,52 @@ pub(crate) fn open_saved_copy(path: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn confirm_export(
+    app: &tauri::AppHandle,
+    mode: &str,
+    count: usize,
+    report: Option<&crate::export_review::Verification>,
+    french: bool,
+) -> bool {
+    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+    let message = match report {
+        _ if mode == "restore" => if french {
+            "Cette copie contient des informations originales identifiantes. Continuer ?".into()
+        } else {
+            "This copy contains restored identifying information. Continue?".into()
+        },
+        None => if french {
+            "Impossible de vérifier les valeurs restantes pour cet ancien document. Continuer ?".into()
+        } else {
+            "Residual verification is unavailable for this older record. Continue?".into()
+        },
+        Some(_) if count == 0 => if french {
+            "Aucun remplacement. Enregistrer le texte inchangé ?".into()
+        } else {
+            "No replacements were made. Save unchanged text?".into()
+        },
+        Some(report) if report.needs_confirmation() => {
+            let locations = report.sample.join("\n");
+            if french {
+                format!("Valeurs connues dans le texte inchangé : {}. Correspondances dans les pseudonymes : {}. Variante possible : {}. Recherche limitée : {}.\n\nExemples et positions UTF-8 :\n{}\n\nContinuer ?", report.exact, report.token_matches, if report.variant_advisory { "oui" } else { "non" }, if report.limited { "oui" } else { "non" }, locations)
+            } else {
+                format!("Known values in unchanged text: {}. Matches in pseudonyms: {}. Possible normalized variant: {}. Search limited: {}.\n\nExamples and UTF-8 positions:\n{}\n\nContinue?", report.exact, report.token_matches, report.variant_advisory, report.limited, locations)
+            }
+        },
+        Some(_) => return true,
+    };
+    app.dialog().message(message)
+        .title(if french { "Vérification de la copie" } else { "Review this copy" })
+        .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
+}
+
 #[tauri::command]
 pub async fn export_processed_text(
     app: tauri::AppHandle,
     record_id: String,
     history_project: Option<String>,
     format: Option<String>,
-    acknowledge_residual: Option<bool>,
+    interface_language: Option<String>,
     open_after_save: Option<bool>,
 ) -> Result<bool, String> {
     let format = format.unwrap_or_else(|| "txt".into());
@@ -1162,17 +1284,22 @@ pub async fn export_processed_text(
         let vault = app.state::<VaultState>();
         let source = app.state::<crate::docx::DocxState>();
         let revision = exports.revision()?;
+        let french = interface_language.as_deref() == Some("fr");
         let (text, history_epoch) = if let Some(project) = &history_project {
-            let session = vault.enter()?;
-            let record = session.opened.as_ref().ok_or("Unlock the Vault first")?
-                .repo.history_export_text(project, &record_id)?;
-            (record, Some(session.epoch))
+            let (record, report, epoch) = {
+                let session = vault.enter()?;
+                let (record, report) = session.opened.as_ref().ok_or("Unlock the Vault first")?
+                    .repo.history_export(project, &record_id)?;
+                (record, report, session.epoch)
+            };
+            if !confirm_export(&app, "pseudonymize", 1, report.as_ref(), french) {
+                return Ok(false);
+            }
+            (record, Some(epoch))
         } else {
             let preview = exports.preview(&record_id)?;
-            if (preview.record.count == 0 || preview.verification.needs_confirmation())
-                && acknowledge_residual != Some(true)
-            {
-                return Err("Acknowledge the verification findings before exporting.".into());
+            if !confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
+                return Ok(false);
             }
             (preview.record.text.clone(), None)
         };
@@ -1231,7 +1358,7 @@ mod tests {
         assert_eq!(restored.text,
             "🧪 Maya [UNKNOWN], Maya [UNKNOWN]; [SHARED], [UNKNOWN] and PERSON_001.");
         assert_eq!(restored.count, 2);
-        assert_eq!(unresolved, 2);
+        assert_eq!(unresolved, 1);
         assert_eq!(restored.export_replacements[0].start, 2);
         super::make_review_preview(source, restored).unwrap();
     }

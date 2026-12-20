@@ -20,6 +20,10 @@ pub struct Publish {
     pub request_id: Uuid,
     pub length: usize,
     pub sha256: [u8; 32],
+    #[serde(default)]
+    pub preview: bool,
+    #[serde(default)]
+    pub confirmation: Option<Uuid>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

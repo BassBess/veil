@@ -2,20 +2,22 @@
 use crate::docx::Replacement;
 use crate::protection::ProcessedRecord;
 use aho_corasick::AhoCorasick;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
 const MAX_REPORTED_MATCHES: usize = 100;
 const MAX_SCANNED_MATCHES: usize = 10_000;
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub struct Verification {
     pub exact: usize,
     pub token_matches: usize,
     pub variant_advisory: bool,
     pub limited: bool,
     pub offsets_utf8: Vec<usize>,
+    #[serde(skip)]
+    pub sample: Vec<String>,
 }
 
 impl Verification {
@@ -78,6 +80,11 @@ impl KnownValues {
                     report.exact += 1;
                     if report.offsets_utf8.len() < MAX_REPORTED_MATCHES {
                         report.offsets_utf8.push(hit.start());
+                    }
+                    if report.sample.len() < 8 {
+                        let value = value.chars().take(80).map(|ch| if ch.is_control() { ' ' } else { ch }).collect::<String>();
+                        let value = format!("{} · {}", hit.start(), value);
+                        report.sample.push(value);
                     }
                 }
             }

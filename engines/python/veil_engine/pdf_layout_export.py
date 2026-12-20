@@ -25,12 +25,14 @@ class LayoutExport:
     pdf: bytes
     unreviewed_pages: list[int]
     removed_links: int
+    inspected_text: str
+    inspection_limited: bool
 
 
-def _fail(message, page=None):
+def _fail(message, page=None, *, code="pdf_layout_unsupported"):
     if page is not None:
         message = f"Page {page + 1}: {message}"
-    raise DocumentError("pdf_layout_unsupported", message + " Use the regular PDF export for a fresh layout.")
+    raise DocumentError(code, message + " Use the regular PDF export for a fresh layout.")
 
 
 def _glyphs(page, fitz):
@@ -565,22 +567,46 @@ def _review_text(pages):
     return "\n".join(filter(None, parts)), parts
 
 
+def _layout_structure(document):
+    blocked = ("AcroForm", "AF", "OCProperties", "StructTreeRoot", "Perms")
+    if (document.is_repaired or document.is_encrypted or document.embfile_count()
+            or any(document.xref_get_key(document.pdf_catalog(), key)[0] != "null" for key in blocked)):
+        _fail("This PDF has repaired, protected, tagged, layered, or interactive content.", code="unsupported_structure")
+    unreviewed = []
+    removed_links = 0
+    for page in document:
+        number = page.number + 1
+        if page.first_annot or page.first_widget:
+            _fail(f"Page {number} contains annotations or form fields.", code="annotations_or_forms")
+        if any(span["type"] == 3 or span["opacity"] == 0 for span in page.get_texttrace()):
+            _fail(f"Page {number} contains hidden text.", code="hidden_text")
+        if not page.get_text().strip():
+            unreviewed.append(number)
+        removed_links += len(page.get_links())
+    return unreviewed, removed_links
+
+
 def review_pdf_layout(data, parsed):
-    """Show the same characters that original-layout export will use."""
+    """Determine eligibility using the same structural rules as final export."""
     try:
         import pymupdf as fitz
     except (ImportError, OSError):
-        return parsed
+        return {**parsed, "pdf_layout_reason": "missing_runtime"}
 
     try:
         with fitz.open(stream=data, filetype="pdf") as document:
-            if document.is_repaired or document.is_encrypted or len(document) != parsed["pages"]:
-                return parsed
+            if len(document) != parsed["pages"]:
+                return {**parsed, "pdf_layout_reason": "page_mismatch"}
+            _layout_structure(document)
             text, _ = _review_text(_glyphs(page, fitz) for page in document)
-    except (DocumentError, RuntimeError, ValueError):
-        return parsed
+    except DocumentError as error:
+        return {**parsed, "pdf_layout_reason": (error.code if error.code in {
+            "unsupported_structure", "annotations_or_forms", "hidden_text",
+        } else "could_not_inspect")}
+    except (RuntimeError, ValueError):
+        return {**parsed, "pdf_layout_reason": "could_not_inspect"}
     if not text.strip():
-        return parsed
+        return {**parsed, "pdf_layout_reason": "no_selectable_text"}
     return {**parsed, "text": text, "pdf_layout_export": True}
 
 
@@ -598,22 +624,7 @@ def export_pdf_layout(data, source, replacements):
     fitz.TOOLS.set_small_glyph_heights(True)
     try:
         with fitz.open(stream=data, filetype="pdf") as original, fitz.open() as output:
-            catalog = original.pdf_catalog()
-            blocked = ("AcroForm", "AF", "OCProperties", "StructTreeRoot", "Perms")
-            if (original.is_repaired or original.is_encrypted or original.embfile_count()
-                    or any(original.xref_get_key(catalog, key)[0] != "null" for key in blocked)):
-                _fail("This PDF has repaired, protected, tagged, layered, or interactive content.")
-            unreviewed_pages = []
-            removed_links = 0
-            for page in original:
-                number = page.number + 1
-                if page.first_annot or page.first_widget:
-                    _fail(f"Page {number} contains annotations or form fields.")
-                if any(span["type"] == 3 or span["opacity"] == 0 for span in page.get_texttrace()):
-                    _fail(f"Page {number} contains hidden text.")
-                if not page.get_text().strip():
-                    unreviewed_pages.append(number)
-                removed_links += len(page.get_links())
+            unreviewed_pages, removed_links = _layout_structure(original)
             # Copy page graphics into a fresh container without document metadata,
             # embedded files, outlines, or the original file's previous revisions.
             output.insert_pdf(original, links=False, annots=False, widgets=False)
@@ -635,14 +646,24 @@ def export_pdf_layout(data, source, replacements):
         if len(result) > MAX_FILE_BYTES:
             _fail("The exported PDF exceeds the local document size limit.")
         with fitz.open(stream=result, filetype="pdf") as reopened:
-            if reopened.page_count != len(expected) or any(
-                _visible(_glyphs(page, fitz)) != expected[index] for index, page in enumerate(reopened)
-            ):
+            if reopened.page_count != len(expected):
                 _fail("Veil could not verify the saved PDF text.")
+            parts, size, limited = [], 0, False
+            for index, page in enumerate(reopened):
+                actual = _glyphs(page, fitz)
+                if _visible(actual) != expected[index]:
+                    _fail("Veil could not verify the saved PDF text.")
+                if not limited:
+                    part = "".join(glyph.char for glyph in actual)
+                    size += len(part.encode("utf-8")) + 1
+                    if size <= 1_500_000:
+                        parts.append(part)
+                    else:
+                        limited = True
             if any(reopened.xref_get_key(page.xref, "Annots") not in {("null", "null"), ("array", "[]")}
                    for page in reopened):
                 _fail("Veil could not verify removal of interactive elements.")
-        return LayoutExport(result, unreviewed_pages, removed_links)
+        return LayoutExport(result, unreviewed_pages, removed_links, "\n".join(parts), limited)
     except (DocumentError, MemoryError):
         raise
     except Exception:

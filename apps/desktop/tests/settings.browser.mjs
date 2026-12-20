@@ -39,6 +39,7 @@ function mock() {
   const metadata = { currentWindow: { label: "main" }, currentWebview: { label: "main" } };
   window.__TAURI_INTERNALS__ = { metadata, transformCallback: () => 1, invoke: async (cmd, args) => {
     window.veilTest.calls.push([cmd, args]);
+    if (cmd === "office_action") return { mode: "personal" };
     if (cmd === "engine_configuration" && args.action === "profile_activate") {
       await new Promise(resolve => setTimeout(resolve, 150));
       if (!window.veilTest.allowActivation) throw new Error("Fictional activation failed");
@@ -166,7 +167,7 @@ try {
       el.dispatchEvent(new Event("input",{bubbles:true}));
     }`);
   assert.equal(await evaluate(`JSON.stringify([...document.querySelectorAll('nav[aria-label="Main navigation"] button')].map(el=>el.textContent.trim()))`),
-    '["Anonymize","Pseudonymize","Vault","Settings"]');
+    '["Anonymize","Pseudonymize","Vault","Settings","Office","Help"]');
   await until("!findButton('.detect-toolbar button','Detect').disabled");
   assert.equal(await evaluate("window.veilTest.statusReads"), 1);
   assert.equal(await evaluate("window.veilTest.polls"), 0);
