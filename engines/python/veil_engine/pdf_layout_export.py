@@ -569,7 +569,7 @@ def review_pdf_layout(data, parsed):
     """Show the same characters that original-layout export will use."""
     try:
         import pymupdf as fitz
-    except ImportError:
+    except (ImportError, OSError):
         return parsed
 
     try:
@@ -577,11 +577,11 @@ def review_pdf_layout(data, parsed):
             if document.is_repaired or document.is_encrypted or len(document) != parsed["pages"]:
                 return parsed
             text, _ = _review_text(_glyphs(page, fitz) for page in document)
-    except (RuntimeError, ValueError):
+    except (DocumentError, RuntimeError, ValueError):
         return parsed
     if not text.strip():
         return parsed
-    return {**parsed, "text": text}
+    return {**parsed, "text": text, "pdf_layout_export": True}
 
 
 def export_pdf_layout(data, source, replacements):

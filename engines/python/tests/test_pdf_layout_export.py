@@ -479,7 +479,9 @@ class PdfLayoutTests(unittest.TestCase):
             input=json.dumps(request).encode() + b"\n" + data,
             capture_output=True, check=True, timeout=30,
         )
-        source = json.loads(reply.stdout)["document"]["text"]
+        document = json.loads(reply.stdout)["document"]
+        self.assertTrue(document["pdf_layout_export"])
+        source = document["text"]
         self.assertIn("Field\nStatus", source)
         self.assertNotEqual(source, parse_snapshot(data, "slides.pdf")["text"])
         result = export_pdf_layout(data, source, self.replacement(source, alias="[R. Quinn]"))
@@ -487,6 +489,17 @@ class PdfLayoutTests(unittest.TestCase):
             self.assertTrue(output[2].search_for("Employee: Mira Vale"))
             self.assertFalse(output[2].search_for("Manager: Mira Vale"))
             self.assertTrue(output[2].search_for("Manager: [R. Quinn]"))
+
+    def test_import_keeps_text_without_layout_backend(self):
+        from unittest.mock import patch
+        from veil_engine.pdf_layout_export import review_pdf_layout
+
+        data = self.extraction_mismatch()
+        parsed = parse_snapshot(data, "slides.pdf")
+        with patch.dict(sys.modules, {"pymupdf": None}):
+            result = review_pdf_layout(data, parsed)
+        self.assertEqual(result, parsed)
+        self.assertFalse(result.get("pdf_layout_export", False))
 
     def test_reordered_lines_match_repeated_value_by_complete_line(self):
         data = self.extraction_mismatch(repeat_on_selected_page=True)

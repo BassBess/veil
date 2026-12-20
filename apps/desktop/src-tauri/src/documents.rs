@@ -225,9 +225,7 @@ pub(crate) fn import_path_with_limit(
     if before.len() != bytes.len() as u64 || before.modified().ok() != after.modified().ok() {
         return Err(DocumentError::new("stale_file", "The file changed during import. Select it again."));
     }
-    let mut document = parse_snapshot_with_layout(
-        name, &bytes, max_file_bytes, crate::docx::pdf_layout_preview_enabled(),
-    )?;
+    let mut document = parse_snapshot_with_layout(name, &bytes, max_file_bytes, true)?;
     let structure = document.structure.take();
     use crate::docx::LayoutFormat;
     let layout_format = match document.file_type.as_str() {
@@ -235,7 +233,7 @@ pub(crate) fn import_path_with_limit(
         "csv" => Some(LayoutFormat::Csv),
         "xlsx" => Some(LayoutFormat::Spreadsheet),
         "pptx" => Some(LayoutFormat::Presentation),
-        "pdf" if crate::docx::pdf_layout_preview_enabled() => Some(LayoutFormat::Pdf),
+        "pdf" if document.pdf_layout_export => Some(LayoutFormat::Pdf),
         _ => None,
     };
     document.pdf_layout_export = layout_format == Some(LayoutFormat::Pdf);

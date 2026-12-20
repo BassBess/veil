@@ -25,10 +25,6 @@ pub(crate) enum LayoutFormat {
     Presentation,
 }
 
-pub(crate) fn pdf_layout_preview_enabled() -> bool {
-    cfg!(debug_assertions) && std::env::var("VEIL_DEV_PDF_LAYOUT").as_deref() == Ok("1")
-}
-
 pub(crate) struct Source {
     id: String,
     bytes: Zeroizing<Vec<u8>>,
@@ -394,9 +390,6 @@ pub async fn preview_processed_pdf_page(
     page: u32,
     state: tauri::State<'_, DocxState>,
 ) -> Result<serde_json::Value, String> {
-    if !pdf_layout_preview_enabled() {
-        return Err("The PDF layout preview is available in the local development preview.".into());
-    }
     let state = state.inner().clone();
     let source = state.layout_source(&source_id, LayoutFormat::Pdf)?;
     let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
@@ -418,9 +411,6 @@ pub async fn export_processed_pdf_layout(
     open_after_save: Option<bool>,
     state: tauri::State<'_, DocxState>,
 ) -> Result<bool, String> {
-    if !pdf_layout_preview_enabled() {
-        return Err("The PDF layout export is available in the local development preview.".into());
-    }
     let state = state.inner().clone();
     let source = state.layout_source(&source_id, LayoutFormat::Pdf)?;
     let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
