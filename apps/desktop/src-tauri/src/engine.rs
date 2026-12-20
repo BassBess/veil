@@ -338,6 +338,7 @@ pub async fn engine_configuration(
             | "model_label_reset"
             | "profile_save"
             | "profile_save_recommended"
+            | "profile_activate_recommended"
             | "profile_activate"
             | "profile_delete"
     ) {

@@ -214,13 +214,19 @@ class Engine:
                 self.store.remove(model_id)
             case "profile_save":
                 return self.profiles.save(request["profile"], request.get("id"))
-            case "profile_save_recommended":
+            case "profile_save_recommended" | "profile_activate_recommended":
                 profile, _ = recommended_profile(list(library_entries(self.store.installed())), DEFAULT_STEPS)
                 if profile is None:
                     raise EngineError("Install the verified models listed for Veil Default first.", "model_unavailable")
                 existing = next((doc for doc in self.profiles.listing()
                                  if {k: v for k, v in doc.items() if k != "id"} == profile), None)
-                return existing if existing is not None else self.profiles.save(profile)
+                saved = existing if existing is not None else self.profiles.save(profile)
+                if request["action"] == "profile_save_recommended":
+                    return saved
+                self.profiles.activate(saved["id"])
+                if self.tracer is not None:
+                    self.tracer.close()
+                return saved["id"]
             case "profile_activate":
                 activated = self.profiles.activate(request["id"])
                 active = self.profiles.get(request["id"]) if request["id"] else None

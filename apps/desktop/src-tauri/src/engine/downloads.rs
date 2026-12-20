@@ -40,6 +40,8 @@ struct Ticket {
 pub struct Download {
     id: String,
     status: Status,
+    source: Option<String>,
+    model_id: Option<String>,
     progress: Option<Value>,
     error: Option<String>,
     #[serde(skip)]
@@ -51,6 +53,8 @@ impl Download {
         Self {
             id: ticket.id.clone(),
             status,
+            source: ticket.source.clone(),
+            model_id: ticket.model_id.clone(),
             progress: ticket.progress.clone(),
             error: None,
             signal,

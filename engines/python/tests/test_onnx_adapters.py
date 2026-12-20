@@ -167,9 +167,14 @@ class OnnxTests(unittest.TestCase):
             profile = self.engine.dispatch({"action": "profile_save_recommended"})
             self.assertEqual(self.engine.dispatch({"action": "profile_save_recommended"}), profile)
             self.assertIsNone(self.engine.profiles.active_id())
-            self.engine.profiles.activate(profile["id"])
+            custom_doc = {key: value for key, value in profile.items() if key not in {"id", "recipe"}}
+            custom = self.engine.profiles.save({**custom_doc, "name": "Fictional custom profile"})
+            self.engine.profiles.activate(custom["id"])
+            self.assertEqual(self.engine.dispatch({"action": "profile_activate_recommended"}), profile["id"])
+            self.assertEqual(self.engine.profiles.get(custom["id"])["name"], "Fictional custom profile")
             self.assertEqual(self.engine.profiles.active_id(), profile["id"])
             self.assertEqual(self.engine.profiles.get(profile["id"])["recipe"], {"id": "veil.default", "version": 1})
+            self.assertTrue(all(model["loaded"] for model in self.engine.dispatch({"action": "status"})["models"]))
 
     def test_native_runtime_rejects_external_data_and_custom_ops(self):
         from veil_engine.runtime import OnnxRuntime
