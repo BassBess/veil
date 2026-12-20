@@ -132,6 +132,7 @@ pub struct ReviewExports(Mutex<ExportSession>);
 struct ExportSession {
     version: u64,
     preview: Option<Arc<Preview>>,
+    pdf: Option<crate::docx::PdfPreviewSlot>,
 }
 
 pub struct Preview {
@@ -151,6 +152,7 @@ impl ReviewExports {
         }
         let preview = Arc::new(operation()?);
         current.preview = Some(preview.clone());
+        current.pdf = None;
         Ok(preview)
     }
 
@@ -158,6 +160,14 @@ impl ReviewExports {
         let current = self.0.lock().map_err(|_| "Export state is unavailable.")?;
         current.preview.as_ref().filter(|preview| preview.record.id == id).cloned()
             .ok_or_else(|| "The review changed. Process the current review before exporting.".into())
+    }
+
+    pub(crate) fn pdf_preview_slot(&self, id: &str) -> Result<crate::docx::PdfPreviewSlot, String> {
+        let mut current = self.0.lock().map_err(|_| "Export state is unavailable.")?;
+        if current.preview.as_ref().is_none_or(|preview| preview.record.id != id) {
+            return Err("The review changed. Process the current review before exporting.".into());
+        }
+        Ok(current.pdf.get_or_insert_with(Default::default).clone())
     }
 
     pub fn while_current<T>(&self, id: &str, operation: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
@@ -181,6 +191,7 @@ impl ReviewExports {
         if expected.is_none() || current.preview.as_ref().is_some_and(|preview| Some(preview.record.id.as_str()) == expected) {
             current.version = current.version.checked_add(1).ok_or("Export state is unavailable.")?;
             current.preview = None;
+            current.pdf = None;
         }
         Ok(())
     }

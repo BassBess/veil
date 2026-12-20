@@ -361,23 +361,69 @@ fn pdf_layout_confirmation(
     }
 }
 
-fn pdf_layout_response(
-    source: &Source,
-    replacements: &[Replacement],
-    preview_page: Option<u32>,
-) -> Result<serde_json::Value, String> {
+pub(crate) type PdfPreviewSlot = Arc<Mutex<Option<Arc<VerifiedPdf>>>>;
+
+pub(crate) struct VerifiedPdf {
+    source_id: String,
+    bytes: Zeroizing<Vec<u8>>,
+    scope: PdfLayoutReview,
+    report: crate::export_review::Verification,
+}
+
+fn verified_pdf(
+    app: &tauri::AppHandle, source: &Source, preview: &crate::export_review::Preview,
+) -> Result<Arc<VerifiedPdf>, String> {
+    let exports = app.state::<crate::export_review::ReviewExports>();
+    let slot = exports.pdf_preview_slot(&preview.record.id)?;
+    let mut artifact = slot.lock().map_err(|_| "PDF preview state is unavailable.")?;
+    exports.while_current(&preview.record.id, || Ok(()))?;
+    if let Some(pdf) = artifact.as_ref().filter(|pdf| pdf.source_id == source.id) {
+        return Ok(pdf.clone());
+    }
+    let replacements = &preview.record.export_replacements;
     let request = serde_json::json!({
         "action": "export_pdf_layout",
         "source_pdf": base64::engine::general_purpose::STANDARD.encode(&*source.bytes),
         "text": &*source.text,
         "replacements": replacements,
-        "preview_page": preview_page,
     });
-    let max_reply = if preview_page.is_some() { 8_000_000 } else { 145_000_000 };
     let response = crate::process::run(crate::engine_command()?, &request, 145_000_000,
-        max_reply, Duration::from_secs(90))?;
+        145_000_000, Duration::from_secs(90))?;
     if let Some(error) = response.get("error") {
         return Err(error["message"].as_str().unwrap_or("PDF layout export failed.").into());
+    }
+    let bytes = Zeroizing::new(base64::engine::general_purpose::STANDARD.decode(
+        response["pdf"].as_str().ok_or("Missing PDF export output.")?
+    ).map_err(|_| "Invalid PDF export output.")?);
+    if !bytes.starts_with(b"%PDF-") || bytes.len() > 100 * 1024 * 1024 {
+        return Err("The exporter did not return a supported PDF.".into());
+    }
+    let scope = serde_json::from_value(serde_json::json!({
+        "unreviewed_pages": response["unreviewed_pages"],
+        "removed_links": response["removed_links"],
+    })).map_err(|_| "The PDF exporter did not report which pages were reviewed.")?;
+    let inspected = response["inspected_text"].as_str().ok_or("Missing PDF inspection report.")?;
+    let known = crate::export_review::KnownValues::new(replacements)?;
+    let mut report = known.check(inspected, &[]);
+    report.limited |= response["inspection_limited"].as_bool().ok_or("Missing PDF inspection scope.")?;
+    let pdf = Arc::new(VerifiedPdf { source_id: source.id.clone(), bytes, scope, report });
+    exports.while_current(&preview.record.id, || {
+        *artifact = Some(pdf.clone());
+        Ok(pdf)
+    })
+}
+
+fn raster_pdf_page(pdf: &VerifiedPdf, page: u32) -> Result<serde_json::Value, String> {
+    let mut request = serde_json::to_vec(&serde_json::json!({
+        "action": "preview_verified_pdf", "page": page, "size": pdf.bytes.len(),
+        "unreviewed_pages": pdf.scope.unreviewed_pages,
+    })).map_err(|_| "Unable to prepare PDF preview.")?;
+    request.push(b'\n');
+    request.extend_from_slice(&pdf.bytes);
+    let response = crate::process::run_bytes(crate::engine_command()?, request,
+        100 * 1024 * 1024 + 8192, 8_000_000, Duration::from_secs(30))?;
+    if let Some(error) = response.get("error") {
+        return Err(error["message"].as_str().unwrap_or("PDF preview failed.").into());
     }
     Ok(response)
 }
@@ -395,7 +441,8 @@ pub async fn preview_processed_pdf_page(
     let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;
     validate_output(&source.text, &preview.record.text, &preview.record.export_replacements)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let response = pdf_layout_response(&source, &preview.record.export_replacements, Some(page))?;
+        let pdf = verified_pdf(&app, &source, &preview)?;
+        let response = raster_pdf_page(&pdf, page)?;
         state.layout_source(&source_id, LayoutFormat::Pdf)?;
         app.state::<crate::export_review::ReviewExports>()
             .while_current(&record_id, || Ok(response))
@@ -420,22 +467,8 @@ pub async fn export_processed_pdf_layout(
         if !crate::protection::confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
             return Ok(SaveOutcome::Cancelled);
         }
-        let response = pdf_layout_response(&source, &preview.record.export_replacements, None)?;
-        let bytes = base64::engine::general_purpose::STANDARD.decode(
-            response["pdf"].as_str().ok_or("Missing PDF export output.")?
-        ).map_err(|_| "Invalid PDF export output.")?;
-        if !bytes.starts_with(b"%PDF-") {
-            return Err("The exporter did not return a PDF.".into());
-        }
-        let review: PdfLayoutReview = serde_json::from_value(serde_json::json!({
-            "unreviewed_pages": response["unreviewed_pages"],
-            "removed_links": response["removed_links"],
-        })).map_err(|_| "The PDF exporter did not report which pages were reviewed.")?;
-        let inspected = response["inspected_text"].as_str().ok_or("Missing PDF inspection report.")?;
-        let known = crate::export_review::KnownValues::new(&preview.record.export_replacements)?;
-        let mut report = known.check(inspected, &[]);
-        report.limited |= response["inspection_limited"].as_bool().ok_or("Missing PDF inspection scope.")?;
-        if !app.dialog().message(pdf_layout_confirmation(&review, &report, french))
+        let pdf = verified_pdf(&app, &source, &preview)?;
+        if !app.dialog().message(pdf_layout_confirmation(&pdf.scope, &pdf.report, french))
             .title(if french { "PDF avec mise en page originale" } else { "PDF with original layout" })
             .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
         {
@@ -447,7 +480,7 @@ pub async fn export_processed_pdf_layout(
             };
         let path = crate::protection::output_path(file, "pdf")?;
         let exports = app.state::<crate::export_review::ReviewExports>();
-        let outcome = crate::protection::save_output(&path, &bytes, &state, |pending| {
+        let outcome = crate::protection::save_output(&path, &pdf.bytes, &state, |pending| {
             state.layout_source(&source_id, LayoutFormat::Pdf)?;
             exports.while_current(&record_id, || crate::protection::publish_output(pending, &path))
         })?;

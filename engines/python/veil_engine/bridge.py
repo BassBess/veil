@@ -7,6 +7,24 @@ from veil_engine.local_only import offline, limit_document_worker
 MAX_REQUEST = 145_000_000
 
 
+def _preview_pdf(data, page_number, unreviewed_pages):
+    import base64
+    import pymupdf
+    from veil_engine.document_parser import DocumentError
+
+    with pymupdf.open(stream=data, filetype="pdf") as pdf:
+        if type(page_number) is not int or not 1 <= page_number <= len(pdf):
+            raise DocumentError("invalid_page", "Choose a page in the PDF preview.")
+        page = pdf[page_number - 1]
+        longest_edge = max(page.rect.width, page.rect.height)
+        if longest_edge <= 0:
+            raise DocumentError("invalid_page", "This PDF page has no visible area.")
+        scale = min(2.0, 1200 / longest_edge)
+        image = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+        return {"png": base64.b64encode(image.tobytes("png")).decode("ascii"),
+                "pages": len(pdf), "unreviewed_pages": unreviewed_pages}
+
+
 def main():
     try:
         offline()
@@ -15,7 +33,7 @@ def main():
             raise ValueError("Local engine request exceeds the size limit.")
         request = json.loads(line)
         if request.get("action") in {"parse_snapshot", "parse_document", "export_docx",
-                                      "export_fresh_docx", "export_pdf", "export_pdf_layout", "export_native"}:
+                                      "export_fresh_docx", "export_pdf", "export_pdf_layout", "preview_verified_pdf", "export_native"}:
             for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
                 os.environ[name] = "1"
             limit_document_worker()
@@ -40,6 +58,20 @@ def main():
                 json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
             return
 
+        if request.get("action") == "preview_verified_pdf":
+            from veil_engine.document_parser import DocumentError, MAX_FILE_BYTES
+            try:
+                size = request.get("size")
+                if type(size) is not int or not 1 <= size <= MAX_FILE_BYTES:
+                    raise DocumentError("invalid_file", "Choose a PDF within the import size limit.")
+                data = sys.stdin.buffer.read(size)
+                if len(data) != size:
+                    raise DocumentError("invalid_file", "The PDF preview data is incomplete.")
+                json.dump(_preview_pdf(data, request.get("page"), request.get("unreviewed_pages", [])), sys.stdout)
+            except DocumentError as error:
+                json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
+            return
+
         if request.get("action") == "export_pdf_layout":
             import base64
             import binascii
@@ -56,18 +88,7 @@ def main():
                 result = export_pdf_layout(original, request.get("text"), request.get("replacements"))
                 preview_page = request.get("preview_page")
                 if preview_page is not None:
-                    import pymupdf
-                    with pymupdf.open(stream=result.pdf, filetype="pdf") as pdf:
-                        if type(preview_page) is not int or not 1 <= preview_page <= len(pdf):
-                            raise DocumentError("invalid_page", "Choose a page in the PDF preview.")
-                        page = pdf[preview_page - 1]
-                        longest_edge = max(page.rect.width, page.rect.height)
-                        if longest_edge <= 0:
-                            raise DocumentError("invalid_page", "This PDF page has no visible area.")
-                        scale = min(2.0, 1200 / longest_edge)
-                        image = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
-                        json.dump({"png": base64.b64encode(image.tobytes("png")).decode("ascii"),
-                                   "pages": len(pdf), "unreviewed_pages": result.unreviewed_pages}, sys.stdout)
+                    json.dump(_preview_pdf(result.pdf, preview_page, result.unreviewed_pages), sys.stdout)
                 else:
                     json.dump({
                         "pdf": base64.b64encode(result.pdf).decode("ascii"),
