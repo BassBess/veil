@@ -1,4 +1,4 @@
-import { language, t } from "./i18n";
+import { language as interfaceLanguage, t } from "./i18n";
 import { EverydayDetectionSetup } from "./EverydayDetection";
 import { useDetectionPreference } from "./useEverydayDetection";
 import { Icon } from "./Icon";
@@ -181,7 +181,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
       const playCompletion = prepareCompletionClick();
       const outcome = await invoke("office_workspace", { action: {
         action: "publish_review", source, request_id: receipt.current.id, review,
-        confirmation: publication.confirmation, interface_language: language,
+        confirmation: publication.confirmation, interface_language: interfaceLanguage,
       } });
       if (!outcome) return;
       playCompletion();
