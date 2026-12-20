@@ -20,7 +20,6 @@ import { DeveloperHelp, HelpPanel } from "./HelpPanel";
 import { Icon } from "./Icon";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
-import { findVaultMatches } from "./vaultMatches";
 import { rebaseDetections, rebaseExclusions, type SourceEdit } from "./rebaseDetections";
 import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
 import { completionSoundEnabled, prepareCompletionClick, setCompletionSoundEnabled } from "./completionSound";
@@ -54,7 +53,7 @@ type Detection = {
   text: string;
   start: number;
   end: number;
-  confidence: number;
+  confidence: number | null;
   provenance?: string[];
   requires_review?: boolean;
   suggested_entity_type?: string;
@@ -1142,12 +1141,12 @@ function App() {
       let ambiguous = 0;
       let response: DetectionResponse;
       if (vaultOnly) {
-        const identities = await invoke<SavedIdentity[]>("list_saved_identities", { projectId });
-        if (epoch !== outputEpoch.current) return;
-        const result = findVaultMatches(text, identities, detectionEntities);
+        const result = await invoke<{ matches: ValidatedDetection[]; ambiguous: number }>(
+          "find_vault_matches", { projectId, text, categories: detectionEntities },
+        );
         ambiguous = result.ambiguous;
         response = { detections: result.matches.map(item => ({
-          ...item, confidence: 1, provenance: ["vault"],
+          ...item, confidence: null, provenance: ["vault"],
         })) };
       } else {
         response = await invoke<DetectionResponse>("detect_with_rules", { projectId,
@@ -1172,7 +1171,7 @@ function App() {
       setValidation(null);
       setReviewError("");
       setReviewNotice(vaultOnly
-        ? `Found ${nextDetections.length} Vault match(es). ${ambiguous ? `${ambiguous} ambiguous occurrence(s) left for manual review.` : ""}`
+        ? t("{0} exact Vault matches. {1} ambiguous occurrences left for manual review.", nextDetections.length, ambiguous)
         : "");
       setManualError("");
       setManualSelection(null);
@@ -2174,6 +2173,7 @@ function App() {
             {pseudonymizing && vaultStatus.unlocked && <button className="secondary-button" type="button"
               disabled={loading || engineBusy || vaultBusy || !text.trim() || textBytes > 500_000 || !detectionEntities.length}
               onClick={() => void detectPII(true)}>{t("Find Vault matches only")}</button>}
+            {pseudonymizing && vaultStatus.unlocked && <p className="detection-help">{t("Vault matching uses exact spelling and case in enabled categories. Review matches before processing.")}</p>}
             <button className="primary detect-button" onClick={() => void detectPII()} disabled={detectDisabled} aria-busy={detecting}>
               {detecting ? t("Detecting…") : t("Detect")}<Icon name="scope" />
             </button>

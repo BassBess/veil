@@ -1057,46 +1057,97 @@ pub fn delete_saved_identity(
     vault.write(|opened| opened.repo.delete_mapping(scope(&project_id), &id))
 }
 
+#[derive(Serialize)]
+pub struct VaultMatches {
+    pub(crate) matches: Vec<ReviewedEntity>,
+    pub(crate) ambiguous: usize,
+}
+
 pub(crate) fn find_matches(
-    identity: &SavedIdentity,
-    text: &str,
-) -> Result<Vec<ReviewedEntity>, String> {
+    identities: impl IntoIterator<Item = SavedIdentity>, text: &str, categories: Option<&[String]>,
+) -> Result<VaultMatches, String> {
+    use aho_corasick::AhoCorasick;
+    use std::collections::{BTreeMap, BTreeSet};
+    static WORD: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"[\p{L}\p{N}\p{M}_]").unwrap());
     if text.len() > 500_000 {
         return Err("Text exceeds the 500,000-byte limit".into());
     }
-    let pattern = regex::RegexBuilder::new(&regex::escape(&identity.original))
-        .case_insensitive(matches!(
-            identity.entity_type.as_str(),
-            "PERSON" | "ORGANIZATION" | "LOCATION"
-        ))
-        .build()
-        .map_err(|_| "Unable to match the saved identity")?;
-    let mut found = Vec::new();
-    for hit in pattern.find_iter(text) {
-        let before = text[..hit.start()].chars().next_back();
-        let after = text[hit.end()..].chars().next();
-        if before.is_some_and(char::is_alphanumeric) || after.is_some_and(char::is_alphanumeric) {
+    let mut values = BTreeMap::<String, BTreeSet<String>>::new();
+    let mut pattern_bytes = 0;
+    for identity in identities {
+        if identity.original.is_empty() || categories.is_some_and(|enabled| !enabled.contains(&identity.entity_type)) {
             continue;
         }
-        found.push(ReviewedEntity {
+        pattern_bytes += identity.original.len();
+        if pattern_bytes > 4_000_000 {
+            return Err("Too many Vault identities to match together. Select fewer categories.".into());
+        }
+        values.entry(identity.original).or_default().insert(identity.entity_type);
+    }
+    let mut result = VaultMatches { matches: Vec::new(), ambiguous: 0 };
+    if values.is_empty() {
+        return Ok(result);
+    }
+    let (patterns, types): (Vec<_>, Vec<_>) = values.into_iter().unzip();
+    let matcher = AhoCorasick::new(patterns).map_err(|_| "Unable to match saved identities.")?;
+    let word = |character: char| WORD.is_match(character.encode_utf8(&mut [0; 4]));
+    let mut candidates = Vec::new();
+    for (index, hit) in matcher.find_overlapping_iter(text).enumerate() {
+        if index >= 200_000 || candidates.len() >= 20_000 {
+            return Err("Too many Vault matches. Split the document and try again.".into());
+        }
+        if !text.is_char_boundary(hit.start()) || !text.is_char_boundary(hit.end()) {
+            continue;
+        }
+        if text[..hit.start()].chars().next_back().is_some_and(word)
+            || text[hit.end()..].chars().next().is_some_and(word)
+        {
+            continue;
+        }
+        candidates.push(hit);
+    }
+    candidates.sort_unstable_by_key(|hit| (hit.start(), std::cmp::Reverse(hit.end())));
+    let offsets: Vec<_> = text.char_indices().map(|(index, _)| index).chain([text.len()]).collect();
+    let mut end = 0;
+    for hit in candidates {
+        if hit.start() < end { continue; }
+        end = hit.end();
+        let categories = &types[hit.pattern().as_usize()];
+        if categories.len() != 1 {
+            result.ambiguous += 1;
+            continue;
+        }
+        let (Ok(start), Ok(end)) = (offsets.binary_search(&hit.start()), offsets.binary_search(&hit.end())) else {
+            return Err("Unable to locate a Vault match in the document.".into());
+        };
+        result.matches.push(ReviewedEntity {
             id: uuid::Uuid::new_v4().to_string(),
-            entity_type: identity.entity_type.clone(),
-            text: hit.as_str().into(),
-            start: text[..hit.start()].chars().count(),
-            end: text[..hit.end()].chars().count(),
+            entity_type: categories.first().cloned().unwrap_or_default(),
+            text: text[hit.start()..hit.end()].into(),
+            start, end,
         });
     }
-    Ok(found)
+    Ok(result)
 }
 
 #[tauri::command]
 pub fn find_saved_identity(
-    project_id: Option<String>,
-    id: String,
-    text: String,
-    vault: State<'_, VaultState>,
+    project_id: Option<String>, id: String, text: String, vault: State<'_, VaultState>,
 ) -> Result<Vec<ReviewedEntity>, String> {
-    vault.read(|opened| find_matches(&opened.repo.mapping(scope(&project_id), &id)?, &text))
+    let identity = vault.read(|opened| opened.repo.mapping(scope(&project_id), &id))?;
+    Ok(find_matches([identity], &text, None)?.matches)
+}
+
+#[tauri::command]
+pub async fn find_vault_matches(
+    project_id: String, text: String, categories: Vec<String>, app: tauri::AppHandle,
+) -> Result<VaultMatches, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = app.state::<VaultState>();
+        let identities = vault.read(|opened| opened.repo.mappings(&project_id))?;
+        find_matches(identities, &text, Some(&categories))
+    }).await.map_err(|_| "Vault matching stopped unexpectedly.".to_string())?
 }
 
 #[tauri::command]

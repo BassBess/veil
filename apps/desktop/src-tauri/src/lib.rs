@@ -268,6 +268,7 @@ pub fn run() {
             protection::save_identity,
             protection::delete_saved_identity,
             protection::find_saved_identity,
+            protection::find_vault_matches,
             protection::process_reviewed_text,
             protection::inspect_imported_restoration,
             protection::restore_imported_project_text,
