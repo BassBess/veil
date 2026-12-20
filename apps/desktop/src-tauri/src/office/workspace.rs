@@ -351,6 +351,7 @@ pub enum WorkAction {
         review: Review,
         preview: Option<bool>,
         confirmation: Option<uuid::Uuid>,
+        interface_language: Option<String>,
     },
     Restore {
         id: String,
@@ -458,6 +459,7 @@ pub async fn office_workspace(
                 review,
                 preview,
                 confirmation,
+                interface_language,
             } => {
                 if review.replacements.len() > privacy::REVIEW_ITEMS {
                     return Err("Approve at most 1,000 replacements per Office review.".into());
@@ -468,6 +470,22 @@ pub async fn office_workspace(
                 );
                 if body.len() > privacy::REVIEW_BYTES {
                     return Err("The Office review exceeds the allowed size.".into());
+                }
+                if preview != Some(true) {
+                    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+                    if confirmation.is_none() {
+                        return Err("Review and confirm a current Office publication preview.".into());
+                    }
+                    let french = interface_language.as_deref() == Some("fr");
+                    if !app.dialog().message(if french {
+                        "Publier le texte de l’aperçu aux membres autorisés du projet ?"
+                    } else {
+                        "Publish the previewed text to authorized project members?"
+                    }).title(if french { "Confirmer la publication Office" } else { "Confirm Office publication" })
+                        .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
+                    {
+                        return Ok(None);
+                    }
                 }
                 let review = Publish {
                     source,

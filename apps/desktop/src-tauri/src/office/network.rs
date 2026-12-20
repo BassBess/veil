@@ -23,7 +23,8 @@ use super::store::{DeviceLogin, Employee, EmployeeAction, Invitation, Permission
 use super::workspace::{self, FILE_LIMIT, Operation, Output, Transfer};
 
 const NAME: &str = "veil-office.local";
-const PROTOCOL: &[u8] = b"veil-office/1";
+// An older host could interpret a preview as a publication. Negotiate the new protocol before sending reviews.
+const PROTOCOL: &[u8] = b"veil-office/2";
 const MAX_REQUEST: usize = 8 * 1024;
 const MAX_REPLY: usize = 64 * 1024;
 const CONNECTIONS: usize = 12;

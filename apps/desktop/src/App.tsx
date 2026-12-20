@@ -291,7 +291,7 @@ function App() {
     return () => { current = false; };
   }, []);
   function setWorkspaceView(view: string) {
-    if (view !== workspaceView) { setHistoryRestoration(null); setInspectOccurrence(false); }
+    if (view !== workspaceView) { setHistoryRestoration(null); setRestorationPlan(null); setInspectOccurrence(false); }
     setHelpOpen(false);
     updateWorkspaceView(view);
   }
@@ -2144,6 +2144,7 @@ function App() {
               <button className="document-file-remove" type="button" disabled={loading} onClick={removeDocument}>{t("Remove file")}</button>
             </div>
           )}
+          {pdfLayoutReason && <p className="document-warning" role="status">{t(pdfLayoutMessages[pdfLayoutReason] ?? pdfLayoutReason)}</p>}
           {importing && <p className="selection-hint" role="status">{t("Choose a document in the local file picker. Its text will be extracted on this device.")}</p>}
           {importError && <div className="error" role="alert">{t(importError)}</div>}
           {importedDocument?.warnings.map((warning, index) => <div className="document-warning" role="status" key={index}>{t(warning)}</div>)}

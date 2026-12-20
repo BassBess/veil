@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { language, t } from "./i18n";
 import { EverydayDetectionSetup } from "./EverydayDetection";
 import { useDetectionPreference } from "./useEverydayDetection";
 import { Icon } from "./Icon";
@@ -179,10 +179,11 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
         throw new Error("The Office review changed. Generate a new preview.");
       }
       const playCompletion = prepareCompletionClick();
-      await invoke("office_workspace", { action: {
+      const outcome = await invoke("office_workspace", { action: {
         action: "publish_review", source, request_id: receipt.current.id, review,
-        confirmation: publication.confirmation,
+        confirmation: publication.confirmation, interface_language: language,
       } });
+      if (!outcome) return;
       playCompletion();
       onPublished();
     } catch (failure) {

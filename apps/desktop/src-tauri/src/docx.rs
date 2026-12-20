@@ -168,6 +168,7 @@ struct PackageReview {
     limited: bool,
     #[serde(rename = "opaque")]
     _opaque: bool,
+    parts: Vec<(usize, String)>,
 }
 
 #[derive(Deserialize)]
@@ -193,10 +194,17 @@ fn confirm_package(
         (_, true) => "Les notes, masques, médias, graphiques et liens peuvent subsister. Les remplacements longs peuvent être tronqués.",
     };
     let limited = package.limited || report.limited;
+    let locations: std::collections::BTreeSet<_> = report.offsets_utf8.iter().filter_map(|offset| {
+        let index = package.parts.partition_point(|(start, _)| start <= offset);
+        package.parts.get(index.saturating_sub(1)).map(|(_, part)| {
+            part.chars().filter(|ch| !ch.is_control()).take(100).collect::<String>()
+        })
+    }).collect();
+    let locations = locations.into_iter().take(12).collect::<Vec<_>>().join(", ");
     let message = if french {
-        format!("{detail}\n\nValeurs connues dans le XML et les noms ou commentaires ZIP inspectés : {}. Variante possible : {}. Recherche limitée : {}. Les médias et autres composants binaires sont hors du contrôle textuel. Cellules numériques ou logiques converties en texte : {converted}. Continuer ?", report.exact, if report.variant_advisory { "oui" } else { "non" }, if limited { "oui" } else { "non" })
+        format!("{detail}\n\nValeurs connues dans le XML et les noms ou commentaires ZIP inspectés : {}. Emplacements : {locations}. Variante possible : {}. Recherche limitée : {}. Les médias et autres composants binaires sont hors du contrôle textuel. Cellules numériques ou logiques converties en texte : {converted}. Continuer ?", report.exact, if report.variant_advisory { "oui" } else { "non" }, if limited { "oui" } else { "non" })
     } else {
-        format!("{detail}\n\nKnown-value matches in inspected XML and ZIP names or comments: {}. Possible normalized variant: {}. Search limited: {limited}. Media and other binary components are outside text inspection. Numeric or logical cells converted to text: {converted}. Continue saving?", report.exact, report.variant_advisory)
+        format!("{detail}\n\nKnown-value matches in inspected XML and ZIP names or comments: {}. Locations: {locations}. Possible normalized variant: {}. Search limited: {limited}. Media and other binary components are outside text inspection. Numeric or logical cells converted to text: {converted}. Continue saving?", report.exact, report.variant_advisory)
     };
     app.dialog().message(message).title(if french { "Copie avec mise en forme" } else { "Formatting-preserving copy" })
         .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
