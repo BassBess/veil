@@ -1,4 +1,7 @@
 import { t } from "./i18n";
+import { EverydayDetectionSetup } from "./EverydayDetection";
+import { useDetectionPreference } from "./useEverydayDetection";
+import { Icon } from "./Icon";
 import { DetectionStatus } from "./DetectionStatus";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -38,6 +41,8 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
   const receipt = useRef<{ key: string; id: string } | null>(null);
   const engine = useEngineStatus();
   const readiness = inferenceReadiness(engine.snapshot, language);
+  const detection = useDetectionPreference();
+  const detectReady = detection?.developer ? readiness.available : detection?.ready;
 
   useEffect(() => {
     let current = true;
@@ -59,6 +64,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
   const busy = task !== null;
 
   async function detect() {
+    if (engine.phase !== "ready" || !detectReady) return;
     const playCompletion = prepareCompletionClick();
     cancelled.current = false;
     setTask("detect"); setError(""); setNotice("");
@@ -183,15 +189,15 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
         <label>{t("Document language")}<select value={language} onChange={(event) => setLanguage(event.currentTarget.value)}>
           <option value="en">{t("English")}</option><option value="fr">Français</option><option value="es">{t("Español")}</option><option value="ar">{t("العربية")}</option>
         </select></label>
-        <button type="button" className="primary" disabled={!text.trim() || !entities.length || engine.phase !== "ready" || !readiness.available} onClick={() => void detect()}>{t("Detect")}</button>
+        <button type="button" className="primary detect-button" disabled={!text.trim() || !entities.length || engine.phase !== "ready" || !detectReady} onClick={() => void detect()}><Icon name="scope" />{t("Detect")}</button>
       </div>
-      <p className="helper-note">{t("Veil runs detection on this computer with its active profile and selected built-in categories. Review suggestions in context.")}</p>
+      {task !== "detect" && <EverydayDetectionSetup />}
       {!entities.length && <p>{t("Select built-in categories in Settings or mark text manually.")}</p>}
       {engine.phase !== "ready" && task !== "detect" && <p role="status">
-        {t(engine.error || engineStatusText[engine.phase])} {t("Manual review is available.")}
+        {t(detection?.developer ? engine.error || engineStatusText[engine.phase] : "Detection is temporarily unavailable.")} {t("Manual review is available.")}
         {["error", "stale"].includes(engine.phase) && <> <button type="button" className="secondary-button" onClick={() => void engineStatus.refresh()}>{t("Check engine")}</button></>}
       </p>}
-      {engine.phase === "ready" && readiness.detail && <div role="status">
+      {detection?.developer && engine.phase === "ready" && readiness.detail && <div role="status">
         <p>{t(readiness.detail)}</p>
         {readiness.offerSetup && <button type="button" className="secondary-button" onClick={onInferenceSetup}>{t("Open inference setup")}</button>}
       </div>}
@@ -251,7 +257,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
       </ul>}
       {rows.length > pageSize && <div className="office-controls">
         <button type="button" className="secondary-button" disabled={!page} onClick={() => setPage(page - 1)}>{t("Previous occurrences")}</button>
-        <span>Page {page + 1} {t("of")} {Math.ceil(rows.length / pageSize)}</span>
+        <span>{t("Page")} {page + 1} {t("of")} {Math.ceil(rows.length / pageSize)}</span>
         <button type="button" className="secondary-button" disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)}>{t("More occurrences")}</button>
       </div>}
       <p>{t("Review the full text before sharing. Identifying information may remain.")}</p>
@@ -263,8 +269,8 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
       setNotice("Cancelling detection…");
       void invoke("cancel_detection").catch((failure) => setError(String(failure)));
     }}>{t("Cancel detection")}</button>}
-    {task === "detect" ? <DetectionStatus profile={engine.snapshot?.profiles.find(
-      profile => profile.id === engine.snapshot?.active_profile)?.name} /> :
+    {task === "detect" ? <DetectionStatus profile={detection?.developer ? engine.snapshot?.profiles.find(
+      profile => profile.id === engine.snapshot?.active_profile)?.name ?? "" : undefined} /> :
       busy && <p role="status">{task === "publish" ? t("Publishing to the Office…") : t("Checking project matches…")}</p>}
   </section>;
 }

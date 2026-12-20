@@ -344,7 +344,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
         {resumable ? <button type="button" className="primary" disabled={changingDownload}
           onClick={() => void changeDownload("resume")}>{t("Resume download")}</button>
           : <button type="button" className="secondary-button" disabled={changingDownload || download.status !== "running" || percentage === 100}
-            onClick={() => void changeDownload("pause")}>Pause</button>}
+            onClick={() => void changeDownload("pause")}>{t("Pause")}</button>}
         <button type="button" className="secondary-button" disabled={changingDownload || download.status === "pausing" || download.status === "cancelling"}
           onClick={() => void changeDownload("cancel")}>{t("Cancel download")}</button>
       </div>
@@ -382,7 +382,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
             <dt>Version</dt><dd>{model.version}</dd>
             <dt>{t("License")}</dt><dd>{model.license}</dd>
             {model.runtime && <><dt>{t("Runtime")}</dt><dd>{model.runtime}</dd></>}
-            {model.source && <><dt>Source</dt><dd>{model.source.repository} · <code>{model.source.revision}</code></dd></>}
+            {model.source && <><dt>{t("Source")}</dt><dd>{model.source.repository} · <code>{model.source.revision}</code></dd></>}
             <dt>{t("Capabilities")}</dt><dd>{model.adapters.map(adapter => adapter.capability
               ? `${t(capabilities[adapter.capability])} (${adapter.languages?.map(lang => t(languages[lang])).join(", ")})`
               : `${adapter.adapter} (${t("unsupported")})`).join(" · ") || t("No compatible adapter")}</dd>
@@ -512,7 +512,7 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           : matchingProfile;
         const current = !!active && (existing?.id === active.id || (multilingual && matchingProfile?.id === active.id));
         return <div className="recommended-profile" key={pack.name}>
-          <h2>{name}{multilingual && <span>Default v1</span>}</h2>
+          <h2>{name}{multilingual && <span>{t("Default v1")}</span>}</h2>
           <p>{pack.langs.map(l => t(languages[l])).join(" · ")}</p>
           {pack.shared && <p>{t("PII-Tracer · 1.12 GiB shared by English, French and Spanish ·")} {tracer?.ready ? t("Installed") : t("Required")}{t(". Long scans can take several minutes. You can cancel while detection is running.")}</p>}
           {models.map(m => <p key={m.id}>{displayModelName(m.name)} · {readableSize(m.size)} · {m.installed_id ? t("Installed") : t("Required")}</p>)}

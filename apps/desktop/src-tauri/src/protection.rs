@@ -757,7 +757,7 @@ fn make_review_preview(
     source: &str,
     mut record: ProcessedRecord,
 ) -> Result<crate::export_review::Preview, String> {
-    if record.mode == "pseudonymize" && !record.export_replacements.is_empty() {
+    if matches!(record.mode.as_str(), "anonymize" | "pseudonymize") && !record.export_replacements.is_empty() {
         let chars: Vec<char> = source.chars().collect();
         let mut output = String::with_capacity(record.text.len() + record.count * 2);
         let mut cursor = 0;
@@ -766,7 +766,14 @@ fn make_review_preview(
                 .ok_or("Reviewed replacements no longer match the source.")?;
             output.extend(unchanged.iter());
             let mut displayed = String::with_capacity(replacement.replacement.len() + 2);
-            push_display_pseudonym(&mut displayed, &replacement.replacement);
+            if record.mode == "anonymize" {
+                // Keep anonymous placeholders outside the project restoration token space.
+                displayed.push_str("[ANON: ");
+                displayed.push_str(&replacement.replacement);
+                displayed.push(']');
+            } else {
+                push_display_pseudonym(&mut displayed, &replacement.replacement);
+            }
             output.push_str(&displayed);
             replacement.replacement = displayed;
             cursor = replacement.end;
@@ -868,6 +875,9 @@ fn restore_project_tokens(
     let mut scalar_cursor = 0;
     for token in TOKENS.captures_iter(source) {
         let whole = token.get(0).expect("complete bracketed token");
+        if token[1].starts_with("ANON: ") {
+            continue;
+        }
         let Some(Some(original)) = by_token.get(&token[1]).copied() else {
             unresolved += 1;
             continue;
@@ -1238,6 +1248,15 @@ mod tests {
         assert_eq!(raw.export_replacements[0].replacement, "BLUE");
         assert_eq!(preview.record.text, "🧭 [BLUE] and BLUE");
         assert_eq!(preview.record.export_replacements[0].replacement, "[BLUE]");
+    }
+
+    #[test]
+    fn preview_brackets_anonymized_occurrences_only() {
+        let raw = super::render_processed("Maya and PERSON_001", &[entity("1", "Maya", 0)],
+            "anonymize", |_| Ok("PERSON_001".into())).unwrap();
+        let preview = super::make_review_preview("Maya and PERSON_001", raw).unwrap();
+        assert_eq!(preview.record.text, "[ANON: PERSON_001] and PERSON_001");
+        assert_eq!(preview.record.export_replacements[0].replacement, "[ANON: PERSON_001]");
     }
 
     use super::*;
@@ -1786,11 +1805,12 @@ mod new_workflow_tests {
                 }
             });
         let record = super::SessionVault::default().process(text.into(), Vec::from(review), "pseudonymize").unwrap();
-        let pdf = super::render_fresh_document(&record.text, "pdf").unwrap();
+        let preview = super::make_review_preview(text, record).unwrap();
+        let pdf = super::render_fresh_document(&preview.record.text, "pdf").unwrap();
         assert!(pdf.starts_with(b"%PDF"));
         assert!(pdf.len() > 500);
         let reopened = crate::documents::parse_snapshot("fictional.pdf", &pdf, 20 * 1024 * 1024).unwrap();
-        assert!(reopened.text.contains("PERSON_001") && reopened.text.contains("EMAIL_001"));
+        assert!(reopened.text.contains("[PERSON_001]") && reopened.text.contains("[EMAIL_001]"));
         assert!(!reopened.text.contains("Maya Chen") && !reopened.text.contains("maya.chen@example.org"));
     }
 }

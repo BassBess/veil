@@ -271,7 +271,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
       </div>
       {output && <div className="document-view-bar">
         <div className="document-view-controls" role="group" aria-label={t("Document view")}>
-          <button type="button" aria-pressed={effectiveView === "original"} onClick={() => changeView("original")}>Original</button>
+          <button type="button" aria-pressed={effectiveView === "original"} onClick={() => changeView("original")}>{t("Original")}</button>
           <button type="button" aria-pressed={effectiveView === "both"} onClick={() => changeView("both")}>{t("Side by side")}</button>
           <button type="button" aria-pressed={resultOnly} onClick={() => changeView("result")}>{t(resultName)}</button>
         </div>
@@ -287,7 +287,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
       <div className="document-panes">
         <section className="document-pane" data-pane="original" aria-labelledby="original-title" hidden={resultOnly}>
           <header>
-            <h2 id="original-title">Original</h2>
+            <h2 id="original-title">{t("Original")}</h2>
             {selection && <button type="button" className="secondary-button" disabled={busy || correcting}
               onClick={() => { if (selection) addProtection(selection); }}><Icon name="plus" />{t("Add to protection")}</button>}
           </header>
@@ -306,7 +306,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
             <textarea ref={source} className="document-text" aria-label={t("Original document")}
               aria-describedby="original-shortcuts" aria-keyshortcuts="Control+Enter Meta+Enter"
               dir="auto" spellCheck={false} value={resultOnly ? "" : text} readOnly={busy}
-              placeholder={t("Paste or type your document here…")} onScroll={event => {
+              placeholder={t("Type or paste your text here…")} onScroll={event => {
                 syncHighlightScroll();
                 syncComparison(event.currentTarget, resultPane.current);
               }}

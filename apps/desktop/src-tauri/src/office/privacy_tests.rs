@@ -265,7 +265,7 @@ fn shared_pseudonyms_and_restoration_work_across_independent_tls_clients() {
         .unwrap();
     assert_eq!(
         reviewer.processed(&a),
-        "🌱 PERSON_001. PERSON_001. Literal PERSON_001."
+        "🌱 [PERSON_001]. [PERSON_001]. Literal PERSON_001."
     );
     assert!(reviewer.restore(&a).is_err());
     assert!(writer.restore(&a).is_err());
@@ -310,7 +310,7 @@ fn shared_pseudonyms_and_restoration_work_across_independent_tls_clients() {
             ]),
         )
         .unwrap();
-    assert_eq!(reviewer.processed(&b), "PERSON_001 met PERSON_002.");
+    assert_eq!(reviewer.processed(&b), "[PERSON_001] met [PERSON_002].");
     assert!(
         matches!(second.publish(&b, pseudonyms(vec![(long(), Identity::New)])),
         Err(error) if error.contains("changed"))
@@ -329,7 +329,7 @@ fn shared_pseudonyms_and_restoration_work_across_independent_tls_clients() {
             ]),
         )
         .unwrap();
-    assert_eq!(reviewer.processed(&b), "PERSON_003 met PERSON_002.");
+    assert_eq!(reviewer.processed(&b), "[PERSON_003] met [PERSON_002].");
     assert_eq!(restorer.restore(&b).unwrap(), other);
     assert_eq!(
         second.matches(
@@ -352,7 +352,7 @@ fn shared_pseudonyms_and_restoration_work_across_independent_tls_clients() {
     second
         .publish(&c, pseudonyms(vec![(long(), Identity::New)]))
         .unwrap();
-    assert_eq!(reviewer.processed(&c), "M. Chen met PERSON_001.");
+    assert_eq!(reviewer.processed(&c), "M. Chen met [PERSON_001].");
 
     let d = writer.upload(&matter, "Avery Example.");
     let e = second.upload(&matter, "Jordan Example.");
@@ -384,7 +384,7 @@ fn shared_pseudonyms_and_restoration_work_across_independent_tls_clients() {
     });
     let mut tokens = [reviewer.processed(&d), reviewer.processed(&e)];
     tokens.sort();
-    assert_eq!(tokens, ["PERSON_004.", "PERSON_005."]);
+    assert_eq!(tokens, ["[PERSON_004].", "[PERSON_005]."]);
 
     let f = writer.upload(&matter, "Alex Example.");
     writer
@@ -421,7 +421,7 @@ fn shared_pseudonyms_and_restoration_work_across_independent_tls_clients() {
         session: connect(&reviewer.pairing, login("reviewer", MEMBER)),
         pairing: reviewer.pairing,
     };
-    assert_eq!(reviewer.processed(&b), "PERSON_003 met PERSON_002.");
+    assert_eq!(reviewer.processed(&b), "[PERSON_003] met [PERSON_002].");
 }
 
 #[test]

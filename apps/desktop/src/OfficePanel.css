@@ -15,7 +15,7 @@
 .office-choices .view-details {
   display: grid;
   grid-template-rows: subgrid;
-  grid-row: span 4;
+  grid-row: span 2;
   align-items: start;
   justify-items: start;
   min-width: 0;
@@ -24,14 +24,23 @@
 }
 
 .office-choices .view-details > h2 { margin: 0; }
-.office-choices .view-details > p { margin: 0; }
+.office-choices .office-controls button { min-height: 44px; white-space: normal; }
+.office-enrollment { margin-bottom: 14px; padding: clamp(16px, 2.2vw, 24px); }
+.office-enrollment h3, .office-enrollment .office-heading p { margin: 0 0 6px; }
+.office-enrollment .office-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.office-enrollment .office-controls { margin-block: 10px; }
+.office-join-code { width: min(100%, 36rem); margin-block: 8px 0; }
+.office-device-list { border-top: 1px solid #d4dfe9; margin-top: 16px; padding-top: 12px; }
+.office-device-list > div { margin-block: 10px; }
+.office-device-list summary { cursor: pointer; font-weight: 600; }
+.office-form .office-device-check { display: flex; align-items: center; column-gap: 8px; }
+.office-connection-options .office-text-action { display: block; margin-top: 8px; }
 .office-start-recovery {
   padding: 14px 18px;
   border: 1px solid #d4dfe9;
   border-radius: 8px;
   background: #fff;
 }
-.office-start-recovery > summary,
 .office-connection-details > summary { width: fit-content; cursor: pointer; font-weight: 600; }
 .office-start-recovery .office-settings {
   margin: 12px 0;
@@ -48,9 +57,6 @@
 }
 
 .office-panel > .office-controls { margin-bottom: 16px; }
-.office-choices .office-start-recovery { margin-top: 8px; width: 100%; }
-.office-choices .office-start-recovery:not([open]) { padding: 4px 0; border: 0; background: transparent; }
-.office-choices .office-start-recovery > summary { font-size: 13px; }
 .office-heading { justify-content: space-between; }
 .office-identity {
   padding: clamp(16px, 2.2vw, 24px);

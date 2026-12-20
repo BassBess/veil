@@ -11,15 +11,16 @@ export function SettingsTabs<Id extends string>({ name, tabs, active, onChange, 
   nested?: boolean;
 }) {
   const group = nested ? "inference" : "settings";
-  return <div role="tablist" aria-label={t(name)} className={nested ? "inference-tabs" : "settings-tabs"}>
+  return <div role="tablist" aria-label={t(name)} aria-orientation={nested ? "horizontal" : "vertical"}
+    className={nested ? "inference-tabs" : "settings-tabs"}>
     {tabs.map((tab, index) => <button key={tab.id} type="button" role="tab"
       id={`${group}-tab-${tab.id}`} aria-controls={`${group}-panel-${tab.id}`}
       aria-selected={tab.id === active} tabIndex={tab.id === active ? 0 : -1}
       onClick={() => onChange(tab.id)} onKeyDown={event => {
         let next: number;
         switch (event.key) {
-          case "ArrowRight": next = (index + 1) % tabs.length; break;
-          case "ArrowLeft": next = (index - 1 + tabs.length) % tabs.length; break;
+          case nested ? "ArrowRight" : "ArrowDown": next = (index + 1) % tabs.length; break;
+          case nested ? "ArrowLeft" : "ArrowUp": next = (index - 1 + tabs.length) % tabs.length; break;
           case "Home": next = 0; break;
           case "End": next = tabs.length - 1; break;
           default: return;

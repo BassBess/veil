@@ -1,5 +1,7 @@
 import { changeLanguage, language, t } from "./i18n";
 import { PdfResultPreview } from "./PdfResultPreview";
+import { EverydayDetectionContext, initialDeveloperMode, saveDeveloperMode, useEverydayDetection } from "./useEverydayDetection";
+import { EverydayDetectionSetup } from "./EverydayDetection";
 import { DetectionStatus } from "./DetectionStatus";
 import { useMemo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -13,7 +15,7 @@ import { EnginePanel } from "./EnginePanel";
 import { HistoryRestoration } from "./HistoryRestoration";
 import OfficePanel from "./OfficePanel";
 import { inferenceReadiness } from "./inferenceReadiness";
-import { HelpPanel } from "./HelpPanel";
+import { DeveloperHelp, HelpPanel } from "./HelpPanel";
 import { Icon } from "./Icon";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
@@ -25,12 +27,13 @@ import { DocumentWorkspace, type DocumentWorkspaceHandle } from "./DocumentWorks
 import type { Replacement } from "./documentProjection";
 
 const settingsTabs = [
+  { id: "language", label: "Language" },
+  { id: "documents", label: "Documents" },
   { id: "detection", label: "Detection Categories" },
   { id: "phrases", label: "Saved phrases" },
-  { id: "inference", label: "Inference" },
-  { id: "documents", label: "Documents" },
   { id: "security", label: "Vault & Security" },
   { id: "data", label: "Data Management" },
+  { id: "developer", label: "Developer mode" },
 ] as const;
 
 const inferenceTabs = [
@@ -181,6 +184,7 @@ function snapshotFor(context: string, rows: ReviewedDetection[], links: string[]
 }
 
 function App() {
+  const [developerMode, setDeveloperMode] = useState(initialDeveloperMode);
   const [interfaceLanguage, setInterfaceLanguage] = useState(language);
   useLayoutEffect(() => {
     document.documentElement.lang = interfaceLanguage;
@@ -262,6 +266,7 @@ function App() {
   const [latestProcessedId, setLatestProcessedId] = useState("");
   const [vaultError, setVaultError] = useState("");
   const [historyRestoration, setHistoryRestoration] = useState<{ id: string; mode: "occurrences" | "original" } | null>(null);
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [exportMessage, setExportMessage] = useState("");
 
 
@@ -286,16 +291,18 @@ function App() {
     updateWorkspaceView(view);
   }
   const [soundEnabled, setSoundEnabled] = useState(completionSoundEnabled);
-  const [settingsTab, setSettingsTab] = useState<(typeof settingsTabs)[number]["id"]>("detection");
+  const [settingsTab, setSettingsTab] = useState<(typeof settingsTabs)[number]["id"]>(settingsTabs[0].id);
   const [inferenceTab, setInferenceTab] = useState<(typeof inferenceTabs)[number]["id"]>("profiles");
   const [engineBusy, setEngineBusy] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [cancellingDetection, setCancellingDetection] = useState(false);
   const statusRead = useEngineStatus();
+  const detection = useEverydayDetection(statusRead, developerMode, invalidateDetectionReview);
   const engineSnapshot = statusRead.snapshot;
   const activeProfile = engineSnapshot?.profiles.find(profile => profile.id === engineSnapshot.active_profile)?.name ?? "";
   const engineReady = statusRead.phase === "ready";
   const readiness = inferenceReadiness(engineSnapshot, documentLanguage);
+  const detectionReady = developerMode ? readiness.available : detection.ready;
   const [customManualCategory, setCustomManualCategory] = useState("");
   const activeCustomCategories = engineSnapshot?.custom_categories ?? [];
   const customCategories = activeCustomCategories.map(value => ({
@@ -462,6 +469,7 @@ function App() {
     ++vaultActionEpoch.current;
     setProjectId(id);
     setSavedIdentities([]); setVaultRecords([]); setSavedRules([]); setRulesDraft(null);
+    setExpandedHistoryId(null);
     setHistoryRestoration(null); setProcessed(null); setIdentityQuery(""); setSettingsMessage("");
     setDetections([]); setSuppressed([]); setAnalyzed(false);
     setIdentityReview(null);
@@ -591,6 +599,7 @@ function App() {
       setRestoreInput(null);
       setSavedIdentities([]);
       setVaultRecords([]);
+      setExpandedHistoryId(null);
       setSavedRules([]);
       setProjects([]);
       setProcessed(null);
@@ -1124,7 +1133,7 @@ function App() {
     if (loading || engineBusy || vaultBusy || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0) {
       return;
     }
-    if (vaultOnly ? !pseudonymizing || !vaultStatus.unlocked : !engineReady || !readiness.available) return;
+    if (vaultOnly ? !pseudonymizing || !vaultStatus.unlocked : !engineReady || !detectionReady) return;
 
     const playCompletion = prepareCompletionClick();
     void invalidateOutput(pseudonymizing);
@@ -1201,11 +1210,11 @@ function App() {
 
   function openInferenceSetup() {
     setInferenceTab("profiles");
+    setSettingsTab("developer");
     if (workspaceView === "Office") {
       setOfficeInferenceOpen(true);
       return;
     }
-    setSettingsTab("inference");
     setWorkspaceView("Settings");
   }
 
@@ -1447,7 +1456,7 @@ function App() {
       onChange={(event) => updateText(event.target.value)}
       disabled={loading}
       aria-describedby={editingDetection ? "input-size edit-instructions" : "input-size"}
-      placeholder={t("Paste your text here…")}
+      placeholder={t("Type or paste your text here…")}
       onSelect={(event) => {
         const input = event.currentTarget;
         const start = input.selectionStart;
@@ -1637,13 +1646,13 @@ function App() {
           )}
           {reviewGroups.length > 50 && <div className="review-pagination" aria-label={t("Detection pages")}>
             <button className="secondary-button" disabled={loading || visibleReviewPage === 0} onClick={() => setReviewPage(visibleReviewPage - 1)}>{t("Previous")}</button>
-            <span>Page {visibleReviewPage + 1} {t("of")} {reviewPageCount} - {reviewGroups.length} {t("matching groups")}</span>
+            <span>{t("Page")} {visibleReviewPage + 1} {t("of")} {reviewPageCount} - {reviewGroups.length} {t("matching groups")}</span>
             <button className="secondary-button" disabled={loading || visibleReviewPage + 1 >= reviewPageCount} onClick={() => setReviewPage(visibleReviewPage + 1)}>{t("Next")}</button>
           </div>}
     </>;
   }
 
-  const detectDisabled = loading || engineBusy || !engineReady || !readiness.available || vaultBusy
+  const detectDisabled = loading || engineBusy || !engineReady || !detectionReady || vaultBusy
     || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0;
   const processingDisabled = loading || !analyzed || editingId !== null || !text.trim() || textBytes > 500_000;
   const hasEligible = detections.some(item => item.status === "accepted"
@@ -1677,7 +1686,120 @@ function App() {
       required minLength={12} maxLength={1024} disabled={vaultBusy} /></label>}
   </>;
 
+  const settingsContent = <section className="view-details settings-view">
+          <SettingsTabs name="Settings" tabs={settingsTabs} active={settingsTab} onChange={setSettingsTab} />
+          <div className="settings-content">
+          <SettingsPanel id="detection" visible={settingsTab === "detection"}>
+            <h2>{t("Detection categories")}</h2>
+            {categoryPicker()}
+            <a className="settings-text-link" href="#settings-panel-phrases" onClick={event => {
+              event.preventDefault();
+              setSettingsTab("phrases");
+              document.getElementById("settings-tab-phrases")?.focus();
+            }}>{t("Manage saved phrases")}</a>
+          </SettingsPanel>
+          <SettingsPanel id="phrases" visible={settingsTab === "phrases"}>
+            <h2>{t("Saved phrases")}</h2>
+            {vaultStatus.unlocked ? <>
+              <p>{t("One phrase per line for")} <strong>{activeProjectName}</strong>{t(". Used when indirect identifiers are enabled.")}</p>
+              {phrasesEditor}
+            </> : <button className="secondary-button" onClick={() => { setVaultTab("phrases"); setWorkspaceView("Vault"); }}>{t("Open Vault to manage phrases")}</button>}
+          </SettingsPanel>
+          <SettingsPanel id="language" visible={settingsTab === "language"}>
+            <h2>{t("Language")}</h2>
+            <div className="settings-preferences"><label>{t("Interface language")}
+              <select aria-label={t("Interface language")}
+          title={t("Interface language")} value={interfaceLanguage} onChange={event => {
+            const next = event.currentTarget.value === "fr" ? "fr" : "en";
+            changeLanguage(next);
+            setInterfaceLanguage(next);
+          }}>
+          <option lang="en" value="en">English</option>
+          <option lang="fr" value="fr">Français</option>
+        </select>
+            </label></div>
+            <h3>{t("Detection languages")}</h3>
+            <p className="helper-note">{t("Standard detection covers English, French, Spanish, and Arabic.")}</p>
+            <EverydayDetectionSetup />
+            <a className="settings-text-link" href="#settings-panel-developer" onClick={event => {
+              event.preventDefault();
+              setInferenceTab("profiles");
+              setSettingsTab("developer");
+              document.getElementById("settings-tab-developer")?.focus();
+            }}>{t("Language-specific downloads")}</a>
+          </SettingsPanel>
+          <SettingsPanel id="developer" visible={settingsTab === "developer"}>
+            <h2>{t("Developer mode")}</h2>
+            <p className="helper-note">{t("Manage detection models, language downloads, and profiles. Leave this off for standard multilingual detection.")}</p>
+            <div className="settings-preferences"><label>
+              {t("Show advanced detection controls")}
+              <input type="checkbox" role="switch" checked={developerMode} disabled={engineBusy || loading || detection.busy}
+                onChange={event => {
+                  const enabled = event.currentTarget.checked;
+                  saveDeveloperMode(enabled);
+                  setDeveloperMode(enabled);
+                }} />
+            </label></div>
+            {developerMode && <>
+              <DeveloperHelp />
+              {inferenceSettings(settingsTab === "developer")}
+              <section className="settings-recovery">
+                <h3>{t("Vault diagnostics")}</h3>
+                <button className="secondary-button" disabled={!vaultStatus.unlocked || vaultBusy || loading}
+                  onClick={() => void checkVaultIntegrity()}>{t("Verify Vault integrity")}</button>
+                {vaultError && <div className="error" role="alert">{t(vaultError)}</div>}
+                {settingsMessage && <p role="status">{t(settingsMessage)}</p>}
+              </section>
+            </>}
+          </SettingsPanel>
+          <SettingsPanel id="documents" visible={settingsTab === "documents"}>
+            <h2>{t("Document preferences")}</h2>
+            <div className="settings-preferences">
+              <fieldset className="settings-file-sizes" disabled={loading || importing}>
+                <legend>{t("Maximum file size")}</legend>
+                <div>{[20, 50, 100].map(size => <label key={size}>
+                  <input type="radio" name="import-file-size" checked={importLimitMb === size}
+                    onChange={() => setImportLimitMb(size)} /> {size} {t("MB")}
+                </label>)}</div>
+              </fieldset>
+              <label>{t("Completion sound")}<input type="checkbox" checked={soundEnabled} onChange={event => {
+                setSoundEnabled(event.target.checked);
+                setCompletionSoundEnabled(event.target.checked);
+              }} /></label>
+              <p className="helper-note">{t("Extracted text is limited to 500,000 UTF-8 bytes.")}</p>
+            </div>
+          </SettingsPanel>
+          <SettingsPanel id="security" visible={settingsTab === "security"}>
+            <h2>{t("Vault sign-in")}</h2>
+            <form className="settings-form settings-sign-in" onSubmit={changeProtection}>
+              <label><input type="radio" name="vault-protection" value="system" checked={vaultProtection === "system"} disabled={!vaultStatus.account_supported || vaultBusy || (vaultStatus.exists && !vaultStatus.unlocked)} onChange={() => setVaultProtection("system")} />{t("Windows Hello / macOS sign-in")}</label>
+              <label><input type="radio" name="vault-protection" value="account" checked={vaultProtection === "account"} disabled={!vaultStatus.account_supported || vaultBusy || (vaultStatus.exists && !vaultStatus.unlocked)} onChange={() => setVaultProtection("account")} />{t("No extra Vault password")}</label>
+              <label><input type="radio" name="vault-protection" value="passphrase" checked={vaultProtection === "passphrase"} disabled={vaultBusy || (vaultStatus.exists && !vaultStatus.unlocked)} onChange={() => setVaultProtection("passphrase")} />{t("Separate Vault passphrase")}</label>
+              {vaultProtection === "passphrase" && vaultStatus.unlocked && <>
+                <label>{t("New passphrase")}<input type="password" ref={protectionPasswordRef} autoComplete="new-password" required minLength={12} maxLength={1024} /></label>
+                <label>{t("Confirm passphrase")}<input type="password" ref={protectionConfirmRef} autoComplete="new-password" required minLength={12} maxLength={1024} /></label>
+              </>}
+              {vaultStatus.exists && !vaultStatus.unlocked && <p>{t("Unlock the Vault before changing its password setting.")}</p>}
+              {!vaultStatus.exists && <p>{t("Your choice will be used when you create the Vault.")}</p>}
+              {vaultStatus.unlocked && <button className="primary" disabled={vaultBusy || loading}>{t("Apply Vault setting")}</button>}
+            </form>
+          </SettingsPanel>
+          <SettingsPanel id="data" visible={settingsTab === "data"}>
+            <h2>{t("Data management")}</h2>
+            <div className="data-actions">
+              <button className="secondary-button" disabled={loading} onClick={clearWorkspace}>{t("Clear workspace")}</button>
+              <button className="secondary-button" disabled={!vaultStatus.unlocked || vaultBusy || loading} onClick={clearVault}>{t("Clear document history")}</button>
+              <button type="button" className="danger-button" disabled={vaultBusy || loading}
+                onClick={() => resetDialogRef.current?.showModal()}>{t("Reset Vault")}</button>
+            </div>
+          </SettingsPanel>
+          {settingsTab !== "developer" && vaultError && <div className="error" role="alert">{t(vaultError)}</div>}
+          {settingsTab !== "developer" && settingsMessage && <p role="status">{t(settingsMessage)}</p>}
+          </div>
+        </section>;
+
   return (
+    <EverydayDetectionContext.Provider value={detection}>
     <div className="app" aria-busy={loading}>
       <header className="sidebar">
         <div className="brand">
@@ -1699,11 +1821,11 @@ function App() {
             aria-current={!helpOpen && workspaceView === "Settings" ? "page" : undefined} onClick={navigatePersonal}>
             <Icon name="settings" />{t("Settings")}
           </button>}
-          <button type="button" className={`nav-item nav-office-tab ${!helpOpen && workspaceView === "Office" ? "active" : ""}`}
-            aria-current={!helpOpen && workspaceView === "Office" ? "page" : undefined}
+          <button type="button" className={`nav-item nav-office-tab ${!helpOpen && !officeInferenceOpen && workspaceView === "Office" ? "active" : ""}`}
+            aria-current={!helpOpen && !officeInferenceOpen && workspaceView === "Office" ? "page" : undefined}
             onClick={() => {
               setHelpOpen(false);
-              if (workspaceView === "Office") return;
+              if (workspaceView === "Office") { setOfficeInferenceOpen(false); return; }
               personalView.current = workspaceView;
               setOfficeNotice("");
               void invalidateOutput();
@@ -1712,22 +1834,19 @@ function App() {
             <Icon name="office" />Office
           </button>
           <div className="nav-trailing">
-            {workspaceView === "Office" && <span className="nav-office-return" ref={setOfficeReturnHost} />}
+            {workspaceView === "Office" && <>
+              <span className="nav-office-return" ref={setOfficeReturnHost} />
+              <button type="button" className={`nav-item ${officeInferenceOpen && !helpOpen ? "active" : ""}`}
+                onClick={() => { setHelpOpen(false); setOfficeInferenceOpen(true); }}>
+                <Icon name="settings" />{t("Settings")}
+              </button>
+            </>}
             <button type="button" className={`nav-item nav-help ${helpOpen ? "active" : ""}`}
               aria-current={helpOpen ? "page" : undefined} onClick={() => setHelpOpen(true)}>
               <Icon name="help" />{t("Help")}
             </button>
           </div>
         </nav>
-        <select className="interface-language" aria-label={t("Interface language")}
-          title={t("Interface language")} value={interfaceLanguage} onChange={event => {
-            const next = event.currentTarget.value === "fr" ? "fr" : "en";
-            changeLanguage(next);
-            setInterfaceLanguage(next);
-          }}>
-          <option lang="en" value="en">English</option>
-          <option lang="fr" value="fr">Français</option>
-        </select>
         <span className={`app-mode-badge ${workspaceView === "Office" ? "app-mode-office" : "app-mode-personal"}`}
           aria-label={t("Current mode: {0}", workspaceView === "Office" ? "Office" : t("Personal"))}>
           <span aria-hidden="true" />{workspaceView === "Office" ? "Office" : t("Personal")}
@@ -1742,32 +1861,26 @@ function App() {
               <span className="help-heading-document office-heading-building"><Icon name="office" /></span>
               <span className="help-heading-question office-heading-team"><Icon name="users" /></span>
             </span>
-            <div><h1>Veil Office</h1><p>{t("Host or join an Office on your local network.")}</p></div>
+            <h1>Veil Office</h1>
           </header>
           <div hidden={officeInferenceOpen}>
             <OfficePanel entities={categoryPreferences.selected} returnHost={officeReturnHost}
               onInferenceSetup={openInferenceSetup} onPersonal={(notice) => {
+              setOfficeInferenceOpen(false);
               setOfficeNotice(notice ?? "");
               setWorkspaceView(personalView.current);
             }} />
           </div>
-          {officeInferenceOpen && <section className="view-details settings-view" aria-label={t("Office inference setup")}>
-            <div className="office-heading">
-              <h2>{t("Inference setup")}</h2>
-              <button className="secondary-button" type="button" onClick={() => setOfficeInferenceOpen(false)}>{t("Back to Office")}</button>
-            </div>
-            {inferenceSettings(true)}
-          </section>}
+          {officeInferenceOpen && settingsContent}
         </> : <>
         <header className={documentView ? "intro document-intro" : "intro"} hidden={workspaceView === "Vault" && showVaultProjects}>
           <h1>{t(workspaceView)}</h1>
-          <p>{workspaceView === "Vault" ? t("Your saved people, pseudonyms, and processed documents.") : workspaceView === "Settings" ? t("Configure detection, inference, and local data.") : t("Inspect your documents and review sensitive information before sharing.")}</p>
         </header>
         {officeNotice && <p className="error" role="status">{t(officeNotice)}</p>}
 
         {vaultStatus.unlocked && workspaceView === "Settings" && (settingsTab === "detection" || settingsTab === "phrases" || settingsTab === "data") && <section className="project-toolbar" aria-label={t("Project")}>
           <label>{t("Project")}<select value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>
-            {projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {project.documents} documents · {project.identities} {t("identities")}</option>)}
+            {projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {t("History entries: {0} · Identities: {1}", project.documents, project.identities)}</option>)}
           </select></label>
           <p className="helper-note">{t("Mappings and documents are shared within this project. Other projects keep separate identities.")}</p>
         </section>}
@@ -1790,7 +1903,7 @@ function App() {
               <div className="vault-search"><Icon name="search" /><input type="search" aria-label={t("Search projects")} placeholder={t("Search projects…")} value={projectQuery} onChange={(event) => setProjectQuery(event.target.value)} /></div>
               <div className="project-list" aria-label={t("Choose a project")}>
                 {projects.filter((project) => project.name.toLowerCase().includes(projectQuery.toLowerCase())).map((project) => <button type="button" key={project.id} className={`project-item ${project.id === projectId ? "selected" : ""}`} aria-current={project.id === projectId ? "true" : undefined} disabled={loading || vaultBusy || importing} onClick={() => selectProject(project.id)}>
-                  <Icon name="folder" /><span><strong>{project.name}</strong><small>{project.documents} documents · {project.identities} {t("identities")}</small></span>{project.id === projectId && <Icon name="check" />}
+                  <Icon name="folder" /><span><strong>{project.name}</strong><small>{t("History entries: {0} · Identities: {1}", project.documents, project.identities)}</small></span>{project.id === projectId && <Icon name="check" />}
                 </button>)}
                 {!projects.length && vaultContentsLoading && <p className="project-no-results" role="status">{t("Loading projects…")}</p>}
                 {!projects.length && !vaultContentsLoading && vaultError && <button type="button" className="secondary-button" disabled={vaultBusy}
@@ -1833,7 +1946,7 @@ function App() {
                 const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
                 tabs[next]?.focus(); tabs[next]?.click();
               }}>
-                {([{ id: "identities", label: "Identities", icon: "users" }, { id: "history", label: "Document history", icon: "document" }, { id: "restore", label: "Restore from file", icon: "document" }, { id: "phrases", label: "Saved phrases", icon: "phrases" }] as const).map((tab) => <button type="button" key={tab.id} id={`vault-tab-${tab.id}`} role="tab" aria-selected={vaultTab === tab.id} aria-controls={`vault-panel-${tab.id}`} tabIndex={vaultTab === tab.id ? 0 : -1} onClick={() => { if (tab.id !== vaultTab && vaultTab === "restore") { void invalidateOutput(); setValidation(null); } setVaultTab(tab.id); setHistoryRestoration(null); setExportMessage(""); }}><Icon name={tab.icon} />{t(tab.label)}</button>)}
+                {([{ id: "identities", label: "Identities", icon: "users" }, { id: "history", label: "Document history", icon: "document" }, { id: "restore", label: "Restore from file", icon: "document" }, { id: "phrases", label: "Saved phrases", icon: "phrases" }] as const).map((tab) => <button type="button" key={tab.id} id={`vault-tab-${tab.id}`} role="tab" aria-selected={vaultTab === tab.id} aria-controls={`vault-panel-${tab.id}`} tabIndex={vaultTab === tab.id ? 0 : -1} onClick={() => { if (tab.id !== vaultTab && vaultTab === "restore") { void invalidateOutput(); setValidation(null); } if (tab.id !== vaultTab) setExpandedHistoryId(null); setVaultTab(tab.id); setHistoryRestoration(null); setExportMessage(""); }}><Icon name={tab.icon} />{t(tab.label)}</button>)}
               </div>
               {vaultError && <div className="error" role="alert">{t(vaultError)}</div>}
               {vaultTab === "identities" && <div role="tabpanel" id="vault-panel-identities" aria-labelledby="vault-tab-identities" className="vault-tab-content">
@@ -1845,7 +1958,7 @@ function App() {
                 </form>
                 <div className="vault-search"><Icon name="search" /><input type="search" aria-label={t("Search saved identities")} placeholder={t("Search by name or pseudonym…")} value={identityQuery} onChange={(event) => setIdentityQuery(event.target.value)} /></div>
                 <div className="identity-table-wrap"><table className="identity-table">
-                  <thead><tr><th scope="col">{t("Name or identifying text")}</th><th scope="col">{t("Category")}</th><th scope="col">{t("Pseudonym")}</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+                  <thead><tr><th scope="col">{t("Name or identifying text")}</th><th scope="col">{t("Category")}</th><th scope="col">{t("Pseudonym")}</th><th scope="col"><span className="sr-only">{t("Actions")}</span></th></tr></thead>
                   <tbody>{savedIdentities.filter((identity) => (identity.original + " " + identity.pseudonym).toLowerCase().includes(identityQuery.toLowerCase())).map((identity) => <tr key={identity.id}>
                     <td><strong>{identity.original}</strong></td><td>{documentCategories.find((category) => category.value === identity.entity_type)?.label ?? identity.entity_type}</td><td><code>{identity.pseudonym}</code></td>
                     <td><div className="identity-actions"><button className="secondary-button" disabled={loading || vaultBusy || !text.trim()} onClick={() => applySavedIdentity(identity.id)}>{t("Find in document")}</button><button className="secondary-button mapping-delete icon-button" aria-label={t("Delete mapping for {0}", identity.original)} title={t("Delete mapping")} disabled={loading || vaultBusy} onClick={() => deleteMapping(identity)}><Icon name="trash" /></button></div></td>
@@ -1856,48 +1969,67 @@ function App() {
                 </div>
               </div>}
               {vaultTab === "history" && <div role="tabpanel" id="vault-panel-history" aria-labelledby="vault-tab-history" className="vault-tab-content">
-                <div className="vault-heading"><div><h3>{t("Document history")}</h3><p>{t("Processed documents in")} {activeProjectName}.</p></div><button className="secondary-button" disabled={vaultBusy || loading || !vaultRecords.length} onClick={clearVault}>{t("Clear history")}</button></div>
-              <p>{t("Clearing document history keeps your saved people and pseudonyms.")}</p>
-              <p>History stores text and replacement details. Use Restore from file for format-preserving exports.</p>
-              {vaultRecords.length === 0 ? <div className="vault-empty"><Icon name="document" /><h3>{t("No documents saved yet")}</h3><p>{t("Pseudonymize a document in this project to see it here.")}</p><button className="secondary-button" onClick={() => setWorkspaceView("Pseudonymize")}>{t("Go to pseudonymization")}<Icon name="arrow" /></button></div> : vaultRecords.map((record, index) => <div className="vault-record" key={record.id}>
-                <strong>Document {vaultRecords.length - index}</strong>
-                <span>{record.mode === "pseudonymize" ? t("Pseudonymized") : t("Anonymized")} · {record.count} {t("replacements")}</span>
-                <button className="secondary-button" disabled={vaultBusy} onClick={() => exportText(record, "txt", true)}><Icon name="document" />{t("Export TXT")}</button>
-                <button className="secondary-button" disabled={vaultBusy || loading} onClick={() => exportText(record, "pdf", true)}>{t("Export PDF")}</button>
-                <button className="secondary-button" disabled={vaultBusy || loading} onClick={() => exportText(record, "docx", true)}>{t("Export text-derived DOCX")}</button>
-                {record.mode === "pseudonymize" && <>
-                  <button className="secondary-button" disabled={vaultBusy} onClick={() => setHistoryRestoration({ id: record.id, mode: "occurrences" })}>{t("View occurrences")}</button>
-                  <button className="secondary-button" disabled={vaultBusy} onClick={() => setHistoryRestoration({ id: record.id, mode: "original" })}>{t("Restore original")}</button>
-                </>}
-                <button type="button" className="secondary-button mapping-delete" disabled={vaultBusy || loading}
-                  aria-label={t("Delete document {0}", vaultRecords.length - index)}
-                  onClick={() => void deleteHistoryDocument(record.id, `Document ${vaultRecords.length - index}`)}>
-                  <Icon name="trash" />{t("Delete")}
-                </button>
-              </div>)}
-              {historyRestoration && vaultRecords.some(record => record.id === historyRestoration.id) &&
-                <HistoryRestoration key={JSON.stringify([projectId, historyRestoration])} {...historyRestoration}
-                  projectId={projectId} close={() => setHistoryRestoration(null)} />}
-              {exportMessage && <p role="status">{t(exportMessage)}</p>}
+                <div className="vault-heading"><h3>{t("Document history")}</h3>
+                  <button className="secondary-button" disabled={vaultBusy || loading || !vaultRecords.length} onClick={clearVault}>{t("Clear history")}</button>
+                </div>
+                {exportMessage && <p role="status">{t(exportMessage)}</p>}
+                {vaultRecords.length === 0 ? <div className="vault-empty"><Icon name="document" /><h3>{t("No documents saved yet")}</h3>
+                  <button className="secondary-button" onClick={() => setWorkspaceView("Pseudonymize")}>{t("Go to pseudonymization")}<Icon name="arrow" /></button>
+                </div> : <div className="vault-record-list" key={projectId}>
+                  {vaultRecords.map((record, index) => {
+                    const number = vaultRecords.length - index;
+                    const label = t("Document {0}", number);
+                    return <details className="vault-record" key={record.id} name="vault-history" onToggle={event => {
+                      if (event.currentTarget.open) setExpandedHistoryId(record.id);
+                      else {
+                        setExpandedHistoryId(current => current === record.id ? null : current);
+                        setHistoryRestoration(current => current?.id === record.id ? null : current);
+                      }
+                    }}>
+                      <summary><Icon name="document" /><strong>{label}</strong>
+                        <span>{record.mode === "pseudonymize" ? t("Pseudonymized") : t("Anonymized")}</span>
+                      </summary>
+                      {expandedHistoryId === record.id && <div className="vault-record-content">
+                        <div className="vault-record-preview" role="region" tabIndex={0}
+                          aria-label={t("Processed text")} dir="auto">{record.text}</div>
+                        <div className="vault-record-actions">
+                          <button className="secondary-button" disabled={vaultBusy || loading} onClick={() => exportText(record, "txt", true)}>{t("Export TXT")}</button>
+                          <button className="secondary-button" disabled={vaultBusy || loading} onClick={() => exportText(record, "pdf", true)}>{t("Export PDF")}</button>
+                          <button className="secondary-button" disabled={vaultBusy || loading} onClick={() => exportText(record, "docx", true)}>{t("Export text-derived DOCX")}</button>
+                          {record.mode === "pseudonymize" && <>
+                            <button className="secondary-button" disabled={vaultBusy} onClick={() => setHistoryRestoration({ id: record.id, mode: "occurrences" })}>{t("View occurrences")}</button>
+                            <button className="secondary-button" disabled={vaultBusy} onClick={() => setHistoryRestoration({ id: record.id, mode: "original" })}>{t("Restore original")}</button>
+                          </>}
+                          <button type="button" className="secondary-button mapping-delete" disabled={vaultBusy || loading}
+                            aria-label={t("Delete document {0}", number)} onClick={() => void deleteHistoryDocument(record.id, label)}>
+                            <Icon name="trash" />{t("Delete")}
+                          </button>
+                        </div>
+                        {historyRestoration?.id === record.id && <HistoryRestoration key={historyRestoration.mode}
+                          {...historyRestoration} projectId={projectId} close={() => setHistoryRestoration(null)} />}
+                      </div>}
+                    </details>;
+                  })}
+                </div>}
               </div>}
               {vaultTab === "restore" && <div role="tabpanel" id="vault-panel-restore" aria-labelledby="vault-tab-restore" className="vault-tab-content">
-                <h3>Restore from file</h3>
-                <p>Use saved mappings in <strong>{activeProjectName}</strong> to restore an uploaded pseudonymized document.</p>
+                <h3>{t("Restore from file")}</h3>
+                <p>{t("Use saved mappings in {0} to restore an uploaded pseudonymized document.", activeProjectName)}</p>
                 <div className="data-actions">
                   <button type="button" className="secondary-button" disabled={loading || vaultBusy}
                     onClick={() => void uploadDocument()}>{restoreInput && restoreInput === importedDocument ? "Replace file" : "Open file"}</button>
                   <button type="button" className="primary"
                     disabled={loading || vaultBusy || !restoreInput || restoreInput !== importedDocument || !text.trim()}
-                    onClick={() => void restoreImportedDocument()}>Restore project pseudonyms</button>
+                    onClick={() => void restoreImportedDocument()}>{t("Restore project pseudonyms")}</button>
                 </div>
-                {restoreInput && restoreInput === importedDocument && <p>Imported format: {restoreInput.file_type.toUpperCase()}</p>}
+                {restoreInput && restoreInput === importedDocument && <p>{t("Imported format:")} {restoreInput.file_type.toUpperCase()}</p>}
                 {importError && <p className="error" role="alert">{importError}</p>}
                 {validation?.snapshot === reviewSnapshot && <p role={validation.success ? "status" : "alert"}>
                   {validation.message}</p>}
                 {currentPreview?.record.mode === "restore" && <>
-                  <label>Restored text<textarea readOnly rows={12} value={currentPreview.record.text} /></label>
+                  <label>{t("Restored text")}<textarea readOnly rows={12} value={currentPreview.record.text} /></label>
                   <button type="button" className="secondary-button" disabled={loading}
-                    onClick={() => { setExportMessage(""); exportDialogRef.current?.showModal(); }}>Export restored copy</button>
+                    onClick={() => { setExportMessage(""); exportDialogRef.current?.showModal(); }}>{t("Export restored copy")}</button>
                 </>}
                 {exportMessage && <p role="status">{exportMessage}</p>}
               </div>}
@@ -1910,78 +2042,7 @@ function App() {
           </div>}
 
         </section>}
-        <section className="view-details settings-view" hidden={workspaceView !== "Settings"}>
-          <SettingsTabs name="Settings" tabs={settingsTabs} active={settingsTab} onChange={setSettingsTab} />
-          <SettingsPanel id="detection" visible={settingsTab === "detection"}>
-            <h2>{t("Detection categories")}</h2>
-            <p className="helper-note">{t("Choose what Detect should look for.")}</p>
-            {categoryPicker()}
-            <a className="settings-text-link" href="#settings-panel-phrases" onClick={event => {
-              event.preventDefault();
-              setSettingsTab("phrases");
-              document.getElementById("settings-tab-phrases")?.focus();
-            }}>{t("Manage saved phrases")}</a>
-          </SettingsPanel>
-          <SettingsPanel id="phrases" visible={settingsTab === "phrases"}>
-            <h2>{t("Saved phrases")}</h2>
-            {vaultStatus.unlocked ? <>
-              <p>{t("One phrase per line for")} <strong>{activeProjectName}</strong>{t(". Used when indirect identifiers are enabled.")}</p>
-              {phrasesEditor}
-            </> : <button className="secondary-button" onClick={() => { setVaultTab("phrases"); setWorkspaceView("Vault"); }}>{t("Open Vault to manage phrases")}</button>}
-          </SettingsPanel>
-          <SettingsPanel id="inference" visible={settingsTab === "inference"}>
-            {inferenceSettings(workspaceView === "Settings" && settingsTab === "inference")}
-          </SettingsPanel>
-          <SettingsPanel id="documents" visible={settingsTab === "documents"}>
-            <h2>{t("Document preferences")}</h2>
-            <div className="settings-preferences">
-              <fieldset className="settings-file-sizes" disabled={loading || importing}>
-                <legend>{t("Maximum file size")}</legend>
-                <div>{[20, 50, 100].map(size => <label key={size}>
-                  <input type="radio" name="import-file-size" checked={importLimitMb === size}
-                    onChange={() => setImportLimitMb(size)} /> {size} {t("MB")}
-                </label>)}</div>
-              </fieldset>
-              <label>{t("Completion sound")}<input type="checkbox" checked={soundEnabled} onChange={event => {
-                setSoundEnabled(event.target.checked);
-                setCompletionSoundEnabled(event.target.checked);
-              }} /></label>
-              <p className="helper-note">{t("Extracted text is limited to 500,000 UTF-8 bytes.")}</p>
-            </div>
-          </SettingsPanel>
-          <SettingsPanel id="security" visible={settingsTab === "security"}>
-            <h2>{t("Vault sign-in")}</h2>
-            <form className="settings-form settings-sign-in" onSubmit={changeProtection}>
-              <label><input type="radio" name="vault-protection" value="system" checked={vaultProtection === "system"} disabled={!vaultStatus.account_supported || vaultBusy || (vaultStatus.exists && !vaultStatus.unlocked)} onChange={() => setVaultProtection("system")} />{t("Windows Hello / macOS sign-in")}</label>
-              <label><input type="radio" name="vault-protection" value="account" checked={vaultProtection === "account"} disabled={!vaultStatus.account_supported || vaultBusy || (vaultStatus.exists && !vaultStatus.unlocked)} onChange={() => setVaultProtection("account")} />{t("No extra Vault password")}</label>
-              <label><input type="radio" name="vault-protection" value="passphrase" checked={vaultProtection === "passphrase"} disabled={vaultBusy || (vaultStatus.exists && !vaultStatus.unlocked)} onChange={() => setVaultProtection("passphrase")} />{t("Separate Vault passphrase")}</label>
-              {vaultProtection === "passphrase" && vaultStatus.unlocked && <>
-                <label>{t("New passphrase")}<input type="password" ref={protectionPasswordRef} autoComplete="new-password" required minLength={12} maxLength={1024} /></label>
-                <label>{t("Confirm passphrase")}<input type="password" ref={protectionConfirmRef} autoComplete="new-password" required minLength={12} maxLength={1024} /></label>
-              </>}
-              {vaultStatus.exists && !vaultStatus.unlocked && <p>{t("Unlock the Vault before changing its password setting.")}</p>}
-              {!vaultStatus.exists && <p>{t("Your choice will be used when you create the Vault.")}</p>}
-              {vaultStatus.unlocked && <button className="primary" disabled={vaultBusy || loading}>{t("Apply Vault setting")}</button>}
-            </form>
-            <section className="settings-recovery">
-              <h3>{t("Vault integrity and recovery")}</h3>
-              <button className="secondary-button" disabled={!vaultStatus.unlocked || vaultBusy || loading}
-                onClick={() => void checkVaultIntegrity()}>{t("Verify Vault integrity")}</button>
-              <p className="helper-note">{t("Before backing up, close Veil and keep the bootstrap file, its matching encrypted generation, and any legacy recovery copy together.")}</p>
-            </section>
-          </SettingsPanel>
-          <SettingsPanel id="data" visible={settingsTab === "data"}>
-            <h2>{t("Data management")}</h2>
-            <div className="data-actions">
-              <button className="secondary-button" disabled={loading} onClick={clearWorkspace}>{t("Clear workspace")}</button>
-              <button className="secondary-button" disabled={!vaultStatus.unlocked || vaultBusy || loading} onClick={clearVault}>{t("Clear document history")}</button>
-              <button type="button" className="danger-button" disabled={vaultBusy || loading}
-                onClick={() => resetDialogRef.current?.showModal()}>{t("Reset Vault")}</button>
-            </div>
-          </SettingsPanel>
-          {settingsTab !== "inference" && vaultError && <div className="error" role="alert">{t(vaultError)}</div>}
-          {settingsTab !== "inference" && settingsMessage && <p role="status">{t(settingsMessage)}</p>}
-        </section>
+        {workspaceView === "Settings" && settingsContent}
         {documentView && <div className="personal-document">
         <div className={`mode-indicator ${pseudonymizing ? "mode-indicator-pseudonym" : ""}`}>
           <Icon name={pseudonymizing ? "vault" : "shield"} />
@@ -2007,7 +2068,8 @@ function App() {
             }}><Icon name="document" />{t("Paste text")}</button>
             <button className={`input-method ${importedDocument ? "selected" : ""}`} aria-pressed={!!importedDocument} disabled={loading} onClick={() => void uploadDocument()}><Icon name="upload" />{importing ? t("Opening document…") : importedDocument ? t("Replace document") : t("Upload document")}</button>
             <span className="upload-help">{t("TXT, DOCX, PDF, CSV, XLSX, PPTX · Up to")} {importLimitMb} {t("MB")}</span>
-            <button className="document-inference-link" type="button" disabled={loading || engineBusy} onClick={openInferenceSetup}>{t("Inference settings")}</button>
+            {developerMode && <button className="document-inference-link" type="button" disabled={loading || engineBusy}
+              onClick={openInferenceSetup}>{t("Inference settings")}</button>}
           </div>
           {importedDocument && (
             <div className="file-summary">
@@ -2020,11 +2082,12 @@ function App() {
           {importedDocument?.warnings.map((warning, index) => <div className="document-warning" role="status" key={index}>{t(warning)}</div>)}
           {documentInput}
           {correctionPanel}
-          {detecting ? <DetectionStatus profile={activeProfile} /> :
-            activeProfile && <p className="detection-help">{engineReady ? t("Active profile") : t("Last checked profile")} · {activeProfile}</p>}
-          {engineReady && readiness.detail && <p className="detection-status" role="status">{t(readiness.detail)}</p>}
-          {!engineReady && statusRead.phase !== "detection" && <div role="status">
-            <p>{t(statusRead.error || engineStatusText[statusRead.phase])} {t("Manual review is available.")}</p>
+          {!detecting && <EverydayDetectionSetup />}
+          {detecting ? <DetectionStatus profile={developerMode ? activeProfile : undefined} /> :
+            developerMode && activeProfile && <p className="detection-help">{engineReady ? t("Active profile") : t("Last checked profile")} · {activeProfile}</p>}
+          {developerMode && engineReady && readiness.detail && <p className="detection-status" role="status">{t(readiness.detail)}</p>}
+          {!detection.busy && !engineReady && statusRead.phase !== "detection" && <div role="status">
+            <p>{t(developerMode ? statusRead.error || engineStatusText[statusRead.phase] : "Detection is temporarily unavailable.")} {t("Manual review is available.")}</p>
             {(statusRead.phase === "error" || statusRead.phase === "stale") && <button className="secondary-button"
               onClick={() => void engineStatus.refresh()}>{t("Retry engine status")}</button>}
           </div>}
@@ -2041,7 +2104,7 @@ function App() {
               }}>{t("Review manually")}</button>
             {pseudonymizing && vaultStatus.unlocked && <button className="secondary-button" type="button"
               disabled={loading || engineBusy || vaultBusy || !text.trim() || textBytes > 500_000 || !detectionEntities.length}
-              onClick={() => void detectPII(true)}>Find Vault matches only</button>}
+              onClick={() => void detectPII(true)}>{t("Find Vault matches only")}</button>}
             <button className="primary detect-button" onClick={() => void detectPII()} disabled={detectDisabled} aria-busy={detecting}>
               {detecting ? t("Detecting…") : t("Detect")}<Icon name="scope" />
             </button>
@@ -2077,11 +2140,9 @@ function App() {
             <div className="processing-options">
               <button className="primary continue-button" onClick={() => void validateAcceptedDetections(confirmedIdentityLinks.length === 0 && hasEligible)}
                 disabled={processingDisabled}>{!importing && loading ? t("Processing…") : !hasEligible ? t("Preview unchanged text") : t(workspaceView)}</button>
-              {showAcceptedOnly && acceptedCount > 0 && !confirmedIdentityLinks.length && <details className="review-options">
-                <summary>{t("More")}</summary>
+              {showAcceptedOnly && acceptedCount > 0 && !confirmedIdentityLinks.length &&
                 <button className="secondary-button" disabled={processingDisabled}
-                  onClick={() => void validateAcceptedDetections(false)}>{t("Process accepted only")}</button>
-              </details>}
+                  onClick={() => void validateAcceptedDetections(false)}>{t("Process accepted only")}</button>}
             </div>
           </div>}
           {validation?.snapshot === reviewSnapshot && <div className={validation.success ? "validation-success" : "error"} role={validation.success ? "status" : "alert"}>{t(validation.message)}</div>}
@@ -2125,7 +2186,7 @@ function App() {
         </>}
       </main>
       {helpOpen && <main className="workspace">
-        <section className="view-details help-view"><HelpPanel officeMode={workspaceView === "Office"} /></section>
+        <section className="view-details help-view"><HelpPanel officeMode={workspaceView === "Office"} developerMode={developerMode} /></section>
       </main>}
       <dialog ref={projectRenameDialogRef} className="vault-prompt" aria-labelledby="project-rename-title" onCancel={(event) => { if (vaultBusy) event.preventDefault(); }}>
         <form onSubmit={renameProject}>
@@ -2152,7 +2213,7 @@ function App() {
         onClose={event => event.currentTarget.querySelector("form")?.reset()}>
         <form onSubmit={saveDocument}>
           <h2 id="export-document-title">{t("Export document")}</h2>
-          <label className="export-format">Format
+          <label className="export-format">{t("Format")}
             <select key={preferredExportFormat} name="format" defaultValue={preferredExportFormat}>
               <option value="txt">{t("Plain text (.txt)")}</option>
               <option value="pdf">{t("PDF from reviewed text (.pdf)")}</option>
@@ -2190,11 +2251,12 @@ function App() {
           <p>{t("Exported files and backups are separate and will remain on your computer.")}</p>
           {!vaultStatus.unlocked && vaultStatus.account_supported && <p>{t("A locked Vault is replaced with an empty Vault protected by your current signed-in account.")}</p>}
           <label>{t("Type RESET VAULT to confirm")}<input ref={resetConfirmationRef} required pattern="RESET VAULT" autoComplete="off" /></label>
-          {resetError && <p className="error" role="alert">{resetError}</p>}
+          {resetError && <p className="error" role="alert">{t(resetError)}</p>}
           <div className="data-actions"><button type="button" className="secondary-button" disabled={vaultBusy} onClick={() => { resetDialogRef.current?.close(); if (resetConfirmationRef.current) resetConfirmationRef.current.value = ""; setResetError(""); }}>{t("Cancel")}</button><button className="danger-button" disabled={vaultBusy}>{vaultBusy ? t("Resetting...") : t("Permanently reset Vault")}</button></div>
         </form>
       </dialog>
     </div>
+    </EverydayDetectionContext.Provider>
   );
 }
 

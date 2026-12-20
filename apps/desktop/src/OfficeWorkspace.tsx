@@ -243,7 +243,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
   }} />;
   return <section className="view-details office-workspace" aria-label={t("Shared Office documents")} aria-busy={busy}>
     {parent && <nav className="office-document-path" aria-label={t("Office document location")}>
-      <button type="button" disabled={busy} onClick={() => go("client")}>Clients</button>
+      <button type="button" disabled={busy} onClick={() => go("client")}>{t("Clients")}</button>
       {view === "document" && client && <>
         <span aria-hidden="true">/</span>
         <button type="button" disabled={busy} onClick={() => go("project", client)}>{client.name}</button>

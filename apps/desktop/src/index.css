@@ -1,16 +1,9 @@
 html, body, #root {
   width: 100%;
   min-width: 320px;
-  min-height: 100%;
-  margin: 0;
-  background: #fdfbff;
-}
-html {
   height: 100%;
-}
-body {
-  min-height: 100vh;
-  min-height: 100dvh;
+  margin: 0;
+  background: #edf2f7;
 }
 #root {
   padding: 0;

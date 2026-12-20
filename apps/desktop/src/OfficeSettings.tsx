@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { language, t } from "./i18n";
 import { useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -22,13 +22,13 @@ function request<T>(operation: Operation) {
 }
 
 function when(seconds: number) {
-  return new Date(seconds * 1000).toLocaleString();
+  return new Date(seconds * 1000).toLocaleString(language);
 }
 
 function size(bytes: number) {
   if (bytes < 1024) return t("{0} B", bytes);
   if (bytes < 1024 ** 2) return t("{0} KiB", (bytes / 1024).toFixed(1));
-  return t("{0} MiB", (bytes / 1024 ** 2).toFixed(1));
+  return t("{0} MB", new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(bytes / 1_000_000));
 }
 
 export function OfficeSettings({ busy, host, address, onRename }: {
@@ -107,7 +107,7 @@ export function OfficeSettings({ busy, host, address, onRename }: {
       <button type="button" className="secondary-button" disabled={disabled}
         onClick={() => void update({ action: "activity", before: null })}>{activity ? t("Refresh activity") : t("Load activity")}</button>
       {activity && (activity.events.length ? <ul className="office-invite-list">
-        {activity.events.map((entry) => <li key={entry.id}><span>{entry.event.replaceAll("_", " ")}{entry.actor && ` · ${entry.actor}`}</span>
+        {activity.events.map((entry) => <li key={entry.id}><span>{t(entry.event.replaceAll("_", " "))}{entry.actor && ` · ${entry.actor}`}</span>
           <time dateTime={new Date(entry.occurred_at * 1000).toISOString()}>{when(entry.occurred_at)}</time></li>)}
       </ul> : <p>{t("No Office activity recorded yet.")}</p>)}
       {activity?.next != null && <button type="button" className="secondary-button" disabled={disabled}

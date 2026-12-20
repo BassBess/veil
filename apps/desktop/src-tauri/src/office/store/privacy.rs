@@ -200,9 +200,7 @@ impl Store {
                     if row.identity.is_some() {
                         return Err("Anonymized output must use placeholders.".into());
                     }
-                    output.push('[');
-                    output.push_str(prefix);
-                    output.push(']');
+                    crate::protection::push_display_pseudonym(&mut output, prefix);
                 }
                 Mode::Pseudonymize => {
                     let (id, token) = match row
@@ -233,7 +231,7 @@ impl Store {
                         "INSERT OR IGNORE INTO privacy_alias_sources VALUES (?1,?2,?3,?4,?5)",
                         params![project, id, &*alias, source.id, source.revision],
                     ))?;
-                    output.push_str(&token);
+                    crate::protection::push_display_pseudonym(&mut output, &token);
                     approved.insert(row.span.start, (category.into(), id, token));
                     ledger.push(Occurrence {
                         start: output_start,

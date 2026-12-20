@@ -11,6 +11,7 @@ export function DetectionStatus({ profile }: { profile?: string }) {
     return () => window.clearInterval(timer);
   }, []);
 
+  if (profile === undefined) return <p className="detection-help" role="status">{t("Detecting\u2026")}</p>;
   const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
   const remainder = String(seconds % 60).padStart(2, "0");
   return <p className="detection-help">

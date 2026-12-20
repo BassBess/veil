@@ -55,7 +55,7 @@ export function OfficeHostingNetwork() {
     </>}
     <details>
       <summary>{t("Network options")}</summary>
-      <label>Port<input name="port" type="number" min={1} max={65535} step={1} defaultValue={7443} /></label>
+      <label>{t("Port")}<input name="port" type="number" min={1} max={65535} step={1} defaultValue={7443} /></label>
       <p className="office-field-note">{t("Keep port 7443 unless another service already uses it.")}</p>
     </details>
   </div>;

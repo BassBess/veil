@@ -43,7 +43,8 @@ function mock() {
     if (cmd.startsWith("list_")) return [];
     if (cmd === "engine_status") return { state: "ready", snapshot: {
       active_profile: "fiction", custom_categories: [],
-      models: [], catalog: [], algorithms: [],
+      models: [{ id: "fiction-model", loaded: true, execution_status: "compatible" }], catalog: [], algorithms: [],
+      recommended_profile: { saved_id: "fiction", models: [{ installed_id: "fiction-model" }] },
       profiles: [{ id: "fiction", name: "Fictional profile", languages: ["en"], steps: [] }],
     } };
     if (cmd === "detect_with_rules") {
@@ -332,7 +333,10 @@ try {
   await until(`q('#vault-tab-history') !== null`);
   await click("Document history", ".vault-view");
   await until(`document.querySelectorAll('.vault-record').length === fixture.records.size`);
-  await evaluate(`[...document.querySelectorAll('.vault-record')].at(-1).querySelector('button:last-child').click()`);
+  assert.equal(await evaluate(`document.querySelectorAll('.vault-record[open]').length`), 0);
+  await evaluate(`[...document.querySelectorAll('.vault-record')].at(-1).querySelector('summary').click()`);
+  await until(`!!q('.vault-record[open] .vault-record-preview')`);
+  await click("Restore original", ".vault-record[open]");
   await until(`q('textarea[aria-label="Restored original text"]')?.value === fixture.source`);
   console.log("Document editor, undo, review, source-hiding view, exports and earlier history passed in Firefox with mocked desktop commands.");
 } finally {

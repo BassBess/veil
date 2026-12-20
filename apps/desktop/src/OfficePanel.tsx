@@ -1,6 +1,8 @@
 import { t } from "./i18n";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import { listen } from "@tauri-apps/api/event";
+import { OfficeDeviceForm, OfficeDeviceManagement, type DeviceAccess, type DeviceOperation } from "./OfficeDeviceAccess";
 import { invoke } from "@tauri-apps/api/core";
 import "./OfficePanel.css";
 import OfficeWorkspace from "./OfficeWorkspace";
@@ -13,7 +15,7 @@ type Mode = "personal" | "hosting" | "host_stopped" | "connected" | "disconnecte
 type Role = "admin" | "member" | "reviewer";
 type Employee = { username: string; display_name: string; role: Role; state: "active" | "suspended"; host_owner: boolean };
 type EmployeeChange = "suspend" | "reactivate" | "remove" | { set_role: { role: Role } };
-type Status = {
+type Status = DeviceAccess & {
   mode: Mode;
   has_local_office: boolean;
   identity: { office: string; display_name: string; username: string; role: Role } | null;
@@ -26,11 +28,12 @@ type Status = {
   employees: Employee[] | null;
   recovery_code: string | null;
 };
-type Screen = "choose" | "create" | "start" | "start_recovered" | "join" | "login" | "recover";
+type Screen = "choose" | "create" | "start" | "start_recovered" | "join" | "login" | "recover" | "backups" | "device_create" | "device_start" | "device_start_recovered" | "device_join" | "device_connect";
 type OfficeSection = "documents" | "team" | "settings";
 type Credentials = { username: string; password: string };
 type Endpoint = { pairing: string; address: string };
 type Action =
+  | { action: "device"; operation: DeviceOperation }
   | { action: "personal" | "status" | "stop" | "reconnect" | "logout" | "invite" }
   | { action: "revoke"; id: string }
   | { action: "invite_role"; role: "member" | "reviewer" }
@@ -89,6 +92,27 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
   }, []);
 
   useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      if (running.current) return;
+      const current = revision.current;
+      void invoke<Status>("office_action", { action: { action: "status" } }).then(next => {
+        if (active && revision.current === current) setStatus(previous => ({
+          ...next, employees: previous?.employees ?? null, new_invitation: previous?.new_invitation ?? null,
+          recovery_code: previous?.recovery_code ?? null,
+        }));
+      }, () => { /* Foreground actions show connection errors inline. */ });
+    };
+    const listener = listen("office-device-locked", () => {
+      setStatus(previous => previous?.device_session ? { ...previous, mode: "signed_out", warning: null } : previous);
+      refresh();
+    }).catch(() => undefined);
+    const timer = status?.mode === "hosting" && status?.device_access
+      ? window.setInterval(refresh, 2_500) : undefined;
+    return () => { active = false; window.clearInterval(timer); void listener.then(unlisten => unlisten?.()); };
+  }, [status?.mode, status?.device_access]);
+
+  useEffect(() => {
     const mode = status?.mode;
     if (mode !== "connected" && mode !== "disconnected") return;
     let current = true;
@@ -140,13 +164,19 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
       const next = await invoke<Status>("office_action", { action });
       setStatus(next);
       setRemoveUser(null);
-      if (next.mode === "personal") {
+      if (next.mode === "personal" && (action.action !== "device" || action.operation.action !== "connect")) {
         setScreen("choose");
         setSection("documents");
       }
+      if (action.action === "device" && action.operation.action === "connect" && next.mode !== "connected") {
+        setScreen("device_connect");
+      }
+      if (action.action === "device" && (next.mode === "hosting" || next.mode === "connected")) setScreen("choose");
       if (leave) onPersonal(next.warning ?? undefined);
     } catch (failure) {
       setError(String(failure));
+      if (action.action === "device" && action.operation.action === "start") setScreen(action.operation.recovered ? "device_start_recovered" : "device_start");
+      if (action.action === "device" && action.operation.action === "connect") setScreen("device_connect");
     } finally {
       running.current = false;
       setBusy(false);
@@ -208,13 +238,16 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
   const invitationMessage = status?.new_invitation && status.pairing
     ? t("In Veil, open Office, select Connect to an Office, and paste this message into Office invitation.\n\nPairing code: {0}\nInvitation code: {1}", status.pairing, status.new_invitation)
     : "";
+  const deviceScreen = screen === "device_create" || screen === "device_start" || screen === "device_start_recovered" || screen === "device_join" || screen === "device_connect" ? screen : null;
+  const runDevice = (operation: DeviceOperation) => void run({ action: "device", operation });
   const creating = screen === "create";
   const startingRecovered = screen === "start_recovered";
   const starting = screen === "start" || startingRecovered;
   const joining = screen === "join";
   const login = screen === "login";
   const recovering = screen === "recover";
-  const showForm = (!host && !client && screen !== "choose") || (status?.mode === "signed_out" && login);
+  const backups = screen === "backups";
+  const showForm = !deviceScreen && !backups && ((!host && !client && screen !== "choose") || (status?.mode === "signed_out" && login));
   const choosing = status?.mode === "personal" && screen === "choose";
   const online = status?.mode === "hosting" || status?.mode === "connected";
   const administrator = status?.identity?.role === "admin";
@@ -228,37 +261,52 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
         <Icon name="home" />{host ? t("Stop and return") : t("Personal")}
       </button>, returnHost)}
       {error && <div className="error" role="alert">{t(error)}</div>}
-      {status?.warning && <p className="office-message" role="status">{status.warning}</p>}
+      {status?.warning && <p className="office-message" role="status">{t(status.warning)}</p>}
       {!status && !error && <p role="status">{t("Checking Office availability…")}</p>}
 
-      {choosing && <div className="office-choices">
+      {choosing && <><div className="office-choices">
         <section className="view-details">
-          <h2>{t("Host an Office")}</h2>
-          <p>{status?.has_local_office ? t("Start your saved Office and invite teammates.") : t("Create a shared space for your team on this computer.")}</p>
+          <h2>{t(status?.has_local_office ? "Your Office" : "Set up your team")}</h2>
           <div className="office-controls">
-            <button type="button" className="primary" disabled={busy} onClick={() => open(status?.has_local_office ? "start" : "create")}>
+            <button type="button" className="primary" disabled={busy} onClick={() => {
+              if (status?.device_access && status.has_local_office) runDevice({ action: "start", address: "" });
+              else open(status?.device_access ? "device_create" : status?.has_local_office ? "start" : "create");
+            }}>
               {status?.has_local_office ? t("Start hosting") : t("Create an Office")}
             </button>
           </div>
-          <details className="office-start-recovery">
-            <summary>{t("Backups and recovery")}</summary>
-            <OfficeBackups hosting={false} busy={busy} heading={false} />
-            <div className="office-controls">
-              {status?.has_local_office && <button type="button" className="secondary-button" disabled={busy}
-                onClick={() => open("recover")}>{t("Recover administrator password")}</button>}
-              <button type="button" className="secondary-button" disabled={busy}
-                onClick={() => open("start_recovered")}>{t("Host recovered Office")}</button>
-            </div>
-          </details>
         </section>
         <section className="view-details">
           <h2>{t("Join your team")}</h2>
-          <p>{t("Use an invitation from your host or sign in with your existing account.")}</p>
           <div className="office-controls">
-            <button type="button" className="primary" disabled={busy} onClick={() => open("join")}>{t("Connect to an Office")}</button>
+            <button type="button" className="primary" disabled={busy}
+              onClick={() => {
+                if (status?.device_access && status.saved_device) runDevice({ action: "connect", address: "" });
+                else open(status?.device_access ? "device_join" : "join");
+              }}>
+              {t(status?.device_access && status.saved_device ? "Reconnect" : "Join an Office")}
+            </button>
           </div>
         </section>
-      </div>}
+      </div>
+      <button type="button" className="office-text-action" disabled={busy}
+        onClick={() => open("backups")}>{t("Backups and recovery")}</button>
+      </>}
+      {backups && <section className="view-details office-start-recovery">
+        <div className="office-heading"><h2>{t("Backups and recovery")}</h2>
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => open("choose")}>{t("Back")}</button>
+        </div>
+        <OfficeBackups hosting={false} busy={busy} heading={false} />
+        <div className="office-controls">
+          {status?.has_local_office && <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => open("recover")}>{t("Recover administrator password")}</button>}
+          <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => open(status?.device_access ? "device_start_recovered" : "start_recovered")}>{t("Host recovered Office")}</button>
+        </div>
+      </section>}
+      {deviceScreen && status?.device_access && <OfficeDeviceForm screen={deviceScreen} busy={busy}
+        run={runDevice} back={() => open("choose")} legacy={() => open(deviceScreen === "device_start" ? "start" : deviceScreen === "device_start_recovered" ? "start_recovered" : "login")}
+        joinAgain={() => open("device_join")} />}
       {recovering && <section className="view-details">
         <h2>{t("Recover administrator password")}</h2>
         <p>{t("Paste the recovery code you saved for this Office. Use the original computer account.")}</p>
@@ -336,7 +384,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
         </form>
       </section>}
 
-      {status?.identity && !showForm && <section className="view-details office-identity" aria-label={t("Office connection")}>
+      {status?.identity && !showForm && !deviceScreen && <section className="view-details office-identity" aria-label={t("Office connection")}>
         <div className="office-heading">
           <div><h2>{status.identity.office}</h2>
             <p>{status.identity.display_name} <span>· {t(roleLabels[status.identity.role])}</span></p></div>
@@ -344,7 +392,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
             <span aria-hidden="true" />{t(labels[status.mode])}
           </span>
         </div>
-        <details className="office-connection-details">
+        {(!status.device_access || currentSection === "settings") && <details className="office-connection-details">
           <summary>{t("Connection details")}</summary>
           <dl className="office-details">
             <dt>{t("Username")}</dt><dd>{status.identity.username}</dd>
@@ -353,20 +401,29 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
           </dl>
           {status.mode === "connected" && <button type="button" className="secondary-button" disabled={busy}
             onClick={() => void run({ action: "reconnect" })}>{t("Check connection")}</button>}
-        </details>
+        </details>}
         {host && <div className="office-controls">
-          {status.mode === "hosting" && currentSection !== "team" && <button type="button" className="primary" disabled={busy}
+          {status.mode === "hosting" && !status.device_access && currentSection !== "team" && <button type="button" className="primary" disabled={busy}
             onClick={() => setSection("team")}>{t("Invite employees")}</button>}
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "stop" })}>{t("Stop hosting")}</button>
         </div>}
         {client && <div className="office-controls">
-          {status.mode === "signed_out" && <button type="button" className="primary" disabled={busy} onClick={() => open("login")}>{t("Sign in again")}</button>}
+          {status.device_access && !status.device_session && status.mode === "connected" && currentSection === "settings" &&
+            <button type="button" className="secondary-button" disabled={busy}
+              onClick={() => runDevice({ action: "enroll_account" })}>{t("Enroll this device")}</button>}
+          {status.mode === "signed_out" && <button type="button" className="primary" disabled={busy} onClick={() => {
+            if (status.device_session) runDevice({ action: "connect", address: "" });
+            else open("login");
+          }}>{t(status.device_session ? "Reconnect" : "Sign in again")}</button>}
           {status.mode === "disconnected" && <button type="button" className="primary" disabled={busy}
             onClick={() => void run({ action: "reconnect" })}>{t("Reconnect")}</button>}
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "logout" })}>{t("Leave Office")}</button>
         </div>}
       </section>}
 
+      {status?.mode === "hosting" && status.device_access && <OfficeDeviceManagement status={status} busy={busy}
+        run={runDevice} copy={value => void copy(value, "Join code")} copyNotice={copyNotice}
+        showCopiedCode={copyFallback === "Join code"} />}
       {online && <nav className="office-sections" aria-label={t("Office sections")}>
         {(["documents", ...(administrator ? ["team" as const] : []), "settings"] as const).map((item) =>
           <button key={item} type="button" aria-current={currentSection === item ? "page" : undefined}
@@ -401,7 +458,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
             invitationMessage || status.new_invitation || "", "Invitation"
           )}>{invitationMessage ? t("Copy invitation") : t("Copy invitation code")}</button>
           {!invitationMessage && <p className="office-field-note">{t("Share this code with the Office pairing code.")}</p>}
-          {copyFallback === "Invitation" && <label>Invitation<textarea rows={3} readOnly
+          {copyFallback === "Invitation" && <label>{t("Invitation")}<textarea rows={3} readOnly
             value={invitationMessage || status.new_invitation} spellCheck={false} /></label>}
         </div>}
         <details className="office-connection-options">
@@ -422,7 +479,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
       </section>}
       {online && <section className="view-details" hidden={currentSection !== "settings"}>
         <h2>{t("Office account")}</h2>
-        <details>
+        {(!status.device_session && !status.device_host) && <details>
           <summary>{t("Change password")}</summary>
           <form className="office-form" onSubmit={(event) => {
             event.preventDefault();
@@ -439,7 +496,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
               <button className="primary" type="submit">{t("Change password")}</button>
             </fieldset>
           </form>
-        </details>
+        </details>}
         {status.mode === "hosting" && <details>
           <summary>{t("Administrator recovery")}</summary>
           <p>{t("Keep one recovery code somewhere safe. A new code replaces the old one.")}</p>

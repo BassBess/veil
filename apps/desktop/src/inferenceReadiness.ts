@@ -5,7 +5,7 @@ export type InferenceReadiness = { available: boolean; detail: string; offerSetu
 export function inferenceReadiness(status: EngineStatus | null, language: string): InferenceReadiness {
   if (!status) return { available: false, detail: "", offerSetup: false };
   const profile = status.profiles.find((entry) => entry.id === status.active_profile);
-  const legacyAvailable = status.runtime_capabilities?.legacy.languages[language] === true;
+  const legacyAvailable = status.runtime_capabilities?.legacy?.languages[language] === true;
   if (!profile) {
     return legacyAvailable
       ? { available: true, detail: "Existing language detection is available. No inference profile is active.", offerSetup: true }

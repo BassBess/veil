@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { t } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import "./PdfResultPreview.css";
 
@@ -105,55 +106,55 @@ export function PdfResultPreview({ sourceId, recordId }: { sourceId: string; rec
     }
   }
 
-  return <section className="pdf-result-preview" aria-label="PDF layout preview">
+  return <section className="pdf-result-preview" aria-label={t("PDF layout preview")}>
     <button type="button" className="secondary-button" aria-expanded={open} onClick={() => {
       if (open) {
         setResult(undefined);
         stopDrag();
       }
       setOpen(!open);
-    }}>{open ? "Close PDF preview" : "Preview PDF layout"}</button>
+    }}>{t(open ? "Close PDF preview" : "Preview PDF layout")}</button>
     {open && <div aria-busy={busy}>
       <div className="pdf-preview-toolbar">
         <form className="pdf-preview-controls" onSubmit={event => {
           event.preventDefault();
           goTo(Number(pageInput));
         }}>
-          <button type="button" className="secondary-button" aria-label="Previous page" title="Previous page"
+          <button type="button" className="secondary-button" aria-label={t("Previous page")} title={t("Previous page")}
             disabled={!canNavigate || page <= 1} onClick={() => goTo(page - 1)}>←</button>
-          <label>Page <input type="number" min={1} max={total} value={pageInput} required
+          <label>{t("Page")} <input type="number" min={1} max={total} value={pageInput} required
             disabled={!canNavigate} onChange={event => setPageInput(event.target.value)} /></label>
-          {total !== undefined && <span>of {total}</span>}
-          <button type="submit" className="secondary-button" disabled={!canNavigate}>Go</button>
-          <button type="button" className="secondary-button" aria-label="Next page" title="Next page"
+          {total !== undefined && <span>{t("of {0}", total)}</span>}
+          <button type="submit" className="secondary-button" disabled={!canNavigate}>{t("Go")}</button>
+          <button type="button" className="secondary-button" aria-label={t("Next page")} title={t("Next page")}
             disabled={total === undefined || page >= total} onClick={() => goTo(page + 1)}>→</button>
         </form>
-        <div className="pdf-preview-controls" role="group" aria-label="Zoom">
-          <button type="button" className="secondary-button" aria-label="Zoom out" title="Zoom out"
+        <div className="pdf-preview-controls" role="group" aria-label={t("Zoom")}>
+          <button type="button" className="secondary-button" aria-label={t("Zoom out")} title={t("Zoom out")}
             disabled={!current?.image || zoomIndex === 0} onClick={() => changeView(zoomIndex - 1)}>−</button>
-          <button type="button" className="secondary-button" aria-label="Zoom in" title="Zoom in"
+          <button type="button" className="secondary-button" aria-label={t("Zoom in")} title={t("Zoom in")}
             disabled={!current?.image || zoomIndex === zoomLevels.length - 1}
             onClick={() => changeView(zoomIndex + 1)}>+</button>
           <button type="button" className="secondary-button" aria-pressed={view === "fit-page"}
-            disabled={!current?.image} onClick={() => changeView("fit-page")}>Fit page</button>
+            disabled={!current?.image} onClick={() => changeView("fit-page")}>{t("Fit page")}</button>
           <button type="button" className="secondary-button" aria-pressed={view === fitWidth}
-            disabled={!current?.image} onClick={() => changeView(fitWidth)}>Fit width</button>
-          {view !== "fit-page" && <output aria-label="Zoom relative to fit width">{zoomLevels[view]}%</output>}
+            disabled={!current?.image} onClick={() => changeView(fitWidth)}>{t("Fit width")}</button>
+          {view !== "fit-page" && <output aria-label={t("Zoom relative to fit width")}>{zoomLevels[view]}%</output>}
         </div>
       </div>
-      {busy && <p role="status">Rendering page {page}…</p>}
-      {current?.error && <p role="alert">{current.error}</p>}
+      {busy && <p role="status">{t("Rendering page {0}…", page)}</p>}
+      {current?.error && <p role="alert">{t(current.error)}</p>}
       {current?.image?.unreviewed_pages.includes(page) &&
-        <p>This page has no selectable text. Check the image for sensitive information.</p>}
+        <p>{t("This page has no selectable text. Check the image for sensitive information.")}</p>}
       {(canNavigate || current?.image) &&
         <div ref={viewport} className={`pdf-viewer-viewport${dragging ? " is-dragging" : ""}`}
-          role="region" aria-label="PDF page. Arrow keys pan. Page Up and Page Down change pages."
+          role="region" aria-label={t("PDF page. Arrow keys pan. Page Up and Page Down change pages.")}
           tabIndex={0} onKeyDown={handleKeys} onPointerDown={startDrag} onPointerMove={moveDrag}
           onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}>
           {current?.image && <div className="pdf-viewer-stage">
             <img className={`pdf-viewer-page${view === "fit-page" ? " is-fit-page" : ""}`} draggable={false}
               style={{ width: `calc((100cqw - 32px) * ${zoomLevels[zoomIndex] / 100})` }}
-              src={`data:image/png;base64,${current.image.png}`} alt={`Page ${page} of the processed PDF`} />
+              src={`data:image/png;base64,${current.image.png}`} alt={t("Page {0} of the processed PDF", page)} />
           </div>}
         </div>
       }
