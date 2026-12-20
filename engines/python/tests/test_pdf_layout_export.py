@@ -498,7 +498,7 @@ class PdfLayoutTests(unittest.TestCase):
         parsed = parse_snapshot(data, "slides.pdf")
         with patch.dict(sys.modules, {"pymupdf": None}):
             result = review_pdf_layout(data, parsed)
-        self.assertEqual(result, parsed)
+        self.assertEqual(result, {**parsed, "pdf_layout_reason": "missing_runtime"})
         self.assertFalse(result.get("pdf_layout_export", False))
 
     def test_reordered_lines_match_repeated_value_by_complete_line(self):
@@ -570,3 +570,17 @@ class PdfLayoutTests(unittest.TestCase):
         with fitz.open(stream=base64.b64decode(response["pdf"])) as output:
             self.assertFalse(output[1].search_for("Mira Vale"))
             self.assertTrue(output[1].search_for("R. Quinn"))
+
+    def test_import_rejects_annotated_layout_and_retains_review_text(self):
+        from veil_engine.pdf_layout_export import review_pdf_layout
+
+        with fitz.open() as document:
+            page = document.new_page()
+            page.insert_text((40, 80), "Fictional Morgan Example")
+            page.add_text_annot((40, 125), "Fictional annotation")
+            data = document.tobytes()
+        parsed = parse_snapshot(data, "fixture.pdf")
+        reviewed = review_pdf_layout(data, parsed)
+        self.assertEqual(reviewed["text"], parsed["text"])
+        self.assertEqual(reviewed["pdf_layout_reason"], "unsupported_structure")
+        self.assertFalse(reviewed.get("pdf_layout_export", False))

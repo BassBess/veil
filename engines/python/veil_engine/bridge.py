@@ -73,6 +73,8 @@ def main():
                         "pdf": base64.b64encode(result.pdf).decode("ascii"),
                         "unreviewed_pages": result.unreviewed_pages,
                         "removed_links": result.removed_links,
+                        "inspected_text": result.inspected_text,
+                        "inspection_limited": result.inspection_limited,
                     }, sys.stdout)
             except DocumentError as error:
                 json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)

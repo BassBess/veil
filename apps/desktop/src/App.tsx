@@ -99,6 +99,7 @@ type ParsedDocument = {
   warnings: string[];
   source_id?: string | null;
   pdf_layout_export?: boolean;
+  pdf_layout_reason?: string;
 };
 
 function importErrorMessage(error: unknown): string {
@@ -1492,6 +1493,14 @@ function App() {
     {!!currentPreview.record.verification?.offsets_utf8.length && <details><summary>{t("Known-value locations in the preview")}</summary>
       <p>{t("UTF-8 byte offsets start at zero.")} {currentPreview.record.verification.offsets_utf8.join(", ")}</p></details>}
   </>;
+  const pdfLayoutMessages: Record<string, string> = {
+    missing_runtime: "Original-layout PDF is unavailable in this runtime. Choose a fresh PDF.",
+    unsupported_structure: "This PDF has unsupported structure for original-layout export. Choose a fresh PDF.",
+    page_mismatch: "PDF readers disagree on the page count. Choose a fresh PDF.",
+    could_not_inspect: "Veil could not inspect the original PDF layout. Choose a fresh PDF.",
+    no_selectable_text: "This PDF has no selectable text. Veil does not review scanned images.",
+  };
+  const pdfLayoutReason = importedDocument?.pdf_layout_reason;
   const hasOriginalDocx = importedDocument?.file_type === "docx" && !!importedDocument.source_id
     && text === importedDocument.text && !!currentPreview?.record.count;
 
@@ -2263,6 +2272,7 @@ function App() {
               {canExportOriginalData && originalDataFormat && <option value={originalDataFormat}>{originalDataFormat.toUpperCase()} (.{originalDataFormat})</option>}
             </select>
           </label>
+          {pdfLayoutReason && <p role="status">{t(pdfLayoutMessages[pdfLayoutReason] ?? pdfLayoutReason)}</p>}
           <p role="status">{t(exportScope[exportChoice])}</p>
           {currentPreview && <details><summary>{t("Processed text")}</summary>
             <textarea readOnly rows={5} dir="auto" aria-label={t("Processed text")} value={currentPreview.record.text} />

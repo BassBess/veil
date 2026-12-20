@@ -343,27 +343,19 @@ struct PdfLayoutReview {
     removed_links: usize,
 }
 
-fn pdf_layout_confirmation(review: &PdfLayoutReview) -> String {
-    let mut message = String::from(
-        "Review the exported copy before sharing. Images and other page graphics can contain information outside the text review.\n\n",
-    );
-    if review.removed_links > 0 {
-        message.push_str(&format!(
-            "Clickable links removed from this copy: {}.\n\n", review.removed_links,
-        ));
+fn pdf_layout_confirmation(
+    review: &PdfLayoutReview, report: &crate::export_review::Verification, french: bool,
+) -> String {
+    let pages = review.unreviewed_pages.iter().take(30).map(u32::to_string)
+        .collect::<Vec<_>>().join(", ");
+    if french {
+        format!("Les images et les graphismes sont hors du contrôle textuel. Pages sans texte sélectionnable : {} ({pages}). Liens supprimés : {}. Valeurs connues dans le texte extrait de la copie : {}. Variante possible : {}. Recherche limitée : {}. Enregistrer cette copie ?",
+            review.unreviewed_pages.len(), review.removed_links, report.exact,
+            if report.variant_advisory { "oui" } else { "non" }, if report.limited { "oui" } else { "non" })
+    } else {
+        format!("Images and graphics are outside text inspection. Pages without selectable text: {} ({pages}). Removed links: {}. Known-value matches in extracted output text: {}. Possible normalized variant: {}. Search limited: {}. Save this copy?",
+            review.unreviewed_pages.len(), review.removed_links, report.exact, report.variant_advisory, report.limited)
     }
-    if !review.unreviewed_pages.is_empty() {
-        let pages = review.unreviewed_pages.iter().take(30).map(u32::to_string)
-            .collect::<Vec<_>>().join(", ");
-        let more = review.unreviewed_pages.len().saturating_sub(30);
-        let suffix = if more > 0 { format!(", and {more} more") } else { String::new() };
-        message.push_str(&format!(
-            "{} page(s) without selectable text will be copied without text review: {pages}{suffix}. These pages require a visual review.\n\n",
-            review.unreviewed_pages.len(),
-        ));
-    }
-    message.push_str("Continue saving the PDF with its original layout?");
-    message
 }
 
 fn pdf_layout_response(
@@ -436,7 +428,12 @@ pub async fn export_processed_pdf_layout(
             "unreviewed_pages": response["unreviewed_pages"],
             "removed_links": response["removed_links"],
         })).map_err(|_| "The PDF exporter did not report which pages were reviewed.")?;
-        if !app.dialog().message(pdf_layout_confirmation(&review)).title("PDF with original layout")
+        let inspected = response["inspected_text"].as_str().ok_or("Missing PDF inspection report.")?;
+        let known = crate::export_review::KnownValues::new(&preview.record.export_replacements)?;
+        let mut report = known.check(inspected, &[]);
+        report.limited |= response["inspection_limited"].as_bool().ok_or("Missing PDF inspection scope.")?;
+        if !app.dialog().message(pdf_layout_confirmation(&review, &report, french))
+            .title(if french { "PDF avec mise en page originale" } else { "PDF with original layout" })
             .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
         {
             return Ok(false);
