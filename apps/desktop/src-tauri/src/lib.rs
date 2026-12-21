@@ -275,6 +275,7 @@ pub fn run() {
             export_review::invalidate_review_export,
             identity_links::propose_identity_links,
             protection::list_vault_records,
+            protection::read_vault_record,
             protection::restore_vault_record,
             protection::list_vault_occurrences,
             protection::preview_vault_restoration,

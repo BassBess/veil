@@ -39,7 +39,8 @@ function mock() {
     if (cmd === "office_action") return { mode: "personal" };
     if (cmd === "vault_status") return { unlocked: true, exists: true };
     if (cmd === "list_projects") return [{ id: "default", name: "General", documents: records.size, identities: 2 }];
-    if (cmd === "list_vault_records") return [...records.values()].reverse();
+    if (cmd === "list_vault_records") return [...records.values()].map(({ id, mode, count }, position) => ({ id, mode, count, position })).reverse();
+    if (cmd === "read_vault_record") return records.get(args.id);
     if (cmd.startsWith("list_")) return [];
     if (cmd === "engine_status") return { state: "ready", snapshot: {
       active_profile: "fiction", custom_categories: [],

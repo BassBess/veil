@@ -47,6 +47,11 @@ type DetectionRule = { phrase: string; entity_type: string };
 type SavedIdentity = { id: string; entity_type: string; original: string; pseudonym: string };
 type Verification = { exact: number; token_matches: number; variant_advisory: boolean; limited: boolean; offsets_utf8: number[] };
 type ProcessedRecord = { id: string; mode: string; text: string; count: number; verification?: Verification };
+type HistoryEntry = Pick<ProcessedRecord, "id" | "mode" | "count"> & { position: number };
+function historyLabel(entry: HistoryEntry) {
+  return t("Document {0} · {1}", entry.position + 1, entry.id.slice(0, 8));
+}
+
 type ProcessedPreview = ProcessedRecord & { replacements: Replacement[]; bracketed_pseudonyms?: boolean };
 type Detection = {
   entity_type: string;
@@ -267,11 +272,16 @@ function App() {
   const [processed, setProcessed] = useState<{
     record: ProcessedPreview; snapshot: string; mode: string; revision: number;
   } | null>(null);
-  const [vaultRecords, setVaultRecords] = useState<ProcessedRecord[]>([]);
+  const [vaultRecords, setVaultRecords] = useState<HistoryEntry[]>([]);
   const [latestProcessedId, setLatestProcessedId] = useState("");
   const [vaultError, setVaultError] = useState("");
   const [historyRestoration, setHistoryRestoration] = useState<{ id: string; mode: "occurrences" | "original" } | null>(null);
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyLimit, setHistoryLimit] = useState(20);
+  const [historyBody, setHistoryBody] = useState<{ id: string; project: string; text?: string; error?: string }>();
+  const visibleHistory = vaultRecords.filter(entry => historyLabel(entry).toLocaleLowerCase().includes(historyQuery.trim().toLocaleLowerCase()));
+
   const [exportMessage, setExportMessage] = useState("");
 
 
@@ -290,8 +300,20 @@ function App() {
     );
     return () => { current = false; };
   }, []);
+  useEffect(() => {
+    if (!expandedHistoryId || !vaultStatus.unlocked || workspaceView !== "Vault" || vaultTab !== "history") return;
+    let active = true;
+    void invoke<ProcessedRecord>("read_vault_record", { id: expandedHistoryId, projectId }).then(
+      record => { if (active) setHistoryBody({ id: expandedHistoryId, project: projectId, text: record.text }); },
+      error => { if (active) setHistoryBody({ id: expandedHistoryId, project: projectId, error: String(error) }); },
+    );
+    return () => { active = false; };
+  }, [expandedHistoryId, projectId, vaultStatus.unlocked, vaultTab, workspaceView]);
   function setWorkspaceView(view: string) {
-    if (view !== workspaceView) { setHistoryRestoration(null); setRestorationPlan(null); setInspectOccurrence(false); }
+    if (view !== workspaceView) {
+      setHistoryRestoration(null); setRestorationPlan(null); setInspectOccurrence(false);
+      setExpandedHistoryId(null); setHistoryBody(undefined);
+    }
     setHelpOpen(false);
     updateWorkspaceView(view);
   }
@@ -436,7 +458,7 @@ function App() {
       setVaultStatus(status);
       if (status.unlocked) {
         const [records, identities, rules, projectList] = await Promise.all([
-          invoke<ProcessedRecord[]>("list_vault_records", { projectId: scopeId }),
+          invoke<HistoryEntry[]>("list_vault_records", { projectId: scopeId }),
           invoke<SavedIdentity[]>("list_saved_identities", { projectId: scopeId }),
           invoke<DetectionRule[]>("list_detection_rules", { projectId: scopeId }),
           invoke<Project[]>("list_projects"),
@@ -473,9 +495,10 @@ function App() {
     ++vaultLoadRef.current;
     ++vaultActionEpoch.current;
     setProjectId(id);
+    setHistoryQuery(""); setHistoryLimit(20);
     setRestorationPlan(null);
     setSavedIdentities([]); setVaultRecords([]); setSavedRules([]); setRulesDraft(null);
-    setExpandedHistoryId(null);
+    setExpandedHistoryId(null); setHistoryBody(undefined);
     setHistoryRestoration(null); setProcessed(null); setIdentityQuery(""); setSettingsMessage("");
     setDetections([]); setSuppressed([]); setAnalyzed(false);
     setIdentityReview(null);
@@ -606,7 +629,7 @@ function App() {
       setRestorationPlan(null);
       setSavedIdentities([]);
       setVaultRecords([]);
-      setExpandedHistoryId(null);
+      setExpandedHistoryId(null); setHistoryBody(undefined);
       setSavedRules([]);
       setProjects([]);
       setProcessed(null);
@@ -717,7 +740,7 @@ function App() {
     setVaultBusy(true); setResetError("");
     try {
       ++vaultActionEpoch.current;
-      await invoke("reset_vault", { confirmation });
+      const synced = await invoke<boolean>("reset_vault", { confirmation });
       setProjectId("default");
       ++vaultLoadRef.current;
       setVaultRecords([]); setSavedIdentities([]); setSavedRules([]);
@@ -725,7 +748,9 @@ function App() {
       if (identityNameRef.current) identityNameRef.current.value = "";
       setExportMessage("");
       setProcessed(null); setHistoryRestoration(null); setIdentityQuery("");
-      setSettingsMessage("Vault reset. Saved identities, mappings, rules, and history were cleared.");
+      setExpandedHistoryId(null); setHistoryBody(undefined);
+      setSettingsMessage(synced ? "Vault reset. Saved identities, mappings, rules, and history were cleared."
+        : "Veil switched to an empty Vault, but could not sync the change to disk. After an unexpected shutdown, check which Vault opens before continuing.");
       await refreshVault("default");
       resetDialogRef.current?.close();
       if (resetConfirmationRef.current) resetConfirmationRef.current.value = "";
@@ -733,7 +758,7 @@ function App() {
     finally { setVaultBusy(false); }
   }
 
-  async function exportText(record: ProcessedRecord, format = "txt", history = false, openAfterSave = false) {
+  async function exportText(record: Pick<ProcessedRecord, "id">, format = "txt", history = false, openAfterSave = false) {
     if (loading || (!history && currentPreview?.record.id !== record.id)) return;
     setLoading(true);
     setExportMessage("Preparing export…");
@@ -1694,8 +1719,8 @@ function App() {
   const processingDisabled = loading || !analyzed || editingId !== null || !text.trim() || textBytes > 500_000;
   const hasEligible = detections.some(item => item.status === "accepted"
     || (item.status === "pending" && !item.requires_review && !item.needsCorrection));
-  const showAcceptedOnly = analyzed && (!acceptedCount || confirmedIdentityLinks.length > 0 || detections.some(item =>
-    item.status === "pending" && !item.requires_review && !item.needsCorrection));
+  const includesPending = !confirmedIdentityLinks.length && detections.some(item =>
+    item.status === "pending" && !item.requires_review && !item.needsCorrection);
   const documentLanguageControl = <label className="document-language">{t("Document language")}
     <select aria-label={t("Document language")} disabled={loading} value={documentLanguage}
       onChange={event => { setDocumentLanguage(event.target.value); invalidateDetectionReview(); }}>
@@ -1826,9 +1851,11 @@ function App() {
             <div className="data-actions">
               <button className="secondary-button" disabled={loading} onClick={clearWorkspace}>{t("Clear workspace")}</button>
               <button className="secondary-button" disabled={!vaultStatus.unlocked || vaultBusy || loading} onClick={clearVault}>{t("Clear document history")}</button>
-              <button type="button" className="danger-button" disabled={vaultBusy || loading}
+              <button type="button" className="danger-button" disabled={vaultBusy || loading || !vaultStatus.exists || (!vaultStatus.unlocked && !vaultStatus.account_supported)}
                 onClick={() => resetDialogRef.current?.showModal()}>{t("Reset Vault")}</button>
             </div>
+            {vaultStatus.exists && !vaultStatus.unlocked && !vaultStatus.account_supported &&
+              <p>{t("Unlock this Vault before resetting it.")}</p>}
           </SettingsPanel>
           {settingsTab !== "developer" && vaultError && <div className="error" role="alert">{t(vaultError)}</div>}
           {settingsTab !== "developer" && settingsMessage && <p role="status">{t(settingsMessage)}</p>}
@@ -1983,7 +2010,7 @@ function App() {
                 const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
                 tabs[next]?.focus(); tabs[next]?.click();
               }}>
-                {([{ id: "identities", label: "Identities", icon: "users" }, { id: "history", label: "Document history", icon: "document" }, { id: "restore", label: "Restore from file", icon: "document" }, { id: "phrases", label: "Saved phrases", icon: "phrases" }] as const).map((tab) => <button type="button" key={tab.id} id={`vault-tab-${tab.id}`} role="tab" aria-selected={vaultTab === tab.id} aria-controls={`vault-panel-${tab.id}`} tabIndex={vaultTab === tab.id ? 0 : -1} onClick={() => { if (tab.id !== vaultTab && vaultTab === "restore") { void invalidateOutput(); setValidation(null); setRestorationPlan(null); } if (tab.id !== vaultTab) setExpandedHistoryId(null); setVaultTab(tab.id); setHistoryRestoration(null); setExportMessage(""); }}><Icon name={tab.icon} />{t(tab.label)}</button>)}
+                {([{ id: "identities", label: "Identities", icon: "users" }, { id: "history", label: "Document history", icon: "document" }, { id: "restore", label: "Restore from file", icon: "document" }, { id: "phrases", label: "Saved phrases", icon: "phrases" }] as const).map((tab) => <button type="button" key={tab.id} id={`vault-tab-${tab.id}`} role="tab" aria-selected={vaultTab === tab.id} aria-controls={`vault-panel-${tab.id}`} tabIndex={vaultTab === tab.id ? 0 : -1} onClick={() => { if (tab.id !== vaultTab && vaultTab === "restore") { void invalidateOutput(); setValidation(null); setRestorationPlan(null); } if (tab.id !== vaultTab) { setExpandedHistoryId(null); setHistoryBody(undefined); } setVaultTab(tab.id); setHistoryRestoration(null); setExportMessage(""); }}><Icon name={tab.icon} />{t(tab.label)}</button>)}
               </div>
               {vaultError && <div className="error" role="alert">{t(vaultError)}</div>}
               {vaultTab === "identities" && <div role="tabpanel" id="vault-panel-identities" aria-labelledby="vault-tab-identities" className="vault-tab-content">
@@ -1997,7 +2024,7 @@ function App() {
                 <div className="identity-table-wrap"><table className="identity-table">
                   <thead><tr><th scope="col">{t("Name or identifying text")}</th><th scope="col">{t("Category")}</th><th scope="col">{t("Pseudonym")}</th><th scope="col"><span className="sr-only">{t("Actions")}</span></th></tr></thead>
                   <tbody>{savedIdentities.filter((identity) => (identity.original + " " + identity.pseudonym).toLowerCase().includes(identityQuery.toLowerCase())).map((identity) => <tr key={identity.id}>
-                    <td><strong>{identity.original}</strong></td><td>{documentCategories.find((category) => category.value === identity.entity_type)?.label ?? identity.entity_type}</td><td><code>{identity.pseudonym}</code></td>
+                    <td><strong>{identity.original}</strong></td><td>{t(documentCategories.find((category) => category.value === identity.entity_type)?.label ?? identity.entity_type)}</td><td><code>{identity.pseudonym}</code></td>
                     <td><div className="identity-actions"><button className="secondary-button" disabled={loading || vaultBusy || !text.trim()} onClick={() => applySavedIdentity(identity.id)}>{t("Find in document")}</button><button className="secondary-button mapping-delete icon-button" aria-label={t("Delete mapping for {0}", identity.original)} title={t("Delete mapping")} disabled={loading || vaultBusy} onClick={() => deleteMapping(identity)}><Icon name="trash" /></button></div></td>
                   </tr>)}</tbody>
                 </table>
@@ -2010,17 +2037,26 @@ function App() {
                   <button className="secondary-button" disabled={vaultBusy || loading || !vaultRecords.length} onClick={clearVault}>{t("Clear history")}</button>
                 </div>
                 {exportMessage && <p role="status">{t(exportMessage)}</p>}
+                <p>{t("{0} of {1} history slots used.", vaultRecords.length, 100)}</p>
+                {vaultRecords.length > 0 && <label>{t("Search history by document number or reference")}
+                  <input type="search" value={historyQuery} onChange={event => {
+                    setHistoryQuery(event.currentTarget.value); setHistoryLimit(20);
+                    setExpandedHistoryId(null); setHistoryBody(undefined); setHistoryRestoration(null);
+                  }} />
+                </label>}
                 {vaultRecords.length === 0 ? <div className="vault-empty"><Icon name="document" /><h3>{t("No documents saved yet")}</h3>
                   <button className="secondary-button" onClick={() => setWorkspaceView("Pseudonymize")}>{t("Go to pseudonymization")}<Icon name="arrow" /></button>
                 </div> : <div className="vault-record-list" key={projectId}>
-                  {vaultRecords.map((record, index) => {
-                    const number = vaultRecords.length - index;
-                    const label = t("Document {0}", number);
+                  {visibleHistory.slice(0, historyLimit).map(record => {
+                    const number = record.position + 1;
+                    const label = historyLabel(record);
+                    const body = historyBody?.id === record.id && historyBody.project === projectId ? historyBody : undefined;
                     return <details className="vault-record" key={record.id} name="vault-history" onToggle={event => {
-                      if (event.currentTarget.open) setExpandedHistoryId(record.id);
+                      if (event.currentTarget.open) { setHistoryBody(undefined); setExpandedHistoryId(record.id); }
                       else {
                         setExpandedHistoryId(current => current === record.id ? null : current);
                         setHistoryRestoration(current => current?.id === record.id ? null : current);
+                        setHistoryBody(current => current?.id === record.id ? undefined : current);
                       }
                     }}>
                       <summary><Icon name="document" /><strong>{label}</strong>
@@ -2028,7 +2064,8 @@ function App() {
                       </summary>
                       {expandedHistoryId === record.id && <div className="vault-record-content">
                         <div className="vault-record-preview" role="region" tabIndex={0}
-                          aria-label={t("Processed text")} dir="auto">{record.text}</div>
+                          aria-label={t("Processed text")} dir="auto">{body?.text ??
+                            (body?.error ? <p role="alert">{t(body.error)}</p> : <p role="status">{t("Loading processed text…")}</p>)}</div>
                         <div className="vault-record-actions">
                           <button className="secondary-button" disabled={vaultBusy || loading} onClick={() => exportText(record, "txt", true)}>{t("Export TXT")}</button>
                           <button className="secondary-button" disabled={vaultBusy || loading} onClick={() => exportText(record, "pdf", true)}>{t("Export PDF")}</button>
@@ -2047,6 +2084,9 @@ function App() {
                       </div>}
                     </details>;
                   })}
+                  {!visibleHistory.length && <p role="status">{t("No matching history documents.")}</p>}
+                  {visibleHistory.length > historyLimit && <button type="button" className="secondary-button"
+                    onClick={() => setHistoryLimit(historyLimit + 20)}>{t("Show more")}</button>}
                 </div>}
               </div>}
               {vaultTab === "restore" && <div role="tabpanel" id="vault-panel-restore" aria-labelledby="vault-tab-restore" className="vault-tab-content">
@@ -2069,7 +2109,7 @@ function App() {
                 {activeRestoration?.mode === "exact" && !activeRestoration.historyId && (
                   activeRestoration.matches.length ? activeRestoration.matches.map(id =>
                     <button type="button" key={id} disabled={loading} onClick={() => void inspectRestoration("exact", id)}>
-                      {t("Review history document {0}", vaultRecords.length - vaultRecords.findIndex(record => record.id === id))}
+                      {t("Review {0}", vaultRecords.find(record => record.id === id) ? historyLabel(vaultRecords.find(record => record.id === id)!) : id.slice(0, 8))}
                     </button>) : <p role="status">{t("No exact history match. Use project mappings if available.")}</p>
                 )}
                 {activeRestoration && (activeRestoration.mode === "mapping" || activeRestoration.historyId) && <>
@@ -2208,11 +2248,12 @@ function App() {
           {analyzed && <div className="continue-actions">
             <div className="processing-options">
               <button className="primary continue-button" onClick={() => void validateAcceptedDetections(confirmedIdentityLinks.length === 0 && hasEligible)}
-                disabled={processingDisabled}>{!importing && loading ? t("Processing…") : !hasEligible ? t("Preview unchanged text") : t(workspaceView)}</button>
-              {showAcceptedOnly && acceptedCount > 0 && !confirmedIdentityLinks.length &&
+                disabled={processingDisabled} aria-describedby={includesPending ? "process-pending-note" : undefined}>{!importing && loading ? t("Processing…") : !hasEligible ? t("Preview unchanged text") : t(workspaceView)}</button>
+              {includesPending && acceptedCount > 0 &&
                 <button className="secondary-button" disabled={processingDisabled}
                   onClick={() => void validateAcceptedDetections(false)}>{t("Process accepted only")}</button>}
             </div>
+            {includesPending && <p id="process-pending-note" className="helper-note">{t("The primary action includes eligible suggestions that are still pending.")}</p>}
           </div>}
           {validation?.snapshot === reviewSnapshot && <div className={validation.success ? "validation-success" : "error"} role={validation.success ? "status" : "alert"}>{t(validation.message)}</div>}
         </section>
@@ -2240,7 +2281,7 @@ function App() {
               || currentPreview.record.verification.token_matches > 0 || currentPreview.record.verification.variant_advisory
               || currentPreview.record.verification.limited) && <details className="document-result-warning">
               <summary>{t("Check for remaining sensitive information")}{currentPreview?.record.verification?.exact
-                ? ` · ${currentPreview.record.verification.exact} known-value matches` : ""}</summary>
+                ? t(" · {0} known-value matches", currentPreview.record.verification.exact) : ""}</summary>
               {verificationDetails}
             </details>}
           />
@@ -2319,7 +2360,9 @@ function App() {
       <dialog ref={resetDialogRef} className="reset-dialog" aria-labelledby="reset-title" onCancel={() => { setResetError(""); }}>
         <form onSubmit={resetVault}>
           <h2 id="reset-title">{t("Reset entire Vault?")}</h2>
-          <p className="reset-warning">{t("This permanently removes all saved people, identity mappings, custom rules, and document history. Pseudonymized documents may no longer be restorable through this Vault.")}</p>
+          <p className="reset-warning">{t(vaultStatus.unlocked
+            ? "This clears identities, mappings, rules and document history from the active Vault. You may lose the ability to restore pseudonymized documents."
+            : "This replaces the active Vault with an empty Vault. Previous encrypted files may remain on disk, but Veil will stop using them.")}</p>
           <p>{t("Exported files and backups are separate and will remain on your computer.")}</p>
           {!vaultStatus.unlocked && vaultStatus.account_supported && <p>{t("A locked Vault is replaced with an empty Vault protected by your current signed-in account.")}</p>}
           <label>{t("Type RESET VAULT to confirm")}<input ref={resetConfirmationRef} required pattern="RESET VAULT" autoComplete="off" /></label>

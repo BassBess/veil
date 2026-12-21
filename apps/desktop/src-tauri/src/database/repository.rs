@@ -5,6 +5,14 @@ use crate::review::ReviewedEntity;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::collections::{HashMap, hash_map::Entry};
 
+#[derive(serde::Serialize)]
+pub struct HistoryEntry {
+    pub(crate) id: String,
+    mode: String,
+    count: usize,
+    pub(super) position: usize,
+}
+
 pub struct Repository(pub(super) Connection);
 
 impl Repository {
@@ -248,7 +256,7 @@ impl Repository {
             .vault()?
             >= 100
         {
-            return Err("Document history is full. Clear history in the Vault; saved identities will be kept.".into());
+            return Err("Document history is full. Delete a document in Vault history to free a slot. Saved identities are kept.".into());
         }
         for (alias, representative) in links.aliases(&approved) {
             let current = existing_mapping(&tx, project, &representative.entity_type, &representative.text)?;
@@ -331,6 +339,19 @@ impl Repository {
         crate::foundation_tests::crash_checkpoint("history-before-commit");
         tx.commit().vault()?;
         Ok(crate::export_review::Preview { record, verification })
+    }
+
+    pub fn history_index(&self, project: &str) -> Result<Vec<HistoryEntry>> {
+        require_project(&self.0, project)?;
+        let mut stmt = self.0.prepare(
+            "SELECT record_id,mode,replacement_count,position FROM processing_history
+             WHERE project_id=?1 ORDER BY position DESC"
+        ).vault()?;
+        let entries = stmt.query_map([project], |row| Ok(HistoryEntry {
+            id: row.get(0)?, mode: row.get(1)?, count: read_integer(row, 2)?,
+            position: read_integer(row, 3)?,
+        })).vault()?;
+        entries.collect::<rusqlite::Result<_>>().vault()
     }
 
     pub fn records(&self, project: &str) -> Result<Vec<ProcessedRecord>> {

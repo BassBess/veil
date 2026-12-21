@@ -712,17 +712,22 @@ pub fn reset_vault(
     confirmation: String,
     vault: State<'_, VaultState>,
     exports: State<'_, crate::export_review::ReviewExports>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     check_reset_confirmation(&confirmation)?;
     let mut session = vault.enter()?;
     session.advance()?;
-    if let Some(opened) = session.opened.as_mut() {
+    let synced = if let Some(opened) = session.opened.as_mut() {
         opened.repo.reset()?;
+        true
     } else {
-        session.opened = Some(database::Vault::reset_locked(vault_path(&app)?)?);
-    }
+        let opened = database::Vault::reset_locked(vault_path(&app)?)?;
+        let synced = opened.bootstrap_synced;
+        session.opened = Some(opened);
+        synced
+    };
     session.checked_auto_open = true;
-    exports.invalidate(None)
+    exports.invalidate(None)?;
+    Ok(synced)
 }
 
 #[tauri::command]
@@ -1020,10 +1025,16 @@ fn scope(project: &Option<String>) -> &str {
 
 #[tauri::command]
 pub fn list_vault_records(
-    project_id: Option<String>,
-    vault: State<'_, VaultState>,
-) -> Result<Vec<ProcessedRecord>, String> {
-    vault.read(|opened| opened.repo.records(scope(&project_id)))
+    project_id: Option<String>, vault: State<'_, VaultState>,
+) -> Result<Vec<database::repository::HistoryEntry>, String> {
+    vault.read(|opened| opened.repo.history_index(scope(&project_id)))
+}
+
+#[tauri::command]
+pub fn read_vault_record(
+    project_id: String, id: String, vault: State<'_, VaultState>,
+) -> Result<ProcessedRecord, String> {
+    vault.read(|opened| opened.repo.record(&project_id, &id))
 }
 
 #[tauri::command]
