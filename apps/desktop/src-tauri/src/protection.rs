@@ -1351,6 +1351,28 @@ pub(crate) fn finish_save(
     }
 }
 
+#[cfg(windows)]
+fn open_saved_copy(path: &std::path::Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    if !path.is_absolute() {
+        return false;
+    }
+    let mut file: Vec<u16> = path.as_os_str().encode_wide().collect();
+    if file.contains(&0) {
+        return false;
+    }
+    file.push(0);
+    // Pass the chosen document as a file, without shell command-string parsing.
+    let status = unsafe {
+        ShellExecuteW(std::ptr::null_mut(), std::ptr::null(), file.as_ptr(),
+            std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL)
+    };
+    status as isize > 32
+}
+
+#[cfg(not(windows))]
 fn open_saved_copy(path: &std::path::Path) -> bool {
     if !path.is_absolute() {
         return false;
@@ -1358,7 +1380,6 @@ fn open_saved_copy(path: &std::path::Path) -> bool {
     let opener = match std::env::consts::OS {
         "linux" => "xdg-open",
         "macos" => "open",
-        "windows" => "explorer.exe",
         _ => return false,
     };
     let Ok(mut child) = std::process::Command::new(opener).arg(path)
@@ -1372,11 +1393,6 @@ fn open_saved_copy(path: &std::path::Path) -> bool {
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                #[cfg(windows)]
-                if status.code() == Some(1) {
-                    // Explorer can return 1 when handing off to the shell.
-                    return true;
-                }
                 return status.success();
             }
             Ok(None) if std::time::Instant::now() < deadline => {

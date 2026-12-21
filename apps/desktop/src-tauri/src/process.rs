@@ -20,6 +20,8 @@ pub struct Pipes {
     output: Option<Receiver<Result<Vec<u8>, &'static str>>>,
     threads: Vec<JoinHandle<()>>,
     reaped: bool,
+    #[cfg(windows)]
+    job: Option<std::os::windows::io::OwnedHandle>,
     _parent_lifetime: mpsc::Sender<()>,
 }
 
@@ -99,6 +101,35 @@ fn sandbox(
     wrapper
 }
 
+#[cfg(windows)]
+fn worker_job(child: &Child) -> Result<std::os::windows::io::OwnedHandle, String> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject,
+    };
+
+    // An unnamed, non-inheritable handle belongs only to the supervisor.
+    let raw = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+    if raw.is_null() {
+        return Err("Unable to create the Windows worker supervisor.".into());
+    }
+    let job = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    let configured = unsafe {
+        SetInformationJobObject(job.as_raw_handle(), JobObjectExtendedLimitInformation,
+            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            std::mem::size_of_val(&limits) as u32)
+    };
+    // No request reaches Python before it and its subsequent children are supervised.
+    if configured == 0 || unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) } == 0 {
+        return Err("Unable to supervise the Windows worker. Check process restrictions on this account.".into());
+    }
+    Ok(job)
+}
+
 impl Pipes {
     pub fn spawn(mut command: Command, max_response: usize, framed: bool) -> Result<Self, String> {
         #[cfg(unix)]
@@ -120,6 +151,15 @@ impl Pipes {
         }).map_err(|_| "Unable to supervise the local Python runtime.")?;
         let mut child = child.recv().ok().and_then(Result::ok)
             .ok_or("Unable to start the local Python runtime. Check the engine installation.")?;
+        #[cfg(windows)]
+        let job = match worker_job(&child) {
+            Ok(job) => Some(job),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+        };
         let mut stdin = child.stdin.take().expect("piped stdin");
         let stdout = child.stdout.take().expect("piped stdout");
         let (input, requests) = mpsc::sync_channel::<Input>(1);
@@ -155,7 +195,7 @@ impl Pipes {
                 }
             }
         });
-        Ok(Self { child, input: Some(input), output: Some(output), threads: vec![writer, reader], reaped: false, _parent_lifetime: parent_lifetime })
+        Ok(Self { child, input: Some(input), output: Some(output), threads: vec![writer, reader], reaped: false, #[cfg(windows)] job, _parent_lifetime: parent_lifetime })
     }
 
     pub fn send(&self, bytes: Vec<u8>, deadline: Instant, cancel: Option<&Path>) -> Result<(), String> {
@@ -206,6 +246,8 @@ impl Drop for Pipes {
     fn drop(&mut self) {
         self.input.take();
         self.output.take();
+        #[cfg(windows)]
+        drop(self.job.take());
         #[cfg(unix)]
         if !self.reaped {
             // The leader's ID has not been reaped and cannot be reused. A descendant may still hold a pipe.
@@ -247,6 +289,39 @@ pub fn run_bytes(
     let output = pipes.receive(deadline, None)?;
     pipes.finish(deadline)?;
     serde_json::from_slice(&output).map_err(|_| "Invalid response from the local engine.".into())
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn windows_job_closes_a_running_worker() {
+        let mut child = Command::new("cmd.exe").args(["/d", "/c", "ping -n 30 127.0.0.1 >nul"])
+            .spawn().unwrap();
+        let job = worker_job(&child);
+        let job = match job {
+            Ok(job) => job,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("{error}");
+            }
+        };
+        assert!(child.try_wait().unwrap().is_none());
+        drop(job);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert!(!status.success());
+                return;
+            }
+            thread::sleep(POLL);
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("Windows worker remained alive after its supervisor closed");
+    }
 }
 
 #[cfg(all(test, unix))]

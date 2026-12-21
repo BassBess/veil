@@ -30,7 +30,7 @@ pub(crate) struct Source {
     id: String,
     bytes: Zeroizing<Vec<u8>>,
     text: Zeroizing<String>,
-    original: Option<PathBuf>,
+    original: Option<(PathBuf, Option<crate::documents::FileIdentity>)>,
     layout_format: Option<LayoutFormat>,
     structure: Option<([u8; 32], crate::documents::TableLayout)>,
 }
@@ -45,17 +45,18 @@ impl DocxState {
     }
 
     pub(crate) fn remember_import(
-        &self, path: &Path, bytes: Vec<u8>, text: String, layout_format: Option<LayoutFormat>,
+        &self, path: &Path, identity: Option<crate::documents::FileIdentity>,
+        bytes: Vec<u8>, text: String, layout_format: Option<LayoutFormat>,
         structure: Option<crate::documents::TableLayout>,
     ) -> Result<String, String> {
         let name = path.file_name().ok_or("The imported document is unavailable")?;
         let parent = path.parent().and_then(|parent| parent.canonicalize().ok())
             .ok_or("The imported document folder is unavailable")?;
-        self.store(Some(parent.join(name)), bytes, text, layout_format, structure)
+        self.store(Some((parent.join(name), identity)), bytes, text, layout_format, structure)
     }
 
     fn store(
-        &self, original: Option<PathBuf>, bytes: Vec<u8>, text: String, layout_format: Option<LayoutFormat>,
+        &self, original: Option<(PathBuf, Option<crate::documents::FileIdentity>)>, bytes: Vec<u8>, text: String, layout_format: Option<LayoutFormat>,
         structure: Option<crate::documents::TableLayout>,
     ) -> Result<String, String> {
         let id = uuid::Uuid::new_v4().to_string();
@@ -104,17 +105,12 @@ impl DocxState {
 
     pub(crate) fn ensure_destination(&self, destination: &Path) -> Result<(), String> {
         let current = self.0.lock().map_err(|_| "The imported document is unavailable")?;
-        if let Some(original) = current.as_ref().and_then(|source| source.original.as_ref()) {
+        if let Some((original, identity)) = current.as_ref().and_then(|source| source.original.as_ref()) {
             let parent = destination.parent().and_then(|parent| parent.canonicalize().ok())
                 .ok_or("The output folder is unavailable")?;
             let path = parent.join(destination.file_name().ok_or("Choose an output filename")?);
             let same = &path == original || path.canonicalize().is_ok_and(|path| &path == original);
-            #[cfg(unix)]
-            let same = same || {
-                use std::os::unix::fs::MetadataExt;
-                std::fs::metadata(&path).ok().zip(std::fs::metadata(original).ok())
-                    .is_some_and(|(left, right)| left.dev() == right.dev() && left.ino() == right.ino())
-            };
+            let same = same || identity.is_some_and(|id| crate::documents::destination_identity(&path) == Some(id));
             if same {
                 return Err("Choose a different destination to preserve the original document.".into());
             }
@@ -526,6 +522,26 @@ mod tests {
 
     fn replacement() -> Replacement {
         Replacement { start: 2, end: 6, text: "John".into(), replacement: "PERSON_001".into() }
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn destination_identity_rejects_hard_links_after_the_original_is_renamed() {
+        let directory = tempfile::tempdir().unwrap();
+        let original = directory.path().join("Fictional été 原文.txt");
+        let alias = directory.path().join("Fictional alias.txt");
+        let moved = directory.path().join("Fictional moved.txt");
+        std::fs::write(&original, "Fictional original").unwrap();
+        std::fs::hard_link(&original, &alias).unwrap();
+        let identity = crate::documents::destination_identity(&original);
+        assert!(identity.is_some());
+        let state = DocxState::default();
+        state.remember_import(&original, identity, vec![], "Fictional original".into(), None, None).unwrap();
+        std::fs::rename(&original, &moved).unwrap();
+        assert!(state.ensure_destination(&original).is_err());
+        assert!(state.ensure_destination(&moved).is_err());
+        assert!(state.ensure_destination(&alias).is_err());
+        assert!(state.ensure_destination(&directory.path().join("Fictional result.txt")).is_ok());
     }
 
     #[test]

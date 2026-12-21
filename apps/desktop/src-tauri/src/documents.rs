@@ -107,6 +107,55 @@ pub(crate) fn open_document(path: &Path, max_file_bytes: u64) -> Result<File, Do
     Ok(file)
 }
 
+// Capture identity from the opened file, independent of filename spelling or
+// subsequent renames. Filesystems without usable IDs still get the path guard.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FileIdentity {
+    volume: u64,
+    index: u128,
+}
+
+pub(crate) fn file_identity(file: &File) -> Option<FileIdentity> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let metadata = file.metadata().ok()?;
+        let index = metadata.ino();
+        (index != 0).then_some(FileIdentity { volume: metadata.dev(), index: index.into() })
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_ID_INFO, FileIdInfo, GetFileInformationByHandleEx};
+        let mut info = FILE_ID_INFO::default();
+        // The handle stays open for the call and the output is a writable FILE_ID_INFO.
+        let success = unsafe {
+            GetFileInformationByHandleEx(file.as_raw_handle(), FileIdInfo,
+                (&mut info as *mut FILE_ID_INFO).cast(), std::mem::size_of::<FILE_ID_INFO>() as u32)
+        };
+        let index = u128::from_le_bytes(info.FileId.Identifier);
+        (success != 0 && index != 0).then_some(FileIdentity { volume: info.VolumeSerialNumber, index })
+    }
+    #[cfg(not(any(unix, windows)))]
+    { let _ = file; None }
+}
+
+pub(crate) fn destination_identity(path: &Path) -> Option<FileIdentity> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.access_mode(0); // Query metadata, even if another program reads the file.
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    file_identity(&options.open(path).ok()?)
+}
+
 pub(crate) fn open_regular_file(path: &Path) -> Result<(File, std::fs::Metadata), DocumentError> {
     if std::fs::symlink_metadata(path).is_ok_and(|m| !m.is_file()) {
         return Err(DocumentError::new("invalid_file", "Select a regular document file. Symbolic links are unsupported."));
@@ -247,7 +296,7 @@ pub(crate) fn import_path_with_limit(
     };
     document.pdf_layout_export = layout_format == Some(LayoutFormat::Pdf);
     document.source_id = Some(source_state.remember_import(
-        path, bytes, document.text.clone(), layout_format, structure)
+        path, file_identity(&file), bytes, document.text.clone(), layout_format, structure)
         .map_err(|message| DocumentError::new("source_unavailable", &message))?);
     Ok(document)
 }
