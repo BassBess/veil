@@ -10,6 +10,8 @@ on:
       - "scripts/test-desktop-browser.sh"
       - "scripts/test-rust-selection.sh"
       - "scripts/test-export-formats.py"
+      - "scripts/setup/check-runtime-pins.py"
+      - "scripts/package-office-windows.ps1"
       - "flake.nix"
       - "flake.lock"
       - ".github/workflows/desktop-source.yml"
@@ -95,6 +97,10 @@ jobs:
       - name: Run export fixtures with selection and skip guards
         working-directory: engines/python
         run: PYTHONPATH=. python ../../scripts/test-export-formats.py "${{ matrix.suite }}"
+      - name: Run Windows installer staging contract fixtures
+        if: matrix.suite == 'base'
+        working-directory: engines/python
+        run: PYTHONPATH=tests python -m unittest -v test_runtime_pins.RuntimePinTests
 
   native-source:
     name: Native source checks (${{ matrix.os }})
