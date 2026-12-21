@@ -7,7 +7,7 @@ type Reply = { result: "saved" } | {
   result: "verified"; verification: { office: string; database_bytes: number; staged_directory: string | null };
 };
 
-export function OfficeBackups({ hosting, busy, heading = true }: { hosting: boolean; busy: boolean; heading?: boolean }) {
+export function OfficeBackups({ hosting, busy, heading = true, canRecover = true }: { hosting: boolean; busy: boolean; heading?: boolean; canRecover?: boolean }) {
   const [job, setJob] = useState<Job | null>(null);
   const [working, setWorking] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -51,8 +51,8 @@ export function OfficeBackups({ hosting, busy, heading = true }: { hosting: bool
         onClick={() => { setJob("create"); setReply(null); setError(""); }}>{t("Create encrypted backup")}</button>}
       <button type="button" className="secondary-button" disabled={busy || working}
         onClick={() => { setJob("verify"); setReply(null); setError(""); }}>{t("Verify backup")}</button>
-      <button type="button" className="secondary-button" disabled={busy || working}
-        onClick={() => { setJob("stage"); setReply(null); setError(""); }}>{t("Prepare recovery")}</button>
+      {canRecover && <button type="button" className="secondary-button" disabled={busy || working}
+        onClick={() => { setJob("stage"); setReply(null); setError(""); }}>{t("Prepare recovery")}</button>}
     </div>
     {job && <form key={job} className="office-form" onSubmit={(event) => void submit(event)}>
       <fieldset disabled={working || busy}>

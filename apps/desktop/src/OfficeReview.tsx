@@ -17,11 +17,21 @@ type Choice = { choice: "new" } | { choice: "existing"; token: string } | { choi
 type ReviewRow = ReviewItem & { identity?: Choice };
 type Exclusion = Pick<ReviewItem, "start" | "end">;
 type ReviewReply = { suppressed?: Exclusion[]; detections: Omit<ReviewItem, "id" | "status">[] };
+type PublicationRequest = {
+  source: OfficeSource;
+  request_id: string;
+  review: { mode: Mode; replacements: { category: string; start: number; end: number; identity?: Choice | null }[] };
+};
+type PublicationPreview = {
+  confirmation: string;
+  text: string;
+  verification: { exact: number; token_matches: number; variant_advisory: boolean; limited: boolean };
+};
 const pageSize = 20;
 const span = ({ entity_type, start, end }: ReviewItem) => ({ category: entity_type, start, end });
 
-export function OfficeReview({ source, name, entities, onInferenceSetup, onClose, onPublished }: {
-  source: OfficeSource; name: string; entities: string[];
+export function OfficeReview({ source, name, entities, online, onInferenceSetup, onClose, onPublished }: {
+  source: OfficeSource; name: string; entities: string[]; online: boolean;
   onClose: () => void; onPublished: () => void; onInferenceSetup: () => void;
 }) {
   const [text, setText] = useState<string | null>(null);
@@ -38,29 +48,48 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
-  const [publication, setPublication] = useState<{
-    confirmation: string; text: string;
-    verification: { exact: number; token_matches: number; variant_advisory: boolean; limited: boolean };
-    key: string;
-  } | null>(null);
-  const receipt = useRef<{ key: string; id: string } | null>(null);
+  const [publication, setPublication] = useState<(PublicationPreview & { request: PublicationRequest }) | null>(null);
   const engine = useEngineStatus();
   const readiness = inferenceReadiness(engine.snapshot, language);
   const detection = useDetectionPreference();
   const detectReady = detection?.developer ? readiness.available : detection?.ready;
 
+  const [checkedOnline, setCheckedOnline] = useState(online);
+  const [authorized, setAuthorized] = useState(false);
+  const [retryPublication, setRetryPublication] = useState(false);
+  if (online !== checkedOnline) {
+    setCheckedOnline(online);
+    setAuthorized(false);
+  }
+
   useEffect(() => {
+    if (!online) return;
     let current = true;
     void invoke<{ result: "text"; text: string; warnings?: string[] }>("office_workspace", { action: { action: "read_source", source } })
       .then(
         (result) => { if (current) {
           setText(result.text);
           setWarnings(result.warnings ?? []);
+          setAuthorized(true);
+          setError("");
         } },
-        (failure) => { if (current) setError(String(failure)); },
+        (failure) => { if (current) {
+          setError(String(failure));
+          if (String(failure).includes("Office access denied") || String(failure).includes("document changed")) {
+            setRows([]);
+            setText(null);
+            setExcluded([]);
+            setSuggestions({});
+            setWarnings([]);
+            if (!String(failure).includes("document changed")) {
+              setPublication(null);
+              setRetryPublication(false);
+            }
+          }
+        } },
       );
     return () => { current = false; };
-  }, [source]);
+  }, [source, online]);
 
   const chars = useMemo(() => Array.from(text ?? ""), [text]);
   const ordered = useMemo(() => [...rows].sort((a, b) => a.start - b.start), [rows]);
@@ -69,7 +98,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
   const busy = task !== null;
 
   async function detect() {
-    if (engine.phase !== "ready" || !detectReady) return;
+    if (!authorized || !online || engine.phase !== "ready" || !detectReady) return;
     const playCompletion = prepareCompletionClick();
     cancelled.current = false;
     setTask("detect"); setError(""); setNotice("");
@@ -140,54 +169,66 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
   }
 
   async function publish(confirm = false) {
+    if (!online || busy || (!authorized && !(confirm && retryPublication))) return;
+    if (confirm && !publication) return;
     setError(""); setNotice("");
     try {
-      if (pending) throw new Error("Approve or ignore every suggestion before publishing.");
-      const selected = prepareProcessing(text ?? "", ordered, false);
-      if (selected.length > 1000) throw new Error("Approve at most 1,000 replacements per review.");
-      if (mode === "pseudonymize") {
-        const approved = new Map(selected.map((row) => [row.start, row]));
-        for (const row of selected) {
-          const identity = row.identity;
-          if (!identity || (identity.choice === "existing" && !identity.token.trim())) {
-            throw new Error("Confirm a new or existing identity for every approved occurrence.");
-          }
-          if (identity.choice === "earlier" && (identity.start >= row.start ||
-              approved.get(identity.start)?.entity_type !== row.entity_type)) {
-            throw new Error("Choose an earlier approved occurrence of the same category.");
-          }
-        }
-      }
-      const review = { mode, replacements: selected.map((row) => ({
-        ...span(row),
-        identity: mode === "pseudonymize" ? row.identity : null,
-      })) };
-      const key = JSON.stringify([source, review]);
       setTask("publish");
       if (!confirm) {
-        const id = crypto.randomUUID();
+        if (pending) throw new Error("Approve or ignore every suggestion before publishing.");
+        const selected = prepareProcessing(text ?? "", ordered, false);
+        if (selected.length > 1000) throw new Error("Approve at most 1,000 replacements per review.");
+        if (mode === "pseudonymize") {
+          const approved = new Map(selected.map((row) => [row.start, row]));
+          for (const row of selected) {
+            const identity = row.identity;
+            if (!identity || (identity.choice === "existing" && !identity.token.trim())) {
+              throw new Error("Confirm a new or existing identity for every approved occurrence.");
+            }
+            if (identity.choice === "earlier" && (identity.start >= row.start ||
+                approved.get(identity.start)?.entity_type !== row.entity_type)) {
+              throw new Error("Choose an earlier approved occurrence of the same category.");
+            }
+          }
+        }
+        const review = { mode, replacements: selected.map((row) => ({
+          ...span(row),
+          identity: mode === "pseudonymize" ? row.identity : null,
+        })) };
+        const request = { source, request_id: crypto.randomUUID(), review };
         setPublication(null);
-        const result = await invoke<Omit<NonNullable<typeof publication>, "key">>("office_workspace", {
-          action: { action: "publish_review", source, request_id: id, review, preview: true },
+        setRetryPublication(false);
+        const result = await invoke<PublicationPreview>("office_workspace", {
+          action: { action: "publish_review", ...request, preview: true },
         });
-        receipt.current = { key, id };
-        setPublication({ ...result, key });
+        setPublication({ ...result, request });
         return;
       }
-      if (publication?.key !== key || receipt.current?.key !== key) {
-        setPublication(null);
-        throw new Error("The Office review changed. Generate a new preview.");
-      }
+      if (!publication) return;
       const playCompletion = prepareCompletionClick();
       const outcome = await invoke("office_workspace", { action: {
-        action: "publish_review", source, request_id: receipt.current.id, review,
+        action: "publish_review", ...publication.request,
         confirmation: publication.confirmation, interface_language: interfaceLanguage,
       } });
-      if (!outcome) return;
+      if (!outcome) { setNotice("Publication cancelled."); return; }
+      setRetryPublication(false);
       playCompletion();
       onPublished();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      const message = failure instanceof Error ? failure.message : String(failure);
+      setError(message);
+      if (confirm && (message.includes("host did not respond") || message.includes("transfer was interrupted"))) {
+        setRetryPublication(true);
+        setNotice("Publication could not be confirmed. Retry the same preview to check or finish publication.");
+      } else if (confirm) {
+        setRetryPublication(false);
+        setPublication(null);
+        if (message.includes("document changed") || message.includes("access denied")) {
+          setAuthorized(false);
+          setRows([]);
+          setText(null);
+        }
+      }
     } finally {
       setTask(null);
     }
@@ -200,16 +241,18 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
     {error && <p className="error" role="alert">{t(error)}</p>}
     {notice && <p role="status">{t(notice)}</p>}
     {text === null && !error && <p role="status">{t("Opening the original text…")}</p>}
-    {publication && <section aria-label={t("Office publication preview")}>
+    {publication && authorized && <section aria-label={t("Office publication preview")}>
       <h3>{t("Office publication preview")}</h3>
       <textarea readOnly rows={10} dir="auto" aria-label={t("Processed text")} value={publication.text} />
       <p>{t("This preview is the text the Office will share. Images and other source content are outside the text review.")}</p>
       {(publication.verification.exact > 0 || publication.verification.token_matches > 0 || publication.verification.variant_advisory || publication.verification.limited) &&
         <p role="alert">{t("Known-value findings remain or the check was limited. Continue only after reviewing the copy.")} {t("{0} known matches in unchanged text.", publication.verification.exact)}</p>}
-      <button type="button" disabled={busy} onClick={() => setPublication(null)}>{t("Return to review")}</button>
-      <button type="button" className="primary" disabled={busy} onClick={() => void publish(true)}>{t("Confirm and publish this copy")}</button>
+      <button type="button" disabled={busy} onClick={() => { setPublication(null); setRetryPublication(false); setNotice(""); }}>{t("Return to review")}</button>
+      <button type="button" className="primary" disabled={busy} onClick={() => void publish(true)}>{t(retryPublication ? "Check or retry publication" : "Confirm and publish this copy")}</button>
     </section>}
-    {text !== null && <fieldset className="office-review-fields" disabled={busy || !!publication} hidden={!!publication}>
+    {publication && !authorized && retryPublication && <button type="button" disabled={busy || !online}
+      onClick={() => void publish(true)}>{t("Check or retry publication")}</button>}
+    {text !== null && authorized && <fieldset className="office-review-fields" disabled={busy || !!publication} hidden={!!publication}>
       <div className="office-controls">
         <label>{t("Output")}<select value={mode} onChange={(event) => setMode(event.currentTarget.value as Mode)}>
           <option value="pseudonymize">{t("Pseudonymize")}</option><option value="anonymize">{t("Anonymize")}</option>
@@ -237,7 +280,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
         </select></label>
         <button type="button" className="secondary-button" disabled={!text.trim()} onClick={markSelection}>{t("Mark selected text")}</button>
       </div>
-      <h3>Occurrences</h3>
+      <h3>{t("Occurrences")}</h3>
       <p className="helper-note">{mode === "pseudonymize"
         ? t("Confirm links using the document context. The same spelling can refer to different people.")
         : t("Veil uses category placeholders and saves no restoration record for this output.")}</p>
@@ -277,7 +320,7 @@ export function OfficeReview({ source, name, entities, onInferenceSetup, onClose
               {row.identity?.choice === "earlier" && <label>{t("Earlier occurrence")}<select value={row.identity.start}
                 onChange={(event) => choose(row, { choice: "earlier", start: Number(event.currentTarget.value) })}>
                 <option value={-1}>{t("Select an occurrence")}</option>
-                {earlier.map((item) => <option key={item.id} value={item.start}>{item.text} · Position {item.start + 1}</option>)}
+                {earlier.map((item) => <option key={item.id} value={item.start}>{item.text} · {t("Position {0}", item.start + 1)}</option>)}
               </select></label>}
             </div>}
           </li>;

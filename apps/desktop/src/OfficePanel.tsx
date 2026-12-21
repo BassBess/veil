@@ -18,6 +18,7 @@ type EmployeeChange = "suspend" | "reactivate" | "remove" | { set_role: { role: 
 type Status = DeviceAccess & {
   mode: Mode;
   has_local_office: boolean;
+  can_host: boolean;
   identity: { office: string; display_name: string; username: string; role: Role } | null;
   address: string | null;
   pairing: string | null;
@@ -104,6 +105,8 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
       }, () => { /* Foreground actions show connection errors inline. */ });
     };
     const listener = listen("office-device-locked", () => {
+      revision.current += 1;
+      pendingUpload.current = null;
       setStatus(previous => previous?.device_session ? { ...previous, mode: "signed_out", warning: null } : previous);
       refresh();
     }).catch(() => undefined);
@@ -164,6 +167,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
       const next = await invoke<Status>("office_action", { action });
       setStatus(next);
       setRemoveUser(null);
+      if (next.mode === "personal" || next.mode === "signed_out") pendingUpload.current = null;
       if (next.mode === "personal" && (action.action !== "device" || action.operation.action !== "connect")) {
         setScreen("choose");
         setSection("documents");
@@ -250,6 +254,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
   const showForm = !deviceScreen && !backups && ((!host && !client && screen !== "choose") || (status?.mode === "signed_out" && login));
   const choosing = status?.mode === "personal" && screen === "choose";
   const online = status?.mode === "hosting" || status?.mode === "connected";
+  const retainWorkspace = online || status?.mode === "disconnected";
   const administrator = status?.identity?.role === "admin";
   const currentSection = section === "team" && !administrator ? "documents" : section;
   return (
@@ -267,14 +272,14 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
       {choosing && <><div className="office-choices">
         <section className="view-details">
           <h2>{t(status?.has_local_office ? "Your Office" : "Set up your team")}</h2>
-          <div className="office-controls">
+          {status.can_host ? <div className="office-controls">
             <button type="button" className="primary" disabled={busy} onClick={() => {
               if (status?.device_access && status.has_local_office) runDevice({ action: "start", address: "" });
               else open(status?.device_access ? "device_create" : status?.has_local_office ? "start" : "create");
             }}>
               {status?.has_local_office ? t("Start hosting") : t("Create an Office")}
             </button>
-          </div>
+          </div> : <p>{t("Hosting and preparing recovery require Windows or macOS. You can join a password-based Office or verify a backup on this computer.")}</p>}
         </section>
         <section className="view-details">
           <h2>{t("Join your team")}</h2>
@@ -286,6 +291,8 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
               }}>
               {t(status?.device_access && status.saved_device ? "Reconnect" : "Join an Office")}
             </button>
+            {status.device_access && <button type="button" className="secondary-button" disabled={busy}
+              onClick={() => open("join")}>{t("Use a password invitation")}</button>}
           </div>
         </section>
       </div>
@@ -296,12 +303,12 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
         <div className="office-heading"><h2>{t("Backups and recovery")}</h2>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => open("choose")}>{t("Back")}</button>
         </div>
-        <OfficeBackups hosting={false} busy={busy} heading={false} />
+        <OfficeBackups hosting={false} busy={busy} heading={false} canRecover={!!status?.can_host} />
         <div className="office-controls">
-          {status?.has_local_office && <button type="button" className="secondary-button" disabled={busy}
+          {status?.can_host && status.has_local_office && <button type="button" className="secondary-button" disabled={busy}
             onClick={() => open("recover")}>{t("Recover administrator password")}</button>}
-          <button type="button" className="secondary-button" disabled={busy}
-            onClick={() => open(status?.device_access ? "device_start_recovered" : "start_recovered")}>{t("Host recovered Office")}</button>
+          {status?.can_host && <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => open(status?.device_access ? "device_start_recovered" : "start_recovered")}>{t("Host recovered Office")}</button>}
         </div>
       </section>}
       {deviceScreen && status?.device_access && <OfficeDeviceForm screen={deviceScreen} busy={busy}
@@ -429,10 +436,11 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
           <button key={item} type="button" aria-current={currentSection === item ? "page" : undefined}
             onClick={() => setSection(item)}>{t(sectionLabels[item])}</button>)}
       </nav>}
-      {online && status.identity && <div hidden={currentSection !== "documents"}>
-        <OfficeWorkspace key={`${status.fingerprint}:${status.identity.username}`} admin={status.identity.role === "admin"} entities={entities} onInferenceSetup={onInferenceSetup}
+      {status?.mode === "disconnected" && <p role="status">{t("Your review is kept while Veil reconnects.")}</p>}
+      {retainWorkspace && status?.identity && <div hidden={!online || currentSection !== "documents"}>
+        <OfficeWorkspace online={online} key={`${status.fingerprint}:${status.identity.username}:${status.identity.role}`} admin={status.identity.role === "admin"} entities={entities} onInferenceSetup={onInferenceSetup}
           uploadId={(scope) => {
-            const key = `${status.fingerprint}:${status.identity?.username}:${scope}`;
+            const key = `${status.fingerprint}:${status.identity?.username}:${status.identity?.role}:${scope}`;
             if (pendingUpload.current?.scope !== key) pendingUpload.current = { scope: key, id: crypto.randomUUID() };
             return pendingUpload.current.id;
           }}

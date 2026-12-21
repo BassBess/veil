@@ -40,3 +40,24 @@ The Office panel checks a connected host while visible and makes up to five auto
 Choose **Preview publication** after reviewing the occurrences. The Office host prepares the processed text without saving a published copy or retaining new mappings. Inspect the preview and any residual findings before choosing **Confirm and publish this copy**. Return to review to change your selections. If the source version, permissions or resulting pseudonyms change, Veil asks you to generate and review a new preview.
 
 Update both the host and clients together for this feature. Veil's Office protocol negotiation requires a matching version before review data can be sent. A client that cannot connect after an upgrade should check the host version and confirm the pairing details.
+
+## Platform choices and connection interruptions
+
+| Platform | Host and prepare backup recovery | Join through a password invitation | Enroll or reconnect with a device code | Verify a backup |
+| --- | --- | --- | --- | --- |
+| Windows | Yes, with supported Windows account protection | Yes | Yes | Yes |
+| macOS | Yes, with access to the account Keychain | Yes | Unavailable | Yes |
+| Linux | Unavailable | Yes | Unavailable | Yes |
+
+On Windows, choose the device join option when your administrator provided a
+device code. Choose **Use a password invitation** when they sent the older
+invitation message. Both workflows use the permissions assigned on the host.
+
+While reconnecting to the same Office session, the open review stays in
+memory. Veil checks access and the original revision before showing it again.
+Signing out, losing access or switching accounts discards the review. If a
+connection ends before Veil can confirm a publication, choose **Check or
+retry publication**. This sends the same request and confirmation. The host
+can return an existing receipt or complete the original request if its
+preview still applies. If Veil reports a changed document or expired preview,
+refresh the document and review a new preview.
