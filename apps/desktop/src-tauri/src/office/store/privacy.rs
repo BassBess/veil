@@ -32,6 +32,14 @@ pub(super) struct PublicationPreview {
 }
 
 impl Store {
+    pub(in crate::office) fn discard_publication(&mut self, actor: &str, scope: &str, id: Uuid) {
+        if self.publication_previews.get(&id)
+            .is_some_and(|preview| preview.actor == actor && preview.session_scope == scope)
+        {
+            self.publication_previews.remove(&id);
+        }
+    }
+
     fn review_project(&self, actor: &str, source: &Source) -> Result<String> {
         let project = self.document_project(&source.id)?;
         self.authorize(actor, &project, Permission::ViewOriginal)?;
@@ -502,6 +510,15 @@ mod publication_preview_tests {
         let Output::PublicationPreview { confirmation, verification, .. } = preview.output else {
             panic!("expected a preview");
         };
+        store.discard_publication("writer", "different-session", confirmation);
+        assert!(store.publication_previews.contains_key(&confirmation));
+        let discard = Uuid::new_v4();
+        let transient = Publish { request_id: discard, ..request.clone() };
+        let Output::PublicationPreview { confirmation: discard_id, .. } =
+            store.finish_publication("writer", &transient, &body, "session-a").unwrap().output
+        else { panic!("expected transient preview"); };
+        store.discard_publication("writer", "session-a", discard_id);
+        assert!(!store.publication_previews.contains_key(&discard_id));
         assert_eq!(verification.exact, 1);
         assert_eq!(store.conn.query_row("SELECT count(*) FROM identities", [], |row| row.get::<_, u32>(0)).unwrap(), 0);
         assert!(store.checked_content("fixture", 1, ContentKind::Processed).is_err());

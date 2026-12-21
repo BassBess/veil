@@ -27,6 +27,11 @@ type PublicationPreview = {
   text: string;
   verification: { exact: number; token_matches: number; variant_advisory: boolean; limited: boolean };
 };
+type PublicationOutcome = { result: "uploaded" | "saved" } | {
+  result: "publication_failed";
+  reason: "outcome_unknown" | "source_changed" | "access_denied" | "preview_expired_or_changed" | "rejected";
+  message: string;
+};
 const pageSize = 20;
 const span = ({ entity_type, start, end }: ReviewItem) => ({ category: entity_type, start, end });
 
@@ -159,7 +164,7 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
     const decision = applyReviewDecision(text ?? "", rows, [row.id], status, findRepeats, excluded);
     setRows(decision.items);
     setError(decision.skipped ? "Ignore the overlapping suggestion before approving this occurrence." : "");
-    setNotice(decision.added ? t("{0} additional occurrence(s) added for review.", decision.added) : "");
+    setNotice(decision.added ? t("{0} additional occurrence(s) added for review.", decision.added) + (decision.truncated ? " " + t("More matches are available. Run Find repeats again to continue.") : "") : "");
   }
 
   function choose(row: ReviewRow, identity: Choice | undefined) {
@@ -178,6 +183,15 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
     } finally {
       setTask(null);
     }
+  }
+
+  function discardPreview() {
+    if (retryPublication || !publication) return;
+    void invoke("office_workspace", { action: { action: "request", operation: {
+      action: "discard_publication", confirmation: publication.confirmation,
+    } } }).catch(() => { /* The host expires abandoned previews if offline. */ });
+    setPublication(null);
+    setNotice("");
   }
 
   async function publish(confirm = false) {
@@ -218,28 +232,37 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
       }
       if (!publication) return;
       const playCompletion = prepareCompletionClick();
-      const outcome = await invoke("office_workspace", { action: {
+      const outcome = await invoke<PublicationOutcome | null>("office_workspace", { action: {
         action: "publish_review", ...publication.request,
         confirmation: publication.confirmation, interface_language: interfaceLanguage,
       } });
       if (!outcome) { setNotice("Publication cancelled."); return; }
+      if (outcome.result === "publication_failed") {
+        const unknown = outcome.reason === "outcome_unknown";
+        setRetryPublication(unknown);
+        setError(outcome.message);
+        if (unknown) {
+          setNotice("Publication could not be confirmed. Retry the same preview to check or finish publication.");
+          return;
+        }
+        setPublication(null);
+        if (outcome.reason === "source_changed" || outcome.reason === "access_denied") {
+          setAuthorized(false);
+          setRows([]);
+          setText(null);
+        }
+        return;
+      }
       setRetryPublication(false);
       playCompletion();
       onPublished();
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : String(failure);
       setError(message);
-      if (confirm && (message.includes("host did not respond") || message.includes("transfer was interrupted"))) {
+      if (confirm) {
+        // If IPC itself lost the response, only the original receipt is safe to retry.
         setRetryPublication(true);
         setNotice("Publication could not be confirmed. Retry the same preview to check or finish publication.");
-      } else if (confirm) {
-        setRetryPublication(false);
-        setPublication(null);
-        if (message.includes("document changed") || message.includes("access denied")) {
-          setAuthorized(false);
-          setRows([]);
-          setText(null);
-        }
       }
     } finally {
       setTask(null);
@@ -248,7 +271,7 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
 
   return <section className="view-details office-review" aria-label={t("Office document review")} aria-busy={busy}>
     <div className="office-heading"><div><h2>{t("Review document")}</h2><p dir="auto">{name} {t("· Revision")} {source.revision}</p></div>
-      <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>{t("Back to history")}</button>
+      <button type="button" className="secondary-button" disabled={busy || retryPublication} onClick={() => { discardPreview(); onClose(); }}>{t("Back to history")}</button>
     </div>
     {error && <p className="error" role="alert">{t(error)}</p>}
     {notice && <p role="status">{t(notice)}</p>}
@@ -259,7 +282,8 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
       <p>{t("This preview is the text the Office will share. Images and other source content are outside the text review.")}</p>
       {(publication.verification.exact > 0 || publication.verification.token_matches > 0 || publication.verification.variant_advisory || publication.verification.limited) &&
         <p role="alert">{t("Known-value findings remain or the check was limited. Continue only after reviewing the copy.")} {t("{0} known matches in unchanged text.", publication.verification.exact)}</p>}
-      <button type="button" disabled={busy} onClick={() => { restorePreviewFocus.current = true; setPublication(null); setRetryPublication(false); setNotice(""); }}>{t("Return to review")}</button>
+      <p>{t("The host keeps this preview for five minutes.")}</p>
+      <button type="button" disabled={busy || retryPublication} onClick={() => { restorePreviewFocus.current = true; discardPreview(); }}>{t("Return to review")}</button>
       <button type="button" className="primary" disabled={busy} onClick={() => void publish(true)}>{t(retryPublication ? "Check or retry publication" : "Confirm and publish this copy")}</button>
     </section>}
     {publication && !authorized && retryPublication && <button type="button" disabled={busy || !online}
@@ -284,6 +308,7 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
         <p>{t(readiness.detail)}</p>
         {readiness.offerSetup && <button type="button" className="secondary-button" onClick={onInferenceSetup}>{t("Open inference setup")}</button>}
       </div>}
+      <p className="helper-note">{t("Office detection uses the extracted text. Table structure is unavailable.")}</p>
       {warnings.map((warning, index) => <p key={index} className="document-warning" role="status">{t(warning)}</p>)}
       <label>{t("Original text")}<textarea ref={editor} rows={8} readOnly value={text} dir="auto" /></label>
       <div className="office-controls">

@@ -273,6 +273,21 @@ impl Store {
     }
 }
 
+fn clear_recovered_access(conn: &Connection) -> Result<()> {
+    db(conn.execute_batch(
+        "DELETE FROM sessions; DELETE FROM invitations; UPDATE offices SET recovery_hash=NULL;",
+    ))?;
+    // Restoring a snapshot must not silently resurrect device enrollment.
+    let has_devices: bool = db(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='office_devices')",
+        [], |row| row.get(0),
+    ))?;
+    if has_devices {
+        db(conn.execute_batch("DELETE FROM office_device_sessions; DELETE FROM office_devices;"))?;
+    }
+    Ok(())
+}
+
 pub(in crate::office) fn restore_backup(
     file: &Path,
     destination: Option<&Path>,
@@ -353,9 +368,7 @@ pub(in crate::office) fn restore_backup(
             .and_then(|_| file.sync_all())
             .map_err(|_| "Could not sync the recovered Office key.")?;
         let tx = db(conn.transaction())?;
-        db(tx.execute_batch(
-            "DELETE FROM sessions; DELETE FROM invitations; UPDATE offices SET recovery_hash=NULL;",
-        ))?;
+        clear_recovered_access(&tx)?;
         let admin: String =
             db(tx.query_row("SELECT host_user FROM offices WHERE id=1", [], |r| r.get(0)))?;
         audit(&tx, Some(&admin), "office_backup_restored")?;
@@ -475,5 +488,38 @@ mod tests {
             )
             .unwrap();
         assert_eq!(events, 1);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn recovered_access_revokes_snapshot_devices_and_keeps_legacy_compatible() {
+    for with_devices in [false, true] {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("
+            CREATE TABLE sessions (id TEXT);
+            CREATE TABLE invitations (id TEXT);
+            CREATE TABLE offices (recovery_hash TEXT);
+            INSERT INTO sessions VALUES ('session');
+            INSERT INTO invitations VALUES ('invitation');
+            INSERT INTO offices VALUES ('fixture');
+        ").unwrap();
+        if with_devices {
+            conn.execute_batch("
+                CREATE TABLE office_devices (id TEXT);
+                CREATE TABLE office_device_sessions (id TEXT);
+                INSERT INTO office_devices VALUES ('device');
+                INSERT INTO office_device_sessions VALUES ('link');
+            ").unwrap();
+        }
+        let tx = conn.transaction().unwrap();
+        clear_recovered_access(&tx).unwrap();
+        tx.commit().unwrap();
+        for table in ["sessions", "invitations", "office_devices", "office_device_sessions"]
+            .into_iter().take(if with_devices { 4 } else { 2 })
+        {
+            let count: u64 = conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap();
+            assert_eq!(count, 0);
+        }
     }
 }

@@ -304,6 +304,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
           <button type="button" className="secondary-button" disabled={busy} onClick={() => open("choose")}>{t("Back")}</button>
         </div>
         <OfficeBackups hosting={false} busy={busy} heading={false} canRecover={!!status?.can_host} />
+        {!!status?.can_host && <p className="helper-note">{t("Recovery restores saved accounts and project grants. Review them before sharing the recovered Office. Devices need to enroll again.")}</p>}
         <div className="office-controls">
           {status?.can_host && status.has_local_office && <button type="button" className="secondary-button" disabled={busy}
             onClick={() => open("recover")}>{t("Recover administrator password")}</button>}

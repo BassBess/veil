@@ -40,6 +40,7 @@ pub struct Upload {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Operation {
+    DiscardPublication { confirmation: uuid::Uuid },
     Browse {
         kind: Kind,
         parent: Option<String>,
@@ -162,6 +163,8 @@ pub struct Assignment {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum Output {
+    PreviewDiscarded,
+    PublicationFailed { reason: PublicationFailure, message: String },
     Entries {
         items: Vec<Entry>,
         more: bool,
@@ -226,6 +229,28 @@ pub enum Output {
         text: String,
         truncated: bool,
     },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PublicationFailure {
+    OutcomeUnknown,
+    SourceChanged,
+    AccessDenied,
+    PreviewExpiredOrChanged,
+    Rejected,
+}
+
+fn publication_failure(message: &str) -> PublicationFailure {
+    match message {
+        super::network::UNAVAILABLE | super::network::INTERRUPTED => PublicationFailure::OutcomeUnknown,
+        "This Office document changed. Refresh its history before reviewing again." => PublicationFailure::SourceChanged,
+        "Office access denied." | "The Office session ended. Sign in again."
+            | "Sign in to the Office again." => PublicationFailure::AccessDenied,
+        "Review and confirm a current Office publication preview."
+            | "The Office processed copy changed. Generate a new preview." => PublicationFailure::PreviewExpiredOrChanged,
+        _ => PublicationFailure::Rejected,
+    }
 }
 
 pub(super) struct Transfer {
@@ -389,6 +414,12 @@ impl Office {
                             .map(Into::into)
                     });
                 }
+                if let Operation::DiscardPublication { confirmation } = operation {
+                    return host.with_store(|store| {
+                        store.discard_publication(&store.data.admin.clone(), "local-host", confirmation);
+                        Ok(Output::PreviewDiscarded.into())
+                    });
+                }
                 if let Operation::Publish { review } = operation {
                     return host.with_store(|store| {
                         let actor = store.data.admin.clone();
@@ -498,7 +529,14 @@ pub async fn office_workspace(
                     preview: preview.unwrap_or(false),
                     confirmation,
                 };
-                let Transfer { output, bytes } = work(Operation::Publish { review }, Some(&body))?;
+                let Transfer { output, bytes } = match work(Operation::Publish { review }, Some(&body)) {
+                    Ok(result) => result,
+                    Err(message) if preview != Some(true) => {
+                        let reason = publication_failure(&message);
+                        return Ok(Some(Output::PublicationFailed { reason, message }));
+                    }
+                    Err(message) => return Err(message),
+                };
                 if let Output::PublicationPreview { confirmation, length, sha256, verification } = output {
                     let bytes = bytes.filter(|bytes| bytes.len() == length && sha(bytes) == sha256)
                         .ok_or("Office preview transfer failed its integrity check.")?;

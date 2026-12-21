@@ -197,6 +197,7 @@ impl Store {
             Operation::IdentityCandidates { source, span } => {
                 self.identity_candidates(actor, &source, &span)?
             }
+            Operation::DiscardPublication { .. } => return Err("An Office session is required.".into()),
             Operation::Publish { review } => self.prepare_publication(actor, &review)?,
             Operation::Restore { id, revision } => {
                 return self.restore_publication(actor, &id, revision);

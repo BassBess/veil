@@ -31,8 +31,9 @@ const CONNECTIONS: usize = 12;
 const DEADLINE: Duration = Duration::from_secs(6);
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(45);
 const VALIDATE_TIMEOUT: Duration = Duration::from_secs(105);
+pub(super) const INTERRUPTED: &str = "The Office transfer was interrupted. Retry the same request.";
 static TRANSFERS: AtomicUsize = AtomicUsize::new(0);
-const UNAVAILABLE: &str = "The Office host did not respond. Check its address and hosting status.";
+pub(super) const UNAVAILABLE: &str = "The Office host did not respond. Check its address and hosting status.";
 
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -248,7 +249,7 @@ impl Pairing {
             stream
                 .write_all(source)
                 .and_then(|_| stream.flush())
-                .map_err(|_| "The Office transfer was interrupted. Retry the same request.")?;
+                .map_err(|_| INTERRUPTED)?;
             stream.sock.1 = Instant::now() + VALIDATE_TIMEOUT;
             response = workspace_reply(&mut stream)?;
         }
@@ -862,6 +863,10 @@ fn serve_workspace(
             .store
             .session(session)?
             .ok_or("The Office session ended. Sign in again.")?;
+        if let Operation::DiscardPublication { confirmation } = op {
+            service.store.discard_publication(&actor, &super::store::digest(session), confirmation);
+            return Ok(Output::PreviewDiscarded.into());
+        }
         service.store.work(&actor, op)
     };
     match operation {

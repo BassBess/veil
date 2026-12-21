@@ -61,3 +61,14 @@ retry publication**. This sends the same request and confirmation. The host
 can return an existing receipt or complete the original request if its
 preview still applies. If Veil reports a changed document or expired preview,
 refresh the document and review a new preview.
+
+Preparing recovery clears the backup's enrolled devices, active sessions,
+and invitations. Enroll devices again before access is granted. The backup
+restores accounts and project grants to their saved state. Review users,
+roles and project assignments in the isolated recovered Office before
+sharing it on your network. Restored passwords may also be older.
+
+The host keeps an unconfirmed publication preview for up to five minutes.
+Returning to review releases it when connected. Keep the original request
+when a publication outcome is unknown and use **Check or retry publication**
+before opening a new preview.
