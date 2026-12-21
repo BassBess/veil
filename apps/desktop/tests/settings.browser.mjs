@@ -52,11 +52,12 @@ function mock() {
       if (action.operation?.action === "project") return { result:"project", item:entry };
       if (action.action === "read_source") {
         window.veilTest.sourceReads = (window.veilTest.sourceReads || 0) + 1;
-        if (window.veilTest.officeStale) throw Error("This Office document changed. Refresh its history before reviewing again.");
+        if (window.veilTest.officeStale) return { result:"publication_failed", reason:"source_changed",
+          message:"This Office document changed. Refresh its history before reviewing again." };
         return { result:"text", text:"Fictional Casey" };
       }
       if (action.action === "publish_review" && action.preview) return {
-        text:"[PERSON]", confirmation:"fixture-confirmation", verification:{exact:0, token_matches:0},
+        result:"publication_text", text:"[PERSON]", confirmation:"fixture-confirmation", verification:{exact:0, token_matches:0},
       };
       if (action.action === "publish_review") {
         window.veilTest.publishAttempts = (window.veilTest.publishAttempts || 0) + 1;

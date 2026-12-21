@@ -1221,3 +1221,31 @@ fn post_commit_bootstrap_sync_warning_keeps_generation_reopenable() {
     let reopened = Vault::open(path, expected, PASSPHRASE, false, Mode::Passphrase);
     assert!(reopened.is_ok());
 }
+
+#[test]
+#[ignore = "timing fixture with 100 near-limit records"]
+fn benchmark_exact_history_discovery() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = fresh(&temp.path().join("history-timing.vault"));
+    let text = format!("Mira {}", "fictional ".repeat(48_000));
+    let record = process(&mut vault, "default", &text, vec![entity("mira", "Mira", 0, "PERSON")]).unwrap();
+    let reviewed = vault.repo.history_document("default", &record.id).unwrap().0.text;
+    let mut count = 1;
+    for target in [1, 20, 100] {
+        while count < target {
+            let other = format!("{} {count}", text);
+            process(&mut vault, "default", &other, vec![entity("mira", "Mira", 0, "PERSON")]).unwrap();
+            count += 1;
+        }
+        let started = std::time::Instant::now();
+        let matches = protection::restoration_plan(&vault.repo, "default", &reviewed, "exact", None).unwrap();
+        let search = started.elapsed();
+        let started = std::time::Instant::now();
+        let selected = protection::restoration_plan(&vault.repo, "default", &reviewed, "exact", Some(&record.id)).unwrap();
+        let direct = started.elapsed();
+        assert_eq!(matches.matches, vec![record.id.clone()]);
+        assert_eq!(selected.matches, matches.matches);
+        assert_eq!(selected.occurrences.len(), 1);
+        eprintln!("{count} historical bodies of about {} bytes: discovery {search:?}, selected {direct:?}", text.len());
+    }
+}

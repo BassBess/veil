@@ -54,6 +54,13 @@ function mock() {
         return { start, end: start + hit[0].length, text: hit[0], entity_type: "PERSON", confidence: .9 };
       }) };
     }
+    if (cmd === "parse_document") return {
+      text: "[PERSON_001]", name: "fictional.txt", file_type: "txt",
+      source_id: "fictional-restoration", warnings: [],
+    };
+    if (cmd === "inspect_imported_restoration") return new Promise(resolve => {
+      window.fixture.finishRestoration = () => resolve({ matches: ["late-record"], occurrences: [], unmatched: 0 });
+    });
     if (cmd === "invalidate_review_export") {
       if (!args?.recordId || args.recordId === previewId) {
         previewId = undefined;
@@ -359,7 +366,32 @@ try {
   await until(`!!q('.vault-record[open] .vault-record-preview')`);
   await click("Restore original", ".vault-record[open]");
   await until(`q('textarea[aria-label="Restored original text"]')?.value === fixture.source`);
-  console.log("Document editor, undo, review, source-hiding view, exports and earlier history passed in Firefox with mocked desktop commands.");
+  await click("Pseudonymize", "nav");
+  await evaluate(`fill('[aria-label="Document input"]', '🧪 Mira Vale Mira Vale')`);
+  await click("Detect", ".detect-toolbar");
+  await until("q('#review button[aria-label=\"Reject Mira Vale\"]') !== null");
+  await click("Accept all", "#review");
+  await evaluate(`q('#review button[aria-label="Reject Mira Vale"]').click()`);
+  await evaluate(`{
+    const input = q('[aria-label="Document input"]');
+    input.focus();
+    input.setSelectionRange(3, 13);
+  }`);
+  await keys("\uE003");
+  await until(`q('[aria-label="Document input"]').value === '🧪 Mira Vale'`);
+  await click("Pseudonymize", ".processing-options");
+  await until(`result()?.trim() === '🧪 PERSON_001'`);
+  await click("Vault", "nav");
+  await click("Restore from file", ".vault-view");
+  await click("Open file", "#vault-panel-restore");
+  await click("Find exact history matches", "#vault-panel-restore");
+  await until("typeof fixture.finishRestoration === 'function'");
+  await click("Cancel search", "#vault-panel-restore");
+  await evaluate("fixture.finishRestoration()");
+  await until("q('#vault-panel-restore').textContent.includes('Restoration search cancelled.')");
+  await until("[...q('#vault-panel-restore').querySelectorAll('button')].some(button => button.textContent === 'Find exact history matches' && !button.disabled)");
+  assert.ok(await evaluate("!q('#vault-panel-restore').textContent.includes('late-rec')"));
+  console.log("Document editor, repeated occurrence decisions, undo, exports, history and stale search cancellation passed in Firefox with mocked desktop commands.");
 } finally {
   if (userContext) await command("browser.removeUserContext", { userContext }).catch(() => {});
   await command("session.end").catch(() => {});

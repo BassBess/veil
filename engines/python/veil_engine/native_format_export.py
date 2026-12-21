@@ -142,7 +142,7 @@ def _csv_bytes(data, groups):
                 expected[row_index][column] = value
                 if value.lstrip().startswith(("=", "+", "-", "@")):
                     _fail("A CSV replacement would produce a formula-like field. Choose a fresh text or Word copy to preserve this value safely.")
-                if raw_field.startswith('"') or any(char in value for char in ',"\r\n') or (len(row) == 1 and not value):
+                if raw_field.startswith('"') or any(char in value for char in ',;"\r\n') or (len(row) == 1 and not value):
                     value = '"' + value.replace('"', '""') + '"'
                 raw_field = value
             raw.append(raw_field)

@@ -23,15 +23,16 @@ type PublicationRequest = {
   review: { mode: Mode; replacements: { category: string; start: number; end: number; identity?: Choice | null }[] };
 };
 type PublicationPreview = {
-  confirmation: string;
+  result: "publication_text"; confirmation: string;
   text: string;
   verification: { exact: number; token_matches: number; variant_advisory: boolean; limited: boolean };
 };
-type PublicationOutcome = { result: "uploaded" | "saved" } | {
+type PublicationFailure = {
   result: "publication_failed";
-  reason: "outcome_unknown" | "source_changed" | "access_denied" | "preview_expired_or_changed" | "rejected";
+  reason: "interrupted" | "outcome_unknown" | "source_changed" | "access_denied" | "preview_expired_or_changed" | "rejected";
   message: string;
 };
+type PublicationOutcome = { result: "uploaded" | "saved" } | PublicationFailure;
 const pageSize = 20;
 const span = ({ entity_type, start, end }: ReviewItem) => ({ category: entity_type, start, end });
 
@@ -73,29 +74,29 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
   useEffect(() => {
     if (!online) return;
     let current = true;
-    void invoke<{ result: "text"; text: string; warnings?: string[] }>("office_workspace", { action: { action: "read_source", source } })
-      .then(
-        (result) => { if (current) {
-          setText(result.text);
-          setWarnings(result.warnings ?? []);
-          setAuthorized(true);
-          setError("");
-        } },
-        (failure) => { if (current) {
-          setError(String(failure));
-          if (String(failure).includes("Office access denied") || String(failure).includes("document changed")) {
-            setRows([]);
-            setText(null);
-            setExcluded([]);
-            setSuggestions({});
-            setWarnings([]);
-            if (!String(failure).includes("document changed")) {
-              setPublication(null);
-              setRetryPublication(false);
-            }
+    void invoke<{ result: "text"; text: string; warnings?: string[] } | PublicationFailure>("office_workspace",
+      { action: { action: "read_source", source } }).then(result => {
+      if (!current) return;
+      if (result.result === "publication_failed") {
+        setError(result.message);
+        if (result.reason === "source_changed" || result.reason === "access_denied") {
+          setRows([]);
+          setText(null);
+          setExcluded([]);
+          setSuggestions({});
+          setWarnings([]);
+          if (result.reason === "access_denied") {
+            setPublication(null);
+            setRetryPublication(false);
           }
-        } },
-      );
+        }
+        return;
+      }
+      setText(result.text);
+      setWarnings(result.warnings ?? []);
+      setAuthorized(true);
+      setError("");
+    }, failure => { if (current) setError(String(failure)); });
     return () => { current = false; };
   }, [source, online]);
 
@@ -224,9 +225,10 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
         const request = { source, request_id: crypto.randomUUID(), review };
         setPublication(null);
         setRetryPublication(false);
-        const result = await invoke<PublicationPreview>("office_workspace", {
+        const result = await invoke<PublicationPreview | PublicationFailure>("office_workspace", {
           action: { action: "publish_review", ...request, preview: true },
         });
+        if (result.result === "publication_failed") { setError(result.message); return; }
         setPublication({ ...result, request });
         return;
       }

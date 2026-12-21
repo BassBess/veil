@@ -52,8 +52,15 @@ pub struct ParsedDocument {
     pdf_layout_export: bool,
     #[serde(default)]
     pdf_layout_reason: Option<String>,
+    pdf_layout_limits: Option<PdfLayoutLimits>,
     #[serde(default, skip_serializing)]
     structure: Option<TableLayout>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct PdfLayoutLimits {
+    replacements: usize,
+    max_code_point: u32,
 }
 
 fn requested_file_limit(max_file_mb: Option<u64>) -> Result<u64, DocumentError> {

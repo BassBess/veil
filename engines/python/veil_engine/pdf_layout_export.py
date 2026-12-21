@@ -7,6 +7,10 @@ import re
 from veil_engine.document_parser import DocumentError, MAX_FILE_BYTES, MAX_TEXT_BYTES, parse_snapshot
 
 
+MAX_LAYOUT_REPLACEMENTS = 2_000
+MAX_LAYOUT_CODE_POINT = 255
+
+
 @dataclass
 class Glyph:
     char: str
@@ -174,7 +178,7 @@ def _placements(source, page_texts, page_glyphs, replacements):
         if (type(start) is not int or type(end) is not int or not cursor <= start < end <= len(source)
                 or replacement["text"] != source[start:end]
                 or not isinstance(alias, str) or not 1 <= len(alias) <= 1000
-                or any(ord(char) > 255 for char in alias) or not alias.isprintable() or not alias.strip()):
+                or any(ord(char) > MAX_LAYOUT_CODE_POINT for char in alias) or not alias.isprintable() or not alias.strip()):
             _fail("A reviewed range or pseudonym cannot be exported in place.")
         page = bisect_right(page_ends, start)
         page_start, page_end = bounds[page]
@@ -331,7 +335,7 @@ def _edited_line(glyphs, edits, *, include_prefix=False):
         cursor = right
     parts.append("".join(glyph.char for glyph in glyphs[cursor:last]))
     text = "".join(parts).rstrip()
-    if any(ord(char) > 255 for char in text) or not text.isprintable():
+    if any(ord(char) > MAX_LAYOUT_CODE_POINT for char in text) or not text.isprintable():
         return None
     return start, last, text
 
@@ -612,7 +616,9 @@ def review_pdf_layout(data, parsed):
         return {**parsed, "pdf_layout_reason": "could_not_inspect"}
     if not text.strip():
         return {**parsed, "pdf_layout_reason": "no_selectable_text"}
-    return {**parsed, "text": text, "pdf_layout_export": True}
+    return {**parsed, "text": text, "pdf_layout_export": True,
+            "pdf_layout_limits": {"replacements": MAX_LAYOUT_REPLACEMENTS,
+                                  "max_code_point": MAX_LAYOUT_CODE_POINT}}
 
 
 def export_pdf_layout(data, source, replacements):
@@ -621,7 +627,7 @@ def export_pdf_layout(data, source, replacements):
     except ImportError:
         _fail("The local PDF layout preview needs PyMuPDF in Veil's development environment.")
     if (not isinstance(source, str) or len(source.encode("utf-8")) > MAX_TEXT_BYTES
-            or not isinstance(replacements, list) or not 1 <= len(replacements) <= 2000):
+            or not isinstance(replacements, list) or not 1 <= len(replacements) <= MAX_LAYOUT_REPLACEMENTS):
         _fail("Process the original PDF before exporting its layout.")
     # Retain the existing PDF limits and support reviews made with the older parser.
     parsed = parse_snapshot(data, "document.pdf", include_pdf_pages=True)

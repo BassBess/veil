@@ -518,7 +518,7 @@ fn recovered_access_revokes_snapshot_devices_and_keeps_legacy_compatible() {
         for table in ["sessions", "invitations", "office_devices", "office_device_sessions"]
             .into_iter().take(if with_devices { 4 } else { 2 })
         {
-            let count: u64 = conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap();
+            let count: i64 = conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap();
             assert_eq!(count, 0);
         }
     }

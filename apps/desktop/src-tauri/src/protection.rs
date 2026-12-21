@@ -932,12 +932,29 @@ fn restore_project_tokens(
     }, unresolved))
 }
 
+fn matched_history_document(
+    repo: &database::repository::Repository, project: &str, id: &str, text: &str,
+) -> Result<Option<ProcessedRecord>, String> {
+    let (record, source) = repo.history_document(project, id)?;
+    Ok((source.is_some() && record.text == text).then_some(record))
+}
+
+fn bind_restoration_plan(
+    project: &str, text: &str, mode: &str, history_id: Option<&str>,
+    (matches, occurrences, unmatched): (Vec<String>, Vec<crate::docx::Replacement>, usize),
+) -> Result<RestorationPlan, String> {
+    use sha2::{Digest, Sha256};
+    let bytes = serde_json::to_vec(&(project, text, mode, history_id, &matches, &occurrences, unmatched))
+        .map_err(|_| "Unable to verify the restoration selection.")?;
+    let fingerprint = format!("{:x}", Sha256::digest(bytes));
+    Ok(RestorationPlan { matches, occurrences, unmatched, fingerprint })
+}
+
 pub(crate) fn restoration_plan(
     repo: &database::repository::Repository, project: &str, text: &str, mode: &str,
     history_id: Option<&str>,
 ) -> Result<RestorationPlan, String> {
-    use sha2::{Digest, Sha256};
-    let (matches, occurrences, unmatched) = match mode {
+    let data = match mode {
         "mapping" => {
             let (record, unmatched) = restore_project_tokens(text, &repo.mappings(project)?)?;
             (vec![], record.export_replacements, unmatched)
@@ -950,8 +967,9 @@ pub(crate) fn restoration_plan(
                 None => repo.history_index(project)?.into_iter().map(|record| record.id).collect(),
             };
             for id in candidates {
-                let (document, source) = repo.history_document(project, &id)?;
-                if source.is_none() || document.text != text { continue; }
+                let Some(document) = matched_history_document(repo, project, &id, text)? else {
+                    continue;
+                };
                 if history_id.is_some() {
                     let (mut source_end, mut output_end) = (0, 0);
                     for item in document.export_replacements {
@@ -970,10 +988,7 @@ pub(crate) fn restoration_plan(
         }
         _ => return Err("Choose exact or mapping restoration.".into()),
     };
-    let bytes = serde_json::to_vec(&(project, text, mode, history_id, &matches, &occurrences, unmatched))
-        .map_err(|_| "Unable to verify the restoration selection.")?;
-    let fingerprint = format!("{:x}", Sha256::digest(bytes));
-    Ok(RestorationPlan { matches, occurrences, unmatched, fingerprint })
+    bind_restoration_plan(project, text, mode, history_id, data)
 }
 
 #[tauri::command]
@@ -984,9 +999,38 @@ pub async fn inspect_imported_restoration(
     let sources = sources.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let text = sources.imported_text(&source_id)?;
-        app.state::<VaultState>().read(|opened| {
-            restoration_plan(&opened.repo, &project_id, &text, &mode, history_id.as_deref())
-        })
+        let vault = app.state::<VaultState>();
+        if mode != "exact" || history_id.is_some() {
+            return vault.read(|opened| {
+                restoration_plan(&opened.repo, &project_id, &text, &mode, history_id.as_deref())
+            });
+        }
+        let exports = app.state::<crate::export_review::ReviewExports>();
+        let revision = exports.revision()?;
+        let (epoch, candidates) = {
+            let session = vault.enter()?;
+            let opened = session.opened.as_ref().ok_or("Unlock the Vault first")?;
+            (session.epoch, opened.repo.history_index(&project_id)?)
+        };
+        let check_revision = || {
+            if exports.revision()? != revision {
+                return Err("Restoration search cancelled.".to_string());
+            }
+            Ok(())
+        };
+        let mut matches = Vec::new();
+        for candidate in candidates {
+            check_revision()?;
+            let session = vault.enter()?;
+            session.verify_epoch(epoch)?;
+            let opened = session.opened.as_ref().ok_or("Unlock the Vault first")?;
+            if matched_history_document(&opened.repo, &project_id, &candidate.id, &text)?.is_some() {
+                matches.push(candidate.id);
+            }
+        }
+        check_revision()?;
+        vault.enter()?.verify_epoch(epoch)?;
+        bind_restoration_plan(&project_id, &text, &mode, None, (matches, vec![], 0))
     }).await.map_err(|_| "Restoration matching stopped unexpectedly.".to_string())?
 }
 

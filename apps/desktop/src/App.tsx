@@ -105,6 +105,7 @@ type ParsedDocument = {
   source_id?: string | null;
   pdf_layout_export?: boolean;
   pdf_layout_reason?: string;
+  pdf_layout_limits?: { replacements: number; max_code_point: number };
 };
 
 function localizedImportError(message: string) {
@@ -1196,7 +1197,9 @@ function App() {
         JSON.stringify([item.start, item.end, item.entity_type, item.text]);
       const prior = new Map(detections.filter(item => !item.needsCorrection).map(item => [key(item), item]));
       const nextDetections = response.detections.map(item => {
-        const previous = prior.get(key(item));
+        const identity = key(item);
+        const previous = prior.get(identity);
+        prior.delete(identity);
         return {
           ...item,
           id: previous?.id ?? crypto.randomUUID(),
@@ -1354,16 +1357,21 @@ function App() {
   const activeRestoration = restorationPlan?.context === reviewSnapshot && vaultStatus.unlocked
     && vaultTab === "restore" && workspaceView === "Vault" ? restorationPlan : null;
 
+  const [restorationSearching, setRestorationSearching] = useState(false);
+
   async function inspectRestoration(mode: "exact" | "mapping", historyId?: string) {
     if (!restoreInput?.source_id || loading || !vaultStatus.unlocked) return;
-    void invalidateOutput();
+    const ready = invalidateOutput();
     const epoch = outputEpoch.current;
     setRestorationPlan(null);
     setRestoreSelected(new Set());
     setRestoreLimit(100);
     setLoading(true);
+    setRestorationSearching(mode === "exact" && !historyId);
+    setExportMessage("");
     setValidation(null);
     try {
+      if (await ready === undefined || epoch !== outputEpoch.current) return;
       const result = await invoke<Pick<NonNullable<typeof restorationPlan>, "matches" | "occurrences" | "unmatched" | "fingerprint">>(
         "inspect_imported_restoration", { projectId, sourceId: restoreInput.source_id, mode, historyId },
       );
@@ -1372,6 +1380,7 @@ function App() {
     } catch (error) {
       if (epoch === outputEpoch.current) setValidation({ snapshot: reviewSnapshot, success: false, message: String(error) });
     } finally {
+      setRestorationSearching(false);
       setLoading(false);
     }
   }
@@ -1562,9 +1571,10 @@ function App() {
   const hasOriginalDocx = importedDocument?.file_type === "docx" && !!importedDocument.source_id
     && text === importedDocument.text && !!currentPreview?.record.count;
 
-  const pdfEditUnsupported = currentPreview?.record.replacements.some(item =>
-    Array.from(item.replacement).some(char => char.codePointAt(0)! > 255));
-  const pdfTooManyEdits = (currentPreview?.record.count ?? 0) > 2000;
+  const layoutLimits = importedDocument?.pdf_layout_limits;
+  const pdfEditUnsupported = layoutLimits && currentPreview?.record.replacements.some(item =>
+    Array.from(item.replacement).some(char => (char.codePointAt(0) ?? 0) > layoutLimits.max_code_point));
+  const pdfTooManyEdits = layoutLimits && (currentPreview?.record.count ?? 0) > layoutLimits.replacements;
   const hasOriginalPdf = !pdfEditUnsupported && !pdfTooManyEdits && importedDocument?.file_type === "pdf" && importedDocument.pdf_layout_export
     && !!importedDocument.source_id && text === importedDocument.text && !!currentPreview?.record.count;
 
@@ -2116,6 +2126,10 @@ function App() {
               {vaultTab === "restore" && <div role="tabpanel" id="vault-panel-restore" aria-labelledby="vault-tab-restore" className="vault-tab-content">
                 <h3>{t("Restore from file")}</h3>
                 <p>{t("Restoration uses history and mappings from {0}. Document-only aliases may require a matching history record.", activeProjectName)}</p>
+                {restorationSearching && <p role="status">{t("Searching document history…")} <button type="button"
+                  onClick={() => { void invalidateOutput(); setRestorationSearching(false); setExportMessage("Restoration search cancelled."); }}>
+                  {t("Cancel search")}</button></p>}
+
                 <div className="data-actions">
                   <button type="button" className="secondary-button" disabled={loading || vaultBusy}
                     onClick={() => void uploadDocument()}>{t(restoreInput && restoreInput === importedDocument ? "Replace file" : "Open file")}</button>
@@ -2212,7 +2226,7 @@ function App() {
           )}
           {pdfLayoutReason && <p className="document-warning" role="status">{t(pdfLayoutMessages[pdfLayoutReason] ?? pdfLayoutReason)}</p>}
           {importing && <p className="selection-hint" role="status">{t("Choose a document in the local file picker. Its text will be extracted on this device.")}</p>}
-          {importError && <div className="error" role="alert">{t(importError)}</div>}
+          {importError && <div className="error" role="alert">{localizedImportError(importError)}</div>}
           {importedDocument?.warnings.map((warning, index) => <div className="document-warning" role="status" key={index}>{t(warning)}</div>)}
           {documentInput}
           {correctionPanel}

@@ -354,6 +354,7 @@ impl Repository {
         entries.collect::<rusqlite::Result<_>>().vault()
     }
 
+    #[cfg(test)]
     pub fn records(&self, project: &str) -> Result<Vec<ProcessedRecord>> {
         require_project(&self.0, project)?;
         let mut stmt = self

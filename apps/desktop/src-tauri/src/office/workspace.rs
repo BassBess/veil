@@ -234,6 +234,7 @@ pub enum Output {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PublicationFailure {
+    Interrupted,
     OutcomeUnknown,
     SourceChanged,
     AccessDenied,
@@ -241,16 +242,18 @@ pub enum PublicationFailure {
     Rejected,
 }
 
-fn publication_failure(message: &str) -> PublicationFailure {
-    match message {
-        super::network::UNAVAILABLE | super::network::INTERRUPTED => PublicationFailure::OutcomeUnknown,
+fn review_failure(message: String, publishing: bool) -> Output {
+    let reason = match message.as_str() {
+        super::network::UNAVAILABLE | super::network::INTERRUPTED if publishing => PublicationFailure::OutcomeUnknown,
+        super::network::UNAVAILABLE | super::network::INTERRUPTED | "Office download was interrupted." => PublicationFailure::Interrupted,
         "This Office document changed. Refresh its history before reviewing again." => PublicationFailure::SourceChanged,
         "Office access denied." | "The Office session ended. Sign in again."
             | "Sign in to the Office again." => PublicationFailure::AccessDenied,
         "Review and confirm a current Office publication preview."
             | "The Office processed copy changed. Generate a new preview." => PublicationFailure::PreviewExpiredOrChanged,
         _ => PublicationFailure::Rejected,
-    }
+    };
+    Output::PublicationFailed { reason, message }
 }
 
 pub(super) struct Transfer {
@@ -473,7 +476,10 @@ pub async fn office_workspace(
                 Ok(Some(work(operation, None)?.output))
             }
             WorkAction::ReadSource { source } => {
-                let mut transfer = work(Operation::AnalysisSource { source }, None)?;
+                let mut transfer = match work(Operation::AnalysisSource { source }, None) {
+                    Ok(result) => result,
+                    Err(message) => return Ok(Some(review_failure(message, false))),
+                };
                 let Output::File { warnings, .. } = &mut transfer.output else {
                     return Err("Expected Office source text.".into());
                 };
@@ -531,11 +537,7 @@ pub async fn office_workspace(
                 };
                 let Transfer { output, bytes } = match work(Operation::Publish { review }, Some(&body)) {
                     Ok(result) => result,
-                    Err(message) if preview != Some(true) => {
-                        let reason = publication_failure(&message);
-                        return Ok(Some(Output::PublicationFailed { reason, message }));
-                    }
-                    Err(message) => return Err(message),
+                    Err(message) => return Ok(Some(review_failure(message, preview != Some(true)))),
                 };
                 if let Output::PublicationPreview { confirmation, length, sha256, verification } = output {
                     let bytes = bytes.filter(|bytes| bytes.len() == length && sha(bytes) == sha256)

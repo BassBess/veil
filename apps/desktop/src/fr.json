@@ -1220,5 +1220,8 @@
   "A CSV replacement would produce a formula-like field. Choose a fresh text or Word copy to preserve this value safely.": "Ce remplacement produirait un champ ressemblant à une formule. Choisissez une nouvelle copie texte ou Word pour conserver cette valeur.",
   "The PDF layout exporter cannot place these replacements. Choose a fresh PDF or Word copy.": "L’exportation PDF avec mise en page ne peut pas placer ces remplacements. Choisissez une nouvelle copie PDF ou Word.",
   "Recovery restores saved accounts and project grants. Review them before sharing the recovered Office. Devices need to enroll again.": "La récupération restaure les comptes et autorisations enregistrés. Vérifiez-les avant de partager le Bureau récupéré. Les appareils doivent être inscrits à nouveau.",
-  "Restoration matching stopped unexpectedly.": "La recherche des correspondances de restauration s’est arrêtée de façon inattendue."
+  "Restoration matching stopped unexpectedly.": "La recherche des correspondances de restauration s’est arrêtée de façon inattendue.",
+  "Searching document history…": "Recherche dans l’historique des documents…",
+  "Cancel search": "Annuler la recherche",
+  "Restoration search cancelled.": "Recherche de restauration annulée."
 }

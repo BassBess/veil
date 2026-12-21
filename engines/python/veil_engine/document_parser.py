@@ -2,6 +2,7 @@
 import csv
 import io
 import logging
+from itertools import islice
 from pathlib import Path, PurePosixPath
 import stat
 import unicodedata
@@ -258,16 +259,21 @@ def _csv(path, layout=None):
     # A consistent alternative delimiter is ambiguous without the sender's intent.
     # Reject it only when the comma reader sees a single column.
     sample = text[:8192]
+    alternative = False
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
+        if dialect.delimiter != ",":
+            alternate_records = csv.reader(io.StringIO(text, newline=""), delimiter=dialect.delimiter, strict=True)
+            widths = {len(row) for row in islice(alternate_records, 8) if row and any(field.strip() for field in row)}
+            alternative = len(widths) == 1 and next(iter(widths)) > 1
     except csv.Error:
-        dialect = None
+        pass
 
     def rows():
         for index, (_, row) in enumerate(csv_records(text)):
             if not row:
                 continue
-            if len(row) == 1 and dialect and dialect.delimiter != ",":
+            if len(row) == 1 and alternative:
                 raise DocumentError("csv_delimiter", "This CSV appears to use semicolons or tabs. Save it as comma-separated UTF-8 or import it as text.")
             cells = [value.replace("\r", " ").replace("\n", " ") for value in row]
             line = " | ".join(cells)
