@@ -712,17 +712,22 @@ pub fn reset_vault(
     confirmation: String,
     vault: State<'_, VaultState>,
     exports: State<'_, crate::export_review::ReviewExports>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     check_reset_confirmation(&confirmation)?;
     let mut session = vault.enter()?;
     session.advance()?;
-    if let Some(opened) = session.opened.as_mut() {
+    let synced = if let Some(opened) = session.opened.as_mut() {
         opened.repo.reset()?;
+        true
     } else {
-        session.opened = Some(database::Vault::reset_locked(vault_path(&app)?)?);
-    }
+        let opened = database::Vault::reset_locked(vault_path(&app)?)?;
+        let synced = opened.bootstrap_synced;
+        session.opened = Some(opened);
+        synced
+    };
     session.checked_auto_open = true;
-    exports.invalidate(None)
+    exports.invalidate(None)?;
+    Ok(synced)
 }
 
 #[tauri::command]
@@ -1020,10 +1025,16 @@ fn scope(project: &Option<String>) -> &str {
 
 #[tauri::command]
 pub fn list_vault_records(
-    project_id: Option<String>,
-    vault: State<'_, VaultState>,
-) -> Result<Vec<ProcessedRecord>, String> {
-    vault.read(|opened| opened.repo.records(scope(&project_id)))
+    project_id: Option<String>, vault: State<'_, VaultState>,
+) -> Result<Vec<database::repository::HistoryEntry>, String> {
+    vault.read(|opened| opened.repo.history_index(scope(&project_id)))
+}
+
+#[tauri::command]
+pub fn read_vault_record(
+    project_id: String, id: String, vault: State<'_, VaultState>,
+) -> Result<ProcessedRecord, String> {
+    vault.read(|opened| opened.repo.record(&project_id, &id))
 }
 
 #[tauri::command]
@@ -1057,46 +1068,109 @@ pub fn delete_saved_identity(
     vault.write(|opened| opened.repo.delete_mapping(scope(&project_id), &id))
 }
 
+#[derive(Serialize)]
+pub struct VaultMatches {
+    pub(crate) matches: Vec<ReviewedEntity>,
+    pub(crate) ambiguous: usize,
+}
+
 pub(crate) fn find_matches(
-    identity: &SavedIdentity,
-    text: &str,
-) -> Result<Vec<ReviewedEntity>, String> {
+    identities: impl IntoIterator<Item = SavedIdentity>, text: &str, categories: Option<&[String]>,
+) -> Result<VaultMatches, String> {
+    use aho_corasick::AhoCorasick;
+    use std::collections::{BTreeMap, BTreeSet};
+    use unicode_segmentation::UnicodeSegmentation;
+    static WORD: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"[\p{L}\p{N}\p{M}_]").unwrap());
     if text.len() > 500_000 {
         return Err("Text exceeds the 500,000-byte limit".into());
     }
-    let pattern = regex::RegexBuilder::new(&regex::escape(&identity.original))
-        .case_insensitive(matches!(
-            identity.entity_type.as_str(),
-            "PERSON" | "ORGANIZATION" | "LOCATION"
-        ))
-        .build()
-        .map_err(|_| "Unable to match the saved identity")?;
-    let mut found = Vec::new();
-    for hit in pattern.find_iter(text) {
-        let before = text[..hit.start()].chars().next_back();
-        let after = text[hit.end()..].chars().next();
-        if before.is_some_and(char::is_alphanumeric) || after.is_some_and(char::is_alphanumeric) {
+    let mut values = BTreeMap::<String, BTreeSet<String>>::new();
+    let mut pattern_bytes = 0;
+    for identity in identities {
+        if identity.original.is_empty() || categories.is_some_and(|enabled| !enabled.contains(&identity.entity_type)) {
             continue;
         }
-        found.push(ReviewedEntity {
+        pattern_bytes += identity.original.len();
+        if pattern_bytes > 4_000_000 {
+            return Err("Too many Vault identities to match together. Select fewer categories.".into());
+        }
+        values.entry(identity.original).or_default().insert(identity.entity_type);
+    }
+    let mut result = VaultMatches { matches: Vec::new(), ambiguous: 0 };
+    if values.is_empty() {
+        return Ok(result);
+    }
+    let (patterns, types): (Vec<_>, Vec<_>) = values.into_iter().unzip();
+    let matcher = AhoCorasick::new(patterns).map_err(|_| "Unable to match saved identities.")?;
+    let word = |character: char| WORD.is_match(character.encode_utf8(&mut [0; 4]));
+    let mut grapheme_boundaries = vec![false; text.len() + 1];
+    for (start, _) in text.grapheme_indices(true) { grapheme_boundaries[start] = true; }
+    grapheme_boundaries[text.len()] = true;
+    let mut candidates = Vec::new();
+    for (index, hit) in matcher.find_overlapping_iter(text).enumerate() {
+        if index >= 200_000 || candidates.len() >= 20_000 {
+            return Err("Too many Vault matches. Split the document and try again.".into());
+        }
+        if !grapheme_boundaries[hit.start()] || !grapheme_boundaries[hit.end()] {
+            continue;
+        }
+        if text[..hit.start()].chars().next_back().is_some_and(word)
+            || text[hit.end()..].chars().next().is_some_and(word)
+        {
+            continue;
+        }
+        candidates.push(hit);
+    }
+    candidates.sort_unstable_by_key(|hit| (hit.start(), std::cmp::Reverse(hit.end())));
+    let offsets: Vec<_> = text.char_indices().map(|(index, _)| index).chain([text.len()]).collect();
+    let mut end = 0;
+    for hit in candidates {
+        if hit.start() < end { continue; }
+        end = hit.end();
+        let categories = &types[hit.pattern().as_usize()];
+        if categories.len() != 1 {
+            result.ambiguous += 1;
+            continue;
+        }
+        let (Ok(start), Ok(end)) = (offsets.binary_search(&hit.start()), offsets.binary_search(&hit.end())) else {
+            return Err("Unable to locate a Vault match in the document.".into());
+        };
+        result.matches.push(ReviewedEntity {
             id: uuid::Uuid::new_v4().to_string(),
-            entity_type: identity.entity_type.clone(),
-            text: hit.as_str().into(),
-            start: text[..hit.start()].chars().count(),
-            end: text[..hit.end()].chars().count(),
+            entity_type: categories.first().cloned().unwrap_or_default(),
+            text: text[hit.start()..hit.end()].into(),
+            start, end,
         });
     }
-    Ok(found)
+    Ok(result)
 }
 
 #[tauri::command]
 pub fn find_saved_identity(
-    project_id: Option<String>,
-    id: String,
-    text: String,
-    vault: State<'_, VaultState>,
+    project_id: Option<String>, id: String, text: String, vault: State<'_, VaultState>,
 ) -> Result<Vec<ReviewedEntity>, String> {
-    vault.read(|opened| find_matches(&opened.repo.mapping(scope(&project_id), &id)?, &text))
+    let identity = vault.read(|opened| opened.repo.mapping(scope(&project_id), &id))?;
+    Ok(find_matches([identity], &text, None)?.matches)
+}
+
+#[tauri::command]
+pub async fn find_vault_matches(
+    project_id: String, text: String, categories: Vec<String>, app: tauri::AppHandle,
+) -> Result<VaultMatches, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = app.state::<VaultState>();
+        let (epoch, identities) = {
+            let session = vault.enter()?;
+            let opened = session.opened.as_ref().ok_or("Unlock the Vault first")?;
+            (session.epoch, opened.repo.mappings(&project_id)?)
+        };
+        let matches = find_matches(identities, &text, Some(&categories))?;
+        let session = vault.enter()?;
+        session.verify_epoch(epoch)?;
+        session.opened.as_ref().ok_or("Unlock the Vault first")?.repo.require_project(&project_id)?;
+        Ok(matches)
+    }).await.map_err(|_| "Vault matching stopped unexpectedly.".to_string())?
 }
 
 #[tauri::command]
@@ -1164,10 +1238,19 @@ pub(crate) fn render_fresh_document(text: &str, format: &str) -> Result<Vec<u8>,
     Ok(output)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SaveOutcome {
+    Cancelled,
+    Saved,
+    SavedOpenFailed,
+    SavedSyncFailed,
+}
+
 pub(crate) fn save_output(
     path: &std::path::Path, bytes: &[u8], source: &crate::docx::DocxState,
-    authorize: impl FnOnce(tempfile::NamedTempFile) -> Result<(), String>,
-) -> Result<(), String> {
+    authorize: impl FnOnce(tempfile::NamedTempFile) -> Result<SaveOutcome, String>,
+) -> Result<SaveOutcome, String> {
     use std::io::Write;
     source.ensure_destination(path)?;
     let mut pending =
@@ -1181,7 +1264,7 @@ pub(crate) fn save_output(
 
 pub(crate) fn publish_output(
     pending: tempfile::NamedTempFile, path: &std::path::Path,
-) -> Result<(), String> {
+) -> Result<SaveOutcome, String> {
     #[cfg(all(test, target_os = "linux"))]
     crate::foundation_tests::crash_checkpoint("export-pre-rename");
     pending.persist(path).map_err(|_| "Unable to replace the output file")?;
@@ -1191,9 +1274,9 @@ pub(crate) fn publish_output(
     if std::fs::File::open(path.parent().ok_or("Invalid output folder")?)
         .and_then(|directory| directory.sync_all()).is_err()
     {
-        return Err("The file was replaced, but the output folder could not be synced.".into());
+        return Ok(SaveOutcome::SavedSyncFailed);
     }
-    Ok(())
+    Ok(SaveOutcome::Saved)
 }
 
 pub(crate) fn output_path(file: tauri_plugin_dialog::FilePath, extension: &str) -> Result<std::path::PathBuf, String> {
@@ -1206,25 +1289,53 @@ pub(crate) fn output_path(file: tauri_plugin_dialog::FilePath, extension: &str) 
     Ok(path)
 }
 
-pub(crate) fn open_saved_copy(path: &std::path::Path) -> Result<(), String> {
-    const OPEN_ERROR: &str = "File saved. Veil could not open it automatically. Open the saved file from its folder.";
+pub(crate) fn finish_save(
+    outcome: SaveOutcome, path: &std::path::Path, open_after_save: bool,
+) -> SaveOutcome {
+    if outcome == SaveOutcome::Saved && open_after_save && !open_saved_copy(path) {
+        SaveOutcome::SavedOpenFailed
+    } else {
+        outcome
+    }
+}
+
+fn open_saved_copy(path: &std::path::Path) -> bool {
     if !path.is_absolute() {
-        return Err(OPEN_ERROR.into());
+        return false;
     }
     let opener = match std::env::consts::OS {
         "linux" => "xdg-open",
         "macos" => "open",
         "windows" => "explorer.exe",
-        _ => return Err(OPEN_ERROR.into()),
+        _ => return false,
     };
-    // Pass only the destination selected in the native save dialog.
-    let mut child = std::process::Command::new(opener).arg(path)
+    let Ok(mut child) = std::process::Command::new(opener).arg(path)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .spawn().map_err(|_| OPEN_ERROR.to_string())?;
-    std::thread::spawn(move || { let _ = child.wait(); });
-    Ok(())
+        .spawn() else { return false };
+    // Some desktop launchers stay alive with the viewer. Bound the wait
+    // while still checking failures reported during launch.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(750);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                #[cfg(windows)]
+                if status.code() == Some(1) {
+                    // Explorer can return 1 when handing off to the shell.
+                    return true;
+                }
+                return status.success();
+            }
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            result => {
+                std::thread::spawn(move || { let _ = child.wait(); });
+                return result.is_ok();
+            }
+        }
+    }
 }
 
 pub(crate) fn confirm_export(
@@ -1274,7 +1385,7 @@ pub async fn export_processed_text(
     format: Option<String>,
     interface_language: Option<String>,
     open_after_save: Option<bool>,
-) -> Result<bool, String> {
+) -> Result<SaveOutcome, String> {
     let format = format.unwrap_or_else(|| "txt".into());
     if record_id.len() > 128 || !matches!(format.as_str(), "txt" | "pdf" | "docx") {
         return Err("Choose a processed record and TXT, PDF or DOCX export.".into());
@@ -1293,13 +1404,13 @@ pub async fn export_processed_text(
                 (record, report, session.epoch)
             };
             if !confirm_export(&app, "pseudonymize", 1, report.as_ref(), french) {
-                return Ok(false);
+                return Ok(SaveOutcome::Cancelled);
             }
             (record, Some(epoch))
         } else {
             let preview = exports.preview(&record_id)?;
             if !confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
-                return Ok(false);
+                return Ok(SaveOutcome::Cancelled);
             }
             (preview.record.text.clone(), None)
         };
@@ -1314,10 +1425,10 @@ pub async fn export_processed_text(
         let Some(file) = app.dialog().file().add_filter(&format.to_uppercase(), &[format.as_str()])
             .set_file_name(format!("veil-processed.{format}")).blocking_save_file()
         else {
-            return Ok(false);
+            return Ok(SaveOutcome::Cancelled);
         };
         let path = output_path(file, &format)?;
-        save_output(&path, &bytes, &source, |pending| {
+        let outcome = save_output(&path, &bytes, &source, |pending| {
             if let Some((epoch, project)) = history_epoch.zip(history_project.as_deref()) {
                 let session = vault.enter()?;
                 if session.epoch != epoch {
@@ -1329,10 +1440,7 @@ pub async fn export_processed_text(
                 exports.while_current(&record_id, || publish_output(pending, &path))
             }
         })?;
-        if open_after_save == Some(true) {
-            open_saved_copy(&path)?;
-        }
-        Ok(true)
+        Ok(finish_save(outcome, &path, open_after_save == Some(true)))
     })
     .await
     .map_err(|_| "The export task stopped unexpectedly".to_string())?
@@ -1340,6 +1448,16 @@ pub async fn export_processed_text(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn export_outcomes_preserve_success_even_when_open_fails() {
+        use super::{SaveOutcome, finish_save};
+        let path = std::path::Path::new("relative-fixture.txt");
+        assert_eq!(finish_save(SaveOutcome::Saved, path, false), SaveOutcome::Saved);
+        assert_eq!(finish_save(SaveOutcome::Saved, path, true), SaveOutcome::SavedOpenFailed);
+        assert_eq!(finish_save(SaveOutcome::SavedSyncFailed, path, true), SaveOutcome::SavedSyncFailed);
+        assert_eq!(finish_save(SaveOutcome::Cancelled, path, true), SaveOutcome::Cancelled);
+    }
+
     #[test]
     fn restores_complete_project_tokens_once_with_scalar_offsets() {
         let mapping = |id: &str, pseudonym: &str, original: &str| super::SavedIdentity {

@@ -132,6 +132,7 @@ pub struct ReviewExports(Mutex<ExportSession>);
 struct ExportSession {
     version: u64,
     preview: Option<Arc<Preview>>,
+    pdf: Option<(String, crate::docx::PdfPreviewSlot)>,
 }
 
 pub struct Preview {
@@ -151,6 +152,7 @@ impl ReviewExports {
         }
         let preview = Arc::new(operation()?);
         current.preview = Some(preview.clone());
+        current.pdf = None;
         Ok(preview)
     }
 
@@ -158,6 +160,25 @@ impl ReviewExports {
         let current = self.0.lock().map_err(|_| "Export state is unavailable.")?;
         current.preview.as_ref().filter(|preview| preview.record.id == id).cloned()
             .ok_or_else(|| "The review changed. Process the current review before exporting.".into())
+    }
+
+    pub(crate) fn pdf_preview_slot(&self, id: &str, source_id: &str) -> Result<crate::docx::PdfPreviewSlot, String> {
+        let mut current = self.0.lock().map_err(|_| "Export state is unavailable.")?;
+        if current.preview.as_ref().is_none_or(|preview| preview.record.id != id) {
+            return Err("The review changed. Process the current review before exporting.".into());
+        }
+        if current.pdf.as_ref().is_none_or(|(source, _)| source != source_id) {
+            current.pdf = Some((source_id.to_owned(), Default::default()));
+        }
+        current.pdf.as_ref().map(|(_, slot)| slot.clone()).ok_or("PDF preview state is unavailable.".into())
+    }
+
+    pub(crate) fn clear_pdf_source(&self, source_id: &str) -> Result<(), String> {
+        let mut current = self.0.lock().map_err(|_| "Export state is unavailable.")?;
+        if current.pdf.as_ref().is_some_and(|(source, _)| source == source_id) {
+            current.pdf = None;
+        }
+        Ok(())
     }
 
     pub fn while_current<T>(&self, id: &str, operation: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
@@ -181,6 +202,7 @@ impl ReviewExports {
         if expected.is_none() || current.preview.as_ref().is_some_and(|preview| Some(preview.record.id.as_str()) == expected) {
             current.version = current.version.checked_add(1).ok_or("Export state is unavailable.")?;
             current.preview = None;
+            current.pdf = None;
         }
         Ok(())
     }

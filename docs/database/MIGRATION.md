@@ -32,3 +32,21 @@ Keep the encrypted recovery file until the team adopts a retention policy. Succe
 Treat rollback as an offline, explicit operation. Close all versions of Veil, preserve the new marker and its database generation, and only restore the exact legacy recovery file to an isolated data directory with the matching older build for recovery. The older build has no model for the new database or subsequent writes. Never use old reset with the active path and never run two writable histories. No automatic downgrade, recovery assistant or merge tool is shipped.
 
 The single-file authority replacement avoids a marker pointing at an incomplete staged database in ordinary interruption cases. On Unix, the implementation explicitly syncs generation and parent directories before the replacement and attempts parent directory sync afterward. Windows uses file sync and same-directory replacement. Durable directory metadata across Windows power loss and filesystem-specific atomicity still require native testing. Filesystems with nonstandard rename/lock semantics are outside the local-disk design.
+
+## Personal backup and reset
+
+For a manual backup, close every Veil process before copying. Keep
+`identities.vault` together with the matching `identities.sqlcipher/`
+directory, including any database sidecars still present. Keep a separate
+legacy recovery file if one exists. Store the set offline and keep the
+passphrase separately when applicable. Test a copy with a separate app data
+directory and a compatible Veil build. Account-protected copies also need
+access to the original operating-system key material.
+
+An unlocked reset clears data in the active database. On platforms that
+support account protection, a locked reset activates a new empty database.
+Previous encrypted generations may remain on disk. Both operations can
+remove access to the history and mappings needed for restoration. Neither
+operation removes exported documents or independent backup copies. Personal
+Vault provides integrity verification and manual recovery from a matching
+copy. Office backup packages serve a separate workflow.

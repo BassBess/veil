@@ -1,75 +1,21 @@
-# React + TypeScript + Vite
+# Veil Desktop
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The desktop application uses React and TypeScript with Tauri. Rust owns
+document, export, Vault and Office operations. Python handles document
+formats and offline detection. See the [development setup](../../README.md)
+for native libraries and Python environment setup.
 
-Currently, two official plugins are available:
+From `apps/desktop`, run `npm ci` followed by `npm exec -- tsc -b`,
+`npm run lint`, `node --test tests/*.test.mjs`, and `npm run build`.
+`npm run dev:desktop` serves the frontend. Native commands need the Tauri
+application or the fictional desktop responses in the test harness.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+From the repository root, run `bash scripts/test-desktop-browser.sh` with
+Firefox, Node 22 or newer, and the installed npm dependencies. Set
+`VEIL_TEST_FIREFOX` to a specific Firefox binary if needed. The harness
+starts a temporary Firefox profile and local Vite server and runs both
+browser scenarios. `scripts/test-rust-selection.sh publication_preview_tests --locked`
+runs the portable Office store fixture and rejects empty test selection.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
-
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+The [audit implementation report](../../docs/PROJECT_AUDIT_REMAINING_IMPLEMENTATION.md)
+records the platform and packaging acceptance steps.

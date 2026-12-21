@@ -120,6 +120,7 @@ pub struct Vault {
     key: Zeroizing<[u8; 32]>,
     bootstrap: Bootstrap,
     path: PathBuf,
+    pub bootstrap_synced: bool,
     // Drop the repository and clear the key before releasing the legacy-compatible lock.
     _lock: File,
 }
@@ -158,6 +159,7 @@ impl Vault {
                     key,
                     bootstrap,
                     path,
+                    bootstrap_synced: true,
                     _lock: lock,
                 })
             }
@@ -187,7 +189,7 @@ impl Vault {
             false,
         )?;
         drop(connection);
-        publish_bootstrap(&self.path, &bootstrap)?;
+        self.bootstrap_synced = publish_bootstrap(&self.path, &bootstrap)?;
         self.bootstrap = bootstrap;
         Ok(())
     }
@@ -245,12 +247,13 @@ impl Vault {
             sync_directory(&root)?;
             #[cfg(all(test, target_os = "linux"))]
             crate::foundation_tests::crash_checkpoint("generation-synced");
-            publish_bootstrap(&path, &bootstrap)?;
+            let bootstrap_synced = publish_bootstrap(&path, &bootstrap)?;
             Ok(Self {
                 repo: Repository(conn),
                 key,
                 bootstrap,
                 path,
+                bootstrap_synced,
                 _lock: lock,
             })
         })();
@@ -310,10 +313,11 @@ fn create_private_directory(path: &Path, allow_existing: bool) -> Result<()> {
 
 #[cfg(test)]
 thread_local! {
+    static FAIL_BOOTSTRAP_SYNC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAIL_BOOTSTRAP_PUBLICATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-fn publish_bootstrap(path: &Path, bootstrap: &Bootstrap) -> Result<()> {
+fn publish_bootstrap(path: &Path, bootstrap: &Bootstrap) -> Result<bool> {
     let folder = parent(path)?;
     let mut pending = tempfile::NamedTempFile::new_in(folder)
         .map_err(|_| "Unable to prepare the Vault bootstrap")?;
@@ -335,8 +339,11 @@ fn publish_bootstrap(path: &Path, bootstrap: &Bootstrap) -> Result<()> {
     crate::foundation_tests::crash_checkpoint("bootstrap-after-rename");
     // The rename is the commit point. A post-commit sync failure must not trigger
     // cleanup of the now-referenced database or revert in-memory policy.
-    let _ = sync_directory(folder);
-    Ok(())
+    #[cfg(test)]
+    if FAIL_BOOTSTRAP_SYNC.replace(false) {
+        return Ok(false);
+    }
+    Ok(sync_directory(folder).is_ok())
 }
 
 fn has_magic(path: &Path) -> Result<bool> {

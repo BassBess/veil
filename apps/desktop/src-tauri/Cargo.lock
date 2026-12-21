@@ -128,6 +128,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-log",
  "tempfile",
+ "unicode-segmentation",
  "uuid",
  "windows",
  "windows-future",

@@ -1390,7 +1390,6 @@ textarea:focus { background: white; }
 }
 
 @media (max-width: 760px) {
-  .sidebar nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .sidebar nav .nav-item { flex: 0 0 auto; white-space: nowrap; }
   .intro:is(.document-intro, .office-intro) { min-height: 128px; }
   .office-intro .help-heading-icon { width: 42px; height: 42px; }
@@ -1399,9 +1398,6 @@ textarea:focus { background: white; }
 .nav-trailing { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; flex-shrink: 0; }
 .nav-office-return { display: flex; }
 .workspace { scrollbar-gutter: stable; }
-@media (max-width: 760px) {
-  .sidebar .nav-trailing { position: sticky; inset-inline-end: 0; background: #193953; }
-}
 @media (max-width: 760px) {
   .mode-indicator { grid-template-columns: 22px minmax(0, 1fr); min-height: 124px; row-gap: 4px; }
   .document-vault-control { grid-column: 2; margin-inline-start: 0; }
@@ -1422,7 +1418,7 @@ textarea:focus { background: white; }
 
 @media (max-width: 1200px) {
   .sidebar { gap: 10px; padding-inline: 14px; }
-  .sidebar nav { overflow-x: auto; }
+  .sidebar nav { flex-wrap: wrap; height: auto; gap: 4px; padding-block: 4px; }
   .sidebar .nav-item { padding-inline: 8px; }
 }
 
@@ -1454,4 +1450,14 @@ textarea:focus { background: white; }
   max-width: 100%;
   height: auto;
   margin-inline: auto;
+}
+
+@media (max-width: 1200px) {
+  .app { grid-template-rows: auto minmax(0, 1fr); }
+  .sidebar { min-height: 76px; }
+}
+@media (max-width: 760px) {
+  .sidebar { padding-block: 8px; }
+  .sidebar nav { flex-basis: 100%; }
+  .sidebar .nav-trailing { margin-inline-start: 0; }
 }

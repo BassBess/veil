@@ -183,6 +183,9 @@ pub enum Output {
         id: String,
         revision: u32,
     },
+    DownloadSaved {
+        outcome: crate::protection::SaveOutcome,
+    },
     UploadReady,
     ReviewReady,
     IdentityCandidates {
@@ -595,7 +598,7 @@ pub async fn office_workspace(
                     .set_file_name(&name)
                     .blocking_save_file()
                 else {
-                    return Ok(None);
+                    return Ok(Some(Output::DownloadSaved { outcome: crate::protection::SaveOutcome::Cancelled }));
                 };
                 let path = path
                     .into_path()
@@ -607,10 +610,10 @@ pub async fn office_workspace(
                 {
                     return Err("Keep the Office file's original extension.".into());
                 }
-                crate::protection::save_output(&path, &bytes, &docx, |pending| {
+                let outcome = crate::protection::save_output(&path, &bytes, &docx, |pending| {
                     crate::protection::publish_output(pending, &path)
                 })?;
-                Ok(Some(Output::Saved { id }))
+                Ok(Some(Output::DownloadSaved { outcome }))
             }
         }
     })

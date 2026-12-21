@@ -57,6 +57,20 @@ class NativeFormatExportTests(unittest.TestCase):
         self.assertEqual(result.active.column_dimensions["A"].width, 27)
         self.assertEqual(result["Next"]["A1"].value, "Mira Vale")
 
+    def test_xlsx_preserves_line_breaks_in_edited_cell(self):
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet["A1"] = "Fictional header\r\nMira Vale\nFictional footer"
+        worksheet["A2"] = "Unchanged\nline"
+        worksheet["B1"] = "=LEN(A1)"
+        buffer = BytesIO()
+        workbook.save(buffer)
+        output = self.apply(buffer.getvalue(), "xlsx", "Mira Vale")
+        result = load_workbook(BytesIO(output))
+        self.assertEqual(result.active["A1"].value, "Fictional header\r\n[PERSON_001]\nFictional footer")
+        self.assertEqual(result.active["A2"].value, "Unchanged\nline")
+        self.assertEqual(result.active["B1"].value, "=LEN(A1)")
+
     def test_pptx_replaces_across_runs_and_preserves_other_parts(self):
         r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
         p = "http://schemas.openxmlformats.org/presentationml/2006/main"

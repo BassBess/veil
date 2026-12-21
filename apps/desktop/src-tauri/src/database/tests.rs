@@ -946,12 +946,19 @@ fn delete_one_history_record_keeps_other_records_and_identities() {
     let keep = process(&mut vault, "default", "Ari", vec![entity("ari", "Ari", 0, "PERSON")]).unwrap();
     let separate = process(&mut vault, &other, "Jules", vec![entity("jules", "Jules", 0, "PERSON")]).unwrap();
 
+    let initial = vault.repo.history_index("default").unwrap();
+    assert_eq!(initial.iter().map(|entry| entry.id.as_str()).collect::<Vec<_>>(), [&keep.id[..], &target.id[..]]);
+    assert_eq!(vault.repo.history_index(&other).unwrap()[0].id, separate.id);
+    assert!(vault.repo.record(&other, &target.id).is_err());
     assert!(vault.repo.delete_record(&other, &target.id).is_err());
     assert_eq!(vault.repo.restore("default", &target.id).unwrap(), "Maya");
     vault.repo.delete_record("default", &target.id).unwrap();
     assert!(vault.repo.restore("default", &target.id).is_err());
     assert!(vault.repo.preview_restoration("default", &target.id, vec![0]).is_err());
-    assert_eq!(vault.repo.records("default").unwrap().len(), 1);
+    let remaining = vault.repo.history_index("default").unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].id, keep.id);
+    assert_eq!(remaining[0].position, initial[0].position);
     assert_eq!(vault.repo.restore("default", &keep.id).unwrap(), "Ari");
     assert_eq!(vault.repo.restore(&other, &separate.id).unwrap(), "Jules");
     assert_eq!(vault.repo.mappings("default").unwrap().len(), 2);
@@ -1199,4 +1206,18 @@ fn imported_exact_association_checks_complete_project_text_and_keeps_original_sp
     assert!(crate::protection::restoration_plan(&vault.repo, &other, &exported, "exact", None).unwrap().matches.is_empty());
     vault.repo.clear_history("default").unwrap();
     assert!(crate::protection::restoration_plan(&vault.repo, "default", &exported, "exact", None).unwrap().matches.is_empty());
+}
+
+
+#[test]
+fn post_commit_bootstrap_sync_warning_keeps_generation_reopenable() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("fixture.vault");
+    FAIL_BOOTSTRAP_SYNC.set(true);
+    let vault = fresh(&path);
+    assert!(!vault.bootstrap_synced);
+    let expected = inspect(&path).unwrap();
+    drop(vault);
+    let reopened = Vault::open(path, expected, PASSPHRASE, false, Mode::Passphrase);
+    assert!(reopened.is_ok());
 }

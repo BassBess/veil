@@ -1,0 +1,61 @@
+name: Desktop source checks
+
+on:
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - "engines/python/**"
+      - "scripts/test-desktop-browser.sh"
+      - "scripts/test-rust-selection.sh"
+      - ".github/workflows/desktop-source.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: browser-actions/setup-firefox@v1
+      - name: Run type checks, lint, unit tests and production frontend build
+        working-directory: apps/desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm exec -- tsc -b
+          npm run lint
+          node --test tests/*.test.mjs
+          npm run build
+      - name: Run Firefox workflows with fictional desktop responses
+        run: bash scripts/test-desktop-browser.sh
+
+  rust-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install desktop development libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev
+          rustup default 1.99.1
+      - name: Run required model-free fixtures
+        run: |
+          scripts/test-rust-selection.sh vault_matching_filters --locked
+          scripts/test-rust-selection.sh export_outcomes --locked
+          scripts/test-rust-selection.sh publication_preview_tests --locked
+          scripts/test-rust-selection.sh delete_one_history_record --locked

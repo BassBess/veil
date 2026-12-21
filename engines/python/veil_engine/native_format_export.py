@@ -170,8 +170,35 @@ def _rewrite(archive, parts):
     return buffer.getvalue()
 
 
+def _xlsx_values(data, keys):
+    from openpyxl import load_workbook
+
+    sheets = defaultdict(set)
+    for table, row, column in keys:
+        sheets[table].add((row, column))
+    workbook = load_workbook(BytesIO(data), read_only=True, data_only=True)
+    try:
+        values = {}
+        for table, coordinates in sheets.items():
+            sheet = workbook.worksheets[table]
+            first_row = min(row for row, _ in coordinates)
+            last_row = max(row for row, _ in coordinates)
+            last_column = max(column for _, column in coordinates)
+            for row, cells in enumerate(sheet.iter_rows(min_row=first_row + 1,
+                    max_row=last_row + 1, max_col=last_column + 1, values_only=True), first_row):
+                for column, value in enumerate(cells):
+                    if (row, column) in coordinates:
+                        values[table, row, column] = value
+        return values
+    finally:
+        workbook.close()
+
+
 def _xlsx_bytes(data, canonical, groups, review):
     from openpyxl.utils.cell import get_column_letter
+
+    original = _xlsx_values(data, groups)
+    expected_values = {}
     with ZipFile(BytesIO(data)) as archive:
         names = list(_ordered_parts(archive, "xl", "workbook", f"{S}sheets/{S}sheet"))
         parts, cells = {}, {}
@@ -200,7 +227,15 @@ def _xlsx_bytes(data, canonical, groups, review):
             cell.set("t", "inlineStr")
             inline = etree.SubElement(cell, S + "is")
             node = etree.SubElement(inline, S + "t", {SPACE: "preserve"})
-            node.text = _replacement_text(canonical[table, row, column], edits)
+            key = table, row, column
+            value = original.get(key)
+            if isinstance(value, str):
+                # Review projects CR and LF to one space per character.
+                if value.replace("\r", " ").replace("\n", " ") != canonical[key]:
+                    _fail(f"{location} does not match the reviewed cell text.")
+            else:
+                value = canonical[key]
+            expected_values[key] = node.text = _replacement_text(value, edits)
         if obsolete:
             # Remove an old shared value only after every cell reference is gone.
             for name in names:
@@ -218,7 +253,10 @@ def _xlsx_bytes(data, canonical, groups, review):
                     etree.SubElement(item, S + "t").text = ""
                 parts["xl/sharedStrings.xml"] = shared
         review["xlsx_inputs_converted_to_text"] = numeric_inputs
-        return _rewrite(archive, parts)
+        output = _rewrite(archive, parts)
+    if len(output) > MAX_FILE_BYTES or _xlsx_values(output, groups) != expected_values:
+        _fail("Veil could not verify the saved workbook cell values.")
+    return output
 
 
 def _replace_slide_runs(nodes, edits):

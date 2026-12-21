@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 // Run against a disposable X11 display, profile, and fictional TXT fixture.
@@ -79,9 +80,9 @@ async function enterFilename(windowTitle, path) {
   }
   throw Error("Expected native file dialog did not open");
 }
-async function warning() {
+async function warning(title = "^Review this copy$") {
   for (let attempt = 0; attempt < 80; attempt++) {
-    const found = spawnSync(process.env.VEIL_XDOTOOL, ["search", "--onlyvisible", "--name", "^Review this copy$"], {encoding:"utf8"});
+    const found = spawnSync(process.env.VEIL_XDOTOOL, ["search", "--onlyvisible", "--name", title], {encoding:"utf8"});
     if (found.status === 0) return found.stdout.trim().split("\n").at(-1);
     await delay(100);
   }
@@ -113,7 +114,7 @@ try {
     const handle = await warning();
     xdo("windowfocus", handle);
     xdo("key", "Escape");
-    assert.equal(await pending, false);
+    assert.equal(await pending, "cancelled");
   }
   console.log("Native live export and both history attempts required confirmation and cancelled");
   const input = checked('return invoke("parse_document");');
@@ -136,6 +137,113 @@ try {
   });`, result.id);
   assert.equal(locked.ok, false);
   console.log("Native verified association, selected restoration and locked history rejection passed");
+  const office = await checked('return invoke("office_action", {action:{action:"status"}});');
+  assert.equal(office.can_host, false);
+  assert.equal(office.device_access, false);
+  await checked(`
+    await invoke("unlock_vault", {password: "fictional disposable test passphrase", create:false, useAccount:false});
+    const text = "🧪 Mira Vale and mira vale";
+    const scoped = await invoke("find_vault_matches", {projectId:"default", text, categories:["PERSON"]});
+    check(scoped.matches.length === 1 && scoped.matches[0].start === 2, "Unexpected literal Vault matches");
+    const other = await invoke("create_project", {name:"Fictional other project"});
+    const isolated = await invoke("find_vault_matches", {projectId:other, text, categories:["PERSON"]});
+    check(isolated.matches.length === 0, "Vault matching crossed projects");
+    let rejected = false;
+    try { await invoke("reset_vault", {confirmation:""}); } catch { rejected = true; }
+    check(rejected, "Reset requires the exact confirmation");
+    check((await invoke("list_vault_records", {projectId:"default"})).length === 1, "Cancelled reset removed history");
+    check(await invoke("reset_vault", {confirmation:"RESET VAULT"}), "Unexpected durability warning");
+    check((await invoke("list_vault_records", {projectId:"default"})).length === 0, "Reset left active history");
+  `);
+  await script("document.querySelector('.nav-office-tab').click();");
+  for (let attempt = 0; attempt < 60 && !await script("return !!document.querySelector('.office-choices');"); attempt++) await delay(100);
+  assert.ok(await script(`
+    const choices = document.querySelector('.office-choices');
+    return choices && choices.textContent.includes('Hosting and preparing recovery require Windows or macOS')
+      && [...choices.querySelectorAll('button')].map(button => button.textContent.trim()).join('') === 'Join an Office';
+  `));
+  await script(`
+    [...document.querySelectorAll('main button')].find(button => button.textContent.trim() === 'Backups and recovery').click();
+  `);
+  assert.deepEqual(await script(`
+    return [...document.querySelectorAll('.office-start-recovery button')].map(button => button.textContent.trim());
+  `), ["Back", "Verify backup"]);
+  await script("document.querySelector('.nav-office-return button').click();");
+  for (let attempt = 0; attempt < 60 && !await script("return !!document.querySelector('nav button[value=Settings]');"); attempt++) await delay(100);
+  console.log("Native Linux Office entry, disposable reset and project-scoped Vault matching passed");
+  if (process.env.VEIL_AUDIT_FAILING_OPENER) {
+    const processed = await checked(`
+      const revision = await invoke("invalidate_review_export");
+      return invoke("process_reviewed_text", {text: "Fictional Casey", mode:"anonymize", reviewRevision:revision,
+        detections:[{id:"casey", entity_type:"PERSON", text:"Casey", start:10, end:15}]});
+    `);
+    const savedPath = join(process.env.VEIL_SMOKE_FIXTURES, "saved-opener-failed.txt");
+    const save = checked('return invoke("export_processed_text", {recordId:args[0], format:"txt", openAfterSave:true});', processed.id);
+    await enterFilename("Save|File", savedPath);
+    assert.equal(await save, "saved_open_failed");
+    assert.equal(await readFile(savedPath, "utf8"), processed.text);
+    console.log("Native save persisted the reviewed text and reported an opener failure");
+  }
+  await request("POST", route + "/window/rect", { width: 850, height: 600 });
+  await script("document.querySelector('nav button[value=Settings]').click();");
+  await delay(150);
+  await script(`
+    document.querySelector('#settings-tab-language').click();
+    const field = document.querySelector('#settings-panel-language select');
+    field.value = 'fr';
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  `);
+  await delay(200);
+  const layout = await script(`
+    const nav = document.querySelector('nav');
+    return { lang: document.documentElement.lang, settings: nav.querySelector('button[value=Settings]').textContent.trim(),
+      viewport: [innerWidth, innerHeight], nav: [nav.clientWidth, nav.scrollWidth],
+      visible: [...nav.querySelectorAll('button')].every(button => {const r=button.getBoundingClientRect();
+        return r.width > 0 && r.left >= 0 && r.right <= innerWidth;}) };
+  `);
+  assert.equal(layout.lang, "fr");
+  assert.equal(layout.settings, "Paramètres");
+  assert.ok(layout.visible);
+  assert.ok(layout.nav[1] <= layout.nav[0] + 1);
+  await script("document.querySelector('#settings-tab-language').focus();");
+  xdo("key", "--clearmodifiers", "Down");
+  await delay(180);
+  assert.equal(await script("return document.activeElement.id;"), "settings-tab-documents");
+  console.log("French native layout and keyboard", JSON.stringify(layout));
+
+  if (process.env.VEIL_AUDIT_LAYOUT_PDF) {
+    const inputPdf = checked('return invoke("parse_document", {interfaceLanguage:"fr"});');
+    await enterFilename("^Ouvrir un document$", process.env.VEIL_AUDIT_LAYOUT_PDF);
+    const importedPdf = await inputPdf;
+    assert.equal(importedPdf.pdf_layout_export, true);
+    const processed = await checked(`
+      const text = args[0];
+      const revision = await invoke("invalidate_review_export");
+      const start = text.indexOf("Morgan Example");
+      return invoke("process_reviewed_text", {text, mode:"anonymize", reviewRevision:revision,
+        detections:[{id:"layout", entity_type:"PERSON", text:"Morgan Example", start, end:start+14}]});
+    `, importedPdf.text);
+    const params = {sourceId:importedPdf.source_id, recordId:processed.id};
+    for (const page of [1, 2, 1]) {
+      const raster = await checked('return invoke("preview_processed_pdf_page", {...args[0], page: args[1]});', params, page);
+      assert.equal(raster.pages, 2);
+      const png = Buffer.from(raster.png, "base64");
+      assert.equal(png.subarray(1, 4).toString(), "PNG");
+      if (process.env.VEIL_AUDIT_LAYOUT_OUTPUT) await writeFile(join(process.env.VEIL_SMOKE_FIXTURES, `preview-${page}.png`), png);
+    }
+    const layoutPath = process.env.VEIL_AUDIT_LAYOUT_OUTPUT;
+    if (layoutPath) {
+      const save = checked('return invoke("export_processed_pdf_layout", {...args[0], interfaceLanguage:"en"});', params);
+      xdo("windowfocus", await warning("^PDF with original layout$"));
+      xdo("key", "--clearmodifiers", "alt+y");
+      await enterFilename("Save|File", layoutPath);
+      assert.equal(await save, "saved");
+      assert.equal((await readFile(layoutPath)).subarray(0, 5).toString(), "%PDF-");
+    }
+    await checked('return invoke("invalidate_review_export");');
+    assert.equal((await action('return invoke("preview_processed_pdf_page", {...args[0], page: 1});', params)).ok, false);
+    console.log("Two native original-layout PDF pages, repeat navigation, and stale preview rejection passed");
+  }
 } finally {
   await request("DELETE", route);
 }

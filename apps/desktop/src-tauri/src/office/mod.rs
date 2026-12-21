@@ -181,6 +181,7 @@ pub enum Action {
 pub struct Status {
     mode: &'static str,
     has_local_office: bool,
+    can_host: bool,
     address: Option<String>,
     identity: Option<Identity>,
     pairing: Option<String>,
@@ -418,6 +419,7 @@ impl Office {
         let mut status = Status {
             mode: "personal",
             has_local_office: Store::exists(path)?,
+            can_host: cfg!(any(windows, target_os = "macos")),
             address: None,
             identity: None,
             pairing: None,

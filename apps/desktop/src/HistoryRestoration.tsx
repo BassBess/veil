@@ -87,7 +87,7 @@ export function HistoryRestoration({ id, projectId, mode, close }: {
           <input type="checkbox" checked={selected.has(item.ordinal)} disabled={previewing} onChange={() => toggle(item.ordinal)} />
           {" "}{item.ordinal + 1}. <bdi>{item.original}</bdi> → <bdi>{item.token}</bdi> · {t(categoryLabels.get(item.category) ?? item.category)}
         </label>
-        {" · "}{item.group_ordinal !== null ? `Linked group at occurrence ${item.group_ordinal + 1} · ` : ""}
+        {" · "}{item.group_ordinal !== null ? t("Linked group at occurrence {0} · ", item.group_ordinal + 1) : ""}
         {item.live_mapping ? t("Saved mapping") : item.document_token ? t("Document pseudonym") : item.historical_mapping_id ? t("Historical mapping deleted") : t("Separate token")}
         </li>)}
       </ul>
@@ -102,7 +102,7 @@ export function HistoryRestoration({ id, projectId, mode, close }: {
     {output !== null && <>
       <h3>{t(outputLabel)}</h3>
       <p>{t("This text contains original identifying information.")}</p>
-      <textarea readOnly dir="auto" aria-label={outputLabel + " text"} value={output} />
+      <textarea readOnly dir="auto" aria-label={t(mode === "original" ? "Restored original text" : "Selective restoration preview text")} value={output} />
     </>}
   </section>;
 }

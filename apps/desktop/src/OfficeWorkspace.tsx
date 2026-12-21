@@ -1,3 +1,4 @@
+import { exportOutcomes, type SaveOutcome } from "./saveOutcome";
 import { t } from "./i18n";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -30,6 +31,7 @@ type Assignment = {
   permissions: Permission[] | null;
 };
 type Result =
+  | { result: "download_saved"; outcome: SaveOutcome }
   | { result: "entries"; items: Entry[]; more: boolean }
   | { result: "project"; item: Entry }
   | { result: "history"; revisions: Revision[]; more: boolean }
@@ -63,7 +65,8 @@ function date(timestamp: number) {
   return new Date(timestamp * 1000).toLocaleString();
 }
 
-export default function OfficeWorkspace({ admin, entities, onInferenceSetup, uploadId, uploaded }: {
+export default function OfficeWorkspace({ online, admin, entities, onInferenceSetup, uploadId, uploaded }: {
+  online: boolean;
   admin: boolean; entities: string[]; onInferenceSetup: () => void;
   uploadId: (scope: string) => string; uploaded: (id: string) => void;
 }) {
@@ -88,8 +91,19 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const parent = view === "project" ? client?.id ?? null : view === "document" ? project?.id ?? null : null;
   const projectId = project?.id;
+  const [previousOnline, setPreviousOnline] = useState(online);
+  if (online !== previousOnline) {
+    setPreviousOnline(online);
+    setPreview(null);
+    setRestored(null);
+    setAssignments(null);
+    setHistory(null);
+    setList(null);
+  }
+  const activeConnection = useRef(0);
 
   useEffect(() => {
+    if (!online) return;
     let current = true;
     void request({ action: "browse", kind: view, parent, query, archived, offset }).then(
       (result) => {
@@ -100,10 +114,10 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
       (failure) => { if (current) { setList(null); setListError(String(failure)); } },
     );
     return () => { current = false; };
-  }, [view, parent, query, archived, offset, refresh]);
+  }, [view, parent, query, archived, offset, refresh, online]);
 
   useEffect(() => {
-    if (!projectId) return;
+    if (!online || !projectId) return;
     let current = true;
     void request({ action: "project", id: projectId }).then(
       (result) => { if (current && result.result === "project") setProject(result.item); },
@@ -112,7 +126,9 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
       },
     );
     return () => { current = false; };
-  }, [projectId, refresh]);
+  }, [projectId, refresh, online]);
+
+  useEffect(() => () => { ++activeConnection.current; }, [online]);
 
   function load() {
     setList(null);
@@ -139,7 +155,8 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
   }
 
   async function run(action: WorkAction, done: (result: Result) => void) {
-    if (running.current) return;
+    if (!online || running.current) return;
+    const connection = activeConnection.current;
     running.current = true;
     setBusy(true);
     setError("");
@@ -147,9 +164,11 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
     setRestored(null);
     try {
       const response = await invoke<Result | null>("office_workspace", { action });
+      if (connection !== activeConnection.current) return;
       if (response) done(response);
+      else if (action.action === "pick_upload") setNotice("Upload cancelled.");
     } catch (failure) {
-      setError(String(failure));
+      if (connection === activeConnection.current) setError(String(failure));
     } finally {
       running.current = false;
       setBusy(false);
@@ -235,7 +254,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
   const canCreate = admin && (view === "client" || (view === "project" && client && !client.archived));
   const currentTitle = view === "project" && client ? t("Projects for {0}", client.name) : project?.name ?? t(titles[view]);
   const historyDoc = list?.items.find((item) => item.id === history?.doc.id) ?? history?.doc;
-  if (review) return <OfficeReview {...review} entities={entities} onInferenceSetup={onInferenceSetup} onClose={() => setReview(null)} onPublished={() => {
+  if (review) return <OfficeReview {...review} online={online} entities={entities} onInferenceSetup={onInferenceSetup} onClose={() => { setReview(null); load(); }} onPublished={() => {
     setReview(null);
     setHistory(null);
     setNotice("Processed copy published. Open document history to view it.");
@@ -294,7 +313,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
       </details>
     </form>
     {error && <p className="error" role="alert">{t(error)}</p>}
-    {listError && <p className="error" role="alert">{listError}</p>}
+    {listError && <p className="error" role="alert">{t(listError)}</p>}
     {notice && <p role="status">{t(notice)}</p>}
     {busy && <p role="status">{t("Working…")}</p>}
     {editor && <form key={editor === "new" ? "new" : `${editor.id}:${editor.version}`} className="office-controls office-edit" onSubmit={submitName}>
@@ -311,7 +330,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
         const canRename = view === "document" ? canUploadRevision : admin;
         const canArchive = view === "client" ? admin : view === "document" && item.archive;
         return <li key={item.id}>
-        <div><strong>{item.name}</strong>{item.archived && " · Archived"}
+        <div><strong>{item.name}</strong>{item.archived && ` · ${t("Archived")}`}
           {item.revision !== null && <div>{t("Revision")} {item.revision}{item.author && ` · ${item.author}`}{item.uploaded_at !== null && ` · ${date(item.uploaded_at)}`}</div>}
         </div>
         <div className="office-controls">
@@ -360,7 +379,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
                     if (result.result === "preview") setPreview(result);
                   })}>{t("View")} {t(String(kind))}</button>}
                 {canSave && <button className="secondary-button" type="button" disabled={busy}
-                  onClick={() => void run({ action: "save_download", id: history.doc.id, revision: revision.number, kind: kind as FileKind }, () => setNotice("Document saved."))}>{t("Download")} {t(String(kind))}</button>}
+                  onClick={() => void run({ action: "save_download", id: history.doc.id, revision: revision.number, kind: kind as FileKind }, result => { if (result.result === "download_saved") setNotice(exportOutcomes[result.outcome]); })}>{t("Download")} {t(String(kind))}</button>}
               </span>)}
             {revision.restorable && <button type="button" className="secondary-button" disabled={busy}
               onClick={() => {
@@ -379,7 +398,7 @@ export default function OfficeWorkspace({ admin, entities, onInferenceSetup, upl
         <button type="button" className="secondary-button" disabled={busy || !history.more}
           onClick={() => revisions(history.doc, history.offset + pageSize)}>{t("More revisions")}</button>
       </div>}
-      {preview && <div><h4>{t("Text preview")}</h4><pre tabIndex={0} dir="auto">{preview.text || "No extractable text."}</pre>
+      {preview && <div><h4>{t("Text preview")}</h4><pre tabIndex={0} dir="auto">{preview.text || t("No extractable text.")}</pre>
         {preview.truncated && <p>{t("The preview shows the first 8,000 characters.")}</p>}
         <button type="button" className="secondary-button" onClick={() => setPreview(null)}>{t("Close preview")}</button></div>}
       {restored !== null && <div><h4>{t("Restored text")}</h4>
