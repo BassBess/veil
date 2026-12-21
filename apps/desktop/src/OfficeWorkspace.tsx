@@ -313,7 +313,7 @@ export default function OfficeWorkspace({ online, admin, entities, onInferenceSe
       </details>
     </form>
     {error && <p className="error" role="alert">{t(error)}</p>}
-    {listError && <p className="error" role="alert">{listError}</p>}
+    {listError && <p className="error" role="alert">{t(listError)}</p>}
     {notice && <p role="status">{t(notice)}</p>}
     {busy && <p role="status">{t("Working…")}</p>}
     {editor && <form key={editor === "new" ? "new" : `${editor.id}:${editor.version}`} className="office-controls office-edit" onSubmit={submitName}>
@@ -330,7 +330,7 @@ export default function OfficeWorkspace({ online, admin, entities, onInferenceSe
         const canRename = view === "document" ? canUploadRevision : admin;
         const canArchive = view === "client" ? admin : view === "document" && item.archive;
         return <li key={item.id}>
-        <div><strong>{item.name}</strong>{item.archived && " · Archived"}
+        <div><strong>{item.name}</strong>{item.archived && ` · ${t("Archived")}`}
           {item.revision !== null && <div>{t("Revision")} {item.revision}{item.author && ` · ${item.author}`}{item.uploaded_at !== null && ` · ${date(item.uploaded_at)}`}</div>}
         </div>
         <div className="office-controls">

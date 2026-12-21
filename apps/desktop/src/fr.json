@@ -1186,5 +1186,20 @@
   "Position {0}": "Position {0}",
   "Restored original text": "Texte original restauré",
   "Selective restoration preview text": "Texte de l’aperçu de restauration sélective",
-  "The primary action includes eligible suggestions that are still pending.": "L’action principale inclut les suggestions encore en attente qui peuvent être traitées."
+  "The primary action includes eligible suggestions that are still pending.": "L’action principale inclut les suggestions encore en attente qui peuvent être traitées.",
+  "File saved.": "Fichier enregistré.",
+  "Archived": "Archivé",
+  "Join with device code": "Rejoindre avec un code d’appareil",
+  "Office backup operation cancelled.": "Opération de sauvegarde du Bureau annulée.",
+  "Too many Vault identities to match together. Select fewer categories.": "Trop d’identités du Coffre à rechercher ensemble. Sélectionnez moins de catégories.",
+  "Too many Vault matches. Split the document and try again.": "Trop de correspondances dans le Coffre. Divisez le document et réessayez.",
+  "Vault matching stopped unexpectedly.": "La recherche dans le Coffre s’est arrêtée de façon inattendue.",
+  "Unable to match saved identities.": "Impossible de rechercher les identités enregistrées.",
+  "Unable to locate a Vault match in the document.": "Impossible de localiser une correspondance du Coffre dans le document.",
+  "The Vault session changed. Start the action again.": "La session du Coffre a changé. Relancez l’action.",
+  "Unlock the Vault first": "Déverrouillez d’abord le Coffre",
+  "Office access denied.": "Accès au Bureau refusé.",
+  "The Office session ended. Sign in again.": "La session du Bureau est terminée. Reconnectez-vous.",
+  "This Office document changed. Refresh its history before reviewing again.": "Ce document du Bureau a changé. Actualisez son historique avant de reprendre la révision.",
+  "The Office transfer was interrupted. Retry the same request.": "Le transfert du Bureau a été interrompu. Réessayez la même demande."
 }

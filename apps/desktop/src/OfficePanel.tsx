@@ -289,7 +289,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
                 if (status?.device_access && status.saved_device) runDevice({ action: "connect", address: "" });
                 else open(status?.device_access ? "device_join" : "join");
               }}>
-              {t(status?.device_access && status.saved_device ? "Reconnect" : "Join an Office")}
+              {t(status.saved_device && status.device_access ? "Reconnect" : status.device_access ? "Join with device code" : "Join an Office")}
             </button>
             {status.device_access && <button type="button" className="secondary-button" disabled={busy}
               onClick={() => open("join")}>{t("Use a password invitation")}</button>}

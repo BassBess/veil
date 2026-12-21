@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
 type Job = "create" | "verify" | "stage";
-type Reply = { result: "saved" } | {
+type Reply = { result: "saved" | "cancelled" } | {
   result: "verified"; verification: { office: string; database_bytes: number; staged_directory: string | null };
 };
 
@@ -26,9 +26,10 @@ export function OfficeBackups({ hosting, busy, heading = true, canRecover = true
     event.currentTarget.reset();
     setWorking(true); setError(""); setReply(null);
     try {
-      setReply(await invoke<Reply | null>("office_backup", { action: { action: job, passphrase } }));
+      setReply(await invoke<Reply | null>("office_backup", { action: { action: job, passphrase } }) ?? { result: "cancelled" });
     } catch (failure) {
-      setError(String(failure));
+      if (String(failure) === "Office backup operation cancelled.") setReply({ result: "cancelled" });
+      else setError(String(failure));
     } finally {
       setWorking(false); setCancelling(false);
     }
@@ -73,6 +74,7 @@ export function OfficeBackups({ hosting, busy, heading = true, canRecover = true
       <button type="button" className="secondary-button" disabled={cancelling} onClick={() => void cancel()}>{t("Cancel operation")}</button>
     </div>}
     {error && <p className="error" role="alert">{t(error)}</p>}
+    {reply?.result === "cancelled" && <p role="status">{t("Office backup operation cancelled.")}</p>}
     {reply?.result === "saved" && <p role="status">{t("Encrypted Office backup saved.")}</p>}
     {reply?.result === "verified" && <div role="status">
       <p>{t("Backup verified for")} {reply.verification.office}.</p>

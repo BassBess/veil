@@ -2318,6 +2318,7 @@ function App() {
         </form>
       </dialog>
       <dialog ref={exportDialogRef} className="vault-prompt" aria-labelledby="export-document-title"
+        onCancel={() => setExportMessage(exportOutcomes.cancelled)}
         onClose={event => { event.currentTarget.querySelector("form")?.reset(); setExportChoice("txt"); }}>
         <form onSubmit={saveDocument}>
           <h2 id="export-document-title">{t("Export document")}</h2>
@@ -2338,7 +2339,7 @@ function App() {
           </details>}
           <label><input type="checkbox" name="open-after-save" /> {t("Open the saved copy in my default app")}</label>
           <div className="vault-prompt-actions">
-            <button type="button" className="secondary-button" onClick={() => exportDialogRef.current?.close()}>{t("Cancel")}</button>
+            <button type="button" className="secondary-button" onClick={() => { setExportMessage(exportOutcomes.cancelled); exportDialogRef.current?.close(); }}>{t("Cancel")}</button>
             <button type="submit" className="primary" disabled={loading || !currentPreview}>{t("Save")}</button>
           </div>
         </form>
