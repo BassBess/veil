@@ -48,6 +48,9 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
+  const previewField = useRef<HTMLTextAreaElement>(null);
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const restorePreviewFocus = useRef(false);
   const [publication, setPublication] = useState<(PublicationPreview & { request: PublicationRequest }) | null>(null);
   const engine = useEngineStatus();
   const readiness = inferenceReadiness(engine.snapshot, language);
@@ -90,6 +93,15 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
       );
     return () => { current = false; };
   }, [source, online]);
+
+  useEffect(() => {
+    if (!authorized || !online) return;
+    if (publication) previewField.current?.focus();
+    else if (restorePreviewFocus.current) {
+      restorePreviewFocus.current = false;
+      previewButton.current?.focus();
+    }
+  }, [publication, authorized, online]);
 
   const chars = useMemo(() => Array.from(text ?? ""), [text]);
   const ordered = useMemo(() => [...rows].sort((a, b) => a.start - b.start), [rows]);
@@ -243,11 +255,11 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
     {text === null && !error && <p role="status">{t("Opening the original text…")}</p>}
     {publication && authorized && <section aria-label={t("Office publication preview")}>
       <h3>{t("Office publication preview")}</h3>
-      <textarea readOnly rows={10} dir="auto" aria-label={t("Processed text")} value={publication.text} />
+      <textarea ref={previewField} readOnly rows={10} dir="auto" aria-label={t("Processed text")} value={publication.text} />
       <p>{t("This preview is the text the Office will share. Images and other source content are outside the text review.")}</p>
       {(publication.verification.exact > 0 || publication.verification.token_matches > 0 || publication.verification.variant_advisory || publication.verification.limited) &&
         <p role="alert">{t("Known-value findings remain or the check was limited. Continue only after reviewing the copy.")} {t("{0} known matches in unchanged text.", publication.verification.exact)}</p>}
-      <button type="button" disabled={busy} onClick={() => { setPublication(null); setRetryPublication(false); setNotice(""); }}>{t("Return to review")}</button>
+      <button type="button" disabled={busy} onClick={() => { restorePreviewFocus.current = true; setPublication(null); setRetryPublication(false); setNotice(""); }}>{t("Return to review")}</button>
       <button type="button" className="primary" disabled={busy} onClick={() => void publish(true)}>{t(retryPublication ? "Check or retry publication" : "Confirm and publish this copy")}</button>
     </section>}
     {publication && !authorized && retryPublication && <button type="button" disabled={busy || !online}
@@ -332,7 +344,7 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
         <button type="button" className="secondary-button" disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)}>{t("More occurrences")}</button>
       </div>}
       <p>{t("Review the full text before sharing. Identifying information may remain.")}</p>
-      <button type="button" className="primary" disabled={!accepted.length || pending > 0} onClick={() => void publish()}>{t("Preview publication")}</button>
+      <button ref={previewButton} type="button" className="primary" disabled={!accepted.length || pending > 0} onClick={() => void publish()}>{t("Preview publication")}</button>
       {rows.length > 0 && <p>{accepted.length} {t("approved ·")} {pending} {t("pending")}</p>}
     </fieldset>}
     {task === "detect" && <button type="button" className="secondary-button" onClick={() => {

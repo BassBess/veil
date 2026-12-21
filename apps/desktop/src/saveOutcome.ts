@@ -5,4 +5,3 @@ export const exportOutcomes: Record<SaveOutcome, string> = {
   saved_open_failed: "File saved. Veil could not open it automatically.",
   saved_sync_failed: "File saved, but Veil could not sync the destination folder.",
 };
-

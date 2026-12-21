@@ -414,8 +414,18 @@ try {
   }`);
   await officeButton("Mark selected text");
   await officeButton("Approve");
+  await evaluate("window.veilTest.officeMode = 'disconnected'; document.querySelector('.office-connection-details').open = true");
+  await officeButton("Check connection");
+  await until("document.querySelector('.office-review') && !visible(document.querySelector('.office-review'))");
+  await evaluate("window.veilTest.officeMode = 'connected'");
+  await officeButton("Reconnect");
+  await until("window.veilTest.sourceReads === 2 && document.querySelector('.office-review-list mark')?.textContent === 'Casey'");
   await officeButton("Preview publication");
   await until("document.querySelector('.office-review textarea[aria-label=\"Processed text\"]')?.value === '[PERSON]'");
+  await until("document.activeElement.matches('.office-review textarea[aria-label=\"Processed text\"]')");
+  await officeButton("Return to review");
+  await until("document.activeElement.textContent === 'Preview publication'");
+  await officeButton("Preview publication");
   await officeButton("Confirm and publish this copy");
   await until("!!findButton('main button','Check or retry publication')");
   await evaluate("window.veilTest.officeMode = 'disconnected'; document.querySelector('.office-connection-details').open = true");
@@ -423,11 +433,11 @@ try {
   await until("document.querySelector('.office-review') && !visible(document.querySelector('.office-review'))");
   await evaluate("window.veilTest.officeMode = 'connected'; window.veilTest.officeStale = true");
   await officeButton("Reconnect");
-  await until("window.veilTest.sourceReads === 2 && !document.querySelector('.office-review textarea')");
+  await until("window.veilTest.sourceReads === 3 && !document.querySelector('.office-review textarea')");
   await officeButton("Check or retry publication");
   await until("document.querySelector('.office-workspace [role=status]')?.textContent.includes('published')");
   assert.ok(await evaluate(`(() => {
-    const [preview, first, retry] = window.veilTest.calls.filter(([, p]) => p?.action?.action === 'publish_review').map(([, p]) => p.action);
+    const [preview, first, retry] = window.veilTest.calls.filter(([, p]) => p?.action?.action === 'publish_review').map(([, p]) => p.action).slice(-3);
     return [first, retry].every(action => action.request_id === preview.request_id && action.confirmation === 'fixture-confirmation'
       && JSON.stringify(action.review) === JSON.stringify(preview.review));
   })()`));
