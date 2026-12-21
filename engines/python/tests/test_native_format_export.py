@@ -59,16 +59,21 @@ class NativeFormatExportTests(unittest.TestCase):
     def test_xlsx_rich_text_and_shared_hyperlink_target(self):
         from openpyxl.cell.rich_text import CellRichText, TextBlock
         from openpyxl.cell.text import InlineFont
+        from openpyxl.chart import BarChart, Reference
 
         workbook = Workbook()
-        sheet = workbook.active
+        workbook.active.append([12])
+        chart = BarChart()
+        chart.add_data(Reference(workbook.active, min_col=1, min_row=1, max_row=1))
+        workbook.create_chartsheet("Chart").add_chart(chart)
+        sheet = workbook.create_sheet("Fictional identities")
         sheet["A1"] = CellRichText(TextBlock(InlineFont(b=True), "Mira"), TextBlock(InlineFont(i=True), " Vale tail"))
         sheet["A2"] = "Unchanged"
         sheet["A1"].hyperlink = sheet["A2"].hyperlink = "mailto:fictional@example.org"
         buffer = BytesIO()
         workbook.save(buffer)
         output = self.apply(buffer.getvalue(), "xlsx", "Mira Vale")
-        saved = load_workbook(BytesIO(output), rich_text=True).active
+        saved = load_workbook(BytesIO(output), rich_text=True)["Fictional identities"]
         self.assertEqual(str(saved["A1"].value), "[PERSON_001] tail")
         self.assertTrue(saved["A1"].value[0].font.b)
         self.assertTrue(saved["A1"].value[1].font.i)
@@ -160,6 +165,13 @@ class NativeFormatExportTests(unittest.TestCase):
         with ZipFile(notes, "w") as archive:
             archive.writestr("ppt/notesSlides/notesSlide2.xml", slides["ppt/notesSlides/notesSlide2.xml"])
         self.assertIn("Mira Vale", inspect_package(notes.getvalue())["text"].splitlines())
+        separate = BytesIO()
+        with ZipFile(separate, "w") as archive:
+            archive.writestr("ppt/notesSlides/notesSlide2.xml", f'<root xmlns:a="{a}">'
+                             '<a:p><a:r><a:t>Mi</a:t></a:r></a:p>'
+                             '<a:p><a:r><a:t>ra Vale</a:t></a:r></a:p></root>')
+        self.assertNotIn("Mira Vale", inspect_package(separate.getvalue())["text"])
+
 
     def test_xlsx_reports_numeric_inputs_converted_to_text(self):
         workbook = Workbook()
