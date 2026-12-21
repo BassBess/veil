@@ -1,12 +1,15 @@
 name: Desktop source checks
 
 on:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - "apps/desktop/**"
       - "engines/python/**"
       - "scripts/test-desktop-browser.sh"
       - "scripts/test-rust-selection.sh"
+      - "scripts/test-export-formats.py"
       - ".github/workflows/desktop-source.yml"
   workflow_dispatch:
 
@@ -59,3 +62,34 @@ jobs:
           scripts/test-rust-selection.sh export_outcomes --locked
           scripts/test-rust-selection.sh publication_preview_tests --locked
           scripts/test-rust-selection.sh delete_one_history_record --locked
+
+  python-export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        suite: [base, pdf-layout]
+    env:
+      HF_HUB_OFFLINE: '1'
+      TRANSFORMERS_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the pinned Linux runtime and document libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0
+          python -m pip install --require-hashes -r engines/python/requirements-linux-x86_64.lock
+      - name: Install the pinned optional PDF test backend
+        if: matrix.suite == 'pdf-layout'
+        run: |
+          awk '/^pymupdf==/ { print }' engines/python/requirements-test-linux-x86_64.lock > "$RUNNER_TEMP/veil-pdf.lock"
+          test -s "$RUNNER_TEMP/veil-pdf.lock"
+          python -m pip install --require-hashes -r "$RUNNER_TEMP/veil-pdf.lock"
+      - name: Run export fixtures with selection and skip guards
+        working-directory: engines/python
+        run: PYTHONPATH=. python ../../scripts/test-export-formats.py "${{ matrix.suite }}"

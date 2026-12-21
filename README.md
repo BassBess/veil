@@ -10,7 +10,7 @@ Veil is a local-first desktop app for reviewing and replacing personal informati
 
 ## Personal mode
 
-1. Open **Anonymize** or **Pseudonymize**. Paste text or import a TXT, PDF, DOCX, CSV, or XLSX file. [Document support and PDF setup](docs/document-import.md)
+1. Open **Anonymize** or **Pseudonymize**. Paste text or import a TXT, PDF, DOCX, CSV, XLSX, or PPTX file. [Document support and PDF setup](docs/document-import.md)
 2. Choose a document language and the data categories to check. Select **Detect** for suggestions or **Review manually** to mark sensitive text yourself. Check the suggestions and the whole processed copy before sharing.
 3. **Anonymize** applies document-local placeholders. Export the result to keep a copy. **Pseudonymize** uses an unlocked Vault to save reusable project mappings and processed document history. Open **Vault → Document history** to preview permitted restorations. [Vault storage, sign-in, and recovery](docs/database/ARCHITECTURE.md)
 
