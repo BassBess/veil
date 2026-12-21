@@ -14,6 +14,8 @@ The existing `%LOCALAPPDATA%\VeilPreviewBuild54c16cb` was read as a reference. I
 
 Use a Windows Rust/MSVC build environment with the desktop npm dependencies installed and a trusted private CPython runtime containing the project’s Windows Python packages, the CPU ONNX stack, and Pango DLLs. Use a runtime directory with `python.exe`, `DLLs`, `Lib/site-packages`, and `native`. The script stages a fresh copy, overlays tracked Veil engine modules, checks package imports, and builds a current-user Tauri NSIS installer. It keeps the runtime and notice files inside the package and generates a size and SHA-256 report.
 
+Prepare CPython 3.12 x64 from the Windows wheel lock in `engines/python/requirements-windows-x86_64.lock`. The staging check compares installed versions to that lock and rejects a runtime containing PyMuPDF. Prepare the runtime from hash-verified wheels before staging.
+
 ```powershell
 .\scripts\package-office-windows.ps1 `
   -RuntimeDirectory C:\build-inputs\python-runtime `
