@@ -155,7 +155,22 @@ try {
     check(await invoke("reset_vault", {confirmation:"RESET VAULT"}), "Unexpected durability warning");
     check((await invoke("list_vault_records", {projectId:"default"})).length === 0, "Reset left active history");
   `);
-  console.log("Native Linux Office capabilities and disposable passphrase Vault reset passed");
+  await script("document.querySelector('.nav-office-tab').click();");
+  for (let attempt = 0; attempt < 60 && !await script("return !!document.querySelector('.office-choices');"); attempt++) await delay(100);
+  assert.ok(await script(`
+    const choices = document.querySelector('.office-choices');
+    return choices && choices.textContent.includes('Hosting and preparing recovery require Windows or macOS')
+      && [...choices.querySelectorAll('button')].map(button => button.textContent.trim()).join('') === 'Join an Office';
+  `));
+  await script(`
+    [...document.querySelectorAll('main button')].find(button => button.textContent.trim() === 'Backups and recovery').click();
+  `);
+  assert.deepEqual(await script(`
+    return [...document.querySelectorAll('.office-start-recovery button')].map(button => button.textContent.trim());
+  `), ["Back", "Verify backup"]);
+  await script("document.querySelector('.nav-office-return button').click();");
+  for (let attempt = 0; attempt < 60 && !await script("return !!document.querySelector('nav button[value=Settings]');"); attempt++) await delay(100);
+  console.log("Native Linux Office entry, disposable reset and project-scoped Vault matching passed");
   if (process.env.VEIL_AUDIT_FAILING_OPENER) {
     const processed = await checked(`
       const revision = await invoke("invalidate_review_export");

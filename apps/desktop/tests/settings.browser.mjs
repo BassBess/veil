@@ -414,12 +414,15 @@ try {
   }`);
   await officeButton("Mark selected text");
   await officeButton("Approve");
+  const firstSourceReads = await evaluate("window.veilTest.sourceReads");
+  const approvedText = await evaluate("document.querySelector('.office-review-list mark').textContent");
+  assert.equal(approvedText, "Casey");
   await evaluate("window.veilTest.officeMode = 'disconnected'; document.querySelector('.office-connection-details').open = true");
   await officeButton("Check connection");
   await until("document.querySelector('.office-review') && !visible(document.querySelector('.office-review'))");
   await evaluate("window.veilTest.officeMode = 'connected'");
   await officeButton("Reconnect");
-  await until("window.veilTest.sourceReads === 2 && document.querySelector('.office-review-list mark')?.textContent === 'Casey'");
+  await until(`window.veilTest.sourceReads > ${firstSourceReads} && visible(document.querySelector('.office-review-list mark')) && document.querySelector('.office-review-list mark').textContent === ${JSON.stringify(approvedText)}`);
   await officeButton("Preview publication");
   await until("document.querySelector('.office-review textarea[aria-label=\"Processed text\"]')?.value === '[PERSON]'");
   await until("document.activeElement.matches('.office-review textarea[aria-label=\"Processed text\"]')");
@@ -431,9 +434,10 @@ try {
   await evaluate("window.veilTest.officeMode = 'disconnected'; document.querySelector('.office-connection-details').open = true");
   await officeButton("Check connection");
   await until("document.querySelector('.office-review') && !visible(document.querySelector('.office-review'))");
+  const lastSourceReads = await evaluate("window.veilTest.sourceReads");
   await evaluate("window.veilTest.officeMode = 'connected'; window.veilTest.officeStale = true");
   await officeButton("Reconnect");
-  await until("window.veilTest.sourceReads === 3 && !document.querySelector('.office-review textarea')");
+  await until(`window.veilTest.sourceReads > ${lastSourceReads} && !document.querySelector('.office-review textarea')`);
   await officeButton("Check or retry publication");
   await until("document.querySelector('.office-workspace [role=status]')?.textContent.includes('published')");
   assert.ok(await evaluate(`(() => {
