@@ -1160,8 +1160,6 @@ function App() {
     }
     if (vaultOnly ? !pseudonymizing || !vaultStatus.unlocked : !engineReady || !detectionReady) return;
 
-    if (detections.some(item => item.status !== "pending" || item.confidence === null)
-      && !window.confirm(t("Start a new scan? Decisions stay with identical occurrences. Other review work can be removed. Cancel to keep reviewing."))) return;
     const playCompletion = prepareCompletionClick();
     const epoch = outputEpoch.current;
     if (!vaultOnly) engineStatus.invalidate("detection");
@@ -1208,6 +1206,8 @@ function App() {
           requires_review: item.requires_review || previous?.requires_review,
         };
       });
+      if ([...prior.values()].some(item => item.status !== "pending" || item.confidence === null)
+        && !window.confirm(t("Apply the new scan? Some reviewed or manually added occurrences are missing. Cancel to keep reviewing."))) return;
       void invalidateOutput(pseudonymizing);
       playCompletion();
       documentWorkspace.current?.resetContext();
