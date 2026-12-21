@@ -250,14 +250,17 @@ pub(crate) fn import_path_with_limit(
 pub async fn parse_document(
     app: tauri::AppHandle,
     max_file_mb: Option<u64>,
+    interface_language: Option<String>,
     source_state: tauri::State<'_, crate::docx::DocxState>,
 ) -> Result<Option<ParsedDocument>, DocumentError> {
     let source_state = source_state.inner().clone();
     let max_file_bytes = requested_file_limit(max_file_mb)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let french = interface_language.as_deref() == Some("fr");
         let selected = app
             .dialog()
             .file()
+            .set_title(if french { "Ouvrir un document" } else { "Open document" })
             .add_filter("Documents", &["txt", "docx", "pdf", "csv", "xlsx", "pptx"])
             .blocking_pick_file();
         let Some(selected) = selected else {

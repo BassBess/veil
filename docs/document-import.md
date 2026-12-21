@@ -187,3 +187,16 @@ History export checks known values again using the saved occurrence ledger. Olde
 Layout export and page preview require PyMuPDF in the actual Veil Python runtime. The current development and test overlays pin version 1.26.7. Current pinned Linux and Windows release runtimes exclude it. Veil will show when that feature is unavailable and offers fresh PDF for eligible reviewed text. Veil does not install the dependency during import. Any release that includes it needs an approved distribution arrangement and separate installed-runtime acceptance. See the [implementation platform matrix](PROJECT_AUDIT_HIGH_SEVERITY_IMPLEMENTATION.md#platform-and-dependency-matrix).
 
 Layout checks run when importing a PDF with the optional backend. The renderer can still reject an individual replacement when it cannot verify placement or surrounding text. Images, graphics and pages without selectable text require visual review. Fresh PDF remains available when an original layout cannot be exported.
+
+Veil reuses one verified original-layout PDF while the imported source
+snapshot and processed review are current. Page navigation rasterizes the
+requested page from those bytes. Saving an unchanged preview uses the same
+verified bytes, and invalidating the source or review releases the cached
+artifact. The preview cache lives in memory.
+
+**Find Vault matches only** works without a detection model. It searches
+the selected project's saved original values with exact spelling and
+case, within enabled categories. It keeps the longest hit at a shared
+start and skips a spelling that could refer to more than one enabled
+category. The identity table's **Find in document** action searches only
+the selected identity. Both actions send matches to review.

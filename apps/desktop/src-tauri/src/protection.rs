@@ -1079,6 +1079,7 @@ pub(crate) fn find_matches(
 ) -> Result<VaultMatches, String> {
     use aho_corasick::AhoCorasick;
     use std::collections::{BTreeMap, BTreeSet};
+    use unicode_segmentation::UnicodeSegmentation;
     static WORD: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r"[\p{L}\p{N}\p{M}_]").unwrap());
     if text.len() > 500_000 {
@@ -1103,12 +1104,15 @@ pub(crate) fn find_matches(
     let (patterns, types): (Vec<_>, Vec<_>) = values.into_iter().unzip();
     let matcher = AhoCorasick::new(patterns).map_err(|_| "Unable to match saved identities.")?;
     let word = |character: char| WORD.is_match(character.encode_utf8(&mut [0; 4]));
+    let mut grapheme_boundaries = vec![false; text.len() + 1];
+    for (start, _) in text.grapheme_indices(true) { grapheme_boundaries[start] = true; }
+    grapheme_boundaries[text.len()] = true;
     let mut candidates = Vec::new();
     for (index, hit) in matcher.find_overlapping_iter(text).enumerate() {
         if index >= 200_000 || candidates.len() >= 20_000 {
             return Err("Too many Vault matches. Split the document and try again.".into());
         }
-        if !text.is_char_boundary(hit.start()) || !text.is_char_boundary(hit.end()) {
+        if !grapheme_boundaries[hit.start()] || !grapheme_boundaries[hit.end()] {
             continue;
         }
         if text[..hit.start()].chars().next_back().is_some_and(word)
@@ -1156,8 +1160,16 @@ pub async fn find_vault_matches(
 ) -> Result<VaultMatches, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let vault = app.state::<VaultState>();
-        let identities = vault.read(|opened| opened.repo.mappings(&project_id))?;
-        find_matches(identities, &text, Some(&categories))
+        let (epoch, identities) = {
+            let session = vault.enter()?;
+            let opened = session.opened.as_ref().ok_or("Unlock the Vault first")?;
+            (session.epoch, opened.repo.mappings(&project_id)?)
+        };
+        let matches = find_matches(identities, &text, Some(&categories))?;
+        let session = vault.enter()?;
+        session.verify_epoch(epoch)?;
+        session.opened.as_ref().ok_or("Unlock the Vault first")?.repo.require_project(&project_id)?;
+        Ok(matches)
     }).await.map_err(|_| "Vault matching stopped unexpectedly.".to_string())?
 }
 

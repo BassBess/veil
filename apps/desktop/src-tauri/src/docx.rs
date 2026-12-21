@@ -134,8 +134,13 @@ impl DocxState {
 }
 
 #[tauri::command]
-pub fn clear_docx_source(source_id: String, state: tauri::State<'_, DocxState>) -> Result<(), String> {
-    state.clear(Some(&source_id))
+pub fn clear_docx_source(
+    source_id: String,
+    state: tauri::State<'_, DocxState>,
+    exports: tauri::State<'_, crate::export_review::ReviewExports>,
+) -> Result<(), String> {
+    state.clear(Some(&source_id))?;
+    exports.clear_pdf_source(&source_id)
 }
 
 fn validate_output(original: &str, output: &str, replacements: &[Replacement]) -> Result<(), String> {
@@ -374,7 +379,7 @@ fn verified_pdf(
     app: &tauri::AppHandle, source: &Source, preview: &crate::export_review::Preview,
 ) -> Result<Arc<VerifiedPdf>, String> {
     let exports = app.state::<crate::export_review::ReviewExports>();
-    let slot = exports.pdf_preview_slot(&preview.record.id)?;
+    let slot = exports.pdf_preview_slot(&preview.record.id, &source.id)?;
     let mut artifact = slot.lock().map_err(|_| "PDF preview state is unavailable.")?;
     exports.while_current(&preview.record.id, || Ok(()))?;
     if let Some(pdf) = artifact.as_ref().filter(|pdf| pdf.source_id == source.id) {

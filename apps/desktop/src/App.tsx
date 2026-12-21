@@ -681,7 +681,7 @@ function App() {
       const additions = found.filter((hit) => !detections.some((item) =>
         item.status !== "rejected" && rangesOverlap(hit, item)));
       setDetections((current) => [...current, ...additions.map((item) => ({
-        ...item, status: "pending" as ReviewStatus, confidence: null,
+        ...item, status: "pending" as ReviewStatus, confidence: null, provenance: ["vault"], requires_review: true,
       }))].sort((a, b) => a.start - b.start));
       setAnalyzed(true);
       setProcessed(null);
@@ -961,7 +961,7 @@ function App() {
     setImporting(true);
     setImportError("");
     try {
-      const document = droppedPath ? await invoke<ParsedDocument>("parse_dropped_document", { path: droppedPath, maxFileMb: importLimitMb }) : await invoke<ParsedDocument | null>("parse_document", { maxFileMb: importLimitMb });
+      const document = droppedPath ? await invoke<ParsedDocument>("parse_dropped_document", { path: droppedPath, maxFileMb: importLimitMb }) : await invoke<ParsedDocument | null>("parse_document", { maxFileMb: importLimitMb, interfaceLanguage });
       // Cancellation and failures preserve the current text and review decisions.
       if (document) {
         replaceDocumentText(document.text);
@@ -1171,7 +1171,7 @@ function App() {
         );
         ambiguous = result.ambiguous;
         response = { detections: result.matches.map(item => ({
-          ...item, confidence: null, provenance: ["vault"],
+          ...item, confidence: null, provenance: ["vault"], requires_review: true,
         })) };
       } else {
         response = await invoke<DetectionResponse>("detect_with_rules", { projectId,
@@ -1748,6 +1748,7 @@ function App() {
       required minLength={12} maxLength={1024} disabled={vaultBusy} /></label>}
   </>;
 
+  const showingSettings = workspaceView === "Settings" || (workspaceView === "Office" && officeInferenceOpen);
   const settingsContent = <section className="view-details settings-view">
           <SettingsTabs name="Settings" tabs={settingsTabs} active={settingsTab} onChange={setSettingsTab} />
           <div className="settings-content">
@@ -1804,7 +1805,7 @@ function App() {
             </label></div>
             {developerMode && <>
               <DeveloperHelp />
-              {inferenceSettings(settingsTab === "developer")}
+              {inferenceSettings(showingSettings && !helpOpen && settingsTab === "developer")}
               <section className="settings-recovery">
                 <h3>{t("Vault diagnostics")}</h3>
                 <button className="secondary-button" disabled={!vaultStatus.unlocked || vaultBusy || loading}
@@ -1935,7 +1936,6 @@ function App() {
               setWorkspaceView(personalView.current);
             }} />
           </div>
-          {officeInferenceOpen && settingsContent}
         </> : <>
         <header className={documentView ? "intro document-intro" : "intro"} hidden={workspaceView === "Vault" && showVaultProjects}>
           <h1>{t(workspaceView)}</h1>
@@ -2149,7 +2149,6 @@ function App() {
           </div>}
 
         </section>}
-        {workspaceView === "Settings" && settingsContent}
         {documentView && <div className="personal-document">
         <div className={`mode-indicator ${pseudonymizing ? "mode-indicator-pseudonym" : ""}`}>
           <Icon name={pseudonymizing ? "vault" : "shield"} />
@@ -2292,6 +2291,7 @@ function App() {
           </div>
         </div>}
         </>}
+        <div hidden={!showingSettings}>{settingsContent}</div>
       </main>
       {helpOpen && <main className="workspace">
         <section className="view-details help-view"><HelpPanel officeMode={workspaceView === "Office"} developerMode={developerMode} /></section>

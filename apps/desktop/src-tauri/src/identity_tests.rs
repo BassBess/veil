@@ -54,6 +54,7 @@ mod tests {
         };
         let mut values = (0..7000).map(|index| identity(&format!("Fictional name {index}"), "PERSON")).collect::<Vec<_>>();
         values.extend([identity("Mira", "PERSON"), identity("Mira Vale", "PERSON"), identity("Mira Vale", "ORGANIZATION")]);
+        assert!(find_matches([identity("👩", "PERSON")], "👩\u{200D}💻", None).unwrap().matches.is_empty());
         let mut source = "🧪 Mira Vale; Mira; Mira\u{301}; mira; _Mira.".to_string();
         source.push_str(&" Fictional filler.".repeat(15_000));
         let started = std::time::Instant::now();
