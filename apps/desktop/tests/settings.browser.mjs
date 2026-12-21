@@ -25,7 +25,7 @@ function command(method, params = {}) {
 
 function mock() {
   let job = null;
-  let active = null;
+  let active = "fixture-default";
   let generation = 0;
   let savedProfile = null;
   let vaultUnlocked = true;
@@ -39,7 +39,31 @@ function mock() {
   const metadata = { currentWindow: { label: "main" }, currentWebview: { label: "main" } };
   window.__TAURI_INTERNALS__ = { metadata, transformCallback: () => 1, invoke: async (cmd, args) => {
     window.veilTest.calls.push([cmd, args]);
-    if (cmd === "office_action") return { mode: "personal" };
+    if (cmd === "office_action") {
+      const mode = window.veilTest.officeMode || "personal";
+      return { mode, can_host:false, device_access:false, fingerprint:"fixture-host",
+        identity: mode === "personal" ? null : { username:"casey", display_name:"Casey", role:"member", office:"Fictional Office" } };
+    }
+    if (cmd === "office_workspace") {
+      const action = args.action;
+      const entry = { id:"fixture-document", name:"Fictional document", version:1, revision:1,
+        archived:false, original_view:true, original_download:true, processed_view:true, edit:true, uploaded_at:null };
+      if (action.operation?.action === "browse") return { result:"entries", items:[entry], more:false };
+      if (action.operation?.action === "project") return { result:"project", item:entry };
+      if (action.action === "read_source") {
+        window.veilTest.sourceReads = (window.veilTest.sourceReads || 0) + 1;
+        if (window.veilTest.officeStale) throw Error("This Office document changed. Refresh its history before reviewing again.");
+        return { result:"text", text:"Fictional Casey" };
+      }
+      if (action.action === "publish_review" && action.preview) return {
+        text:"[PERSON]", confirmation:"fixture-confirmation", verification:{exact:0, token_matches:0},
+      };
+      if (action.action === "publish_review") {
+        window.veilTest.publishAttempts = (window.veilTest.publishAttempts || 0) + 1;
+        if (window.veilTest.publishAttempts === 1) throw Error("The Office transfer was interrupted. Retry the same request.");
+        return {result:"saved"};
+      }
+    }
     if (cmd === "engine_configuration" && args.action === "profile_activate") {
       await new Promise(resolve => setTimeout(resolve, 150));
       if (!window.veilTest.allowActivation) throw new Error("Fictional activation failed");
@@ -62,7 +86,7 @@ function mock() {
       await new Promise(resolve => setTimeout(resolve, 150));
       return { state: "ready", snapshot: {
         models: [{ id: "fixture", name: "Fictional model", size: 10, version: "1",
-          configurable: true, adapters: [], files: {} }],
+          configurable: true, execution_status: "compatible", loaded: true, adapters: [], files: {} }],
         catalog: [
           { id: "installed-variant", name: "Fictional model", size: 10, revision: "test-1", license: "MIT",
             installed_id: "fixture", languages: ["en"] },
@@ -71,9 +95,9 @@ function mock() {
         ],
         profile_template: { name: "", schema: 1, policy: "static", legacy_nlp: false,
           languages: ["en"], budget: { max_latency_ms: 1750, max_memory_mb: 0, max_invocations: 50 }, steps: [] },
-        recommended_profile: { name: "Veil Default", id: "veil.default", version: 1, saved_id: null,
-          models: [{ id: "fixture", name: "Verified variant", size: 500, installed_id: null }] },
-        profiles: savedProfile ? [fixtureProfile, savedProfile] : [fixtureProfile],
+        recommended_profile: { name: "Veil Default", id: "veil.default", version: 1, saved_id: "fixture-default",
+          models: [{ id: "fixture", name: "Verified variant", size: 500, installed_id: "fixture" }] },
+        profiles: [{ ...fixtureProfile, id: "fixture-default", name: "Default v1" }, fixtureProfile, ...(savedProfile ? [savedProfile] : [])],
         active_profile: active, custom_categories: ["CUSTOM_CASE_TAG"],
         algorithms: [{ id: "affiliated-roles-v1", name: "Explicit affiliated roles", capabilities: ["span_detection"], experimental: true }],
         last_run: null,
@@ -90,7 +114,8 @@ function mock() {
     ];
     if (cmd === "list_detection_rules") return phrases[args?.projectId ?? "default"];
     if (cmd === "save_detection_rules") { phrases[args.projectId] = args.rules; return null; }
-    if (cmd === "list_vault_records") return [{ id: "fixture", mode: "pseudonymize", count: 1, text: "PERSON_001" }];
+    if (cmd === "list_vault_records") return args.projectId === "default" ? [{ id: "fixture", mode: "pseudonymize", count: 1, position: 0 }] : [];
+    if (cmd === "read_vault_record") return { id: "fixture", mode: "pseudonymize", count: 1, text: "PERSON_001" };
     if (cmd === "list_vault_occurrences") return { availability: "complete", count: 1, previous: null, next: null,
       items: [{ ordinal: 0, original: "Fictional example", token: "PERSON_001", category: "PERSON",
         historical_mapping_id: "fixture", group_ordinal: null, live_mapping: true }] };
@@ -139,7 +164,7 @@ try {
     await command("browsingContext.setViewport", { context, viewport: { width: 850, height: 460 } });
     assert.ok(await evaluate(`(async () => {
       const page = document.querySelector('main');
-      const bar = page.querySelector('.project-toolbar');
+      const bar = page.querySelector('.project-toolbar, .document-vault-control');
       const selected = bar.querySelector('select').value;
       page.scrollTo({top: 0, behavior: 'instant'});
       const top = bar.getBoundingClientRect().top;
@@ -172,7 +197,7 @@ try {
   assert.equal(await evaluate("window.veilTest.statusReads"), 1);
   assert.equal(await evaluate("window.veilTest.polls"), 0);
   await evaluate("findButton('nav button','Pseudonymize').click()");
-  await until("visible(document.querySelector('.document-project-toolbar'))");
+  await until("visible(document.querySelector('.document-vault-control'))");
   assert.equal(await evaluate("document.querySelector('.intro h1').textContent"), "Pseudonymize");
   const selectedBeforeDisclosure = await evaluate("localStorage.getItem('veil.detectionCategories.v3')");
   await click(".category-picker > summary");
@@ -186,11 +211,12 @@ try {
   await click(".category-picker > summary");
   for (const width of [850, 1180]) {
     await command("browsingContext.setViewport", { context, viewport: { width, height: 680 } });
-    assert.equal(await evaluate("getComputedStyle(document.querySelector('.document-project-toolbar')).position"), "static");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.document-vault-control')).position"), "static");
     assert.ok(await evaluate("document.documentElement.scrollWidth <= " + width));
   }
   await command("browsingContext.setViewport", { context, viewport: { width: 850, height: 680 } });
   await evaluate(`findButton("nav button", "Settings").click()`);
+  await click("#settings-tab-detection");
   await until("visible(document.querySelector('#settings-panel-detection'))");
   await verifyProjectScroll();
   assert.ok(await evaluate(`[...document.querySelectorAll('#settings-panel-detection input[type="checkbox"]')].every(el=>el.checked)`));
@@ -225,15 +251,17 @@ try {
   await evaluate(`setValue('#settings-panel-phrases textarea','Edited phrase')`);
   await evaluate(`document.querySelector('#settings-tab-phrases').focus()`);
   await command("input.performActions", { context, actions: [{ type:"key", id:"keyboard",
-    actions:[{type:"keyDown",value:"\uE014"},{type:"keyUp",value:"\uE014"}]}] });
-  await until("document.activeElement.id === 'settings-tab-inference' && visible(document.querySelector('#inference-panel-profiles'))");
-  assert.ok(await evaluate("document.querySelector('#inference-panel-profiles').textContent.includes('Install the missing variants')"));
+    actions:[{type:"keyDown",value:"\uE015"},{type:"keyUp",value:"\uE015"}]}] });
+  await until("document.activeElement.id === 'settings-tab-security'");
+  await click("#settings-tab-developer");
+  await click('#settings-panel-developer [role="switch"]');
+  await until("visible(document.querySelector('#inference-panel-profiles'))");
   assert.ok(await evaluate("!window.veilTest.calls.some(call => call[0] === 'start_model_download')"));
   assert.equal(await evaluate("window.veilTest.statusReads"), 1);
-  await evaluate("findButton('.profile-item button','Activate').click()");
+  await evaluate("findButton('.profile-item:not(:first-of-type) button','Activate').click()");
   await until("document.querySelector('#inference-panel-profiles [role=alert]')?.textContent.includes('Fictional activation failed')");
-  await until("!findButton('.profile-item button','Activate').disabled");
-  await evaluate("window.veilTest.allowActivation = true; findButton('.profile-item button','Activate').click()");
+  await until("!findButton('.profile-item:not(:first-of-type) button','Activate').disabled");
+  await evaluate("window.veilTest.allowActivation = true; findButton('.profile-item:not(:first-of-type) button','Activate').click()");
   await until("document.querySelector('.active-engine-profile').textContent.includes('Fictional profile')");
   await until("!findButton('#inference-panel-profiles button','Create profile').disabled");
   await evaluate(`findButton('#inference-panel-profiles button','Create profile').click()`);
@@ -273,7 +301,7 @@ try {
   const readsBeforeFinish = await evaluate("window.veilTest.statusReads");
   await evaluate("window.veilTest.finish()");
   await evaluate(`findButton('nav button','Settings').click()`);
-  await until(`document.querySelector('#inference-panel-models .engine-download-status')?.textContent.includes('Model download complete')`);
+  await until(`[...document.querySelectorAll('#inference-panel-models [role=status]')].some(el=>el.textContent.includes('Model download complete'))`);
   await until("window.veilTest.statusReads === " + (readsBeforeFinish + 1));
   assert.equal(await evaluate(`window.veilTest.calls.find(call=>call[0]==='start_model_download')[1].authorized`), true);
   assert.equal(await evaluate(`document.querySelector('#inference-panel-models input[maxlength="640"]').value`), "fictional/repo");
@@ -284,7 +312,7 @@ try {
   await until("!!findButton('#inference-panel-profiles button','Cancel download')");
   await evaluate("findButton('#inference-panel-profiles button','Cancel download').click()");
   await click("#inference-tab-models");
-  await until("document.querySelector('#inference-panel-models .engine-download-status')?.textContent.includes('download cancelled')");
+  await until("[...document.querySelectorAll('#inference-panel-models [role=status]')].some(el=>el.textContent.includes('download cancelled'))");
   await click("#inference-tab-profiles");
   assert.equal(await evaluate(`document.querySelector('#inference-panel-profiles input[maxlength="80"]').value`), "Draft stays");
   assert.ok(await evaluate("window.veilRoleGroup.querySelector('input').checked"));
@@ -299,9 +327,11 @@ try {
     findButton('#settings-panel-data button','Clear document history').click()`);
   assert.equal(await evaluate("window.veilTest.confirmed"), 2);
   assert.ok(await evaluate(`!window.veilTest.calls.some(call => call[0] === 'clear_vault_records')`));
-  await evaluate(`findButton('#settings-panel-data button','Reset Vault').click()`);
+  await evaluate(`{const button = findButton('#settings-panel-data button','Reset Vault'); button.focus(); button.click();}`);
   await until(`document.querySelector('dialog[open] input') !== null`);
-  await evaluate(`document.querySelector('dialog[open]').close()`);
+  await command("input.performActions", { context, actions: [{ type:"key", id:"keyboard",
+    actions:[{type:"keyDown",value:"\uE00C"},{type:"keyUp",value:"\uE00C"}]}] });
+  await until("!document.querySelector('dialog[open]') && document.activeElement === findButton('#settings-panel-data button','Reset Vault')");
   await click("#settings-tab-phrases");
   assert.equal(await evaluate(`document.querySelector('#settings-panel-phrases textarea').value`), "Edited phrase");
   await click("#settings-tab-detection");
@@ -316,11 +346,11 @@ try {
   await evaluate(`window.veilTest.finishDetection()`);
   await evaluate(`findButton('nav button','Anonymize').click()`);
   await until("!findButton('.detect-toolbar button','Detect').disabled");
-  assert.ok(await evaluate(`!document.querySelector('.empty-results').textContent.includes('in the enabled categories')`));
+  assert.ok(await evaluate(`document.querySelector('.empty-results').textContent.includes('No detections yet.')`));
   await evaluate(`findButton('.detect-toolbar button','Detect').click()`);
   await until(`window.veilTest.calls.filter(call => call[0] === 'detect_with_rules').length === 2`);
   await evaluate(`window.veilTest.finishDetection()`);
-  await until(`document.querySelector('.empty-results').textContent.includes('in the enabled categories')`);
+  await until(`document.querySelector('.empty-results').textContent.includes('No detections to review.')`);
   assert.ok(await evaluate(`!window.veilTest.calls.find(call=>call[0]==='detect_with_rules')[1].entities.includes('PERSON')`));
   assert.equal(await evaluate("document.documentElement.scrollWidth"), 850);
   await until("!findButton('.detect-toolbar button','Detect').disabled");
@@ -331,14 +361,17 @@ try {
     const start = document.querySelector('[aria-label="Document input"]').value.indexOf(text);
     window.veilTest.finishDetection([{ text, start, end: start + text.length, entity_type: "EMAIL_ADDRESS", confidence: .99 }]);
   }`);
-  await until("document.querySelector('.detection-item .confidence')?.textContent.includes('0.99')");
-  for (const width of [850, 1180]) {
+  await until(`document.querySelector('.detection-item button[aria-label~="john.smith@example.com"]') !== null`);
+  for (const width of [500, 850, 1180]) {
     await command("browsingContext.setViewport", { context, viewport: { width, height: 680 } });
-    assert.ok(await evaluate(`[...document.querySelectorAll('.detection-item .confidence')].every(score =>
-      score.scrollWidth <= score.clientWidth && score.getBoundingClientRect().right <= innerWidth)`));
+    assert.ok(await evaluate(`[...document.querySelectorAll('.detection-item button, .sidebar nav button')].filter(visible).every(button =>
+      button.getBoundingClientRect().right <= innerWidth)`));
   }
   await evaluate("findButton('nav button','Vault').click()");
   await click("#vault-tab-history");
+  assert.ok(await evaluate("!window.veilTest.calls.some(([name]) => name === 'read_vault_record')"));
+  await click("#vault-panel-history details summary");
+  await until("document.querySelector('.vault-record-preview')?.textContent === 'PERSON_001'");
   await evaluate("findButton('#vault-panel-history button','View occurrences').click()");
   await until("!!document.querySelector('#vault-panel-history input[type=checkbox]')");
   await click("#vault-panel-history input[type=checkbox]");
@@ -364,7 +397,41 @@ try {
   await until("document.querySelector('.vault-reactive:not(.is-open)') && getComputedStyle(document.querySelector('.vault-reactive .vault-door')).transform === 'none'");
   await evaluate("findButton('nav button','Vault').click()");
   await until("document.querySelector('.vault-reactive.is-open') && getComputedStyle(document.querySelector('.vault-reactive .vault-door')).transform !== 'none'");
-  console.log("Browser at 850px and 1180px: navigation, categories, profiles, model actions and history passed (mock IPC).");
+  await evaluate("window.veilTest.officeMode = 'connected'; findButton('nav button','Office').click()");
+  async function officeButton(label) {
+    const selector = JSON.stringify(label);
+    await until(`!!findButton('main button',${selector})`);
+    await evaluate(`findButton('main button',${selector}).click()`);
+  }
+  await officeButton("Open client");
+  await officeButton("Open project");
+  await officeButton("Review latest revision");
+  await until("!!document.querySelector('.office-review-fields textarea')");
+  await evaluate(`{
+    const output = document.querySelector('.office-review-fields select');
+    output.value = 'anonymize'; output.dispatchEvent(new Event('change',{bubbles:true}));
+    document.querySelector('.office-review-fields textarea').setSelectionRange(10, 15);
+  }`);
+  await officeButton("Mark selected text");
+  await officeButton("Approve");
+  await officeButton("Preview publication");
+  await until("document.querySelector('.office-review textarea[aria-label=\"Processed text\"]')?.value === '[PERSON]'");
+  await officeButton("Confirm and publish this copy");
+  await until("!!findButton('main button','Check or retry publication')");
+  await evaluate("window.veilTest.officeMode = 'disconnected'; document.querySelector('.office-connection-details').open = true");
+  await officeButton("Check connection");
+  await until("document.querySelector('.office-review') && !visible(document.querySelector('.office-review'))");
+  await evaluate("window.veilTest.officeMode = 'connected'; window.veilTest.officeStale = true");
+  await officeButton("Reconnect");
+  await until("window.veilTest.sourceReads === 2 && !document.querySelector('.office-review textarea')");
+  await officeButton("Check or retry publication");
+  await until("document.querySelector('.office-workspace [role=status]')?.textContent.includes('published')");
+  assert.ok(await evaluate(`(() => {
+    const [preview, first, retry] = window.veilTest.calls.filter(([, p]) => p?.action?.action === 'publish_review').map(([, p]) => p.action);
+    return [first, retry].every(action => action.request_id === preview.request_id && action.confirmation === 'fixture-confirmation'
+      && JSON.stringify(action.review) === JSON.stringify(preview.review));
+  })()`));
+  console.log("Browser at 850px and 1180px: navigation, categories, profiles, model actions, history and Office receipt retry passed (mock IPC).");
 } finally {
   if (userContext) await command("browser.removeUserContext", { userContext }).catch(() => {});
   await command("session.end").catch(() => {});

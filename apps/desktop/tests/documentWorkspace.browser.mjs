@@ -86,8 +86,9 @@ function mock() {
     }
     if (cmd === "export_processed_text") {
       if (!args.historyProject && previewId !== args.recordId) throw Error("The review changed.");
-      exports.push({ format: args.format, id: args.recordId, text: records.get(args.recordId).text });
-      return "saved";
+      const outcome = window.fixture.exportOutcome ?? "saved";
+      if (outcome !== "cancelled") exports.push({ format: args.format, id: args.recordId, text: records.get(args.recordId).text });
+      return outcome;
     }
     if (cmd === "restore_vault_record") return records.get(args.id)?.source;
     if (cmd === "plugin:window|scale_factor") return 1;
@@ -317,6 +318,19 @@ try {
     assert.match(await evaluate(`fixture.exports.filter(entry => entry.format === "${format}").at(-1).text`),
       /Robin Quill met PERSON_002[.]\nRobin Quill returned the Project Lantern[.]/);
   }
+
+  for (const [outcome, message, saved] of [
+    ["cancelled", "Export cancelled.", 0],
+    ["saved_open_failed", "File saved. Veil could not open it automatically.", 1],
+    ["saved_sync_failed", "File saved, but Veil could not sync the destination folder.", 1],
+  ]) {
+    const before = await evaluate("fixture.exports.length");
+    await evaluate(`fixture.exportOutcome = ${JSON.stringify(outcome)}`);
+    await exportAs("txt");
+    await until(`q('.document-action-status[role=status]')?.textContent === ${JSON.stringify(message)}`);
+    assert.equal(await evaluate("fixture.exports.length"), before + saved);
+  }
+  await evaluate("delete fixture.exportOutcome");
 
   await click("Original", ".document-view-controls");
   await evaluate(`setCaret(fixture.source.indexOf("Mira"), fixture.source.indexOf("Mira") + 4)`);
