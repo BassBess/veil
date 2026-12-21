@@ -39,6 +39,9 @@ with pymupdf.open() as doc:
     doc.save(sys.argv[1])
 PY
 fi
+if [[ ${VEIL_AUDIT_ENABLE_TABLE_FORMATS:-0} == 1 ]]; then
+  "$VEIL_DEV_PYTHON" -B scripts/audit-format-fixtures.py create "$stage/fixtures"
+fi
 unset WAYLAND_DISPLAY DISPLAY XAUTHORITY
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$stage/no-bus" GIO_USE_VFS=local GTK_USE_PORTAL=0
 Xvfb -displayfd 3 -screen 0 1400x940x24 -nolisten tcp -ac 3>"$stage/display" >"$stage/xvfb.log" 2>&1 &
@@ -77,4 +80,7 @@ with pymupdf.open(folder / "source.pdf") as original, pymupdf.open(folder / "pro
         assert png == (folder / f"preview-{n}.png").read_bytes()
 print("Saved PDF independently reopened and both pages matched the preview PNGs")
 PY
+fi
+if [[ ${VEIL_AUDIT_ENABLE_TABLE_FORMATS:-0} == 1 ]]; then
+  "$VEIL_DEV_PYTHON" -B scripts/audit-format-fixtures.py verify "$stage/fixtures"
 fi

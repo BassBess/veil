@@ -247,6 +247,49 @@ try {
     assert.equal((await action('return invoke("preview_processed_pdf_page", {...args[0], page: 1});', params)).ok, false);
     console.log("Two native original-layout PDF pages, repeat navigation, and stale preview rejection passed");
   }
+  if (process.env.VEIL_AUDIT_ENABLE_TABLE_FORMATS === "1") {
+    for (const format of ["csv", "docx", "xlsx", "pptx"]) {
+      const inputPath = join(process.env.VEIL_SMOKE_FIXTURES, `scope-input.${format}`);
+      const outputPath = join(process.env.VEIL_SMOKE_FIXTURES, `scope-saved.${format}`);
+      const originalBytes = await readFile(inputPath);
+      const picking = checked('return invoke("parse_document", {interfaceLanguage:"en"});');
+      await enterFilename("^Open document$", inputPath);
+      const imported = await picking;
+      const reviewed = await checked(`
+        const text = args[0];
+        const value = "Morgan Example";
+        const start = Array.from(text.slice(0, text.indexOf(value))).length;
+        const reviewRevision = await invoke("invalidate_review_export");
+        return invoke("process_reviewed_text", {projectId:"default", text, mode:"pseudonymize",
+          operationId:crypto.randomUUID(), reviewRevision,
+          detections:[{id:"format", entity_type:"PERSON", text:value, start, end:start+value.length}]});
+      `, imported.text);
+      const saving = checked(`return invoke(args[0], {
+        format:args[1], sourceId:args[2], recordId:args[3], interfaceLanguage:"en",
+      });`, format === "docx" ? "export_processed_docx" : "export_processed_native",
+        format, imported.source_id, reviewed.id);
+      if (format !== "csv") {
+        xdo("windowfocus", await warning("^Formatting-preserving copy$"));
+        xdo("key", "--clearmodifiers", "alt+y");
+      }
+      await enterFilename("Save|File", outputPath);
+      assert.equal(await saving, "saved");
+      assert.deepEqual(await readFile(inputPath), originalBytes);
+      const reopening = checked('return invoke("parse_document", {interfaceLanguage:"en"});');
+      await enterFilename("^Open document$", outputPath);
+      const saved = await reopening;
+      assert.equal(saved.text, reviewed.text);
+      const restored = await checked(`
+        const plan = { projectId:"default", sourceId:args[0], mode:"exact", historyId:args[1] };
+        const info = await invoke("inspect_imported_restoration",plan);
+        check(info.occurrences.length === 1,"Cannot verify the saved copy against history");
+        return invoke("restore_imported_project_text", {...plan, selected:[0], fingerprint:info.fingerprint,
+          reviewRevision:await invoke("invalidate_review_export")});
+      `, saved.source_id, reviewed.id);
+      assert.equal(restored.text, imported.text);
+      console.log(`Native ${format.toUpperCase()} import, preserved-format save, and exact history restoration passed`);
+    }
+  }
 } finally {
   await request("DELETE", route);
 }
