@@ -21,6 +21,27 @@ fn report(engine: Value) -> Value {
     })
 }
 
+fn selection(language: &str, categories: &[String], developer_mode: bool) -> Value {
+    use std::collections::BTreeSet;
+
+    let custom: BTreeSet<_> = categories
+        .iter()
+        .filter(|value| crate::review::custom_entity(value))
+        .collect();
+    let builtin: BTreeSet<_> = categories
+        .iter()
+        .filter(|value| !custom.contains(value))
+        .map(|value| protection::canonical_category(value))
+        .filter(|category| protection::category_prefix(category).is_some())
+        .collect();
+    json!({
+        "language": matches!(language, "en" | "ar" | "es" | "fr").then_some(language),
+        "builtin_categories": builtin,
+        "custom_category_count": custom.len(),
+        "developer_mode": developer_mode
+    })
+}
+
 #[tauri::command]
 pub async fn runtime_diagnostics(
     app: tauri::AppHandle,
@@ -33,17 +54,30 @@ pub async fn runtime_diagnostics(
     let root = engine::engine_root(&app)?;
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut result = report(state.request(&root, json!({"action": "diagnostics", "verify": verify}))?);
-        let selected: std::collections::BTreeSet<_> = categories.iter()
-            .filter(|category| crate::review::supported_entity(category)).collect();
-        result["selection"] = json!({
-            "language": if matches!(language.as_str(), "en" | "ar" | "es" | "fr") { Some(language) } else { None },
-            "builtin_categories": selected,
-            "custom_category_count": categories.iter().filter(|value| crate::review::custom_entity(value)).count(),
-            "developer_mode": developer_mode
-        });
+        let mut result =
+            report(state.request(&root, json!({"action": "diagnostics", "verify": verify}))?);
+        result["selection"] = selection(&language, &categories, developer_mode);
         Ok(result)
-    }).await.map_err(|_| "The diagnostics task stopped unexpectedly.".to_string())?
+    })
+    .await
+    .map_err(|_| "The diagnostics task stopped unexpectedly.".to_string())?
+}
+
+#[test]
+fn diagnostic_selection_excludes_custom_labels_and_free_text() {
+    let categories = [
+        "PERSON",
+        "CUSTOM_PERSON",
+        "CUSTOM_FICTIONAL",
+        "CUSTOM_FICTIONAL",
+        "Fictional input",
+    ]
+    .map(str::to_owned);
+    let report = selection("Fictional language", &categories, false);
+    assert_eq!(report["builtin_categories"], json!(["PERSON"]));
+    assert_eq!(report["custom_category_count"], 2);
+    assert!(report["language"].is_null());
+    assert!(!report.to_string().to_lowercase().contains("fictional"));
 }
 
 fn vault_probe(path: &Path) -> Result<(), String> {
