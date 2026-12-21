@@ -13,6 +13,8 @@ jobs:
     if: github.repository == 'BassBess/veil-windows-preview' && github.ref == 'refs/heads/preview/windows-latest'
     runs-on: windows-2025
     timeout-minutes: 70
+    env:
+      VEIL_BUILD_REVISION: ${{ github.sha }}
     defaults:
       run:
         shell: pwsh

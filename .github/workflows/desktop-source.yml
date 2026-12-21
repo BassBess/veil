@@ -10,6 +10,8 @@ on:
       - "scripts/test-desktop-browser.sh"
       - "scripts/test-rust-selection.sh"
       - "scripts/test-export-formats.py"
+      - "flake.nix"
+      - "flake.lock"
       - ".github/workflows/desktop-source.yml"
   workflow_dispatch:
 
@@ -93,3 +95,64 @@ jobs:
       - name: Run export fixtures with selection and skip guards
         working-directory: engines/python
         run: PYTHONPATH=. python ../../scripts/test-export-formats.py "${{ matrix.suite }}"
+
+  native-source:
+    name: Native source checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, macos-15-intel]
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      VEIL_BUILD_REVISION: ${{ github.sha }}
+      HF_HUB_OFFLINE: '1'
+      TRANSFORMERS_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build frontend
+        working-directory: apps/desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Run native Rust fixtures with selection guards
+        run: |
+          rustup default 1.99.1
+          scripts/test-rust-selection.sh destination_identity --locked
+          scripts/test-rust-selection.sh delete_one_history_record --locked
+          scripts/test-rust-selection.sh publication_preview_tests --locked
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            scripts/test-rust-selection.sh windows_packaged_python_resolves --locked
+            scripts/test-rust-selection.sh windows_job_closes --locked
+          fi
+      - name: Check pinned document format fixtures
+        run: |
+          case "$RUNNER_OS" in
+            Windows)
+              python -m pip install --only-binary=:all: --require-hashes -r engines/python/requirements-windows-x86_64.lock
+              ;;
+            macOS)
+              # Linux hashes are wheel-specific. Use version constraints for
+              # the document-test subset until macOS has its own lock.
+              awk '/^(lxml|openpyxl|et-xmlfile|python-docx|pandas|numpy|pypdf|python-dateutil|typing-extensions)==/ {print $1}' \
+                engines/python/requirements-linux-x86_64.lock > "$RUNNER_TEMP/veil-document-constraints.txt"
+              python -m pip install --only-binary=:all: -c "$RUNNER_TEMP/veil-document-constraints.txt" lxml openpyxl python-docx pandas pypdf
+              ;;
+          esac
+          cd engines/python
+          PYTHONPATH=. python ../../scripts/test-export-formats.py base

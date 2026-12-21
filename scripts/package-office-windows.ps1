@@ -83,8 +83,12 @@ $configuration = Join-Path $output 'tauri-windows.json'
 $desktop = Join-Path $repo 'apps/desktop'
 $target = 'x86_64-pc-windows-msvc'
 $targetRoot = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $desktop 'src-tauri/target' }
+$previousRevision = $env:VEIL_BUILD_REVISION
+$revision = git -C $repo rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Could not read the source revision.' }
 Push-Location $desktop
 try {
+    $env:VEIL_BUILD_REVISION = $revision
     if (-not [IO.Path]::IsPathRooted($targetRoot)) {
         $targetRoot = Join-Path (Join-Path $desktop 'src-tauri') $targetRoot
     }
@@ -95,6 +99,7 @@ try {
     & './node_modules/.bin/tauri.cmd' build --target $target --bundles nsis --config $configuration --no-sign --ci -- --locked
     $buildExit = $LASTEXITCODE
 } finally {
+    $env:VEIL_BUILD_REVISION = $previousRevision
     $ErrorActionPreference = 'Stop'
     Pop-Location
 }

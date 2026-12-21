@@ -51,10 +51,12 @@ From the repository root in PowerShell:
 
 ```powershell
 py -3.12 -m venv engines/python/.venv
-engines/python/.venv/Scripts/python.exe -m pip install -r engines/python/requirements.txt
+engines/python/.venv/Scripts/python.exe -m pip install --only-binary=:all: --require-hashes -r engines/python/requirements-windows-x86_64.lock
 Set-Location apps/desktop
 npm.cmd ci
 npm.cmd exec -- tauri dev
 ```
 
 For Linux x86_64, `nix develop` provides the pinned toolchain and `bash scripts/setup/bootstrap.sh` prepares the engine and runs the core checks. The alternative `nix develop .#nixos-x11` is available for WebKit rendering issues. [Linux setup and research](docs/UNIFIED.md) · [NixOS packaging](docs/phase6-packaging-and-recovery.md) · [Detection research](research/phase7/REPRODUCE.md)
+
+Use **Settings → Developer mode → Runtime diagnostics** to compare Python dependencies, the active profile and catalog model integrity across machines. For steps to check a fresh installation, use the [cross-platform audit and acceptance guide](docs/PROJECT_CROSS_PLATFORM_AUDIT.md).
