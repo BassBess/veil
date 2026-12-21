@@ -31,8 +31,7 @@ export function formatSize(bytes: number) {
   }).format(bytes / 1_000_000) + " MB";
 }
 
-export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, developer: boolean,
-  onProfileChanged: () => void) {
+export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, developer: boolean) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [canCancel, setCanCancel] = useState(false);
@@ -102,7 +101,6 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
       if (cancelled.current) setNotice("Download cancelled. Manual review is available.");
       else {
         await invoke("engine_configuration", { action: "profile_activate_recommended" });
-        onProfileChanged();
       }
     } catch {
       setNotice(download ? "Detection setup could not finish. Check your connection or try again."
@@ -118,7 +116,8 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
   }
 
   const attempt = useEffectEvent(() => {
-    if (!request || ready || !required.length || missing.length || autoAttempt.current === request) return;
+    if (!request || ready || !required.length || missing.length || autoAttempt.current === request
+      || (snapshot?.active_profile && snapshot.active_profile !== recipe?.saved_id)) return;
     autoAttempt.current = request;
     void perform(false);
   });

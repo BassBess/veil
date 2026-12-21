@@ -106,6 +106,9 @@ try {
     });
   `);
   assert.equal(result.verification.exact, 1);
+  const history = await checked('return invoke("read_vault_record", {projectId:"default", id:args[0]});', result.id);
+  assert.equal(history.text, result.text);
+
   for (const project of [null, "default", "default"]) {
     const pending = checked(`return invoke("export_processed_text", {
       recordId:args[0], historyProject:args[1], format:"txt",

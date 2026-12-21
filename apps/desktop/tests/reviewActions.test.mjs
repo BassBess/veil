@@ -160,3 +160,17 @@ test("an employee ID and a review-only SKU have separate review groups", () => {
   assert.equal(groupDetections([employee, stock]).length, 2);
   assert.deepEqual(prepareProcessing(text, [employee, stock], true).map(x => x.start), [employee.start]);
 });
+
+test("repeat discovery reports remaining matches and can continue after the cap", () => {
+  for (const remaining of [199, 200, 201, 250]) {
+    const source = "Mira ".repeat(remaining + 2);
+    const selected = item(source, "Mira", "1");
+    const rejected = item(source, "Mira", "2", "PERSON", "rejected", 5);
+    const first = applyReviewDecision(source, [selected, rejected], ["1"], "accepted", true);
+    assert.equal(first.added, Math.min(200, remaining));
+    assert.equal(first.truncated, remaining > 200);
+    const second = applyReviewDecision(source, first.items, ["1"], "accepted", true);
+    assert.equal(second.added, Math.max(0, remaining - 200));
+    assert.equal(second.items.find(row => row.id === rejected.id).status, "rejected");
+  }
+});

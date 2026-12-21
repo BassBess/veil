@@ -945,9 +945,12 @@ pub(crate) fn restoration_plan(
         "exact" => {
             let mut matches = Vec::new();
             let mut occurrences = Vec::new();
-            for record in repo.records(project)? {
-                if history_id.is_some_and(|id| id != record.id) { continue; }
-                let (document, source) = repo.history_document(project, &record.id)?;
+            let candidates = match history_id {
+                Some(id) => vec![id.to_owned()],
+                None => repo.history_index(project)?.into_iter().map(|record| record.id).collect(),
+            };
+            for id in candidates {
+                let (document, source) = repo.history_document(project, &id)?;
                 if source.is_none() || document.text != text { continue; }
                 if history_id.is_some() {
                     let (mut source_end, mut output_end) = (0, 0);
@@ -961,7 +964,7 @@ pub(crate) fn restoration_plan(
                         output_end = end;
                     }
                 }
-                matches.push(record.id);
+                matches.push(id);
             }
             (matches, occurrences, 0)
         }
@@ -974,12 +977,17 @@ pub(crate) fn restoration_plan(
 }
 
 #[tauri::command]
-pub fn inspect_imported_restoration(
+pub async fn inspect_imported_restoration(
     project_id: String, source_id: String, mode: String, history_id: Option<String>,
-    vault: State<'_, VaultState>, sources: State<'_, crate::docx::DocxState>,
+    app: tauri::AppHandle, sources: State<'_, crate::docx::DocxState>,
 ) -> Result<RestorationPlan, String> {
-    let text = sources.imported_text(&source_id)?;
-    vault.read(|opened| restoration_plan(&opened.repo, &project_id, &text, &mode, history_id.as_deref()))
+    let sources = sources.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = sources.imported_text(&source_id)?;
+        app.state::<VaultState>().read(|opened| {
+            restoration_plan(&opened.repo, &project_id, &text, &mode, history_id.as_deref())
+        })
+    }).await.map_err(|_| "Restoration matching stopped unexpectedly.".to_string())?
 }
 
 #[tauri::command]
@@ -1034,7 +1042,7 @@ pub fn list_vault_records(
 pub fn read_vault_record(
     project_id: String, id: String, vault: State<'_, VaultState>,
 ) -> Result<ProcessedRecord, String> {
-    vault.read(|opened| opened.repo.record(&project_id, &id))
+    vault.read(|opened| opened.repo.history_document(&project_id, &id).map(|(record, _)| record))
 }
 
 #[tauri::command]

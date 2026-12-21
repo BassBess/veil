@@ -2,7 +2,7 @@ import { t } from "./i18n";
 import { Fragment, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { documentProjection, type DocumentOccurrence, type Replacement, type TextSelection } from "./documentProjection";
 import { manualScalarSelection } from "./reviewActions";
-import type { SourceEdit } from "./rebaseDetections";
+import { captureSourceEdit, type SourceEdit } from "./rebaseDetections";
 import { Icon } from "./Icon";
 import "./DocumentWorkspace.css";
 
@@ -174,7 +174,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
     const input = source.current;
     function beforeInput(event: InputEvent) {
       if (!input) return;
-      inputEdit.current = { start: input.selectionStart, end: input.selectionEnd, type: event.inputType };
+      inputEdit.current = captureSourceEdit(input, event);
     }
     input?.addEventListener("beforeinput", beforeInput);
     return () => input?.removeEventListener("beforeinput", beforeInput);

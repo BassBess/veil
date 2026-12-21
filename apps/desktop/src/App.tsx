@@ -4,7 +4,7 @@ import { PdfResultPreview } from "./PdfResultPreview";
 import { EverydayDetectionContext, initialDeveloperMode, saveDeveloperMode, useEverydayDetection } from "./useEverydayDetection";
 import { EverydayDetectionSetup } from "./EverydayDetection";
 import { DetectionStatus } from "./DetectionStatus";
-import { useMemo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useMemo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -20,7 +20,7 @@ import { DeveloperHelp, HelpPanel } from "./HelpPanel";
 import { Icon } from "./Icon";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
-import { rebaseDetections, rebaseExclusions, type SourceEdit } from "./rebaseDetections";
+import { captureSourceEdit, rebaseDetections, rebaseExclusions, type SourceEdit } from "./rebaseDetections";
 import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
 import { completionSoundEnabled, prepareCompletionClick, setCompletionSoundEnabled } from "./completionSound";
 import { DocumentWorkspace, type DocumentWorkspaceHandle } from "./DocumentWorkspace";
@@ -106,6 +106,11 @@ type ParsedDocument = {
   pdf_layout_export?: boolean;
   pdf_layout_reason?: string;
 };
+
+function localizedImportError(message: string) {
+  const width = /^CSV record (\d+) has (\d+) fields; expected (\d+)\.$/.exec(message);
+  return width ? t("CSV record {0} has {1} fields; expected {2}.", width[1], width[2], width[3]) : t(message);
+}
 
 function importErrorMessage(error: unknown): string {
   if (typeof error === "object" && error !== null && "message" in error && typeof error.message === "string") return error.message;
@@ -324,7 +329,7 @@ function App() {
   const [detecting, setDetecting] = useState(false);
   const [cancellingDetection, setCancellingDetection] = useState(false);
   const statusRead = useEngineStatus();
-  const detection = useEverydayDetection(statusRead, developerMode, invalidateDetectionReview);
+  const detection = useEverydayDetection(statusRead, developerMode);
   const engineSnapshot = statusRead.snapshot;
   const activeProfile = engineSnapshot?.profiles.find(profile => profile.id === engineSnapshot.active_profile)?.name ?? "";
   const engineReady = statusRead.phase === "ready";
@@ -342,7 +347,7 @@ function App() {
   const [reviewFilter, setReviewFilter] = useState("all");
   const [reviewCategory, setReviewCategory] = useState("all");
   const [reviewNotice, setReviewNotice] = useState<string | {
-    status: ReviewStatus; changed: number; added: number; skipped: number;
+    status: ReviewStatus; changed: number; added: number; skipped: number; truncated: boolean;
   }>("");
   const [activeOccurrences, setActiveOccurrences] = useState<Record<string, string>>({});
   const [reviewPage, setReviewPage] = useState(0);
@@ -354,6 +359,20 @@ function App() {
     try { localStorage.setItem("veil.importLimitMb", String(importLimitMb)); } catch { /* Optional preference. */ }
   }, [importLimitMb]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const inputEdit = useRef<SourceEdit | undefined>(undefined);
+  const bindDocumentInput = useCallback((input: HTMLTextAreaElement | null) => {
+    inputRef.current = input;
+    if (!input) return;
+    function beforeInput(event: InputEvent) {
+      if (input) inputEdit.current = captureSourceEdit(input, event);
+    }
+    input.addEventListener("beforeinput", beforeInput);
+    return () => {
+      input.removeEventListener("beforeinput", beforeInput);
+      inputRef.current = null;
+      inputEdit.current = undefined;
+    };
+  }, []);
   const [inspectOccurrence, setInspectOccurrence] = useState(false);
   const documentWorkspace = useRef<DocumentWorkspaceHandle>(null);
   const [resultNeedsRefresh, setResultNeedsRefresh] = useState(false);
@@ -410,8 +429,8 @@ function App() {
   const activeProjectName = projects.find((project) => project.id === projectId)?.name ?? (projectId === "default" ? "General" : "Loading project…");
 
   const identityContext = useMemo(
-    () => JSON.stringify([text, workspaceView, projectId, documentLanguage, activeProfile]),
-    [text, workspaceView, projectId, documentLanguage, activeProfile],
+    () => JSON.stringify([text, workspaceView, projectId]),
+    [text, workspaceView, projectId],
   );
   const currentIdentityReview = identityReview?.rows === detections
     && identityReview.context === identityContext ? identityReview : null;
@@ -678,8 +697,7 @@ function App() {
         setVaultError("No matches in the current document. Paste or upload a document containing this identity first.");
         return;
       }
-      const additions = found.filter((hit) => !detections.some((item) =>
-        item.status !== "rejected" && rangesOverlap(hit, item)));
+      const additions = found.filter(hit => ![...detections, ...suppressed].some(item => rangesOverlap(hit, item)));
       setDetections((current) => [...current, ...additions.map((item) => ({
         ...item, status: "pending" as ReviewStatus, confidence: null, provenance: ["vault"], requires_review: true,
       }))].sort((a, b) => a.start - b.start));
@@ -721,7 +739,6 @@ function App() {
       await invoke("save_detection_rules", { rules, projectId });
       setSavedRules(rules);
       setRulesDraft(null);
-      invalidateDetectionReview();
       setSettingsMessage("Custom phrases saved.");
     } catch (error) { setVaultError(String(error)); }
     finally { setVaultBusy(false); }
@@ -882,37 +899,20 @@ function App() {
     }
   }
 
-  function invalidateDetectionReview() {
-    setInspectOccurrence(false);
-    documentWorkspace.current?.resetContext();
-    if (pseudonymizing && processed) void invalidateOutput(true);
-    setDetections([]); setAnalyzed(false); setProcessed(null); setValidation(null);
-    setSuppressed([]); setEditingId(null); setManualSelection(null);
-    setError(""); setReviewError(""); setReviewNotice(""); setDocumentEdited(false);
-    setReviewPage(0); setReviewCategory("all"); setManualCategory("PERSON");
-    setIdentityReview(null);
-  }
-
   function toggleCategoryGroup(values: string[]) {
     if (loading) return;
-    invalidateDetectionReview();
     setCategoryPreferences(current => toggleCategorySelection(current, values));
   }
 
   function changeAllCategories(enabled: boolean) {
     if (loading) return;
-    invalidateDetectionReview();
     setCategoryPreferences(setAllCategories(enabled));
   }
 
   function updateText(value: string, edit?: SourceEdit) {
     if (value === text) return;
     if (!pseudonymizing || processed) void invalidateOutput(pseudonymizing);
-    if (importedDocument && !pseudonymizing) {
-      setDetections([]);
-      setAnalyzed(false);
-      setDocumentEdited(false);
-    } else {
+    {
       setDetections(current => rebaseDetections(text, value, current, { edit, requireIndividualReview: true }).map((item, index) => {
         const previous = current[index];
         if (item.text !== previous.text || item.needsCorrection || (item.requires_review && item.status === "pending"
@@ -924,7 +924,7 @@ function App() {
       if (analyzed) setDocumentEdited(true);
     }
     setText(value);
-    setSuppressed(current => importedDocument && !pseudonymizing ? [] : rebaseExclusions(text, value, current, edit));
+    setSuppressed(current => rebaseExclusions(text, value, current, edit));
     setEditingId(null);
     setSelectionHint(false);
     setError("");
@@ -1000,7 +1000,13 @@ function App() {
     const connect = async () => {
       try {
         const scale = await getCurrentWindow().scaleFactor();
-        const stop = await getCurrentWebview().onDragDropEvent((event) => onNativeDrop(event.payload, scale));
+        const stop = await getCurrentWebview().onDragDropEvent((event) => {
+          if (event.payload.type !== "drop") { onNativeDrop(event.payload, window.devicePixelRatio || scale); return; }
+          void getCurrentWindow().scaleFactor().then(
+            current => { if (!disposed) onNativeDrop(event.payload, current); },
+            () => { if (!disposed) onNativeDrop(event.payload, window.devicePixelRatio || scale); },
+          );
+        });
         if (disposed) stop(); else unlisten = stop;
       } catch { /* Browser previews use the native upload button in the desktop app. */ }
     };
@@ -1140,7 +1146,7 @@ function App() {
     if (pseudonymizing && processed && (result.changed || result.added)) void invalidateOutput(true);
     setDetections(result.items);
     setReviewError(""); setManualError("");
-    setReviewNotice({ status, changed: result.changed, added: result.added, skipped: result.skipped });
+    setReviewNotice({ status, changed: result.changed, added: result.added, skipped: result.skipped, truncated: result.truncated });
   }
 
   function updateReviewStatus(id: string, status: ReviewStatus) {
@@ -1153,8 +1159,9 @@ function App() {
     }
     if (vaultOnly ? !pseudonymizing || !vaultStatus.unlocked : !engineReady || !detectionReady) return;
 
+    if (detections.some(item => item.status !== "pending" || item.confidence === null)
+      && !window.confirm(t("Start a new scan? Decisions stay with identical occurrences. Other review work can be removed. Cancel to keep reviewing."))) return;
     const playCompletion = prepareCompletionClick();
-    void invalidateOutput(pseudonymizing);
     const epoch = outputEpoch.current;
     if (!vaultOnly) engineStatus.invalidate("detection");
     setLoading(true);
@@ -1185,11 +1192,20 @@ function App() {
       }
 
       if (epoch !== outputEpoch.current) return;
-      const nextDetections = response.detections.map((item, index) => ({
+      const key = (item: Pick<Detection, "start" | "end" | "entity_type" | "text">) =>
+        JSON.stringify([item.start, item.end, item.entity_type, item.text]);
+      const prior = new Map(detections.filter(item => !item.needsCorrection).map(item => [key(item), item]));
+      const nextDetections = response.detections.map(item => {
+        const previous = prior.get(key(item));
+        return {
           ...item,
-          id: `detection-${index}`,
-          status: "pending" as const,
-        }));
+          id: previous?.id ?? crypto.randomUUID(),
+          status: previous?.status ?? "pending" as const,
+          pseudonym: previous?.pseudonym,
+          requires_review: item.requires_review || previous?.requires_review,
+        };
+      });
+      void invalidateOutput(pseudonymizing);
       playCompletion();
       documentWorkspace.current?.resetContext();
       setInspectOccurrence(false);
@@ -1241,7 +1257,7 @@ function App() {
       <SettingsTabs name="Inference" tabs={inferenceTabs} active={inferenceTab} onChange={setInferenceTab} nested />
       <EnginePanel view={inferenceTab === "models" ? "Model Library" : "Profiles"}
         visible={visible} busy={engineBusy || loading || !engineReady} onBusy={setEngineBusy}
-        onProfileChanged={invalidateDetectionReview} onShowModels={() => setInferenceTab("models")} statusRead={statusRead} />
+        onProfileChanged={() => setError("")} onShowModels={() => setInferenceTab("models")} statusRead={statusRead} />
     </>;
   }
 
@@ -1380,7 +1396,7 @@ function App() {
       setProcessed({ record: result, snapshot: reviewSnapshot, mode: workspaceView, revision: reviewRevision });
       setValidation({
         snapshot: reviewSnapshot, success: true,
-        message: t("{0} occurrences restored. {1} proposed occurrences left unchanged. {2} unmatched tokens.",
+        message: t("{0} occurrences restored. {1} proposed occurrences left unchanged. {2} unmatched generated tokens.",
           result.count, activeRestoration.occurrences.length - result.count, activeRestoration.unmatched),
       });
     } catch (error) {
@@ -1495,11 +1511,15 @@ function App() {
   const documentInput = <div className="document-input" aria-busy={importing}>
     <span className="input-size" id="input-size">{textBytes.toLocaleString()} {t("/ 500,000 text bytes")}</span>
     <textarea
-      ref={inputRef}
+      ref={bindDocumentInput}
       aria-label={t("Document input")}
       dir="auto"
       value={text}
-      onChange={(event) => updateText(event.target.value)}
+      onChange={(event) => {
+        const edit = inputEdit.current;
+        inputEdit.current = undefined;
+        updateText(event.target.value, edit);
+      }}
       disabled={loading}
       aria-describedby={editingDetection ? "input-size edit-instructions" : "input-size"}
       placeholder={t("Type or paste your text here…")}
@@ -1542,7 +1562,10 @@ function App() {
   const hasOriginalDocx = importedDocument?.file_type === "docx" && !!importedDocument.source_id
     && text === importedDocument.text && !!currentPreview?.record.count;
 
-  const hasOriginalPdf = importedDocument?.file_type === "pdf" && importedDocument.pdf_layout_export
+  const pdfEditUnsupported = currentPreview?.record.replacements.some(item =>
+    Array.from(item.replacement).some(char => char.codePointAt(0)! > 255));
+  const pdfTooManyEdits = (currentPreview?.record.count ?? 0) > 2000;
+  const hasOriginalPdf = !pdfEditUnsupported && !pdfTooManyEdits && importedDocument?.file_type === "pdf" && importedDocument.pdf_layout_export
     && !!importedDocument.source_id && text === importedDocument.text && !!currentPreview?.record.count;
 
   const importedFormat = importedDocument?.file_type;
@@ -1552,7 +1575,7 @@ function App() {
     && text === importedDocument.text && !!currentPreview?.record.count;
   const [exportChoice, setExportChoice] = useState("txt");
   const exportScope: Record<string, string> = {
-    txt: "Fresh copy from processed text. Source formatting and package components are excluded.",
+    txt: "UTF-8 copy of the processed text. The source encoding and line endings may differ.",
     pdf: "Fresh copy from processed text. Source formatting and package components are excluded.",
     docx: "Fresh copy from processed text. Source formatting and package components are excluded.",
     "original-docx": "Edits supported Word text. Properties, notes, revisions, objects and links can remain. Images are outside text review.",
@@ -1655,6 +1678,7 @@ function App() {
             {t(reviewNotice.status === "pending" ? "{0} item(s) reset for review." :
               reviewNotice.status === "accepted" ? "{0} item(s) accepted." : "{0} item(s) rejected.", reviewNotice.changed)}
             {reviewNotice.added > 0 && " " + t("Found {0} additional occurrence(s) for individual review.", reviewNotice.added)}
+            {reviewNotice.truncated && " " + t("More matches are available. Run Find repeats again to continue.")}
             {reviewNotice.skipped > 0 && " " + t("{0} item(s) need correction or overlap another detection.", reviewNotice.skipped)}
           </>}</p>}
           {detections.length > 0 && filteredDetections.length === 0 && <p role="status" className="selection-hint">{t("No detections match these filters.")}</p>}
@@ -1723,7 +1747,7 @@ function App() {
     item.status === "pending" && !item.requires_review && !item.needsCorrection);
   const documentLanguageControl = <label className="document-language">{t("Document language")}
     <select aria-label={t("Document language")} disabled={loading} value={documentLanguage}
-      onChange={event => { setDocumentLanguage(event.target.value); invalidateDetectionReview(); }}>
+      onChange={event => { setDocumentLanguage(event.target.value); }}>
       <option value="en">{t("English")}</option><option value="fr">Français</option><option value="es">{t("Español")}</option><option value="ar">{t("العربية")}</option>
     </select>
   </label>;
@@ -2102,10 +2126,11 @@ function App() {
                     onClick={() => void inspectRestoration("exact")}>{t("Find exact history matches")}</button>
                 </div>
                 {restoreInput && restoreInput === importedDocument && <p>{t("Imported format:")} {restoreInput.file_type.toUpperCase()}</p>}
-                {importError && <p className="error" role="alert">{importError}</p>}
+                {importError && <p className="error" role="alert">{localizedImportError(importError)}</p>}
                 {validation?.snapshot === reviewSnapshot && <p role={validation.success ? "status" : "alert"}>
                   {t(validation.message)}</p>}
                 <p>{t("Exact restoration uses a matching history record to recover original wording as text. Current project mappings can restore a different spelling.")}</p>
+                <p>{t("Project mappings cannot identify where a file came from. Compare each proposed original before applying it. Unrecognized brackets stay unchanged.")}</p>
                 {activeRestoration?.mode === "exact" && !activeRestoration.historyId && (
                   activeRestoration.matches.length ? activeRestoration.matches.map(id =>
                     <button type="button" key={id} disabled={loading} onClick={() => void inspectRestoration("exact", id)}>
@@ -2113,7 +2138,7 @@ function App() {
                     </button>) : <p role="status">{t("No exact history match. Use project mappings if available.")}</p>
                 )}
                 {activeRestoration && (activeRestoration.mode === "mapping" || activeRestoration.historyId) && <>
-                  <p role="status">{t("{0} proposed occurrences. {1} unmatched tokens.", activeRestoration.occurrences.length, activeRestoration.unmatched)}</p>
+                  <p role="status">{t("{0} proposed occurrences. {1} unmatched generated tokens.", activeRestoration.occurrences.length, activeRestoration.unmatched)}</p>
                   <button type="button" disabled={loading} onClick={() => {
                     void invalidateOutput(); setRestoreSelected(new Set(activeRestoration.occurrences.map((_, index) => index)));
                   }}>{t("Select all")}</button>
@@ -2168,6 +2193,8 @@ function App() {
           <div className="drop-instruction"><Icon name="upload" /><span>{dragging ? t("Drop your document here") : t("Drop a file here")}</span></div>
           <div className="input-methods" aria-label={t("Document input method")}>
             <button className={`input-method ${!importedDocument ? "selected" : ""}`} aria-pressed={!importedDocument} disabled={loading} onClick={() => {
+              if (importedDocument && !window.confirm(t("Switch to pasted text? Original formatting export will be unavailable. Cancel to keep the imported file."))) return;
+              void invalidateOutput(pseudonymizing);
               setImportedDocument(null);
               setImportError("");
               inputRef.current?.focus();
@@ -2332,6 +2359,8 @@ function App() {
               {canExportOriginalData && originalDataFormat && <option value={originalDataFormat}>{originalDataFormat.toUpperCase()} (.{originalDataFormat})</option>}
             </select>
           </label>
+          {importedDocument?.file_type === "pdf" && (pdfEditUnsupported || pdfTooManyEdits) &&
+            <p role="status">{t("The PDF layout exporter cannot place these replacements. Choose a fresh PDF or Word copy.")}</p>}
           {pdfLayoutReason && <p role="status">{t(pdfLayoutMessages[pdfLayoutReason] ?? pdfLayoutReason)}</p>}
           <p role="status">{t(exportScope[exportChoice])}</p>
           {currentPreview && <details><summary>{t("Processed text")}</summary>
@@ -2358,7 +2387,8 @@ function App() {
           </div>
         </form>
       </dialog>
-      <dialog ref={resetDialogRef} className="reset-dialog" aria-labelledby="reset-title" onCancel={() => { setResetError(""); }}>
+      <dialog ref={resetDialogRef} className="reset-dialog" aria-labelledby="reset-title" onCancel={event => { if (vaultBusy) event.preventDefault(); }}
+        onClose={event => { event.currentTarget.querySelector("form")?.reset(); setResetError(""); }}>
         <form onSubmit={resetVault}>
           <h2 id="reset-title">{t("Reset entire Vault?")}</h2>
           <p className="reset-warning">{t(vaultStatus.unlocked

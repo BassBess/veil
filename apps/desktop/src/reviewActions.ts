@@ -51,9 +51,10 @@ function conflictIds(items: ReviewItem[]): Set<string> {
 export function applyReviewDecision(
   source: string, items: ReviewItem[], ids: string[], status: Decision,
   addMissing = false, excluded: Pick<ReviewItem, "start" | "end">[] = [],
-): { items: ReviewItem[]; changed: number; added: number; skipped: number } {
+): { items: ReviewItem[]; changed: number; added: number; skipped: number; truncated: boolean } {
   const selected = new Set(ids);
   let changed = 0, skipped = 0, added = 0;
+  let truncated = false;
   // Rejection and reset never authorize a replacement, even for stale ranges.
   if (status !== "accepted") {
     const next = items.map(item => {
@@ -61,7 +62,7 @@ export function applyReviewDecision(
       changed++;
       return { ...item, status };
     });
-    return { items: next, changed, added, skipped };
+    return { items: next, changed, added, skipped, truncated };
   }
 
   const chars = Array.from(source);
@@ -84,7 +85,7 @@ export function applyReviewDecision(
     changed++;
     return { ...item, status };
   });
-  if (!addMissing) return { items: next, changed, added, skipped };
+  if (!addMissing) return { items: next, changed, added, skipped, truncated };
 
   // Index original ranges, including explicit rejections, so inferred mentions
   // cannot overwrite another category or a per-occurrence exception.
@@ -119,16 +120,16 @@ export function applyReviewDecision(
       const position = lowerBound(additionStarts, start);
       if ((position > 0 && additions[position - 1].end > start)
         || (position < additions.length && additions[position].start < end)) continue;
+      if (added === MAX_REPEAT_SUGGESTIONS) { truncated = true; break discovery; }
       const item: ReviewItem = {
         id: crypto.randomUUID(), entity_type: target.entity_type,
         text: match[0], start, end, status: "pending", confidence: null, requires_review: true,
       };
       additions.splice(position, 0, item); additionStarts.splice(position, 0, start);
       added++;
-      if (added === MAX_REPEAT_SUGGESTIONS) break discovery;
     }
   }
-  return { items: [...next, ...additions].sort((a, b) => a.start - b.start), changed, added, skipped };
+  return { items: [...next, ...additions].sort((a, b) => a.start - b.start), changed, added, skipped, truncated };
 }
 
 export function prepareProcessing<T extends ReviewItem>(source: string, items: T[], includePending: boolean, allowPartial = false): T[] {

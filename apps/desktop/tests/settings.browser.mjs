@@ -60,7 +60,8 @@ function mock() {
       };
       if (action.action === "publish_review") {
         window.veilTest.publishAttempts = (window.veilTest.publishAttempts || 0) + 1;
-        if (window.veilTest.publishAttempts === 1) throw Error("The Office transfer was interrupted. Retry the same request.");
+        if (window.veilTest.publishAttempts === 1) return { result:"publication_failed",
+          reason:"outcome_unknown", message:"The Office transfer was interrupted. Retry the same request." };
         return {result:"saved"};
       }
     }
@@ -329,9 +330,16 @@ try {
   assert.ok(await evaluate(`!window.veilTest.calls.some(call => call[0] === 'clear_vault_records')`));
   await evaluate(`{const button = findButton('#settings-panel-data button','Reset Vault'); button.focus(); button.click();}`);
   await until(`document.querySelector('dialog[open] input') !== null`);
+  await evaluate("setValue('dialog[open] input','RESET VAULT')");
+
   await command("input.performActions", { context, actions: [{ type:"key", id:"keyboard",
     actions:[{type:"keyDown",value:"\uE00C"},{type:"keyUp",value:"\uE00C"}]}] });
   await until("!document.querySelector('dialog[open]') && document.activeElement === findButton('#settings-panel-data button','Reset Vault')");
+  await evaluate("findButton('#settings-panel-data button','Reset Vault').click()");
+  await until("document.querySelector('dialog[open] input')?.value === ''");
+  await evaluate("findButton('dialog[open] button','Cancel').click()");
+  assert.ok(await evaluate("!window.veilTest.calls.some(([name]) => name === 'reset_vault')"));
+
   await click("#settings-tab-phrases");
   assert.equal(await evaluate(`document.querySelector('#settings-panel-phrases textarea').value`), "Edited phrase");
   await click("#settings-tab-detection");

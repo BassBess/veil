@@ -72,3 +72,22 @@ test('unrelated Unicode edits preserve exclusions while touched exclusions expir
   assert.deepEqual(rebaseExclusions('Ann', 'Anna', [row]), []);
   assert.deepEqual(rebaseExclusions('Ann', 'Ava', [row]), []);
 });
+
+test('ambiguous deletion with no native edit range never transfers opposite decisions', () => {
+  const first = entity('Mira', 1, 5, 'rejected');
+  const second = { ...entity('Mira', 6, 10), id: 'second' };
+  const before = '🧪Mira Mira';
+  const after = '🧪Mira';
+  const ambiguous = rebaseDetections(before, after, [first, second]);
+  assert.ok(ambiguous.every(item => item.needsCorrection && item.status === 'pending'));
+  const [removed, kept] = rebaseDetections(before, after, [first, second], {
+    edit: {start: 2, end: 7, type: 'deleteByCut', previous: before},
+  });
+  assert.ok(removed.needsCorrection);
+  assert.deepEqual(kept, { ...second, start: 1, end: 5 });
+  const [left, removedRight] = rebaseDetections(before, after, [first, second], {
+    edit: {start: 6, end: 11, type: 'deleteByCut', previous: before},
+  });
+  assert.deepEqual(left, first);
+  assert.ok(removedRight.needsCorrection);
+});

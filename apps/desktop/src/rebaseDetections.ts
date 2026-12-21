@@ -8,12 +8,16 @@ type ReviewableRange = {
   requires_review?: boolean;
 };
 
-export type SourceEdit = { start: number; end: number; type: string };
+export type SourceEdit = { start: number; end: number; type: string; previous?: string };
+export function captureSourceEdit(input: HTMLTextAreaElement, event: InputEvent): SourceEdit {
+  return { start: input.selectionStart, end: input.selectionEnd,
+    type: event.isComposing ? "composition" : event.inputType, previous: input.value };
+}
 const wordCharacter = (character: string | undefined) => !!character && /[\p{L}\p{N}\p{M}_]/u.test(character);
 
 // Native edit positions distinguish identical text on either side of an edit.
 function editedRange(previous: string, next: string, edit: SourceEdit) {
-  if (!/^(insert|delete)/.test(edit.type)) return;
+  if (!/^(insert|delete)/.test(edit.type) || (edit.previous !== undefined && edit.previous !== previous)) return;
   let { start, end } = edit;
   const lengthChange = next.length - previous.length;
   if (start === end && lengthChange < 0 && edit.type.startsWith("delete")) {
@@ -43,6 +47,7 @@ export function rebaseDetections<T extends ReviewableRange>(
   let oldEnd = before.length;
   let newEnd = after.length;
   const exact = options?.edit && editedRange(previousText, nextText, options.edit);
+  let ambiguous = false;
   if (exact) {
     [start, oldEnd, newEnd] = exact;
   } else {
@@ -50,6 +55,16 @@ export function rebaseDetections<T extends ReviewableRange>(
     while (oldEnd > start && newEnd > start && before[oldEnd - 1] === after[newEnd - 1]) {
       oldEnd--;
       newEnd--;
+    }
+    // A second valid alignment can assign the same surviving spelling to
+    // a different old occurrence. Clear decisions in the entire ambiguous region.
+    let suffix = 0;
+    while (suffix < before.length && suffix < after.length
+      && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix++;
+    const earliest = Math.min(before.length, after.length) - suffix;
+    if (earliest < start) {
+      start = earliest;
+      ambiguous = true;
     }
   }
   const delta = newEnd - oldEnd;
@@ -69,6 +84,9 @@ export function rebaseDetections<T extends ReviewableRange>(
         ...item, ...(joinsNext && item.start === oldEnd && touched),
         start: item.start + delta, end: item.end + delta,
       };
+    }
+    if (ambiguous) {
+      return { ...item, ...touched, start, end: start, needsCorrection: true };
     }
     // Detached items remain visible until explicitly corrected or rejected.
     if (item.needsCorrection) {
