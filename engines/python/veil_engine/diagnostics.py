@@ -64,7 +64,7 @@ def snapshot(engine, *, verify=False, smoke=False):
     runtime = status["runtime_capabilities"]
     tools = {"onnx_cpu": runtime["onnx"]["usable"], "gliner": runtime["gliner"]["usable"],
              "legacy_languages": runtime["legacy"]["languages"],
-             "tracer": status["tracer_pack"]["runtime_ready"],
+             "tracer": status["tracer_pack"].get("runtime_ready"),
              "tracer_model": status["tracer_pack"]["ready"],
              "isolation": ("linux_namespaces" if runtime["worker_isolation"] == "linux_namespaces"
                            else "python_audit")}

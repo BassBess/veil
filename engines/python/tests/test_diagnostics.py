@@ -20,7 +20,7 @@ class DiagnosticsTests(unittest.TestCase):
                     "catalog": [],
                     "runtime_capabilities": {"legacy": {"languages": {"fr": False}}, "onnx": {"usable": True},
                                              "gliner": {"usable": False}, "worker_isolation": "private-environment"},
-                    "tracer_pack": {"runtime_ready": False, "ready": False},
+                    "tracer_pack": {"ready": False},
                     "recommended_profile": {"saved_id": None},
                     "last_run": {"status": "complete", "text": "private-document"},
                 }
@@ -29,6 +29,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(report["profile"], "custom")
         self.assertEqual(report["custom_model_count"], 1)
         self.assertEqual(report["last_detection"], "complete")
+        self.assertIsNone(report["runtime"]["tracer"])
 
     def test_fictional_core_probe_does_not_need_an_installed_model(self):
         self.assertEqual(detector_probe(), "passed")
