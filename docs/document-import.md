@@ -200,3 +200,29 @@ case, within enabled categories. It keeps the longest hit at a shared
 start and skips a spelling that could refer to more than one enabled
 category. The identity table's **Find in document** action searches only
 the selected identity. Both actions send matches to review.
+
+CSV review uses comma-separated UTF-8 data with a consistent width. Quoted
+commas and embedded line breaks are supported. Whitespace-only separator
+records are kept during export. Resave semicolon- or tab-separated tables
+as comma-separated data, or open them as TXT if the fields will be reviewed
+as plain text. A CSV value that a spreadsheet could treat as a formula
+requires a fresh text or Word copy.
+
+Word review shows a merged cell once per physical cell. Excel preserves
+unaffected text runs, styles and line breaks where the cell can be mapped
+to its editable XML. It does not reconstruct original internal line
+breaks from an exact history record whose canonical review used spaces.
+Single-cell Excel links and PowerPoint run links are detached when their
+text changes. Active links can remain on other objects and shared ranges.
+PowerPoint notes are included in known-value inspection without editing
+their content.
+
+Fresh TXT uses UTF-8. Imported line endings and BOMs are not part of
+the exact-text restoration guarantee. An original-layout PDF can place a
+long alias in a separate margin or produce a different order on extraction.
+The preview lists affected pages and indicates whether the saved text
+matches the reviewed representation. Choose a fresh PDF to preserve
+sentence context or restore the exact reviewed text from Vault history.
+The layout writer supports approved printable Latin-1 replacements where
+verified placement is possible. Use a fresh copy for scripts that require
+additional glyph coverage or shaping.

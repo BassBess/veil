@@ -172,6 +172,24 @@ class PdfLayoutTests(unittest.TestCase):
                         self.assertEqual(before.get_pixmap(clip=region).samples,
                                          after.get_pixmap(clip=region).samples)
 
+    def test_export_exposes_detachment_and_reimport_order(self):
+        from veil_engine.pdf_layout_export import review_pdf_layout
+        with fitz.open() as document:
+            page = document.new_page(width=340, height=180)
+            page.insert_text((20, 28), "Mira went home.")
+            page.insert_text((20, 53), "The next row.")
+            data = document.tobytes()
+        source = review_pdf_layout(data, parse_snapshot(data, "fixture.pdf"))["text"]
+        result = export_pdf_layout(data, source, self.replacement(source, "Mira", "[PERSON_" + "X" * 50 + "]"))
+        self.assertEqual(result.displaced_pages, [1])
+        self.assertEqual(result.changed_pages, [1])
+        self.assertFalse(result.exact_text_match)
+        latin = export_pdf_layout(data, source, self.replacement(source, "Mira", "Élodie"))
+        with fitz.open(stream=latin.pdf) as reopened:
+            self.assertIn("Élodie", reopened[0].get_text())
+        with self.assertRaisesRegex(DocumentError, "fresh layout"):
+            export_pdf_layout(data, source, self.replacement(source, "Mira", "ليلى"))
+
     def test_adjacent_glyph_is_shifted_and_preserved(self):
         with fitz.open() as document:
             page = document.new_page()

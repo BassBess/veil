@@ -27,6 +27,9 @@ class LayoutExport:
     removed_links: int
     inspected_text: str
     inspection_limited: bool
+    exact_text_match: bool
+    displaced_pages: list[int]
+    changed_pages: list[int]
 
 
 def _fail(message, page=None, *, code="pdf_layout_unsupported"):
@@ -171,7 +174,7 @@ def _placements(source, page_texts, page_glyphs, replacements):
         if (type(start) is not int or type(end) is not int or not cursor <= start < end <= len(source)
                 or replacement["text"] != source[start:end]
                 or not isinstance(alias, str) or not 1 <= len(alias) <= 1000
-                or not alias.isascii() or not alias.isprintable() or not alias.strip()):
+                or any(ord(char) > 255 for char in alias) or not alias.isprintable() or not alias.strip()):
             _fail("A reviewed range or pseudonym cannot be exported in place.")
         page = bisect_right(page_ends, start)
         page_start, page_end = bounds[page]
@@ -328,7 +331,7 @@ def _edited_line(glyphs, edits, *, include_prefix=False):
         cursor = right
     parts.append("".join(glyph.char for glyph in glyphs[cursor:last]))
     text = "".join(parts).rstrip()
-    if not text.isascii() or not text.isprintable():
+    if any(ord(char) > 255 for char in text) or not text.isprintable():
         return None
     return start, last, text
 
@@ -522,6 +525,7 @@ def _edit_page(page, glyphs, edits, fitz):
                                   for first, text, _ in overflow for word in text.split()))
         page.set_mediabox(media)
 
+    displaced = bool(overflow)
     for _, _, marks in planned:
         for mark in marks:
             page.add_redact_annot(mark, fill=False, cross_out=False)
@@ -552,6 +556,7 @@ def _edit_page(page, glyphs, edits, fitz):
                       for char in text if not char.isspace())
     if "".join(added) != written or any(expected.values()):
         _fail("Veil could not verify the placed pseudonym.", page.number)
+    return displaced
 
 
 def _review_text(pages):
@@ -638,9 +643,10 @@ def export_pdf_layout(data, source, replacements):
                 _fail("The reviewed text no longer matches the original PDF. Reimport it before reviewing.")
             edits = _placements(source, page_texts, glyphs, replacements)
             expected = []
+            displaced_pages = []
             for index, page in enumerate(output):
-                if index in edits:
-                    _edit_page(page, glyphs[index], edits[index], fitz)
+                if index in edits and _edit_page(page, glyphs[index], edits[index], fitz):
+                    displaced_pages.append(index + 1)
                 expected.append(_visible(_glyphs(page, fitz)))
             result = output.tobytes(garbage=4, clean=True, deflate=True)
         if len(result) > MAX_FILE_BYTES:
@@ -654,7 +660,7 @@ def export_pdf_layout(data, source, replacements):
                 if _visible(actual) != expected[index]:
                     _fail("Veil could not verify the saved PDF text.")
                 if not limited:
-                    part = "".join(glyph.char for glyph in actual)
+                    part = "".join(glyph.char for glyph in actual).removesuffix("\n")
                     size += len(part.encode("utf-8")) + 1
                     if size <= 1_500_000:
                         parts.append(part)
@@ -663,7 +669,16 @@ def export_pdf_layout(data, source, replacements):
             if any(reopened.xref_get_key(page.xref, "Annots") not in {("null", "null"), ("array", "[]")}
                    for page in reopened):
                 _fail("Veil could not verify removal of interactive elements.")
-        return LayoutExport(result, unreviewed_pages, removed_links, "\n".join(parts), limited)
+        expected_text = []
+        cursor = 0
+        for edit in replacements:
+            expected_text.extend((source[cursor:edit["start"]], edit["replacement"]))
+            cursor = edit["end"]
+        expected_text.append(source[cursor:])
+        extracted = "\n".join(filter(None, parts))
+        exact_text_match = not limited and size <= MAX_TEXT_BYTES and extracted == "".join(expected_text)
+        return LayoutExport(result, unreviewed_pages, removed_links, extracted, limited, exact_text_match,
+                            displaced_pages, [index + 1 for index in edits])
     except (DocumentError, MemoryError):
         raise
     except Exception:

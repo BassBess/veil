@@ -349,6 +349,9 @@ pub async fn export_processed_native(
 struct PdfLayoutReview {
     unreviewed_pages: Vec<u32>,
     removed_links: usize,
+    exact_text_match: bool,
+    displaced_pages: Vec<u32>,
+    changed_pages: Vec<u32>,
 }
 
 fn pdf_layout_confirmation(
@@ -356,14 +359,31 @@ fn pdf_layout_confirmation(
 ) -> String {
     let pages = review.unreviewed_pages.iter().take(30).map(u32::to_string)
         .collect::<Vec<_>>().join(", ");
-    if french {
+    let mut message = if french {
         format!("Les images et les graphismes sont hors du contrôle textuel. Pages sans texte sélectionnable : {} ({pages}). Liens supprimés : {}. Valeurs connues dans le texte extrait de la copie : {}. Variante possible : {}. Recherche limitée : {}. Enregistrer cette copie ?",
             review.unreviewed_pages.len(), review.removed_links, report.exact,
             if report.variant_advisory { "oui" } else { "non" }, if report.limited { "oui" } else { "non" })
     } else {
         format!("Images and graphics are outside text inspection. Pages without selectable text: {} ({pages}). Removed links: {}. Known-value matches in extracted output text: {}. Possible normalized variant: {}. Search limited: {}. Save this copy?",
             review.unreviewed_pages.len(), review.removed_links, report.exact, report.variant_advisory, report.limited)
+    };
+    if !review.exact_text_match {
+        message.push_str(if french {
+            "\nLe texte extrait de ce PDF diffère du texte révisé. Pour une restauration exacte, utilisez l’historique du Coffre."
+        } else {
+            "\nText extracted from this PDF differs from the reviewed text. Use Vault history for exact restoration."
+        });
     }
+    if !review.displaced_pages.is_empty() {
+        let pages = review.displaced_pages.iter().take(30).map(u32::to_string).collect::<Vec<_>>().join(", ");
+        let hint = if french {
+            "Certains remplacements figurent dans une marge distincte. Pour conserver leur contexte, choisissez un PDF à partir du texte révisé."
+        } else {
+            "Some replacements are in a separate margin. Choose a fresh PDF to keep them in context."
+        };
+        message.push_str(&format!("\n{hint} ({pages})"));
+    }
+    message
 }
 
 pub(crate) type PdfPreviewSlot = Arc<Mutex<Option<Arc<VerifiedPdf>>>>;
@@ -406,6 +426,9 @@ fn verified_pdf(
     let scope = serde_json::from_value(serde_json::json!({
         "unreviewed_pages": response["unreviewed_pages"],
         "removed_links": response["removed_links"],
+        "exact_text_match": response["exact_text_match"],
+        "displaced_pages": response["displaced_pages"],
+        "changed_pages": response["changed_pages"],
     })).map_err(|_| "The PDF exporter did not report which pages were reviewed.")?;
     let inspected = response["inspected_text"].as_str().ok_or("Missing PDF inspection report.")?;
     let known = crate::export_review::KnownValues::new(replacements)?;
@@ -425,11 +448,15 @@ fn raster_pdf_page(pdf: &VerifiedPdf, page: u32) -> Result<serde_json::Value, St
     })).map_err(|_| "Unable to prepare PDF preview.")?;
     request.push(b'\n');
     request.extend_from_slice(&pdf.bytes);
-    let response = crate::process::run_bytes(crate::engine_command()?, request,
+    let mut response = crate::process::run_bytes(crate::engine_command()?, request,
         100 * 1024 * 1024 + 8192, 8_000_000, Duration::from_secs(30))?;
     if let Some(error) = response.get("error") {
         return Err(error["message"].as_str().unwrap_or("PDF preview failed.").into());
     }
+    let fields = response.as_object_mut().ok_or("Invalid PDF page preview response.")?;
+    fields.insert("exact_text_match".into(), pdf.scope.exact_text_match.into());
+    fields.insert("displaced_pages".into(), serde_json::json!(pdf.scope.displaced_pages));
+    fields.insert("changed_pages".into(), serde_json::json!(pdf.scope.changed_pages));
     Ok(response)
 }
 

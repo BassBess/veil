@@ -37,6 +37,43 @@ class NativeFormatExportTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "crosses a cell"):
             self.apply(b"Mira,Vale\n", "csv", "Mira | Vale")
 
+    def test_csv_rejects_ragged_records_across_chunk_boundaries(self):
+        for number in (499, 500, 501, 502, 999, 1000, 1001, 1002):
+            for newline in (b"", b"\nquoted"):
+                with self.subTest(record=number, embedded_newline=bool(newline)):
+                    data = b'Mira,"ok' + newline + b'"\n' + b'a,b\n' * (number - 2) + b'c,d,Mira\n'
+                    with self.assertRaisesRegex(DocumentError, rf"CSV record {number} has 3 fields; expected 2"):
+                        parse_snapshot(data, "fixture.csv")
+
+    def test_csv_whitespace_and_dialect(self):
+        data = b"Name\n   \n\nMira\n"
+        self.assertEqual(self.apply(data, "csv", "Mira"), b"Name\n   \n\n[PERSON_001]\n")
+        self.assertEqual(self.apply(b'Name,Note\nMira,"left;right"\n', "csv", "Mira"),
+                         b'Name,Note\n[PERSON_001],"left;right"\n')
+        with self.assertRaisesRegex(DocumentError, "semicolons or tabs"):
+            parse_snapshot(b"Name;Note\nMira;Other\n", "fixture.csv")
+        with self.assertRaisesRegex(DocumentError, "fresh text or Word"):
+            self.apply(b"Name\nMira\n", "csv", "Mira", "+1 555 0100")
+
+    def test_xlsx_rich_text_and_shared_hyperlink_target(self):
+        from openpyxl.cell.rich_text import CellRichText, TextBlock
+        from openpyxl.cell.text import InlineFont
+
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet["A1"] = CellRichText(TextBlock(InlineFont(b=True), "Mira"), TextBlock(InlineFont(i=True), " Vale tail"))
+        sheet["A2"] = "Unchanged"
+        sheet["A1"].hyperlink = sheet["A2"].hyperlink = "mailto:fictional@example.org"
+        buffer = BytesIO()
+        workbook.save(buffer)
+        output = self.apply(buffer.getvalue(), "xlsx", "Mira Vale")
+        saved = load_workbook(BytesIO(output), rich_text=True).active
+        self.assertEqual(str(saved["A1"].value), "[PERSON_001] tail")
+        self.assertTrue(saved["A1"].value[0].font.b)
+        self.assertTrue(saved["A1"].value[1].font.i)
+        self.assertIsNone(saved["A1"].hyperlink)
+        self.assertEqual(saved["A2"].hyperlink.target, "mailto:fictional@example.org")
+
     def test_xlsx_preserves_style_formulas_and_other_occurrences(self):
         workbook = Workbook()
         sheet = workbook.active
@@ -86,7 +123,16 @@ class NativeFormatExportTests(unittest.TestCase):
         slide = f'<p:sld xmlns:p="{p}" xmlns:a="{a}"><p:cSld><p:spTree><p:sp><p:txBody>' \
             '<a:p><a:r><a:rPr b="1"/><a:t>Mira</a:t></a:r><a:r><a:t> Vale</a:t></a:r></a:p>' \
             '</p:txBody></p:sp></p:spTree></p:cSld></p:sld>'
+        slide = slide.replace("<p:sld ", f'<p:sld xmlns:r="{r}" ').replace('<a:rPr b="1"/>',
+            '<a:rPr b="1"><a:hlinkClick r:id="link"/></a:rPr>')
         slides["ppt/slides/slide1.xml"] = slides["ppt/slides/slide2.xml"] = slide
+        for number in (1, 2):
+            slides[f"ppt/slides/_rels/slide{number}.xml.rels"] = (
+                f'<Relationships><Relationship Id="link" Type="{r}/hyperlink" '
+                'TargetMode="External" Target="mailto:fictional@example.org"/></Relationships>'
+            )
+        slides["ppt/notesSlides/notesSlide2.xml"] = (f'<a:p xmlns:a="{a}">'
+            '<a:r><a:t>Mi</a:t></a:r><a:r><a:t>ra Vale</a:t></a:r></a:p>')
         buffer = BytesIO()
         with ZipFile(buffer, "w") as archive:
             for name, content in slides.items():
@@ -103,6 +149,16 @@ class NativeFormatExportTests(unittest.TestCase):
             edited = archive.read("ppt/slides/slide2.xml")
             self.assertIn(b'b="1"', edited)
             self.assertNotIn(b"Mira", edited)
+            self.assertNotIn(b"hlinkClick", edited)
+            self.assertNotIn(b"fictional@example.org", archive.read("ppt/slides/_rels/slide2.xml.rels"))
+            self.assertIn(b"fictional@example.org", archive.read("ppt/slides/_rels/slide1.xml.rels"))
+        from veil_engine.docx_export import inspect_package
+        self.assertIn("Mira Vale", inspect_package(data)["text"].splitlines())
+        # Isolate the notes, so contiguous names from slide text cannot satisfy the assertion.
+        notes = BytesIO()
+        with ZipFile(notes, "w") as archive:
+            archive.writestr("ppt/notesSlides/notesSlide2.xml", slides["ppt/notesSlides/notesSlide2.xml"])
+        self.assertIn("Mira Vale", inspect_package(notes.getvalue())["text"].splitlines())
 
     def test_xlsx_reports_numeric_inputs_converted_to_text(self):
         workbook = Workbook()

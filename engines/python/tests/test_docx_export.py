@@ -150,20 +150,18 @@ class TestDocxExport(unittest.TestCase):
                 export_docx(source, expected, items)
         self.assertEqual(Document(BytesIO(source)).paragraphs[0].text, 'John')
 
-    def test_shared_merged_cell_requires_consistent_decisions(self):
+    def test_shared_merged_cell_has_one_decision_and_distinct_cells_stay_separate(self):
         document = Document()
-        table = document.add_table(rows=1, cols=2)
+        table = document.add_table(rows=2, cols=2)
         table.cell(0, 0).merge(table.cell(0, 1)).text = 'John'
+        table.cell(1, 0).text = 'John'
         source = encoded(document)
         text = extract_docx(document).text
-        self.assertEqual(text, 'John | John')
+        self.assertEqual(text, 'John\nJohn | ')
         first = replacement(text, 'John', 'PERSON_001')
-        second = replacement(text, 'John', 'PERSON_001', 4)
-        with self.assertRaises(DocumentError) as error:
-            export_docx(source, text, [first])
-        self.assertEqual(error.exception.code, 'shared_cell_conflict')
-        output = Document(BytesIO(export_docx(source, text, [first, second])))
-        self.assertEqual(output.tables[0].cell(0, 0).text, 'PERSON_001')
+        output = Document(BytesIO(export_docx(source, text, [first])))
+        self.assertEqual(output.tables[0].cell(0, 1).text, 'PERSON_001')
+        self.assertEqual(output.tables[0].cell(1, 0).text, 'John')
 
     def test_line_break_is_preserved_and_crossing_it_is_rejected(self):
         document = Document()

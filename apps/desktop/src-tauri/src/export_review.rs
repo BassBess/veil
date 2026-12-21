@@ -92,8 +92,16 @@ impl KnownValues {
         if report.exact == 0 && report.token_matches == 0 {
             if let Some(matcher) = &self.variants {
                 let normalized = folded(text);
-                report.variant_advisory = matcher.find_iter(&normalized).take(MAX_SCANNED_MATCHES)
-                    .any(|hit| !normalized[..hit.start()].ends_with(word) && !normalized[hit.end()..].starts_with(word));
+                for (index, hit) in matcher.find_overlapping_iter(&normalized).enumerate() {
+                    if index == MAX_SCANNED_MATCHES {
+                        report.limited = true;
+                        break;
+                    }
+                    if !normalized[..hit.start()].ends_with(word) && !normalized[hit.end()..].starts_with(word) {
+                        report.variant_advisory = true;
+                        break;
+                    }
+                }
             }
         }
         report
@@ -212,4 +220,20 @@ impl ReviewExports {
 pub fn invalidate_review_export(state: tauri::State<'_, ReviewExports>, record_id: Option<String>) -> Result<u64, String> {
     state.invalidate(record_id.as_deref())?;
     state.revision()
+}
+
+#[cfg(test)]
+mod known_value_tests {
+    use super::*;
+
+    #[test]
+    fn normalized_candidates_overlap_and_report_truncation() {
+        let known = KnownValues::new(&["Mira", "Mirabel"].map(|value| Replacement {
+            start: 0, end: value.len(), text: value.into(), replacement: "[PERSON_001]".into(),
+        })).unwrap();
+        assert!(known.check("mirabel", &[]).variant_advisory);
+        let bounded = known.check(&("amirax ".repeat(MAX_SCANNED_MATCHES) + "mirabel"), &[]);
+        assert!(bounded.limited);
+        assert!(bounded.needs_confirmation());
+    }
 }

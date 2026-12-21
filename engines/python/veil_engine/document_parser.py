@@ -229,24 +229,51 @@ def _frame_rows(frame, layout=None, table=0, first_row=0):
         yield line
 
 
-def _csv(path, layout=None):
-    import pandas as pd
-    text = _read_text(path)
+def csv_records(text):
+    """Yield physical record text and values, with the same locators for review and export."""
+    lines = io.StringIO(text, newline="").readlines()
+    reader = csv.reader(lines, strict=True)
+    previous = 0
+    width = None
     try:
-        for row in csv.reader(io.StringIO(text, newline=""), strict=True):
+        for number, row in enumerate(reader, 1):
+            record = "".join(lines[previous:reader.line_num])
+            previous = reader.line_num
+            if not record.strip():
+                yield record, []
+                continue
             if len(row) > MAX_WORKBOOK_COLUMNS:
                 raise DocumentError("csv_complexity", "This CSV has too many columns.")
+            if width is None:
+                width = len(row)
+            if len(row) != width:
+                raise DocumentError("csv_width", f"CSV record {number} has {len(row)} fields; expected {width}.")
+            yield record, row
     except csv.Error:
         raise DocumentError("invalid_file", "CSV quoting is malformed or a field exceeds the 131,072-character limit.") from None
-    # Preserve existing flattening, headers, leading zeros and literal NA values.
-    chunks = pd.read_csv(io.StringIO(text), header=None, dtype=str,
-                         keep_default_na=False, chunksize=500)
+
+
+def _csv(path, layout=None):
+    text = _read_text(path)
+    # A consistent alternative delimiter is ambiguous without the sender's intent.
+    # Reject it only when the comma reader sees a single column.
+    sample = text[:8192]
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
+    except csv.Error:
+        dialect = None
 
     def rows():
-        first_row = 0
-        for chunk in chunks:
-            yield from _frame_rows(chunk, layout, first_row=first_row)
-            first_row += len(chunk)
+        for index, (_, row) in enumerate(csv_records(text)):
+            if not row:
+                continue
+            if len(row) == 1 and dialect and dialect.delimiter != ",":
+                raise DocumentError("csv_delimiter", "This CSV appears to use semicolons or tabs. Save it as comma-separated UTF-8 or import it as text.")
+            cells = [value.replace("\r", " ").replace("\n", " ") for value in row]
+            line = " | ".join(cells)
+            if layout is not None:
+                layout.row(line, cells, 0, index)
+            yield line
 
     return _join(rows()), None, []
 

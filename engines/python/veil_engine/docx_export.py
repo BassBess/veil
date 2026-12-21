@@ -73,8 +73,15 @@ def _paragraph_text(paragraph):
 def _blocks(container):
     for block in container.iter_inner_content():
         if isinstance(block, Table):
+            seen = set()
             for row in block.rows:
-                yield _join_mapped((_join_mapped(_blocks(cell)) for cell in row.cells), " | ", keep_empty=True)
+                cells = []
+                for cell in row.cells:
+                    # python-docx repeats the same physical cell in merged grid positions.
+                    if cell._tc not in seen:
+                        seen.add(cell._tc)
+                        cells.append(_join_mapped(_blocks(cell)))
+                yield _join_mapped(cells, " | ", keep_empty=True)
         else:
             yield _paragraph_text(block)
 
@@ -245,9 +252,11 @@ def export_docx(source, expected_text, replacements):
 
 
 def inspect_package(data):
-    """Extract bounded known-value search material from a Word package."""
+    """Extract bounded known-value search material from an Office package."""
     from veil_engine.document_parser import xml_root
 
+    drawing = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    sheet = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
     material = []
     parts = [(0, "ZIP archive")]
     size = 0
@@ -283,6 +292,19 @@ def inspect_package(data):
                     add(value)
                 if node.tag == qn("w:p"):
                     add("".join(node.itertext()))
+                elif node.tag == drawing + "p":
+                    runs = []
+                    for child in node:
+                        if child.tag == drawing + "br":
+                            add("".join(runs))
+                            runs.clear()
+                        elif child.tag in {drawing + "r", drawing + "fld"}:
+                            runs.append(child.findtext(drawing + "t") or "")
+                    add("".join(runs))
+                elif node.tag in {sheet + "si", sheet + "is"}:
+                    add("".join(child.findtext(sheet + "t") or "" if child.tag == sheet + "r"
+                                else child.text or "" for child in node
+                                if child.tag in {sheet + "r", sheet + "t"}))
                 if node.text:
                     add(node.text)
                 if node.tail:

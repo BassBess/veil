@@ -96,6 +96,9 @@ def main():
                         "removed_links": result.removed_links,
                         "inspected_text": result.inspected_text,
                         "inspection_limited": result.inspection_limited,
+                        "exact_text_match": result.exact_text_match,
+                        "displaced_pages": result.displaced_pages,
+                        "changed_pages": result.changed_pages,
                     }, sys.stdout)
             except DocumentError as error:
                 json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)

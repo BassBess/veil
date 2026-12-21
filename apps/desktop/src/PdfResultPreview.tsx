@@ -3,7 +3,7 @@ import { t } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import "./PdfResultPreview.css";
 
-type PdfPage = { png: string; pages: number; unreviewed_pages: number[] };
+type PdfPage = { png: string; pages: number; unreviewed_pages: number[]; changed_pages: number[]; displaced_pages: number[]; exact_text_match: boolean };
 
 const zoomLevels = [50, 75, 100, 125, 150, 200, 250, 300] as const;
 const fitWidth = 2;
@@ -49,6 +49,8 @@ export function PdfResultPreview({ sourceId, recordId }: { sourceId: string; rec
   const current = result?.page === page ? result : undefined;
   const busy = open && !current;
   const canNavigate = total !== undefined;
+  const changedPages = current?.image?.changed_pages ?? [];
+  const nextChangedPage = changedPages.find(number => number > page) ?? changedPages[0];
 
   function goTo(next: number) {
     if (!Number.isInteger(next) || next < 1 || (total !== undefined && next > total) || next === page) return;
@@ -144,6 +146,12 @@ export function PdfResultPreview({ sourceId, recordId }: { sourceId: string; rec
       </div>
       {busy && <p role="status">{t("Rendering page {0}…", page)}</p>}
       {current?.error && <p role="alert">{t(current.error)}</p>}
+      {nextChangedPage !== undefined && nextChangedPage !== page &&
+        <button type="button" className="secondary-button" onClick={() => goTo(nextChangedPage)}>{t("Next changed page")}</button>}
+      {current?.image?.exact_text_match === false &&
+        <p>{t("Text extracted from this PDF differs from the reviewed text. Use Vault history for exact restoration.")}</p>}
+      {!!current?.image?.displaced_pages?.length &&
+        <p>{t("Some replacements are in a separate margin on pages {0}. Choose a fresh PDF to keep them in context.", current.image.displaced_pages.join(", "))}</p>}
       {current?.image?.unreviewed_pages.includes(page) &&
         <p>{t("This page has no selectable text. Check the image for sensitive information.")}</p>}
       {(canNavigate || current?.image) &&
