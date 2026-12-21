@@ -39,6 +39,7 @@ function mock() {
   const metadata = { currentWindow: { label: "main" }, currentWebview: { label: "main" } };
   window.__TAURI_INTERNALS__ = { metadata, transformCallback: () => 1, invoke: async (cmd, args) => {
     window.veilTest.calls.push([cmd, args]);
+    if (cmd === "runtime_diagnostics") return { schema: 1, platform: "fictional-runtime", verified: args.verify };
     if (cmd === "office_action") {
       const mode = window.veilTest.officeMode || "personal";
       return { mode, can_host:false, device_access:false, fingerprint:"fixture-host",
@@ -256,6 +257,10 @@ try {
     actions:[{type:"keyDown",value:"\uE015"},{type:"keyUp",value:"\uE015"}]}] });
   await until("document.activeElement.id === 'settings-tab-security'");
   await click("#settings-tab-developer");
+  await click('#settings-panel-developer input[type="checkbox"]:not([role="switch"])');
+  await evaluate(`findButton("#settings-panel-developer button", "Generate runtime report").click()`);
+  await until(`document.querySelector('#settings-panel-developer textarea[readonly]')?.value.includes('fictional-runtime')`);
+  assert.ok(await evaluate(`window.veilTest.calls.some(([cmd, args]) => cmd === 'runtime_diagnostics' && args.verify === true)`));
   await click('#settings-panel-developer [role="switch"]');
   await until("visible(document.querySelector('#inference-panel-profiles'))");
   assert.ok(await evaluate("!window.veilTest.calls.some(call => call[0] === 'start_model_download')"));

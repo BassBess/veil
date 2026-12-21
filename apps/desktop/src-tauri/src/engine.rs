@@ -14,6 +14,7 @@ const MAX_FRAME: usize = 16_000_000;
 const MAX_REQUEST: usize = 5_000_000;
 const PROTOCOL: u64 = 1;
 const ENGINE_TIMEOUT: Duration = Duration::from_secs(180);
+const LONG_SCAN_TIMEOUT: Duration = Duration::from_secs(900);
 
 struct Worker {
     pipes: Pipes,
@@ -77,12 +78,12 @@ impl Worker {
         mut request: Value,
         deadline: Instant,
         cancellation: Option<&Path>,
-        wait_for_completion: bool,
+        extended_deadline: Option<Instant>,
     ) -> Result<Value, String> {
         self.sequence = self.sequence.checked_add(1).ok_or("Local engine sequence exhausted.")?;
         request["request_id"] = self.sequence.into();
         self.send(&request, deadline, cancellation)?;
-        let wait_until = if wait_for_completion { None } else { Some(deadline) };
+        let wait_until = extended_deadline.unwrap_or(deadline);
         let reply = self.receive(wait_until, cancellation)?;
         if reply["request_id"] != self.sequence || reply["protocol"] != PROTOCOL {
             return Err("The local engine returned an incompatible or stale response.".into());
@@ -129,7 +130,7 @@ fn payload(mut frame: Value) -> Result<Value, String> {
 }
 
 impl EngineState {
-    fn request(&self, root: &Path, request: Value) -> Result<Value, String> {
+    pub(crate) fn request(&self, root: &Path, request: Value) -> Result<Value, String> {
         self.request_with_cancel(root, request, None)
     }
 
@@ -152,7 +153,7 @@ impl EngineState {
         let deadline = Instant::now() + ENGINE_TIMEOUT;
         if entry.is_none() {
             let mut worker = Worker::start("serve", root)?;
-            let hello = worker.exchange(json!({"action": "hello"}), deadline.min(Instant::now() + Duration::from_secs(20)), cancellation, false)?;
+            let hello = worker.exchange(json!({"action": "hello"}), deadline.min(Instant::now() + Duration::from_secs(20)), cancellation, None)?;
             if payload(hello)?["protocol"] != PROTOCOL {
                 return Err("The installed Python engine uses an incompatible protocol.".into());
             }
@@ -162,13 +163,13 @@ impl EngineState {
         let result = (|| {
             let wait_for_completion = if request["action"] == "detect" && cancellation.is_some() {
                 let policy = payload(worker.exchange(
-                    json!({"action": "detection_policy"}), deadline, cancellation, false,
+                    json!({"action": "detection_policy"}), deadline, cancellation, None,
                 )?)?;
                 policy["wait_for_completion"] == true
             } else {
                 false
             };
-            worker.exchange(request, deadline, cancellation, wait_for_completion)
+            worker.exchange(request, deadline, cancellation, wait_for_completion.then(|| Instant::now() + LONG_SCAN_TIMEOUT))
         })();
         if result.is_err() {
             *entry = None;
@@ -473,6 +474,27 @@ pub async fn export_engine_profile(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn extended_reply_deadline_still_terminates_a_stalled_worker() {
+        let mut command = std::process::Command::new("/bin/sh");
+        command.args(["-c", "read -r request; sleep 10"]);
+        let mut worker = Worker {
+            pipes: Pipes::spawn(command, 1024, true).unwrap(),
+            sequence: 0,
+        };
+        let start = Instant::now();
+        let result = worker.exchange(
+            json!({"action": "detect"}),
+            start + Duration::from_secs(2),
+            None,
+            Some(start + Duration::from_millis(150)),
+        );
+        assert_eq!(result.unwrap_err(), crate::process::TIMEOUT);
+        drop(worker);
+        assert!(start.elapsed() < Duration::from_secs(3));
+    }
 
     #[cfg(all(debug_assertions, target_os = "linux"))]
     #[test]

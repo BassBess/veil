@@ -3,6 +3,7 @@ import { changeLanguage, language, t } from "./i18n";
 import { PdfResultPreview } from "./PdfResultPreview";
 import { EverydayDetectionContext, initialDeveloperMode, saveDeveloperMode, useEverydayDetection } from "./useEverydayDetection";
 import { EverydayDetectionSetup } from "./EverydayDetection";
+import { RuntimeDiagnostics } from "./RuntimeDiagnostics";
 import { DetectionStatus } from "./DetectionStatus";
 import { useMemo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -1837,6 +1838,7 @@ function App() {
                   setDeveloperMode(enabled);
                 }} />
             </label></div>
+            <RuntimeDiagnostics language={documentLanguage} categories={detectionEntities} developerMode={developerMode} />
             {developerMode && <>
               <DeveloperHelp />
               {inferenceSettings(showingSettings && !helpOpen && settingsTab === "developer")}
