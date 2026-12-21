@@ -681,6 +681,13 @@ mod tests {
             |item| item["component"].as_str().is_some_and(|id| id.starts_with("model:"))
                 && item["model_calls"].as_u64().unwrap_or(0) > 0
         ).count(), 2);
+        let diagnostics = state.request(&root, json!({"action": "diagnostics", "verify": true})).unwrap();
+        assert_eq!(diagnostics["profile"], "default");
+        let verified: std::collections::BTreeSet<_> = diagnostics["models"].as_array().unwrap().iter()
+            .filter(|model| model["active"] == true && model["integrity"] == "verified")
+            .map(|model| model["variant"].as_str().unwrap()).collect();
+        assert_eq!(verified, ["horizon-small", "nym-small"].into_iter().collect());
+        assert_eq!(diagnostics["last_detection"], "complete");
     }
 
     #[test]
