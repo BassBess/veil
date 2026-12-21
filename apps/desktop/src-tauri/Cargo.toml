@@ -20,7 +20,7 @@ tauri-build = { version = "2.7.4", features = [] }
 [dependencies]
 aho-corasick = "1"
 unicode-segmentation = "=1.13.3"
-serde_json = "1.0"
+serde_json = "1.0.157"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.12.5", features = [] }
