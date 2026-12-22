@@ -139,7 +139,10 @@ def export_pdf(text):
     finally:
         logger.removeHandler(glyphs)
         logger.propagate = propagate
-    if glyphs.missing:
+    # A fallback box from LastResort can round-trip the Unicode scalar
+    # through ToUnicode without displaying it or emitting a .notdef warning.
+    if glyphs.missing or any(font.family in {".LastResort", "LastResort", "Last Resort"}
+                             for font in rendered.fonts.values()):
         raise ValueError("The installed fonts cannot render every character. Save TXT or DOCX, or install fonts that cover the source.")
     if len(data) > MAX_PDF_BYTES:
         raise ValueError("The rendered PDF exceeds the output size limit.")

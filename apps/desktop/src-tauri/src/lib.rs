@@ -66,11 +66,6 @@ fn python_command(module: &str) -> Result<Command, String> {
         return Err("The Veil Python runtime is missing. Check the engine setup or reinstall Veil.".into());
     }
     let mut command = Command::new(python);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
     command.env("ORT_DISABLE_TELEMETRY", "1")
         .env("HF_HUB_OFFLINE", "1")
         .env("HF_HUB_DISABLE_TELEMETRY", "1")

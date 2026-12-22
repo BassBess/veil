@@ -10,7 +10,8 @@ fn report(engine: Value) -> Value {
     json!({
         "schema": 1,
         "application": env!("CARGO_PKG_VERSION"),
-        "revision": option_env!("VEIL_BUILD_REVISION"),
+        "revision": option_env!("VEIL_BUILD_REVISION")
+            .filter(|value| matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit())),
         "platform": std::env::consts::OS,
         "architecture": std::env::consts::ARCH,
         "runtime_layout": if cfg!(debug_assertions) { "development" } else { "installed" },

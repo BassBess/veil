@@ -274,6 +274,27 @@ pub async fn export_processed_docx(
     }).await.map_err(|_| "The Word export task stopped unexpectedly".to_string())?
 }
 
+fn render_native(
+    source: &Source, format: &str, replacements: &[Replacement],
+) -> Result<(Vec<u8>, serde_json::Value), String> {
+    let request = serde_json::json!({
+        "action": "export_native",
+        "format": format,
+        "source": base64::engine::general_purpose::STANDARD.encode(&*source.bytes),
+        "text": &*source.text,
+        "replacements": replacements,
+    });
+    let response = crate::process::run(crate::engine_command()?, &request, 145_000_000,
+        180_000_000, Duration::from_secs(90))?;
+    if let Some(error) = response.get("error") {
+        return Err(error["message"].as_str().unwrap_or("Same-format export failed.").into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(
+        response["document"].as_str().ok_or("Missing document export output")?
+    ).map_err(|_| "Invalid document export output")?;
+    Ok((bytes, response))
+}
+
 #[tauri::command]
 pub async fn export_processed_native(
     app: tauri::AppHandle,
@@ -299,21 +320,7 @@ pub async fn export_processed_native(
         if !crate::protection::confirm_export(&app, &preview.record.mode, preview.record.count, Some(&preview.verification), french) {
             return Ok(SaveOutcome::Cancelled);
         }
-        let request = serde_json::json!({
-            "action": "export_native",
-            "format": format.as_str(),
-            "source": base64::engine::general_purpose::STANDARD.encode(&*source.bytes),
-            "text": &*source.text,
-            "replacements": &preview.record.export_replacements,
-        });
-        let response = crate::process::run(crate::engine_command()?, &request, 145_000_000,
-            180_000_000, Duration::from_secs(90))?;
-        if let Some(error) = response.get("error") {
-            return Err(error["message"].as_str().unwrap_or("Same-format export failed.").into());
-        }
-        let bytes = base64::engine::general_purpose::STANDARD.decode(
-            response["document"].as_str().ok_or("Missing document export output")?
-        ).map_err(|_| "Invalid document export output")?;
+        let (bytes, response) = render_native(&source, &format, &preview.record.export_replacements)?;
         if layout != LayoutFormat::Csv {
             if !bytes.starts_with(b"PK\x03\x04") {
                 return Err("The exporter did not return a valid Office package.".into());
@@ -537,6 +544,15 @@ mod tests {
         assert!(identity.is_some());
         let state = DocxState::default();
         state.remember_import(&original, identity, vec![], "Fictional original".into(), None, None).unwrap();
+        #[cfg(windows)]
+        {
+            let case_alias = directory.path().join("FICTIONAL ÉTÉ 原文.TXT");
+            if case_alias.exists() {
+                assert!(state.ensure_destination(&case_alias).is_err());
+            }
+            let slash_alias = original.to_str().unwrap().replace('\\', "/");
+            assert!(state.ensure_destination(Path::new(&slash_alias)).is_err());
+        }
         std::fs::rename(&original, &moved).unwrap();
         assert!(state.ensure_destination(&original).is_err());
         assert!(state.ensure_destination(&moved).is_err());
@@ -644,3 +660,6 @@ fn imported_layout_is_bound_to_source_and_canonical_text() {
     state.clear(Some(&id)).unwrap();
     assert!(state.table_layout(Some(&id), source).unwrap().is_none());
 }
+
+#[cfg(test)]
+mod format_tests;

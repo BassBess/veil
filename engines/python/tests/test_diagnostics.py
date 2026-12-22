@@ -1,10 +1,14 @@
 import json
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from veil_engine.diagnostics import detector_probe, snapshot
 from veil_engine.languages import ModelUnavailable
-from veil_engine.service import legacy_availability
+from veil_engine.default_recipe import profile_template
+from veil_engine.model_store import Store
+from veil_engine.profiles import DEFAULT_STEPS
+from veil_engine.service import Engine, legacy_availability
 
 
 class DiagnosticsTests(unittest.TestCase):
@@ -30,6 +34,31 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(report["custom_model_count"], 1)
         self.assertEqual(report["last_detection"], "complete")
         self.assertIsNone(report["runtime"]["tracer"])
+
+    def test_same_capabilities_distinguish_builtin_detectors_fusion_and_ranking(self):
+        with TemporaryDirectory() as directory, Store(directory) as store:
+            engine = Engine(store)
+            profile = profile_template(DEFAULT_STEPS)
+            profile["name"] = "private-profile"
+            profile["steps"].insert(0, {"component": "affiliated-roles-v1", "capability": "span_detection"})
+            engine.profiles.save(profile, activate_if_first=True)
+            previous = snapshot(engine)
+            for index, component in enumerate(("spreadsheet-staff-ids-v1", "taxonomy-aware", "confidence-ranking")):
+                profile["steps"][index]["component"] = component
+                engine.profiles.save(profile, engine.profiles.active_id())
+                current = snapshot(engine)
+                self.assertNotEqual(previous["settings"], current["settings"])
+                self.assertEqual(current["settings"]["steps"][index]["component"], component)
+                self.assertNotIn("private-", json.dumps(current))
+                previous = current
+            engine.dispatch({"action": "detect", "language": "en", "entities": ["EMAIL_ADDRESS"],
+                             "text": "private-document morgan@example.org"})
+            report = snapshot(engine)
+            self.assertNotIn("private-", json.dumps(report))
+            self.assertNotIn("morgan", json.dumps(report))
+            decisions = {step["component"]: step["decision"] for step in report["last_components"]}
+            self.assertEqual(decisions["spreadsheet-staff-ids-v1"], "skipped_categories")
+            self.assertEqual(decisions["confidence-ranking"], "run")
 
     def test_fictional_core_probe_does_not_need_an_installed_model(self):
         self.assertEqual(detector_probe(), "passed")

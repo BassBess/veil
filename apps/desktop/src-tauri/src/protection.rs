@@ -1319,7 +1319,14 @@ pub(crate) fn publish_output(
 ) -> Result<SaveOutcome, String> {
     #[cfg(all(test, target_os = "linux"))]
     crate::foundation_tests::crash_checkpoint("export-pre-rename");
-    pending.persist(path).map_err(|_| "Unable to replace the output file")?;
+    pending.persist(path).map_err(|failure| {
+        #[cfg(windows)]
+        if matches!(failure.error.raw_os_error(), Some(5 | 32 | 33)) {
+            return "Windows could not replace this file. Close it in other applications, check write permissions or save under a different name.";
+        }
+        let _ = failure;
+        "Unable to replace the output file"
+    })?;
     #[cfg(all(test, target_os = "linux"))]
     crate::foundation_tests::crash_checkpoint("export-post-rename");
     #[cfg(unix)]
@@ -1516,6 +1523,25 @@ pub async fn export_processed_text(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn windows_locked_destination_preserves_prior_bytes_and_allows_retry() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("Veil été تجربة.txt");
+        std::fs::write(&path, b"prior").unwrap();
+        let state = crate::docx::DocxState::default();
+        let save = || super::save_output(&path, b"new", &state,
+            |pending| super::publish_output(pending, &path));
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&path).unwrap();
+        assert!(save().unwrap_err().contains("Close it"));
+        assert_eq!(std::fs::read(&path).unwrap(), b"prior");
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+        drop(held);
+        assert_eq!(save().unwrap(), super::SaveOutcome::Saved);
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+    }
+
     #[test]
     fn export_outcomes_preserve_success_even_when_open_fails() {
         use super::{SaveOutcome, finish_save};
