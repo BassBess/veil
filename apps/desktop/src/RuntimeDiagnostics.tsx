@@ -30,7 +30,7 @@ export function RuntimeDiagnostics({ language, categories, developerMode }: {
     <h3>{t("Runtime diagnostics")}</h3>
     <p className="helper-note">{t("Compare the local runtime, models and inference settings. The report excludes document text, Vault data, user names and file paths.")}</p>
     <label><input type="checkbox" checked={verify} disabled={busy}
-      onChange={event => setVerify(event.currentTarget.checked)} /> {t("Verify installed catalog models")}</label>
+      onChange={event => setVerify(event.currentTarget.checked)} /> {t("Verify installed catalog models and Tracer")}</label>
     <div><button type="button" className="secondary-button" disabled={busy}
       onClick={() => void generate()}>{t("Generate runtime report")}</button></div>
     {busy && <p role="status">{t("Checking the local runtime…")}</p>}
