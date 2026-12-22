@@ -10,7 +10,7 @@ from veil_engine.catalog import LANGUAGES
 from veil_engine.components import Capability, EngineError, algorithms
 from veil_engine.controller import Budget
 from veil_engine.model_paths import lease
-from veil_engine.pipeline import CORE, run_detection
+from veil_engine.pipeline import CORE, RECONCILE, run_detection
 from veil_engine.profiles import DEFAULT_STEPS
 from veil_engine.token_decoding import TokenDecoding
 
@@ -22,7 +22,9 @@ OUTCOMES = {"complete", "running", "cancelled", "timeout", "memory_budget", "inv
 
 
 # Derive the allowlist from a clean factory, never the mutable engine registry.
-BUILTINS = frozenset(algorithms().components) | {CORE.component, language_pack.KEY, "veil-fast-preview", "veil-accurate-preview"}
+BUILTINS = frozenset(algorithms().components) | {
+    CORE.component, RECONCILE.component, language_pack.KEY, "veil-fast-preview", "veil-accurate-preview",
+}
 PROVIDERS = {"CPUExecutionProvider", "CUDAExecutionProvider", "DmlExecutionProvider",
              "CoreMLExecutionProvider", "AzureExecutionProvider", "OpenVINOExecutionProvider",
              "TensorrtExecutionProvider", "ROCMExecutionProvider", "QNNExecutionProvider"}

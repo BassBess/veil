@@ -688,6 +688,9 @@ mod tests {
             .map(|model| model["variant"].as_str().unwrap()).collect();
         assert_eq!(verified, ["horizon-small", "nym-small"].into_iter().collect());
         assert_eq!(diagnostics["last_detection"], "complete");
+        let steps = diagnostics["last_components"].as_array().unwrap();
+        assert!(steps.iter().all(|step| step["component"] != "custom"));
+        assert_eq!(steps.iter().filter(|step| step["model_called"] == true).count(), 2);
     }
 
     #[test]
