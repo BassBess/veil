@@ -25,6 +25,8 @@ Prepare CPython 3.12 x64 from the Windows wheel lock in `engines/python/requirem
 
 The lightweight installer uses the Windows WebView2 runtime already available on most supported Windows systems. It downloads the WebView2 bootstrapper if necessary. Add `-OfflineWebView` to embed the offline WebView2 installer. For an offline model setup, import verified local model packages with **Settings → Inference** before activating Veil Default v1. The installer contains no downloadable model weights and does not need Node.js, a system Python, a separate database, or a separate Office service on the employee computer. [Tauri Windows installation modes](https://v2.tauri.app/distribute/windows-installer/)
 
+Use `-BaseRuntimeOnly` to build the installer for Default v1 without staging the optional Tracer runtime. The package report records whether Tracer is included. This switch applies to the Office installer and its companion portable folder. The separate Full ZIP build keeps its own requirements.
+
 The Windows installer uses the stable bundle identifier `org.veilapp.desktop`. It keeps using the repository’s existing Windows application data folder, `%APPDATA%\com.tauri.dev`, for the Personal Vault, Office storage and model catalog. The earlier preview’s executable and application-data namespace remain separate.
 
 Run `Veil.exe --check-runtime` from the portable folder or `app.exe --check-runtime` from the installed files. The check uses temporary fictional data to exercise the embedded Python engine, reopen freshly rendered PDF and DOCX files, and sign in to a short-lived loopback Office host. Keep the portable folder intact beside `Veil.exe`.

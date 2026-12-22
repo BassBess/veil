@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)] [string]$RuntimeDirectory,
     [Parameter(Mandatory)] [string]$OutputDirectory,
     [string]$NoticesDirectory,
-    [switch]$OfflineWebView
+    [switch]$OfflineWebView,
+    [switch]$BaseRuntimeOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -60,8 +61,10 @@ $runtimePython = Join-Path $runtime 'python.exe'
 $runtimeLock = Join-Path $repo 'engines/python/requirements-windows-x86_64.lock'
 & $runtimePython -I -B (Join-Path $repo 'scripts/setup/check-runtime-pins.py') $runtimeLock
 if ($LASTEXITCODE -ne 0) { throw 'The staged base Python runtime failed the Windows pin check.' }
-& $runtimePython -B (Join-Path $repo 'scripts/setup/tracer-runtime.py')
-if ($LASTEXITCODE -ne 0) { throw 'The staged Tracer runtime could not be prepared.' }
+if (!$BaseRuntimeOnly) {
+    & $runtimePython -B (Join-Path $repo 'scripts/setup/tracer-runtime.py')
+    if ($LASTEXITCODE -ne 0) { throw 'The staged Tracer runtime could not be prepared. Use -BaseRuntimeOnly for a Default v1 installer.' }
+}
 & $runtimePython -I -B -c 'import onnx, onnxruntime, tokenizers, pypdf, docx, spacy, presidio_analyzer; import veil_engine.service'
 if ($LASTEXITCODE -ne 0) { throw 'The staged Windows runtime could not import its required packages.' }
 
@@ -124,6 +127,7 @@ Copy-Item -LiteralPath $installer.FullName -Destination $setup
 $portableBytes = (Get-ChildItem -LiteralPath $portable -Recurse -File | Measure-Object Length -Sum).Sum
 $setupFile = Get-Item -LiteralPath $setup
 $report = [ordered]@{
+    tracerRuntimeIncluded = !$BaseRuntimeOnly
     installer = $setup
     installerBytes = $setupFile.Length
     installerSha256 = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
