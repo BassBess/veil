@@ -81,9 +81,10 @@ async function clickLabel(label, selector = "button") {
     const item = [...document.querySelectorAll(${JSON.stringify(selector)})].find(
       el => el.textContent.trim() === ${JSON.stringify(label)} && !el.disabled && el.getClientRects().length);
     if (!item) return null;
-    item.scrollIntoView({block:"center"});
+    item.scrollIntoView({block:"center", behavior:"instant"});
     const rect = item.getBoundingClientRect();
-    return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    return item.contains(document.elementFromPoint(x, y)) ? {x, y} : null;
   })()`, `Could not reach the ${label} control`);
   for (const type of ["mousePressed", "mouseReleased"]) {
     await cdp("Input.dispatchMouseEvent", { ...coordinates, type, button: "left", clickCount: 1 });
@@ -118,9 +119,10 @@ try {
     console.log("PASS restarted desktop retained the selected model profile and exactly restored the persisted Vault record");
   } else {
     await clickLabel("Settings", "nav button");
-    await clickLabel("Inference", "#settings-tab-inference");
+    await clickLabel("Language", "#settings-tab-language");
     await clickLabel("Anonymize", "nav button");
-    await clickLabel("Upload document");
+    const replacing = await evaluate('!![...document.querySelectorAll("button")].find(button => button.textContent.trim() === "Replace document" && button.getClientRects().length)');
+    await clickLabel(replacing ? "Replace document" : "Upload document");
     await dialog("file", originalPath);
     const source = await until(`document.querySelector('[aria-label="Document input"]')?.value.includes('jean@example.com')
         && document.querySelector('[aria-label="Document input"]').value`, "The French DOCX did not load");
@@ -137,17 +139,26 @@ try {
       return !!document.querySelector('[aria-label="Accept jean@example.com"]');
     })()`, "French native detection did not furnish the expected review action", 400);
     await clickLabel("Accept", '[aria-label="Accept jean@example.com"]');
-    await clickLabel("Anonymize accepted");
-    const protectedText = await until(`document.querySelector('[aria-label="Processed text"]')?.value`, "Review did not yield output");
+    if (await evaluate('!![...document.querySelectorAll(".processing-options button")].find(button => button.textContent.trim() === "Process accepted only")')) {
+      await clickLabel("Process accepted only", ".processing-options button");
+    } else {
+      await clickLabel("Anonymize", ".processing-options button");
+    }
+    const protectedText = await until(`document.querySelector('[data-pane="result"] .document-reading')?.textContent`, "Review did not yield output");
     assert.match(protectedText, /EMAIL_001/);
     assert.ok(!protectedText.includes("jean@example.com"));
     console.log("PASS native Detect, review and anonymization controls replaced the accepted occurrence");
 
-    for (const [label, filename] of [["Export PDF", "Protégé.pdf"], ["Export text-derived DOCX", "Protégé.docx"]]) {
-      await clickLabel(label);
+    for (const [format, filename] of [["pdf", "Protégé.pdf"], ["docx", "Protégé.docx"]]) {
+      await clickLabel("Export", ".document-workspace button");
+      await evaluate(`(() => {
+        const format = document.querySelector('dialog[open] select[name="format"]');
+        format.value = ${JSON.stringify(format)};
+        format.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+      await clickLabel("Save", "dialog[open] button");
       await dialog("file", join(scratch, filename));
-      const format = filename.split(".").at(-1).toUpperCase();
-      await until(`document.querySelector('.processed-output')?.innerText.includes("${format} file saved.")`,
+      await until(`document.querySelector('.document-action-status')?.textContent === "File saved."`,
         "Native export did not report success", 80);
     }
     console.log("PASS native PDF and DOCX export completed through Windows save dialogs");
