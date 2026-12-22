@@ -30,6 +30,10 @@ jobs:
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
 
+      - name: Check native Perl, NASM, MSVC and Windows SDK
+        shell: pwsh
+        run: ./scripts/setup/windows-build.ps1 -HostedRunner
+
       - name: Install Rust MSVC toolchain
         run: rustup default 1.99.1-x86_64-pc-windows-msvc
 

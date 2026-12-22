@@ -117,6 +117,17 @@ try {
     }
 
     $firewall = New-NetFirewallRule -DisplayName "Veil preview test offline" -Direction Outbound -Action Block -Program $python
+    $probe = Start-Process -FilePath $nativeExe -ArgumentList '--check-runtime' -Wait -PassThru
+    if ($probe.ExitCode -ne 0) { throw 'The packaged runtime check failed.' }
+    $json = Join-Path $testRoot 'runtime diagnostics.json'
+    $probe = Start-Process -FilePath $nativeExe -ArgumentList @('--diagnostics', ('"' + $json + '"')) -Wait -PassThru
+    if ($probe.ExitCode -ne 0) { throw 'The packaged diagnostic smoke failed.' }
+    $diagnostics = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
+    if ($diagnostics.runtime_layout -ne 'installed' -or !$diagnostics.engine.runtime.onnx_cpu -or
+        $diagnostics.revision -ne (Get-Content "$out\source-revision.txt").Trim()) {
+        throw 'The extracted runtime, ONNX CPU provider or source revision did not match.'
+    }
+    Record "PASS extracted runtime, installed diagnostics and disposable Vault history."
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
     $listener.Start()
     $port = $listener.LocalEndpoint.Port
