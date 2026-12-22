@@ -134,8 +134,14 @@ try {
       : value).flat();
     await command("input.performActions", { context, actions: [{ type: "key", id: "keyboard", actions }] });
   }
-  async function control(value) {
-    await keys({ type: "keyDown", value: "\uE009" }, value, { type: "keyUp", value: "\uE009" });
+  async function shortcut(value) {
+    const mac = process.platform === "darwin";
+    const modifier = mac ? "\uE03D" : "\uE009";
+    // Native textarea redo is Command-Shift-Z on macOS and Ctrl-Y on Windows.
+    const action = mac && value === "y"
+      ? [{ type: "keyDown", value: "\uE008" }, "z", { type: "keyUp", value: "\uE008" }]
+      : [value];
+    await keys({ type: "keyDown", value: modifier }, ...action, { type: "keyUp", value: modifier });
   }
   async function pointer(actions) {
     await command("input.performActions", { context, actions: [{
@@ -225,17 +231,17 @@ try {
     && document.querySelectorAll('.document-mirror .accepted').length === 3
     && ![...document.querySelectorAll('.document-view-bar button')].some(button => button.textContent === 'Export')
     && fixture.exports.length === 1`), true);
-  await control("z");
+  await shortcut("z");
   await until(`original().value === fixture.source`);
-  await control("y");
+  await shortcut("y");
   await until(`original().value.includes("Jules Vale!.")`);
-  await control("z");
+  await shortcut("z");
   await until(`original().value === fixture.source`);
   await evaluate(`setCaret(fixture.source.indexOf("Jules") + 2)`);
   await keys("x");
   await until(`q('.document-mirror .pending')?.textContent === "Juxles Vale"`);
   assert.equal(await evaluate(`document.querySelectorAll('.document-mirror .accepted').length`), 2);
-  await control("z");
+  await shortcut("z");
   await until(`original().value === fixture.source && q('.document-mirror .pending')?.textContent === 'Jules Vale'`);
   await click("Jules Vale", "#review");
   await click("Accept", ".document-context");
@@ -277,7 +283,7 @@ try {
   await until(`result()?.includes("Project Lantern")`);
 
   await evaluate(`setCaret(fixture.source.indexOf("Mira") + 1)`);
-  await control("\uE007");
+  await shortcut("\uE007");
   await until(`q('.document-context strong')?.textContent === 'Mira Vale' && document.activeElement.textContent === 'Close'`);
   await evaluate(`fill('#review .review-toolbar input', 'Mira Vale')`);
   await click("Pseudonymized", ".document-view-controls");
@@ -310,7 +316,7 @@ try {
       && mark.bottom <= original().getBoundingClientRect().bottom;
   })()`), true);
   await evaluate(`setCaret(fixture.source.indexOf("Mira"), fixture.source.indexOf("Mira") + 4)`);
-  await control("\uE007");
+  await shortcut("\uE007");
   await until(`q('.document-context')?.textContent.includes('overlaps “Mira Vale”')`);
   assert.equal(await evaluate(`q('.document-context button[type="submit"]').disabled`), true);
   await click("Pseudonymized", ".document-view-controls");
@@ -341,7 +347,7 @@ try {
 
   await click("Original", ".document-view-controls");
   await evaluate(`setCaret(fixture.source.indexOf("Mira"), fixture.source.indexOf("Mira") + 4)`);
-  await control("\uE007");
+  await shortcut("\uE007");
   await until(`q('.document-context')?.textContent.includes('overlaps “Mira Vale”')`);
   await evaluate(`q('.document-context select').value = "GIVEN_NAME";
     q('.document-context select').dispatchEvent(new Event("change", { bubbles: true }));

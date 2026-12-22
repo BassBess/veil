@@ -13,6 +13,8 @@ jobs:
     if: github.repository == 'BassBess/veil-windows-preview' && github.ref == 'refs/heads/preview/windows-latest'
     runs-on: windows-2025
     timeout-minutes: 70
+    env:
+      VEIL_BUILD_REVISION: ${{ github.sha }}
     defaults:
       run:
         shell: pwsh
@@ -27,6 +29,10 @@ jobs:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Check native Perl, NASM, MSVC and Windows SDK
+        shell: pwsh
+        run: ./scripts/setup/windows-build.ps1 -HostedRunner
 
       - name: Install Rust MSVC toolchain
         run: rustup default 1.99.1-x86_64-pc-windows-msvc

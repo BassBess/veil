@@ -19,7 +19,7 @@
         export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath runtimeLibraries}"
         export XDG_DATA_DIRS="${schemaPath}:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
         export FONTCONFIG_FILE="${fonts}"
-        export PATH="${pkgs.lib.makeBinPath [ pkgs.coreutils ]}"
+        export PATH="${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.xdg-utils pkgs.glib ]}:''${PATH:-/run/current-system/sw/bin:/usr/bin:/bin}"
         export SSL_CERT_FILE="${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
         export VEIL_PACKAGED_PYTHON="${pkgs.python312}/bin/python3.12"
         exec "$@"

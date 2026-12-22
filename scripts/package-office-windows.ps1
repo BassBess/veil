@@ -57,6 +57,9 @@ $fontLicenses = Join-Path $repo 'apps/desktop/src/assets/fonts'
 Get-ChildItem -LiteralPath $fontLicenses -Filter '*-OFL.txt' | Copy-Item -Destination $notices -Force
 
 $runtimePython = Join-Path $runtime 'python.exe'
+$runtimeLock = Join-Path $repo 'engines/python/requirements-windows-x86_64.lock'
+& $runtimePython -I -B (Join-Path $repo 'scripts/setup/check-runtime-pins.py') $runtimeLock
+if ($LASTEXITCODE -ne 0) { throw 'The staged base Python runtime failed the Windows pin check.' }
 & $runtimePython -B (Join-Path $repo 'scripts/setup/tracer-runtime.py')
 if ($LASTEXITCODE -ne 0) { throw 'The staged Tracer runtime could not be prepared.' }
 & $runtimePython -I -B -c 'import onnx, onnxruntime, tokenizers, pypdf, docx, spacy, presidio_analyzer; import veil_engine.service'
@@ -83,8 +86,12 @@ $configuration = Join-Path $output 'tauri-windows.json'
 $desktop = Join-Path $repo 'apps/desktop'
 $target = 'x86_64-pc-windows-msvc'
 $targetRoot = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $desktop 'src-tauri/target' }
+$previousRevision = $env:VEIL_BUILD_REVISION
+$revision = git -C $repo rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Could not read the source revision.' }
 Push-Location $desktop
 try {
+    $env:VEIL_BUILD_REVISION = $revision
     if (-not [IO.Path]::IsPathRooted($targetRoot)) {
         $targetRoot = Join-Path (Join-Path $desktop 'src-tauri') $targetRoot
     }
@@ -95,6 +102,7 @@ try {
     & './node_modules/.bin/tauri.cmd' build --target $target --bundles nsis --config $configuration --no-sign --ci -- --locked
     $buildExit = $LASTEXITCODE
 } finally {
+    $env:VEIL_BUILD_REVISION = $previousRevision
     $ErrorActionPreference = 'Stop'
     Pop-Location
 }

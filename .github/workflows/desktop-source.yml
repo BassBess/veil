@@ -10,6 +10,14 @@ on:
       - "scripts/test-desktop-browser.sh"
       - "scripts/test-rust-selection.sh"
       - "scripts/test-export-formats.py"
+      - "scripts/audit-format-fixtures.py"
+      - "scripts/windows/fonts.conf"
+      - "scripts/setup/check-runtime-pins.py"
+      - "scripts/package-office-windows.ps1"
+      - "scripts/setup/windows-build.ps1"
+      - "scripts/test-windows-source.ps1"
+      - "flake.nix"
+      - "flake.lock"
       - ".github/workflows/desktop-source.yml"
   workflow_dispatch:
 
@@ -93,3 +101,96 @@ jobs:
       - name: Run export fixtures with selection and skip guards
         working-directory: engines/python
         run: PYTHONPATH=. python ../../scripts/test-export-formats.py "${{ matrix.suite }}"
+      - name: Run Windows installer staging contract fixtures
+        if: matrix.suite == 'base'
+        working-directory: engines/python
+        run: PYTHONPATH=tests python -m unittest -v test_runtime_pins.RuntimePinTests
+
+  native-source:
+    name: Native source checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, macos-15-intel]
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      VEIL_BUILD_REVISION: ${{ github.sha }}
+      HF_HUB_OFFLINE: '1'
+      TRANSFORMERS_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build frontend
+        working-directory: apps/desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Check native Perl, NASM, MSVC and Windows SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/setup/windows-build.ps1 -HostedRunner
+
+      - name: Supply Pango for fresh Windows PDF output
+        if: runner.os == 'Windows'
+        id: pango
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-pango
+      - name: Check Windows runtime, exports, IPC and supervised workers
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MSYS_ROOT: ${{ steps.pango.outputs.msys2-location }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:WEASYPRINT_DLL_DIRECTORIES = Join-Path $env:MSYS_ROOT 'ucrt64/bin'
+          $env:FONTCONFIG_FILE = (Resolve-Path scripts/windows/fonts.conf).Path
+          rustup default 1.99.1-x86_64-pc-windows-msvc
+          python -m venv engines/python/.venv
+          Push-Location engines/python
+          $python = (Resolve-Path .venv/Scripts/python.exe).Path
+          & $python -I -m pip install --only-binary=:all: --require-hashes -r requirements-windows-x86_64.lock
+          & $python -I -m pip check
+          & $python -I ../../scripts/setup/check-runtime-pins.py requirements-windows-x86_64.lock
+          $env:PYTHONPATH = '.;tests'
+          & $python -X utf8 ../../scripts/test-export-formats.py base
+          & $python -X utf8 -m unittest -v test_diagnostics.DiagnosticsTests test_tracer_install.TracerInstallationTests test_runtime_pins.RuntimePinTests
+          Pop-Location
+          ./scripts/test-windows-source.ps1
+          Push-Location engines/python
+          & $python -I -m pip install --only-binary=:all: --require-hashes -r requirements-test-windows-x86_64.lock
+          & $python -X utf8 ../../scripts/test-export-formats.py pdf-layout
+          Pop-Location
+      - name: Run native Rust fixtures with selection guards
+        if: runner.os == 'macOS'
+        run: |
+          rustup default 1.99.1
+          scripts/test-rust-selection.sh destination_identity --locked
+          scripts/test-rust-selection.sh delete_one_history_record --locked
+          scripts/test-rust-selection.sh publication_preview_tests --locked
+      - name: Check macOS document format fixtures
+        if: runner.os == 'macOS'
+        run: |
+          # Linux hashes are wheel-specific. Use version constraints for
+          # the document-test subset until macOS has its own lock.
+          awk '/^(lxml|openpyxl|et-xmlfile|python-docx|pandas|numpy|pypdf|python-dateutil|typing-extensions)==/ {print $1}' \
+            engines/python/requirements-linux-x86_64.lock > "$RUNNER_TEMP/veil-document-constraints.txt"
+          python -m pip install --only-binary=:all: -c "$RUNNER_TEMP/veil-document-constraints.txt" lxml openpyxl python-docx pandas pypdf
+          cd engines/python
+          PYTHONPATH=. python ../../scripts/test-export-formats.py base

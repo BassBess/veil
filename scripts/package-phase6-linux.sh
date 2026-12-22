@@ -22,6 +22,7 @@ fi
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$repo"
+export VEIL_BUILD_REVISION=$(git rev-parse HEAD)
 source_tree="$scratch/source"
 mkdir -- "$source_tree"
 git ls-files -z --cached --others --exclude-standard -- apps/desktop engines/python/veil_engine |
@@ -96,7 +97,7 @@ install -m 0644 engines/python/requirements-gliner-linux-x86_64.lock "$prefix/sh
 install -m 0755 scripts/install-phase6-1-gliner.sh "$prefix/share/veil/"
 install -m 0644 apps/desktop/src/assets/fonts/*-OFL.txt "$prefix/share/veil/"
 install -m 0644 flake.lock apps/desktop/package-lock.json apps/desktop/src-tauri/Cargo.lock "$prefix/share/veil/"
-git rev-parse HEAD > "$prefix/share/veil/source-revision"
+printf '%s\n' "$VEIL_BUILD_REVISION" > "$prefix/share/veil/source-revision"
 git ls-files -z --cached --others --exclude-standard -- apps engines scripts flake.nix flake.lock |
   sort -zu | xargs -0 sha256sum > "$prefix/share/veil/source-checksums.sha256"
 nix path-info -r "$prefix/runtime-dependencies" > "$prefix/share/veil/nix-runtime-closure"

@@ -372,32 +372,27 @@ fn shared_pseudonyms_and_restoration_work_across_independent_tls_clients() {
 
     let d = writer.upload(&matter, "Avery Example.");
     let e = second.upload(&matter, "Jordan Example.");
-    thread::scope(|scope| {
-        let left = scope.spawn(|| {
-            writer
-                .publish(
-                    &d,
-                    pseudonyms(vec![(
-                        occurrence("Avery Example.", "Avery Example", 0, "PERSON"),
-                        Identity::New,
-                    )]),
-                )
-                .map(|_| ())
-        });
-        let right = scope.spawn(|| {
-            second
-                .publish(
-                    &e,
-                    pseudonyms(vec![(
-                        occurrence("Jordan Example.", "Jordan Example", 0, "PERSON"),
-                        Identity::New,
-                    )]),
-                )
-                .map(|_| ())
-        });
-        left.join().unwrap().unwrap();
-        right.join().unwrap().unwrap();
+    // Both previews reserve the same next token in rolled-back transactions.
+    // Race their commits and require the loser to review a fresh preview.
+    let new_person = |name: &str| {
+        pseudonyms(vec![(occurrence(&format!("{name}."), name, 0, "PERSON"), Identity::New)])
+    };
+    let (left, left_body) = publication(&d, new_person("Avery Example"));
+    let (right, right_body) = publication(&e, new_person("Jordan Example"));
+    let left = writer.confirm_preview(left, &left_body).unwrap();
+    let right = second.confirm_preview(right, &right_body).unwrap();
+    let (a_result, b_result) = thread::scope(|scope| {
+        let a = scope.spawn(|| writer.work(Operation::Publish { review: left }, Some(&left_body)));
+        let b = scope.spawn(|| second.work(Operation::Publish { review: right }, Some(&right_body)));
+        (a.join().unwrap(), b.join().unwrap())
     });
+    let (error, client, source, name) = match (a_result, b_result) {
+        (Ok(_), Err(error)) => (error, &second, &e, "Jordan Example"),
+        (Err(error), Ok(_)) => (error, &writer, &d, "Avery Example"),
+        _ => panic!("exactly one competing preview must commit"),
+    };
+    assert_eq!(error, "The Office processed copy changed. Generate a new preview.");
+    client.publish(source, new_person(name)).unwrap();
     let mut tokens = [reviewer.processed(&d), reviewer.processed(&e)];
     tokens.sort();
     assert_eq!(tokens, ["[PERSON_004].", "[PERSON_005]."]);

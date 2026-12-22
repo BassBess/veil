@@ -1223,5 +1223,12 @@
   "Restoration matching stopped unexpectedly.": "La recherche des correspondances de restauration s’est arrêtée de façon inattendue.",
   "Searching document history…": "Recherche dans l’historique des documents…",
   "Cancel search": "Annuler la recherche",
-  "Restoration search cancelled.": "Recherche de restauration annulée."
+  "Restoration search cancelled.": "Recherche de restauration annulée.",
+  "Runtime diagnostics": "Diagnostic de l’environnement",
+  "Compare the local runtime, models and inference settings. The report excludes document text, Vault data, user names and file paths.": "Comparez l’environnement local, les modèles et les réglages de détection. Le rapport exclut le texte des documents, le Coffre, les noms d’utilisateur et les chemins de fichiers.",
+  "Verify installed catalog models and Tracer": "Vérifier les modèles du catalogue installés et Tracer",
+  "Generate runtime report": "Générer le rapport de diagnostic",
+  "Checking the local runtime…": "Vérification de l’environnement local…",
+  "The runtime report could not be generated. Check the engine status and try again.": "Impossible de générer le rapport. Vérifiez l’état du moteur puis réessayez.",
+  "Runtime report": "Rapport de diagnostic"
 }

@@ -1,4 +1,10 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=VEIL_BUILD_REVISION");
+    if let Ok(revision) = std::env::var("VEIL_BUILD_REVISION") {
+        if matches!(revision.len(), 40 | 64) && revision.bytes().all(|b| b.is_ascii_hexdigit()) {
+            println!("cargo:rustc-env=VEIL_BUILD_REVISION={revision}");
+        }
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
         // WebKitGTK links ordinary SQLite. Keep the executable's bundled
         // SQLCipher symbols private so they cannot interpose on that library.

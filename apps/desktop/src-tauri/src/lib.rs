@@ -1,6 +1,7 @@
 use tauri::Manager;
 mod account_key;
 mod database;
+mod diagnostics;
 mod documents;
 mod docx;
 mod engine;
@@ -65,11 +66,6 @@ fn python_command(module: &str) -> Result<Command, String> {
         return Err("The Veil Python runtime is missing. Check the engine setup or reinstall Veil.".into());
     }
     let mut command = Command::new(python);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
     command.env("ORT_DISABLE_TELEMETRY", "1")
         .env("HF_HUB_OFFLINE", "1")
         .env("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -170,6 +166,10 @@ pub fn check_windows_runtime() -> Result<(), String> {
     office::check_installed_runtime(&scratch.path().join("office/bootstrap.v1"))
 }
 
+pub fn write_runtime_diagnostics(destination: &std::path::Path) -> Result<bool, String> {
+    diagnostics::write_smoke_report(destination)
+}
+
 #[tauri::command]
 async fn detect_pii(
     app: tauri::AppHandle,
@@ -244,6 +244,7 @@ pub fn run() {
             engine::cancel_detection,
             engine::engine_configuration,
             engine::engine_status,
+            diagnostics::runtime_diagnostics,
             engine::import_engine_file,
             engine::export_engine_profile,
             engine::downloads::start_model_download,

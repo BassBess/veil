@@ -43,7 +43,6 @@ def onnx_available():
         return False
 
 
-@lru_cache(maxsize=1)
 def legacy_availability():
     from veil_engine.languages import ModelUnavailable, require_legacy_language
 
@@ -147,6 +146,9 @@ class Engine:
                         "custom_categories": sorted(custom_categories(profile, self.store)),
                         "algorithms": [core, *(item.describe() for item in self.registry.components.values())],
                         "last_run": self.last_run}
+            case "diagnostics":
+                from veil_engine.diagnostics import snapshot
+                return snapshot(self, verify=request.get("verify") is True, smoke=request.get("smoke") is True)
             case "detection_policy":
                 profile_id = self.profiles.active_id()
                 profile = self.profiles.get(profile_id) if profile_id else None

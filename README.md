@@ -45,16 +45,32 @@ In the Model Library, choose **Pause** to keep unfinished progress. After a conn
 
 ## Development
 
-The desktop uses React and TypeScript, Tauri and Rust, and a private Python engine. Windows development requires Python 3.12 x64, Node.js, Rust with MSVC, Visual Studio Build Tools with C++ and a Windows SDK, and Edge WebView2.
+The desktop uses React and TypeScript, Tauri and Rust, and a private Python engine. For Windows x64 install Python 3.12 x64 with the Python launcher, Node.js 24, Rustup, Visual Studio Build Tools with Desktop development with C++ (x64 MSVC and Windows SDK), WebView2, Strawberry Perl x64 and NASM. Use the standard Strawberry and NASM install locations or put their native executables first on PATH. Git Bash Perl can lack modules required by vendored OpenSSL.
 
-From the repository root in PowerShell:
+For fresh PDF output install MSYS2 and run `pacman -S --needed mingw-w64-ucrt-x86_64-pango` in its UCRT64 shell. Adjust the DLL directory below for a nonstandard location. Keep MSYS2's tools off the build PATH.
+
+From a clean checkout in PowerShell 7.4 or newer, run these commands in the same session.
 
 ```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+./scripts/setup/windows-build.ps1
+rustup toolchain install 1.99.1-x86_64-pc-windows-msvc
+$env:RUSTUP_TOOLCHAIN = '1.99.1-x86_64-pc-windows-msvc'
+$env:VEIL_BUILD_REVISION = git rev-parse HEAD
+$env:WEASYPRINT_DLL_DIRECTORIES = 'C:\msys64\ucrt64\bin'
+$env:FONTCONFIG_FILE = (Resolve-Path scripts/windows/fonts.conf).Path
 py -3.12 -m venv engines/python/.venv
-engines/python/.venv/Scripts/python.exe -m pip install -r engines/python/requirements.txt
+engines/python/.venv/Scripts/python.exe -m pip install --only-binary=:all: --require-hashes -r engines/python/requirements-windows-x86_64.lock
+engines/python/.venv/Scripts/python.exe -I -m pip check
+engines/python/.venv/Scripts/python.exe -I scripts/setup/check-runtime-pins.py engines/python/requirements-windows-x86_64.lock
 Set-Location apps/desktop
 npm.cmd ci
 npm.cmd exec -- tauri dev
 ```
 
+The standard setup runs without Tracer and excludes original-layout PDF editing. For Tracer run `npm.cmd run setup:tracer` in `apps/desktop`, then verify or download the shared pack in Language profiles. See [Windows acceptance](docs/PROJECT_WINDOWS_NATIVE_ACCEPTANCE.md) for the source checks, optional layout tests, installer and remaining release gates.
+
 For Linux x86_64, `nix develop` provides the pinned toolchain and `bash scripts/setup/bootstrap.sh` prepares the engine and runs the core checks. The alternative `nix develop .#nixos-x11` is available for WebKit rendering issues. [Linux setup and research](docs/UNIFIED.md) · [NixOS packaging](docs/phase6-packaging-and-recovery.md) · [Detection research](research/phase7/REPRODUCE.md)
+
+Use **Settings → Developer mode → Runtime diagnostics** to compare Python dependencies, the active profile and catalog model integrity across machines. For steps to check a fresh installation, use the [cross-platform audit and acceptance guide](docs/PROJECT_CROSS_PLATFORM_AUDIT.md).

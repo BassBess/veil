@@ -20,6 +20,8 @@ pub struct Pipes {
     output: Option<Receiver<Result<Vec<u8>, &'static str>>>,
     threads: Vec<JoinHandle<()>>,
     reaped: bool,
+    #[cfg(windows)]
+    job: Option<std::os::windows::io::OwnedHandle>,
     _parent_lifetime: mpsc::Sender<()>,
 }
 
@@ -99,12 +101,99 @@ fn sandbox(
     wrapper
 }
 
+#[cfg(windows)]
+fn worker_job(child: &Child) -> Result<std::os::windows::io::OwnedHandle, String> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject,
+    };
+
+    // An unnamed, non-inheritable handle belongs only to the supervisor.
+    let raw = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+    if raw.is_null() {
+        return Err("Unable to create the Windows worker supervisor.".into());
+    }
+    let job = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    let configured = unsafe {
+        SetInformationJobObject(job.as_raw_handle(), JobObjectExtendedLimitInformation,
+            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            std::mem::size_of_val(&limits) as u32)
+    };
+    // No request reaches Python before it and its subsequent children are supervised.
+    if configured == 0 || unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) } == 0 {
+        return Err("Unable to supervise the Windows worker. Check process restrictions on this account.".into());
+    }
+    Ok(job)
+}
+
+#[cfg(windows)]
+fn resume_worker(child: &Child) -> Result<(), String> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::{
+        Foundation::INVALID_HANDLE_VALUE,
+        System::{
+            Diagnostics::ToolHelp::{
+                CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+            },
+            Threading::{
+                GetProcessIdOfThread, OpenThread, ResumeThread, THREAD_QUERY_LIMITED_INFORMATION,
+                THREAD_SUSPEND_RESUME,
+            },
+        },
+    };
+
+    // Stable std::process::Child does not expose the primary thread handle.
+    // A newly created suspended worker must have exactly one thread. Recheck
+    // ownership on the opened handle before resuming it, never just a cached ID.
+    const ERROR: &str = "Could not start the supervised Windows worker.";
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return Err(ERROR.into());
+    }
+    let snapshot = unsafe { OwnedHandle::from_raw_handle(snapshot) };
+    let mut entry = THREADENTRY32 {
+        dwSize: std::mem::size_of::<THREADENTRY32>() as u32,
+        ..Default::default()
+    };
+    let mut found = unsafe { Thread32First(snapshot.as_raw_handle(), &mut entry) };
+    let mut primary = None;
+    while found != 0 {
+        if entry.th32OwnerProcessID == child.id() && primary.replace(entry.th32ThreadID).is_some() {
+            return Err(ERROR.into());
+        }
+        found = unsafe { Thread32Next(snapshot.as_raw_handle(), &mut entry) };
+    }
+    let id = primary.ok_or(ERROR)?;
+    let raw = unsafe { OpenThread(THREAD_SUSPEND_RESUME | THREAD_QUERY_LIMITED_INFORMATION, 0, id) };
+    if raw.is_null() {
+        return Err(ERROR.into());
+    }
+    let thread = unsafe { OwnedHandle::from_raw_handle(raw) };
+    if unsafe { GetProcessIdOfThread(thread.as_raw_handle()) } != child.id()
+        || unsafe { ResumeThread(thread.as_raw_handle()) } != 1
+    {
+        return Err(ERROR.into());
+    }
+    Ok(())
+}
+
 impl Pipes {
     pub fn spawn(mut command: Command, max_response: usize, framed: bool) -> Result<Self, String> {
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
             command.process_group(0);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
+            // The venv redirector may spawn the interpreter before reading stdin.
+            command.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
         }
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         // A dedicated parent thread outlives the task that requested this
@@ -120,6 +209,15 @@ impl Pipes {
         }).map_err(|_| "Unable to supervise the local Python runtime.")?;
         let mut child = child.recv().ok().and_then(Result::ok)
             .ok_or("Unable to start the local Python runtime. Check the engine installation.")?;
+        #[cfg(windows)]
+        let job = match worker_job(&child).and_then(|job| resume_worker(&child).map(|()| job)) {
+            Ok(job) => Some(job),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+        };
         let mut stdin = child.stdin.take().expect("piped stdin");
         let stdout = child.stdout.take().expect("piped stdout");
         let (input, requests) = mpsc::sync_channel::<Input>(1);
@@ -155,7 +253,7 @@ impl Pipes {
                 }
             }
         });
-        Ok(Self { child, input: Some(input), output: Some(output), threads: vec![writer, reader], reaped: false, _parent_lifetime: parent_lifetime })
+        Ok(Self { child, input: Some(input), output: Some(output), threads: vec![writer, reader], reaped: false, #[cfg(windows)] job, _parent_lifetime: parent_lifetime })
     }
 
     pub fn send(&self, bytes: Vec<u8>, deadline: Instant, cancel: Option<&Path>) -> Result<(), String> {
@@ -206,6 +304,8 @@ impl Drop for Pipes {
     fn drop(&mut self) {
         self.input.take();
         self.output.take();
+        #[cfg(windows)]
+        drop(self.job.take());
         #[cfg(unix)]
         if !self.reaped {
             // The leader's ID has not been reaped and cannot be reused. A descendant may still hold a pipe.
@@ -247,6 +347,79 @@ pub fn run_bytes(
     let output = pipes.receive(deadline, None)?;
     pipes.finish(deadline)?;
     serde_json::from_slice(&output).map_err(|_| "Invalid response from the local engine.".into())
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::{
+        Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
+        System::{
+            JobObjects::IsProcessInJob,
+            Threading::{
+                OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+            },
+        },
+    };
+
+    fn supervised(pipes: &Pipes, pid: u32) -> OwnedHandle {
+        let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        assert!(!raw.is_null());
+        let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+        let job = pipes.job.as_ref().unwrap().as_raw_handle();
+        let mut member = 0;
+        assert_ne!(unsafe { IsProcessInJob(raw, job, &mut member) }, 0);
+        assert_ne!(member, 0);
+        assert_eq!(unsafe { WaitForSingleObject(raw, 0) }, WAIT_TIMEOUT);
+        handle
+    }
+
+    #[test]
+    fn windows_job_closes_a_running_worker() {
+        let mut command = Command::new("cmd.exe");
+        command.args(["/d", "/c", "set /p input="]);
+        let mut pipes = Pipes::spawn(command, 1024, true).unwrap();
+        let worker = supervised(&pipes, pipes.child.id());
+        // Close just the job, without Pipes::drop's direct child kill.
+        drop(pipes.job.take());
+        assert_eq!(unsafe { WaitForSingleObject(worker.as_raw_handle(), 5000) }, WAIT_OBJECT_0);
+    }
+
+    #[test]
+    #[ignore = "requires the Windows Python virtual environment"]
+    fn windows_venv_descendants_stop_on_cancel_and_timeout() {
+        let python = std::env::var_os("VEIL_DEV_PYTHON").map(std::path::PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../engines/python/.venv/Scripts/python.exe"));
+        // The launcher, interpreter and nested interpreter can all precede
+        // the first IPC request. The leaf inherits stdout and holds it open.
+        let script = r#"
+import os, subprocess, sys
+leaf = 'import os,time; print(os.getppid(), os.getpid(), flush=True); time.sleep(30)'
+subprocess.run([sys.executable, '-I', '-c', leaf], check=True)
+"#;
+        for cancel in [true, false, true] {
+            let mut command = Command::new(&python);
+            command.args(["-I", "-c", script]);
+            let pipes = Pipes::spawn(command, 1024, true).unwrap();
+            let ready = pipes.receive(Instant::now() + Duration::from_secs(10), None).unwrap();
+            let mut workers = vec![supervised(&pipes, pipes.child.id())];
+            for pid in std::str::from_utf8(&ready).unwrap().split_whitespace() {
+                workers.push(supervised(&pipes, pid.parse().unwrap()));
+            }
+            assert_eq!(workers.len(), 3);
+            let signal = tempfile::NamedTempFile::new().unwrap();
+            let result = pipes.receive(Instant::now() + Duration::from_millis(100),
+                                       cancel.then_some(signal.path()));
+            assert_eq!(result.unwrap_err(), if cancel { CANCELLED } else { TIMEOUT });
+            drop(pipes);
+            for worker in workers {
+                assert_eq!(unsafe { WaitForSingleObject(worker.as_raw_handle(), 5000) }, WAIT_OBJECT_0);
+            }
+        }
+    }
 }
 
 #[cfg(all(test, unix))]

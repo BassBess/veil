@@ -48,6 +48,22 @@ class TracerInstallationTests(unittest.TestCase):
             "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in FILES.items()},
         }))
 
+    def test_diagnostics_distinguish_receipt_from_verification(self):
+        with Store(self.root) as store:
+            engine = service.Engine(store)
+            def report(verify):
+                return engine.dispatch({"action": "diagnostics", "verify": verify})["runtime"]
+
+            self.assertEqual(report(True)["tracer_integrity"], "missing")
+            hub = FixtureHub()
+            hub.interrupted = False
+            language_pack.install(store, True, lambda: None, lambda *_: None, hub=hub)
+            self.assertEqual(report(False)["tracer_integrity"], "receipt_checked")
+            self.assertEqual(report(True)["tracer_integrity"], "verified")
+            self.assertEqual(report(True)["tracer_revision"], language_pack.ASSET["revision"])
+            (self.target / "config.json").write_bytes(b"[]")
+            self.assertEqual(report(True)["tracer_integrity"], "verification_failed")
+
     def test_worker_resumes_an_interrupted_tracer_pack(self):
         hub = FixtureHub()
         response = []

@@ -14,15 +14,15 @@ PRESENTATION = "http://schemas.openxmlformats.org/presentationml/2006/main"
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
 
-def create(folder):
-    (folder / "scope-input.csv").write_bytes(b'Name,Note\r\nMorgan Example,"Keep\r\nline"\r\n')
+def create(folder, value="Morgan Example"):
+    (folder / "scope-input.csv").write_bytes(f'Name,Note\r\n{value},"Keep\r\nline"\r\n'.encode("utf-8"))
     document = Document()
-    document.add_paragraph("Morgan Example")
+    document.add_paragraph(value)
     document.add_paragraph("Keep this paragraph")
     document.save(folder / "scope-input.docx")
 
     workbook = Workbook()
-    workbook.active.append(["Morgan Example", "Keep\nline"])
+    workbook.active.append([value, "Keep\nline"])
     workbook.active["A1"].font = Font(bold=True)
     workbook.save(folder / "scope-input.xlsx")
 
@@ -33,16 +33,19 @@ def create(folder):
                          '<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/></Relationships>')
         archive.writestr("ppt/slides/slide1.xml", f'<p:sld xmlns:p="{PRESENTATION}" xmlns:a="{DRAWING}">'
                          '<p:cSld><p:spTree><p:sp><p:txBody>'
-                         '<a:p><a:r><a:t>Morgan</a:t></a:r><a:r><a:t> Example</a:t></a:r></a:p>'
+                         f'<a:p><a:r><a:t>{value[:6]}</a:t></a:r><a:r><a:t>{value[6:]}</a:t></a:r></a:p>'
                          '<a:p><a:r><a:t>Keep this paragraph</a:t></a:r></a:p>'
                          '</p:txBody></p:sp></p:spTree></p:cSld></p:sld>')
 
 
-def verify(folder):
+def verify(folder, expected=None):
     with (folder / "scope-saved.csv").open(encoding="utf-8", newline="") as csv_file:
         rows = list(csv.reader(csv_file, strict=True))
     token = rows[1][0]
-    assert token.startswith("[PERSON_") and token.endswith("]")
+    if expected is None:
+        assert token.startswith("[PERSON_") and token.endswith("]")
+    else:
+        assert token == expected
     assert rows == [["Name", "Note"], [token, "Keep\r\nline"]]
 
     document = Document(folder / "scope-saved.docx")
@@ -59,6 +62,20 @@ def verify(folder):
     print("Independent physical CSV, Word, Excel and PowerPoint fixture checks passed")
 
 
+def create_cycle(folder):
+    value = "morgan@example.org met morgan@example.org"
+    create(folder, value)
+    (folder / "scope-input.txt").write_bytes(("\ufeff" + value + "\r\n").encode("utf-8"))
+
+
+def verify_cycle(folder):
+    from pypdf import PdfReader
+    expected = "[EMAIL_001] met morgan@example.org"
+    verify(folder, expected)
+    assert (folder / "scope-saved.txt").read_text(encoding="utf-8").strip() == expected
+    assert PdfReader(folder / "scope-saved.pdf", strict=True).pages[0].extract_text().strip() == expected
+
+
 if __name__ == "__main__":
     action, directory = sys.argv[1:]
-    {"create": create, "verify": verify}[action](Path(directory))
+    {"create": create, "verify": verify, "create-cycle": create_cycle, "verify-cycle": verify_cycle}[action](Path(directory))
