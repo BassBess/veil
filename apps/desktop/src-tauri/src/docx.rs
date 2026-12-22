@@ -537,6 +537,15 @@ mod tests {
         assert!(identity.is_some());
         let state = DocxState::default();
         state.remember_import(&original, identity, vec![], "Fictional original".into(), None, None).unwrap();
+        #[cfg(windows)]
+        {
+            let case_alias = directory.path().join("FICTIONAL ÉTÉ 原文.TXT");
+            if case_alias.exists() {
+                assert!(state.ensure_destination(&case_alias).is_err());
+            }
+            let slash_alias = original.to_str().unwrap().replace('\\', "/");
+            assert!(state.ensure_destination(Path::new(&slash_alias)).is_err());
+        }
         std::fs::rename(&original, &moved).unwrap();
         assert!(state.ensure_destination(&original).is_err());
         assert!(state.ensure_destination(&moved).is_err());
