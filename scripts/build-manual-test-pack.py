@@ -190,6 +190,11 @@ def build(folder):
         "Reply to holdout.contact@example.org. Keep the green index card.", encoding="utf-8")
     edges = folder / "Edge cases"
     edges.mkdir()
+    (edges / "Repeated name EN.txt").write_text(
+        "Jean Martin met Jean Martin. Contact morgan@example.org twice: morgan@example.org.",
+        encoding="utf-8")
+    (edges / "Repeated name FR.txt").write_text(
+        "Jean Martin a vu Jean Martin hier. Contact : jean@example.org.", encoding="utf-8")
     (edges / "Long 10000 words.txt").write_text(
         "ordinary " * 10000 + "\nNear the end: Morgan Example and late.contact@example.org.", encoding="utf-8")
     (edges / "Invalid PDF.pdf").write_bytes(b"This fictional fixture is deliberately not a PDF.")
@@ -199,6 +204,7 @@ def build(folder):
     key.extend(["", "## Additional fixtures", "",
                 "- Mixed: Morgan Example, Zoé Armand, Lucía Núñez and سامر محمود are names. The email repeats. The word twice and the blue crate sentence should remain.",
                 "- Holdout: Sofia Vale, Étienne Rabot, Alicia Torres and كريم صالح are names. Keep the green index card.",
+                "- Repeated name EN and FR: select Person and Email addresses. Expect two full Jean Martin occurrences. The English file has two email occurrences and the French file has one. The ordinary word twice should stay unchanged.",
                 "- Long text: inspect the contact at the end after a completed scan.",
                 "- Invalid PDF: expect an import error. Image-only scan: expect no selectable text or an OCR limitation."])
     (folder / "ANSWER KEY.md").write_text("\n".join(key) + "\n", encoding="utf-8")
