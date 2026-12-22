@@ -408,6 +408,8 @@ def agrees_with_structure(item):
     code = item["entity_type"]
     if item.get("source") == "custom phrase":
         return True
+    if code == "EMAIL_ADDRESS":
+        return bool(EMAIL.fullmatch(normalize(item["text"])))
     if code == "IP_ADDRESS":
         try:
             ip_address(normalize(item["text"]))

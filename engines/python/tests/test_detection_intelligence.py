@@ -13,7 +13,7 @@ from veil_engine.detection_options import filter_candidates
 from veil_engine.pipeline import SharedCore, run_detection
 from veil_engine.model_store import Store
 from veil_engine.profiles import Profiles
-from veil_engine.reconciliation import TaxonomyFusion, reconcile
+from veil_engine.reconciliation import TaxonomyFusion, reconcile, respect_anchors
 from veil_engine.runtime import ModelSessions
 
 
@@ -24,6 +24,20 @@ def proposal(text, value, code, model):
 
 
 class StructuredIntelligence(unittest.TestCase):
+    def test_model_email_label_requires_an_address_shape(self):
+        source = "Contact morgan@example.org twice: autre＠exemple.fr; mail [at] example [dot] org."
+        detector = VeilDetector("en", legacy_nlp=False)
+        guard = [[], []]
+        detections = detector.detect(source, ["EMAIL_ADDRESS"], guard=guard)
+        ordinary_word = proposal(source, "twice", "EMAIL_ADDRESS", "local")
+        self.assertEqual(respect_anchors([ordinary_word], *guard), [])
+        explicit_phrase = {**ordinary_word, "source": "custom phrase"}
+        self.assertEqual(respect_anchors([explicit_phrase], *guard), [explicit_phrase])
+        self.assertEqual(
+            [item["text"] for item in detections if item.get("evidence") == "validated"],
+            ["mail [at] example [dot] org", "morgan@example.org", "autre＠exemple.fr"],
+        )
+
     def test_four_language_fields_and_international_numbers(self):
         for language, source, expected in [
             ("en", "☎ +44 7700 900678; Employee number is HR-291842; postal code: W1A 1HQ",
