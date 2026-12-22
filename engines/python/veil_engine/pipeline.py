@@ -6,10 +6,12 @@ from veil_engine.adjudication import apply_decisions, candidates as prepare_adju
 from veil_engine.catalog import LANGUAGES, SUPPORTED_ENTITIES, canonical_entity
 from veil_engine.components import (Capability, EngineError, Request, Step, algorithms, select_nonoverlapping)
 from veil_engine.controller import Budget, Controller
+from veil_engine.default_recipe import RECIPE
 from veil_engine.detection_options import filter_candidates, validate_options
 from veil_engine.labels import group_label, is_custom
 from veil_engine.profiles import DEFAULT_STEPS, custom_categories, steps_from
-from veil_engine.reconciliation import compatible_parent, reconcile, respect_anchors
+from veil_engine.reconciliation import (NAME_PARTS, compatible_parent, corroborated_full_names,
+                                        reconcile, recover_arabic_names, respect_anchors)
 from veil_engine.research_trace import ACTIVE, component as trace_component, spans as trace_spans
 from veil_engine.token_decoding import TokenDecoding
 from veil_engine.structured import Exclusions
@@ -133,6 +135,22 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
                       controller.checkpoint, controller.infer,
                       check_worker_memory=controller.check_memory if controller.budget.max_memory_mb else None,
                       structure=structure)
+    default_names = bool(profile and profile.get("recipe") == RECIPE and "PERSON" in enabled)
+    internal_parts = NAME_PARTS - enabled if default_names else frozenset()
+    model_request = replace(request, entities=request.entities | internal_parts)
+    arabic_request = replace(request, language="ar", entities=frozenset({"PERSON"}), structure=None)
+    arabic_step = next((step for step in steps if default_names and step.component in models
+                        and step.capability == Capability.DETECT
+                        and not models[step.component].skip_reason(arabic_request, Capability.DETECT)), None)
+
+    def detect_arabic(passage):
+        # Adapter traces use coordinates local to the request. Publish only the
+        # remapped spans for this supplementary pass in the outer trace.
+        token = ACTIVE.set(None)
+        try:
+            return invoke(arabic_step, replace(arabic_request, text=passage))
+        finally:
+            ACTIVE.reset(token)
     try:
         if not enabled:
             controller.checkpoint()
@@ -143,6 +161,7 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
         trace_spans("core_after_policy", baseline)
         regions = {}
         additions = []
+        name_support = []
         review_hints = []
         additive_steps = []
         candidates = baseline
@@ -160,7 +179,8 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
         for step in steps or DEFAULT_STEPS:
             model = models.get(step.component)
             component = registry.components[step.component]
-            reason = model.skip_reason(request, step.capability) if model is not None else (
+            detect_request = model_request if model is not None and step.capability == Capability.DETECT else request
+            reason = model.skip_reason(detect_request, step.capability) if model is not None else (
                 "skipped_language" if component.languages and language not in component.languages else
                 "skipped_categories" if component.categories and not enabled & component.categories else None)
             if reason:
@@ -171,8 +191,12 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
                     if component.append_only:
                         additive_steps.append(step)
                         continue
-                    arguments = (request, decoders[step.component]) if step.component in decoders else (request,)
+                    arguments = ((detect_request, decoders[step.component])
+                                 if step.component in decoders else (detect_request,))
                     spans = invoke(step, *arguments)
+                    if detect_request is not request and internal_parts:
+                        name_support.extend(item for item in spans if item["entity_type"] in internal_parts)
+                        spans = [item for item in spans if item["entity_type"] in enabled]
                     if step.component in {"affiliated-roles-v1", SPREADSHEET_IDS}:
                         review_hints.extend(spans)
                     else:
@@ -223,6 +247,20 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
                     candidates = invoke(step, candidates)
                     invoke(VERIFY, request, candidates)
                 case Capability.RANK:
+                    support = []
+                    if name_support:
+                        invoke(VERIFY, model_request, name_support)
+                        support = (respect_anchors(name_support, *shared.guard)
+                                   if isinstance(shared, SharedCore) else name_support)
+                        support, _ = filter_candidates(text, support, options)
+                        candidates = [*candidates, *corroborated_full_names(text, candidates, support)]
+                    if arabic_step is not None:
+                        parts = [*support, *(hit for hit in candidates if hit["entity_type"] in NAME_PARTS)]
+                        recovered = recover_arabic_names(text, candidates, parts, detect_arabic)
+                        if recovered:
+                            invoke(VERIFY, request, recovered)
+                            trace_spans("arabic_context_corroborated", recovered)
+                            candidates = [*candidates, *recovered]
                     if additions:
                         candidates = controller.invoke(RECONCILE, reconcile, text, candidates, enabled,
                                                        mandatory=True)

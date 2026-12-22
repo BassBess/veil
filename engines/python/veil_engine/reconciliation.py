@@ -16,6 +16,9 @@ HORIZONTAL = " \t\u00a0\u202f\u2007"
 NAME_TOKEN = re.compile(r"[^\W\d_](?:[^\W\d_]|[\u0300-\u036f\u064b-\u065f\u0670]|[-'’](?=[^\W\d_]))*")
 ACRONYM_INTRO = re.compile(r"[ \t]{0,4}\([ \t]{0,2}([A-Z]{3,8})[ \t]{0,2}\)")
 ACRONYM = re.compile(r"(?<![\w-])[A-Z]{3,8}(?![\w-])")
+ARABIC_LETTERS = r"\u0620-\u063f\u0641-\u064a\u066e-\u06d3\u06fa-\u06ff\u0750-\u077f\u0870-\u08ff"
+ARABIC_CONTEXT = re.compile(rf"[{ARABIC_LETTERS}][{ARABIC_LETTERS}\u064b-\u065f\u0670 \t]*")
+LATIN_LETTER = re.compile(r"[a-z]", re.I)
 
 
 def evidence(item):
@@ -78,6 +81,10 @@ class TaxonomyFusion:
 def merge_names(text, spans, enabled):
     if not (NAME_PARTS | {"PERSON"}).issubset(enabled):
         return spans
+    return ExactFusion().fuse([*spans, *paired_name_spans(text, spans)])
+
+
+def paired_name_spans(text, spans):
     names = sorted((item for item in spans if item["entity_type"] in NAME_PARTS and name_part(item)),
                    key=lambda item: (item["start"], item["end"], item["entity_type"]))
     blockers = Exclusions((item["start"], item["end"]) for item in spans if evidence(item) >= 2)
@@ -105,7 +112,64 @@ def merge_names(text, spans, enabled):
                 [*first.get("native_labels", ()), *second.get("native_labels", ())])),
             "evidence": "combined name",
         })
-    return ExactFusion().fuse([*spans, *merges])
+    return merges
+
+
+def corroborated_full_names(text, candidates, parts):
+    """Use hidden subtypes as boundary evidence without emitting subtype hits."""
+    observed = {}
+    for item in candidates:
+        if item["entity_type"] == "PERSON" and item.get("provenance"):
+            for edge in (item["start"], item["end"]):
+                observed.setdefault(edge, []).append(item)
+
+    paired = paired_name_spans(text, [*candidates, *parts])
+    supported = set()
+    for item in paired:
+        start, end = item["start"], item["end"]
+        if any(start <= hit["start"] < hit["end"] <= end
+               and set(hit["provenance"]) - set(item["provenance"])
+               for edge in (start, end) for hit in observed.get(edge, ())):
+            supported.add(unicode_normalize("NFC", item["text"]).casefold())
+
+    return [item for item in paired if unicode_normalize("NFC", item["text"]).casefold() in supported]
+
+
+def recover_arabic_names(text, candidates, parts, detect):
+    """Rescan bounded Arabic passages when mixed context hid a supported name."""
+    if not parts or not LATIN_LETTER.search(text):
+        return []
+    parts = sorted((item for item in parts if item.get("provenance")),
+                   key=lambda item: item["start"])
+    starts = [item["start"] for item in parts]
+    people = Exclusions((hit["start"], hit["end"]) for hit in candidates
+                        if hit["entity_type"] == "PERSON")
+    recovered = []
+    scans = 0
+    for match in ARABIC_CONTEXT.finditer(text):
+        start, end = match.span()
+        if not 12 <= end - start <= 512 or len(match[0].split()) < 4:
+            continue
+        support = [item for item in parts[bisect_left(starts, start):bisect_left(starts, end)]
+                   if item["end"] <= end and not people.overlaps(item)]
+        if not support:
+            continue
+        for hit in detect(match[0]):
+            candidate = {**hit, "start": start + hit["start"], "end": start + hit["end"]}
+            if len(hit["text"].split()) < 2 or people.overlaps(candidate):
+                continue
+            evidence = [
+                item for item in support
+                if candidate["start"] <= item["start"] < item["end"] <= candidate["end"]
+                and (candidate["start"] == item["start"] or candidate["end"] == item["end"])
+                and set(item["provenance"]) - set(hit["provenance"])
+            ]
+            if evidence:
+                recovered.append(attach_support(candidate, evidence))
+        scans += 1
+        if scans == 6:
+            break
+    return recovered
 
 
 def shared_bounds(candidates):

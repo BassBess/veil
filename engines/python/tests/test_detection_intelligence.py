@@ -9,11 +9,13 @@ from veil_engine.catalog import SUPPORTED_ENTITIES
 from veil_engine.components import Capability, EngineError, Request, VeilRanking, algorithms, select_nonoverlapping
 from veil_engine.contextual import ContextualCandidates, ContextualLinear
 from veil_engine.detector import VeilDetector
-from veil_engine.detection_options import filter_candidates
+from veil_engine.detection_options import filter_candidates, literal_matches
 from veil_engine.pipeline import SharedCore, run_detection
 from veil_engine.model_store import Store
 from veil_engine.profiles import Profiles
-from veil_engine.reconciliation import TaxonomyFusion, reconcile, respect_anchors
+from veil_engine.reconciliation import (
+    TaxonomyFusion, corroborated_full_names, reconcile, recover_arabic_names, respect_anchors,
+)
 from veil_engine.runtime import ModelSessions
 
 
@@ -228,6 +230,29 @@ class MentionConsistency(unittest.TestCase):
         selected, = select_nonoverlapping(VeilRanking().rank(result))
         self.assertEqual(selected["text"], "Zora Quinn")
 
+    def test_hidden_name_parts_only_complete_independently_supported_names(self):
+        for given, family, other in (
+            ("Jean", "Martin", "Hill"), ("Élodie", "Lefèvre", "Moreau"),
+            ("Lucía", "Núñez", "Torres"), ("سامر", "محمود", "ناصر"),
+        ):
+            with self.subTest(given=given):
+                full = f"{given} {family}"
+                source = f"🙂 {full}. {full}. {given} {other}."
+                parent = [proposal(source, given, "PERSON", "first")]
+                parts = []
+                for name in (family, other):
+                    for offset in (match.start() for match in literal_matches(source, f"{given} {name}")):
+                        for start, value, code in (
+                            (offset, given, "GIVEN_NAME"), (offset + len(given) + 1, name, "FAMILY_NAME")
+                        ):
+                            parts.append({**proposal(source, value, code, "second"),
+                                          "start": start, "end": start + len(value)})
+                for seed in (parent, [proposal(source, full, "PERSON", "first")]):
+                    matches = corroborated_full_names(source, seed, parts)
+                    self.assertEqual([(hit["text"], hit["start"]) for hit in matches],
+                                     [(full, 2), (full, len(full) + 4)])
+                self.assertEqual(corroborated_full_names(source, [], parts), [])
+
     def test_repeats_require_full_normalized_literal_and_fragment_evidence(self):
         for full, repeat, fragment, different in [
             ("Maëlle D’Arcy-Legrand", normalize("NFD", "Maëlle D'Arcy-Legrand"), "Legrand", "Élodie Legrand"),
@@ -244,6 +269,25 @@ class MentionConsistency(unittest.TestCase):
             detections = reconcile(source, names, {"PERSON", "GIVEN_NAME", "FAMILY_NAME"})
             inferred, = (hit for hit in detections if hit.get("source") == "document name consistency")
             self.assertEqual((inferred["start"], inferred["text"]), (repeat_start, repeat))
+
+    def test_mixed_arabic_rescan_requires_matching_independent_name_evidence(self):
+        passage = "يعيش سامر محمود في بيروت"
+        source = f"🧭 For review. {passage}. Next."
+        existing_part = proposal(source, "سامر", "GIVEN_NAME", "second")
+        existing_person = proposal(source, "سامر محمود", "PERSON", "first")
+
+        def detect(local_text):
+            self.assertEqual(local_text, passage)
+            return [proposal(local_text, value, "PERSON", "first")
+                    for value in ("سامر محمود", "في بيروت")]
+
+        recovered, = recover_arabic_names(source, [], [existing_part], detect)
+        self.assertEqual((recovered["start"], recovered["end"], recovered["text"]),
+                         (existing_person["start"], existing_person["end"], existing_person["text"]))
+        self.assertEqual(recovered["provenance"], ["first", "second"])
+        self.assertEqual(recover_arabic_names(source, [existing_person], [existing_part], detect), [])
+        self.assertEqual(recover_arabic_names(
+            source, [], [{**existing_part, "provenance": ["first"]}], detect), [])
 
     def test_diacritics_and_compound_names_add_no_neighboring_person(self):
         text = "Ana Díaz-Paz Vela; نُور أبو رامي"
