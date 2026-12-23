@@ -13,6 +13,10 @@ param(
 $ErrorActionPreference = 'Stop'
 if (!$StageOnly -and !$NsisTemplate) { throw 'Supply the pinned upstream NSIS template with -NsisTemplate.' }
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+if (!$StageOnly) {
+    & node (Join-Path $PSScriptRoot 'windows/check-frontend-lock.mjs')
+    if ($LASTEXITCODE -ne 0) { throw 'The installed frontend dependencies do not match the locked versions.' }
+}
 $sourceRuntime = (Resolve-Path -LiteralPath $RuntimeDirectory).Path
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $output) { throw 'Choose a new packaging output directory.' }
