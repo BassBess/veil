@@ -367,6 +367,6 @@ def respect_anchors(candidates, anchors, extra_phone_ranges=(), normalized="", t
         return (all(field == code or field == compatible_parent(code) or compatible_parent(field) == code
                     or (field == "DATE_OF_BIRTH" and code == "DATE_TIME")
                     or not index.contains(item) for field, index in field_indexes.items())
-                and agrees_with_structure(item))
+                and agrees_with_structure(item, normalized))
 
     return [item for item in candidates if accepted(item)]

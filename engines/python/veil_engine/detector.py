@@ -4,7 +4,7 @@ from veil_engine.languages import load_language, arabic_entities, document_windo
 from veil_engine.detection_options import validate_options, filter_candidates
 from veil_engine.context_rules import suggestions
 from veil_engine.document_references import REFERENCE_SOURCE, reference_bounds
-from veil_engine.structured import non_identifier_ranges, normalize, scan
+from veil_engine.structured import whole_person, non_identifier_ranges, normalize, scan
 from veil_engine.reconciliation import respect_anchors
 from veil_engine.research_trace import ACTIVE, spans as trace_spans
 from veil_engine.phones import phone_spans
@@ -127,4 +127,4 @@ class VeilDetector:
         options = {**validate_options(options, self.SUPPORTED_ENTITIES), "language": self.language}
         candidates = self.detect(text, entities, (rules or []) + options.get("session_rules", []))
         candidates, self.suppressed = filter_candidates(text, ExactFusion().fuse(candidates), options)
-        return select_nonoverlapping(VeilRanking().rank(candidates))
+        return select_nonoverlapping(VeilRanking().rank([item for item in candidates if whole_person(text, item)]))

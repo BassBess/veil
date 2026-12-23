@@ -14,7 +14,7 @@ from veil_engine.reconciliation import (NAME_PARTS, compatible_parent, corrobora
                                         reconcile, recover_arabic_names, respect_anchors)
 from veil_engine.research_trace import ACTIVE, component as trace_component, spans as trace_spans
 from veil_engine.token_decoding import TokenDecoding
-from veil_engine.structured import Exclusions
+from veil_engine.structured import Exclusions, whole_person
 from veil_engine.spreadsheet_ids import COMPONENT as SPREADSHEET_IDS
 
 CORE = Step("shared-core", Capability.DETECT)
@@ -276,6 +276,7 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
             return item["entity_type"] == "INDIRECT_IDENTIFIER" and not locked(item)
 
         # A review-only description cannot displace a directly protected span.
+        candidates = [item for item in candidates if whole_person(text, item)]
         result = select_nonoverlapping([item for item in candidates if not indirect(item)]
                                        + [{**item, "requires_review": True}
                                           for item in candidates if indirect(item)])
@@ -285,6 +286,7 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
             if isinstance(shared, SharedCore):
                 proposed = respect_anchors(proposed, *shared.guard)
             proposed, rejected = filter_candidates(text, proposed, options)
+            proposed = [item for item in proposed if whole_person(text, item)]
             result = select_nonoverlapping([item for item in proposed if not item.get("requires_review")]
                                            + [item for item in proposed if item.get("requires_review")],
                                            reserved=result)

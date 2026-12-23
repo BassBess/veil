@@ -57,6 +57,34 @@ class StructuredIntelligence(unittest.TestCase):
                 self.assertEqual([(item["entity_type"], item["text"]) for item in items], expected)
                 self.assertTrue(all(source[item["start"]:item["end"]] == item["text"] for item in items))
 
+    def test_low_specificity_predictions_need_shape_or_context(self):
+        cases = [
+            ("AGE", "Iteration 27", "27", False),
+            ("AGE", "Age: 27", "27", True),
+            ("AGE", "Elle a 27 ans", "27", True),
+            ("AGE", "Tiene ٢٧ años", "٢٧", True),
+            ("AGE", "العمر: ٢٧", "٢٧", True),
+            ("TIME", "Q4:24 Q1", "Q4:24 Q1", False),
+            ("TIME", "Departs at 9:24 pm", "9:24 pm", True),
+            ("POSTAL_CODE", "Intervals: 18 19", "18 19", False),
+            ("POSTAL_CODE", "Code postal: 75001", "75001", True),
+            ("ACCOUNT_NUMBER", "Queue length: 7", "7", False),
+            ("ACCOUNT_NUMBER", "Account number: 7", "7", True),
+            ("LICENSE_PLATE", "Queue P1", "P1", False),
+            ("LICENSE_PLATE", "License plate: P1", "P1", True),
+            ("PHONE_NUMBER", "20 16 12 8 4 0", "20 16 12 8 4 0", False),
+            ("PHONE_NUMBER", "Contact 06 12 34 56 78", "06 12 34 56 78", True),
+            ("SECRET", "use seta(buffer)", "seta", False),
+            ("SECRET", "client secret: Fc91-xyZ03", "Fc91-xyZ03", True),
+            ("URL", "api.semaphore", "api.se", False),
+            ("URL", "Portal: api.se", "api.se", True),
+        ]
+        from veil_engine.structured import normalize as normalize_source
+        for code, source, value, expected in cases:
+            with self.subTest(code=code, source=source):
+                hit = proposal(source, value, code, "fixture")
+                self.assertEqual(bool(respect_anchors([hit], [], normalized=normalize_source(source))), expected)
+
     def test_technical_numbers_do_not_become_identifiers(self):
         source = "Version is 14.20.718. Colour: #184AB2. 3481 + 2964 = 6445. Asset TAG-770012. See 1999."
         self.assertEqual(VeilDetector("en", legacy_nlp=False).suggest(source, ["PHONE_NUMBER"]), [])
