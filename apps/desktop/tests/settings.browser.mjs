@@ -411,7 +411,12 @@ try {
   await until("document.querySelector('.vault-reactive:not(.is-open)') && getComputedStyle(document.querySelector('.vault-reactive .vault-door')).transform === 'none'");
   await evaluate("findButton('nav button','Vault').click()");
   await until("document.querySelector('.vault-reactive.is-open') && getComputedStyle(document.querySelector('.vault-reactive .vault-door')).transform !== 'none'");
-  await evaluate("window.veilTest.officeMode = 'connected'; findButton('nav button','Office').click()");
+  await evaluate(`{
+    const schedule = window.setTimeout.bind(window);
+    window.setTimeout = (callback, delay, ...args) => schedule(callback, delay === 20_000 ? 1800 : delay, ...args);
+    window.veilTest.officeMode = 'connected';
+    findButton('nav button','Office').click();
+  }`);
   async function officeButton(label) {
     const selector = JSON.stringify(label);
     await until(`!!findButton('main button',${selector})`);
@@ -467,6 +472,10 @@ try {
     return [first, retry].every(action => action.request_id === preview.request_id && action.confirmation === 'fixture-confirmation'
       && JSON.stringify(action.review) === JSON.stringify(preview.review));
   })()`));
+  await evaluate(`window.veilTest.officeMode = 'disconnected'; document.querySelector('.nav-return-button').click()`);
+  await until("!visible(document.querySelector('.office-workspace')) && !document.querySelector('nav [role=status]')");
+  await evaluate("window.veilTest.officeMode = 'connected'");
+  await until("document.querySelector('nav [role=status]')?.textContent === 'Connected'");
   console.log("Browser at 850px and 1180px: navigation, categories, profiles, model actions, history and Office receipt retry passed (mock IPC).");
 } finally {
   if (userContext) await command("browser.removeUserContext", { userContext }).catch(() => {});
