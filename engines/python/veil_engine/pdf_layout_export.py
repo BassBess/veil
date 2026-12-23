@@ -625,7 +625,7 @@ def export_pdf_layout(data, source, replacements):
     try:
         import pymupdf as fitz
     except ImportError:
-        _fail("The local PDF layout preview needs PyMuPDF in Veil's development environment.")
+        _fail("Original-layout PDF export is unavailable in this runtime. Choose a fresh PDF.")
     if (not isinstance(source, str) or len(source.encode("utf-8")) > MAX_TEXT_BYTES
             or not isinstance(replacements, list) or not 1 <= len(replacements) <= MAX_LAYOUT_REPLACEMENTS):
         _fail("Process the original PDF before exporting its layout.")

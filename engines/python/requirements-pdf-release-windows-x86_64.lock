@@ -1,0 +1,2 @@
+# CPython 3.12, Windows x64. The Artifex wheel provides the pymupdf module.
+pymupdf-lite==2.3 --hash=sha256:0125991892f743870e1821982c2c380e1885a525b9f842ae75878699e0c8ee29

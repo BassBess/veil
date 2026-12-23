@@ -14,11 +14,12 @@ The existing `%LOCALAPPDATA%\VeilPreviewBuild54c16cb` was read as a reference. I
 
 Follow the [Windows development prerequisites](../README.md#development) and run `./scripts/setup/windows-build.ps1` from the repository root in the same PowerShell session before packaging. Use a Windows Rust/MSVC build environment with the desktop npm dependencies installed and a trusted private CPython runtime containing the project’s Windows Python packages, the CPU ONNX stack, and Pango DLLs. Use a runtime directory with `python.exe`, `DLLs`, `Lib/site-packages`, and `native`. The script stages a fresh copy, overlays tracked Veil engine modules, checks package imports, and builds a current-user Tauri NSIS installer. It keeps the runtime and notice files inside the package and generates a size and SHA-256 report.
 
-Prepare CPython 3.12 x64 from the Windows wheel lock in `engines/python/requirements-windows-x86_64.lock`. The staging check compares installed versions to that lock and rejects a runtime containing PyMuPDF. Prepare the runtime from hash-verified wheels before staging.
+Prepare CPython 3.12 x64 from the Windows base wheel lock in `engines/python/requirements-windows-x86_64.lock`. Prepare the base from hash-verified wheels. Keep the separate [PDF release wheel](../engines/python/requirements-pdf-release-windows-x86_64.lock) in a local wheel directory. Setup installs it into a fresh staging copy with hash checking and verifies both locks. The packed runtime supports fresh rendering and original-layout export for eligible PDFs. [Windows distribution notices](WINDOWS_DISTRIBUTION.md)
 
 ```powershell
 .\scripts\package-office-windows.ps1 `
   -RuntimeDirectory C:\build-inputs\python-runtime `
+  -PdfWheelDirectory C:\build-inputs\wheels `
   -NoticesDirectory C:\build-inputs\notices `
   -OutputDirectory C:\build-output\Veil-Office
 ```

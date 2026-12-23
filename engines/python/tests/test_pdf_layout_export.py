@@ -1,8 +1,11 @@
 import base64
+from io import BytesIO
 import json
 import subprocess
 import sys
 import unittest
+
+from pypdf import PdfReader
 
 try:
     import pymupdf as fitz
@@ -585,9 +588,20 @@ class PdfLayoutTests(unittest.TestCase):
         response = json.loads(reply.stdout)
         self.assertEqual(response["unreviewed_pages"], [])
         self.assertEqual(response["removed_links"], 0)
-        with fitz.open(stream=base64.b64decode(response["pdf"])) as output:
+        exported = base64.b64decode(response["pdf"])
+        with fitz.open(stream=exported) as output:
             self.assertFalse(output[1].search_for("Mira Vale"))
             self.assertTrue(output[1].search_for("R. Quinn"))
+        before = PdfReader(BytesIO(data))
+        after = PdfReader(BytesIO(exported))
+        self.assertEqual(len(after.pages), 2)
+        self.assertEqual(after.pages[0].extract_text(), before.pages[0].extract_text())
+        second = after.pages[1].extract_text()
+        self.assertNotIn("Mira Vale", second)
+        self.assertIn("R. Quinn", second)
+        self.assertIn("Status: Active", second)
+        self.assertEqual(after.pages[1].mediabox, before.pages[1].mediabox)
+        self.assertNotIn("Mira Vale", str(after.metadata))
 
     def test_import_rejects_annotated_layout_and_retains_review_text(self):
         from veil_engine.pdf_layout_export import review_pdf_layout

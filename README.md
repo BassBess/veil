@@ -69,8 +69,12 @@ npm.cmd ci
 npm.cmd exec -- tauri dev
 ```
 
-The standard setup runs without Tracer and excludes original-layout PDF editing. For Tracer run `npm.cmd run setup:tracer` in `apps/desktop`, then verify or download the shared pack in Language profiles. See [Windows acceptance](docs/PROJECT_WINDOWS_NATIVE_ACCEPTANCE.md) for the source checks, optional layout tests, installer and remaining release gates.
+The basic development environment supports fresh PDF rendering. For original-layout export on Windows, install the wheel in the [Windows PDF release lock](engines/python/requirements-pdf-release-windows-x86_64.lock) using pip's `--require-hashes` option. The Windows setup runtime includes both export paths. Veil offers original-layout export for supported documents and offers a fresh PDF when the original layout is unsupported. See the [Windows packaging instructions](docs/OFFICE_PACKAGING.md).
 
 For Linux x86_64, `nix develop` provides the pinned toolchain and `bash scripts/setup/bootstrap.sh` prepares the engine and runs the core checks. The alternative `nix develop .#nixos-x11` is available for WebKit rendering issues. [Linux setup and research](docs/UNIFIED.md) · [NixOS packaging](docs/phase6-packaging-and-recovery.md) · [Detection research](research/phase7/REPRODUCE.md)
 
 Use **Settings → Developer mode → Runtime diagnostics** to compare Python dependencies, the active profile and catalog model integrity across machines. For steps to check a fresh installation, use the [cross-platform audit and acceptance guide](docs/PROJECT_CROSS_PLATFORM_AUDIT.md).
+
+## License
+
+Copyright © the Veil contributors. Veil is available under the [GNU Affero General Public License, version 3](LICENSE). Bundled components and downloaded models retain their own licenses. The exact build revision and instructions for obtaining corresponding source belong with every release binary. See the [Windows distribution notices and source instructions](docs/WINDOWS_DISTRIBUTION.md).

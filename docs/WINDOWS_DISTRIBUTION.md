@@ -1,0 +1,16 @@
+# Windows distribution and corresponding source
+
+Veil is copyright © the Veil contributors and is distributed under the GNU Affero General Public License version 3. The repository contains its license, application source, dependency locks, build scripts and Windows setup instructions. Each Windows package records its source revision in `notices/VEIL-SOURCE.txt`. [Veil license](../LICENSE) · [Build instructions](OFFICE_PACKAGING.md) · [AGPLv3 text](https://spdx.org/licenses/AGPL-3.0-only.html)
+
+For a public binary release, make the exact version of the corresponding source and build instructions available from the same download location without charge. Include the release-specific sources, applicable installation information, and the actual license and notice files for everything redistributed. A repository link to the current branch is insufficient for a changing build. [AGPLv3 section 6](https://spdx.org/licenses/AGPL-3.0-only.html)
+
+| Component | Terms and release action |
+| --- | --- |
+| PyMuPDF Lite 2.3 and its MuPDF runtime | Artifex supplies this wheel under the AGPL route or a commercial arrangement. Veil uses the AGPL route. Retain the wheel's license files and provide the matching PyMuPDF and MuPDF corresponding sources, including bundled native code and build instructions. The older 1.26.7 development test pin is outside this Windows release wheel lock. [Pinned wheel and source](https://pypi.org/project/pymupdf-lite/2.3/) · [Artifex licensing](https://pymupdf.readthedocs.io/en/latest/about.html) · [Upstream advisory](https://osv.dev/vulnerability/CVE-2026-120752) |
+| WeasyPrint, pypdf, private CPython, Pango and other native libraries | Preserve wheel metadata, native package copyright notices, and the Python license. Inventory the actual native DLLs and their versions and supply applicable source and relinking materials. The historical private Windows runtime is build input, subject to the same review. |
+| Microsoft Visual C++ runtime and WebView2 | Check the exact runtime files against Microsoft's distribution terms. The default installer uses Microsoft's WebView2 bootstrapper only if WebView2 is missing. [WebView2 distribution](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) |
+| Rust crates, frontend packages, fonts and icons | Use the locked Cargo and npm dependency inventories and retain the actual copyright and license notices. The included Archivo fonts use OFL 1.1 and Tabler icons use MIT. |
+| Standard model downloads | The pinned Horizon Small manifest declares Apache-2.0. The pinned Nym Small manifest declares MIT. Keep the exact model cards, licenses, upstream notices and attribution required for the base model and derivatives. No models ship in the installer payload. [Pinned model registry](../engines/python/veil_engine/verified-models.json) |
+| Advanced runtime and models | No advanced artifacts ship in this installer review. Check their terms and corresponding notices before any future distribution. |
+
+Public publication remains gated on collecting and validating the exact native and wheel notices, confirming Windows runtime redistribution, assembling the corresponding-source offering, and passing Windows installation acceptance.

@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory)] [string]$RuntimeDirectory,
     [Parameter(Mandatory)] [string]$OutputDirectory,
+    [Parameter(Mandatory)] [string]$PdfWheelDirectory,
+    [string]$BuildPython = 'python',
     [string]$NoticesDirectory,
     [switch]$OfflineWebView,
     [switch]$BaseRuntimeOnly
@@ -54,6 +56,7 @@ if ($NoticesDirectory) {
     Copy-RuntimeDirectory (Resolve-Path -LiteralPath $NoticesDirectory).Path $notices
 }
 Copy-Item -LiteralPath (Join-Path $repo 'docs/phase6-1-third-party-notices.md') -Destination $notices -Force
+Copy-Item -LiteralPath (Join-Path $repo 'LICENSE'), (Join-Path $repo 'docs/WINDOWS_DISTRIBUTION.md'), (Join-Path $repo 'apps/desktop/public/Tabler-Icons-LICENSE.txt') -Destination $notices -Force
 $fontLicenses = Join-Path $repo 'apps/desktop/src/assets/fonts'
 Get-ChildItem -LiteralPath $fontLicenses -Filter '*-OFL.txt' | Copy-Item -Destination $notices -Force
 
@@ -61,11 +64,17 @@ $runtimePython = Join-Path $runtime 'python.exe'
 $runtimeLock = Join-Path $repo 'engines/python/requirements-windows-x86_64.lock'
 & $runtimePython -I -B (Join-Path $repo 'scripts/setup/check-runtime-pins.py') $runtimeLock
 if ($LASTEXITCODE -ne 0) { throw 'The staged base Python runtime failed the Windows pin check.' }
+$pdfLock = Join-Path $repo 'engines/python/requirements-pdf-release-windows-x86_64.lock'
+$wheelDirectory = (Resolve-Path -LiteralPath $PdfWheelDirectory).Path
+& $BuildPython -I -m pip --disable-pip-version-check install --no-index --no-deps --only-binary ':all:' --require-hashes --no-compile --find-links $wheelDirectory --target (Join-Path $runtime 'Lib/site-packages') -r $pdfLock
+if ($LASTEXITCODE -ne 0) { throw 'The pinned PDF runtime could not be staged from the verified wheel directory.' }
+& $runtimePython -I -B (Join-Path $repo 'scripts/setup/check-runtime-pins.py') $runtimeLock $pdfLock
+if ($LASTEXITCODE -ne 0) { throw 'The staged PDF runtime failed the Windows pin check.' }
 if (!$BaseRuntimeOnly) {
     & $runtimePython -B (Join-Path $repo 'scripts/setup/tracer-runtime.py')
     if ($LASTEXITCODE -ne 0) { throw 'The staged Tracer runtime could not be prepared. Use -BaseRuntimeOnly for a Default v1 installer.' }
 }
-& $runtimePython -I -B -c 'import onnx, onnxruntime, tokenizers, pypdf, docx, spacy, presidio_analyzer; import veil_engine.service'
+& $runtimePython -I -B -c 'import onnx, onnxruntime, tokenizers, pypdf, pymupdf, docx, spacy, presidio_analyzer; import veil_engine.service'
 if ($LASTEXITCODE -ne 0) { throw 'The staged Windows runtime could not import its required packages.' }
 
 $resources = @{}
@@ -92,6 +101,11 @@ $targetRoot = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-P
 $previousRevision = $env:VEIL_BUILD_REVISION
 $revision = git -C $repo rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the source revision.' }
+$sourceUrl = "https://github.com/BassBess/veil/tree/$revision"
+@("Veil source revision: $revision", "Source and build instructions: $sourceUrl",
+  "Build guide: $sourceUrl/docs/OFFICE_PACKAGING.md",
+  'PyMuPDF Lite 2.3 upstream source and license: https://pypi.org/project/pymupdf-lite/2.3/#files') |
+    Set-Content -LiteralPath (Join-Path $notices 'VEIL-SOURCE.txt') -Encoding utf8
 Push-Location $desktop
 try {
     $env:VEIL_BUILD_REVISION = $revision
