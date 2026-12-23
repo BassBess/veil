@@ -132,7 +132,8 @@ def _pdf(path, page_texts=None):
 
 
 def _pdf_pages(reader, content_stream, page_texts=None):
-    sparse = images = False
+    all_sparse = True
+    sparse_image_page = images = False
     root = reader.root_object
     names = root.get("/Names")
     embedded = bool(root.get("/AcroForm") or root.get("/AF")
@@ -140,7 +141,7 @@ def _pdf_pages(reader, content_stream, page_texts=None):
     decoded_bytes = operations = forms = 0
 
     def scan(stream, resources, ancestors):
-        nonlocal decoded_bytes, operations, forms, images
+        nonlocal decoded_bytes, operations, forms, page_has_images
         if stream is None:
             return
         decoded_bytes += len(stream.get_data())
@@ -152,7 +153,7 @@ def _pdf_pages(reader, content_stream, page_texts=None):
             raise DocumentError("pdf_complexity", "PDF content streams contain too many operations.")
         for operands, operator in commands:
             if operator == b"INLINE IMAGE":
-                images = True
+                page_has_images = True
             elif operator == b"Do" and resources:
                 xobjects = resources.get("/XObject")
                 if xobjects is None:
@@ -163,7 +164,7 @@ def _pdf_pages(reader, content_stream, page_texts=None):
                 obj = reference.get_object()
                 subtype = obj.get("/Subtype")
                 if subtype == "/Image":
-                    images = True
+                    page_has_images = True
                 elif subtype == "/Form":
                     forms += 1
                     key = id(obj)
@@ -172,23 +173,29 @@ def _pdf_pages(reader, content_stream, page_texts=None):
                     form_resources = obj.get("/Resources", resources)
                     scan(content_stream(obj, reader), form_resources.get_object(), (*ancestors, key))
 
+    page_has_images = False
+
     def pages():
-        nonlocal sparse, embedded
+        nonlocal all_sparse, sparse_image_page, images, page_has_images, embedded
         for page in reader.pages:
             resources = page.get("/Resources")
+            page_has_images = False
             forms_before = forms
             scan(page.get_contents(), resources.get_object() if resources is not None else None, ())
             if forms - forms_before > 1000:
                 raise DocumentError("pdf_complexity", "This PDF page contains too many form invocations.")
             embedded |= bool(page.get("/Annots") or page.get("/AF"))
             content = page.extract_text() or ""
-            sparse |= sum(char.isalnum() for char in content) < 10
+            sparse = sum(char.isalnum() for char in content) < 10
+            all_sparse &= sparse
+            sparse_image_page |= sparse and page_has_images
+            images |= page_has_images
             if page_texts is not None:
                 page_texts.append(content.replace("\r\n", "\n").replace("\r", "\n"))
             yield content
 
     text = _join(pages())
-    warnings = [PDF_WARNING] if sparse or images or not text.strip() else []
+    warnings = [PDF_WARNING] if all_sparse or sparse_image_page else []
     if images:
         warnings.append("PDF pages contain images. Text inside images was omitted.")
     if embedded:
