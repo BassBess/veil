@@ -1002,3 +1002,99 @@ fn employee_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Employee> {
         host_owner: false,
     })
 }
+
+#[cfg(test)]
+mod reconnect_loopback {
+    use super::*;
+    use crate::office::{Action, Client, Office, network::{self, Host, Pairing, Request}};
+
+    #[test]
+    fn reconnect_preserves_live_session_and_restart_requires_authentication() {
+        let password = "MemberDemo47";
+        let password_hash = super::password_hash(password).unwrap();
+        let (certificate, private_key) = network::certificate().unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let db_path = directory.path().join("office.sqlite");
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(include_str!("schema.sql")).unwrap();
+            conn.execute_batch(include_str!("devices.sql")).unwrap();
+            conn.execute(
+                "INSERT INTO users(username,display_name,password_hash,role) VALUES ('writer','Writer',?1,'admin')",
+                [&password_hash],
+            ).unwrap();
+        }
+        let start = |certificate: Vec<u8>, private_key: Zeroizing<Vec<u8>>| {
+            let conn = Connection::open(&db_path).unwrap();
+            // Store::open clears prior sessions on the platforms with account storage.
+            conn.execute_batch("PRAGMA foreign_keys=ON; DELETE FROM sessions;").unwrap();
+            let store = Store {
+                conn, _lock: tempfile::tempfile().unwrap(), recent_sessions: HashMap::new(),
+                enrollment: None, publication_previews: HashMap::new(),
+                data: HostIdentity {
+                    name: "Fictional Office".into(), admin: "writer".into(), certificate, private_key,
+                },
+            };
+            Host::start(network::listener("127.0.0.1:0".parse().unwrap()).unwrap(), store).unwrap()
+        };
+        let login = || Request::Login { username: "writer".into(), password: Zeroizing::new(password.into()) };
+        let host = start(certificate.clone(), private_key.clone());
+        let mut client = Client::connect(host.pairing.clone(), login()).unwrap();
+        let live_address = client.pairing.address;
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        client.pairing.address = closed.local_addr().unwrap();
+        drop(closed);
+        client.check();
+        assert!(client.warning.is_some() && client.active_session().is_some());
+        client.pairing.address = live_address;
+        client.check();
+        assert!(client.warning.is_none() && client.active_session().is_some());
+
+        let token = Zeroizing::new("a".repeat(43));
+        let device_login = || Request::LoginDevice { token: token.clone() };
+        let enrollment = host.with_store(|store| {
+            store.enable_device_host()?;
+            store.change_enrollment(true)?;
+            Ok(store.enrollment().unwrap().0.to_owned())
+        }).unwrap();
+        assert!(matches!(host.pairing.send(Request::RequestDevice {
+            code: Zeroizing::new(enrollment), token: token.clone(),
+            name: "Fictional Member".into(), device: "Fixture".into(),
+        }).unwrap(), crate::office::Reply::DevicePending));
+        assert!(Client::connect(host.pairing.clone(), device_login()).is_err());
+        let device_id = host.with_store(|store| {
+            let id: String = db(store.conn.query_row("SELECT id FROM office_devices", [], |row| row.get(0)))?;
+            store.approve_device(&id, None)?;
+            Ok(id)
+        }).unwrap();
+        assert!(Client::connect(host.pairing.clone(), device_login()).is_ok());
+        let old_code = host.pairing.code().unwrap();
+        drop(host);
+        let restarted = start(certificate, private_key);
+        client.pairing = Pairing::from_code(&old_code, Some(&restarted.pairing.address.to_string())).unwrap();
+        client.check();
+        assert!(client.active_session().is_none());
+        let mut member = Office::Client(client);
+        let status = member.perform(&directory.path().join("client/bootstrap.v1"), Action::Login {
+            pairing: String::new(),
+            address: Some(restarted.pairing.address.to_string()),
+            username: "writer".into(),
+            password: Zeroizing::new(password.into()),
+        }).unwrap();
+        assert_eq!(status.mode, "connected");
+        let Office::Client(mut client) = member else { panic!("expected a client") };
+        client.check();
+        assert!(client.warning.is_none() && client.active_session().is_some());
+
+        let mut device = Client::connect(restarted.pairing.clone(), device_login()).unwrap();
+        restarted.with_store(|store| store.block_device(&device_id, true)).unwrap();
+        device.check();
+        assert!(device.active_session().is_none());
+        assert!(Client::connect(restarted.pairing.clone(), device_login()).is_err());
+        drop(restarted);
+        let (different_certificate, different_key) = network::certificate().unwrap();
+        let untrusted = start(different_certificate, different_key);
+        client.pairing.address = untrusted.pairing.address;
+        assert!(Client::connect(client.pairing, login()).err().unwrap().contains("TLS verification"));
+    }
+}

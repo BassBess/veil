@@ -56,6 +56,7 @@ pub struct Replacement {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "choice", rename_all = "snake_case")]
 pub enum Identity {
+    Auto,
     New,
     Existing { token: String },
     Earlier { start: usize },

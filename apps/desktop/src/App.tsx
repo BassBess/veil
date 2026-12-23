@@ -46,7 +46,7 @@ type VaultStatus = { exists: boolean; unlocked: boolean; account_supported: bool
 type Project = { id: string; name: string; documents: number; identities: number };
 type DetectionRule = { phrase: string; entity_type: string };
 type SavedIdentity = { id: string; entity_type: string; original: string; pseudonym: string };
-type Verification = { exact: number; token_matches: number; variant_advisory: boolean; limited: boolean; offsets_utf8: number[] };
+type Verification = { exact: number; ambiguous_numeric?: number; token_matches: number; variant_advisory: boolean; limited: boolean; offsets_utf8: number[] };
 type ProcessedRecord = { id: string; mode: string; text: string; count: number; verification?: Verification };
 type HistoryEntry = Pick<ProcessedRecord, "id" | "mode" | "count"> & { position: number };
 function historyLabel(entry: HistoryEntry) {
@@ -297,7 +297,8 @@ function App() {
   const [officeInferenceOpen, setOfficeInferenceOpen] = useState(false);
   const personalView = useRef("Anonymize");
   const [officeReturnHost, setOfficeReturnHost] = useState<HTMLSpanElement | null>(null);
-  const [officeNotice, setOfficeNotice] = useState("");
+  const [officeOpened, setOfficeOpened] = useState(false);
+  const [officeActivity, setOfficeActivity] = useState<"hosting" | "connected" | null>(null);
   useEffect(() => {
     // A WebView reload can happen while the native Office session is still active.
     let current = true;
@@ -1551,7 +1552,8 @@ function App() {
   </div>;
   const verificationDetails = currentPreview && <>
     {currentPreview.record.verification && <p role="status">
-      {currentPreview.record.verification.exact} {t("known-value matches in unchanged text.")}
+      {t("{0} exact matches to approved values in unchanged text. Check their context before sharing.", currentPreview.record.verification.exact)}
+      {!!currentPreview.record.verification.ambiguous_numeric && " " + t("{0} matches are short numbers with potentially unrelated uses.", currentPreview.record.verification.ambiguous_numeric)}
       {currentPreview.record.verification.token_matches > 0 && " " + t("A generated token matches a reviewed value.")}
       {currentPreview.record.verification.variant_advisory && " " + t("A case or whitespace variant may remain.")}
       {currentPreview.record.verification.limited && " " + t("The known-value check reached its search limit.")}
@@ -1928,12 +1930,12 @@ function App() {
               setHelpOpen(false);
               if (workspaceView === "Office") { setOfficeInferenceOpen(false); return; }
               personalView.current = workspaceView;
-              setOfficeNotice("");
-              void invalidateOutput();
+              setOfficeOpened(true);
               setWorkspaceView("Office");
             }}>
             <Icon name="office" />Office
           </button>
+            {workspaceView !== "Office" && officeActivity && <small role="status">{t(officeActivity === "hosting" ? "Hosting" : "Connected")}</small>}
           <div className="nav-trailing">
             {workspaceView === "Office" && <>
               <span className="nav-office-return" ref={setOfficeReturnHost} />
@@ -1956,27 +1958,27 @@ function App() {
       </header>
 
       <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""}`}>
-        {workspaceView === "Office" ? <>
-          <header className="intro office-intro">
+        <div hidden={workspaceView !== "Office"}>
+          {workspaceView === "Office" && <header className="intro office-intro">
             <span className="help-heading-icon" aria-hidden="true">
               <span className="help-heading-document office-heading-building"><Icon name="office" /></span>
               <span className="help-heading-question office-heading-team"><Icon name="users" /></span>
             </span>
             <h1>Veil Office</h1>
-          </header>
+          </header>}
           <div hidden={officeInferenceOpen}>
-            <OfficePanel entities={categoryPreferences.selected} returnHost={officeReturnHost}
-              onInferenceSetup={openInferenceSetup} onPersonal={(notice) => {
+            {officeOpened && <OfficePanel entities={categoryPreferences.selected} returnHost={officeReturnHost} onActivity={setOfficeActivity}
+              visible={workspaceView === "Office" && !officeInferenceOpen && !helpOpen}
+              onInferenceSetup={openInferenceSetup} onPersonal={() => {
               setOfficeInferenceOpen(false);
-              setOfficeNotice(notice ?? "");
               setWorkspaceView(personalView.current);
-            }} />
+            }} />}
           </div>
-        </> : <>
+        </div>
+        {workspaceView !== "Office" && <>
         <header className={documentView ? "intro document-intro" : "intro"} hidden={workspaceView === "Vault" && showVaultProjects}>
           <h1>{t(workspaceView)}</h1>
         </header>
-        {officeNotice && <p className="error" role="status">{t(officeNotice)}</p>}
 
         {vaultStatus.unlocked && workspaceView === "Settings" && (settingsTab === "detection" || settingsTab === "phrases" || settingsTab === "data") && <section className="project-toolbar" aria-label={t("Project")}>
           <label>{t("Project")}<select value={projectId} disabled={loading || vaultBusy || importing} onChange={(event) => selectProject(event.target.value)}>

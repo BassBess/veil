@@ -192,7 +192,7 @@ impl Office {
                 notice = Some("Request sent. Ask your host to approve this device.");
             }
             Operation::Connect { address } => {
-                if !matches!(self, Self::Client(client) if client.active_session().is_none()) {
+                if !matches!(self, Self::Client(client) if client.active_session().is_none() || (client.device_epoch.is_some() && client.warning.is_some())) {
                     self.require_personal()?;
                 }
                 let mut credential = Credential::load(path)?;
@@ -213,6 +213,10 @@ impl Office {
                         if device_lock::epoch() != epoch {
                             let _ = client.sign_out();
                             return Err("The device was locked during sign-in. Try again.".into());
+                        }
+                        if let Self::Client(previous) = self {
+                            // The pinned host issued a new session. Retire the old one when reachable.
+                            let _ = previous.sign_out();
                         }
                         *self = Self::Client(client);
                         if let Err(error) = credential.save(path) {

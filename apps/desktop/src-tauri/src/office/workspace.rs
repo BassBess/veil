@@ -182,6 +182,11 @@ pub enum Output {
     Saved {
         id: String,
     },
+    // Local IPC result for the file picker, enriched from the submitted upload.
+    UploadSelected {
+        source: privacy::Source,
+        name: String,
+    },
     Uploaded {
         id: String,
         revision: u32,
@@ -598,13 +603,25 @@ pub async fn office_workspace(
                     document,
                     version,
                     transfer,
-                    name,
+                    name: name.clone(),
                     length: bytes.len(),
                     sha256: sha(&bytes),
                 };
-                Ok(Some(
-                    work(Operation::Upload { file: upload }, Some(&bytes))?.output,
-                ))
+                let output = work(Operation::Upload { file: upload }, Some(&bytes))?.output;
+                Ok(Some(match output {
+                    Output::Uploaded { id, revision } => Output::UploadSelected {
+                        source: privacy::Source {
+                            id,
+                            revision,
+                            // Initial document version is 1. Each accepted revision
+                            // increments the submitted version under the same transaction.
+                            version: version.map_or(Some(1), |old| old.checked_add(1))
+                                .ok_or("Invalid Office document version.")?,
+                        },
+                        name,
+                    },
+                    other => other,
+                }))
             }
             WorkAction::SaveDownload { id, revision, kind } => {
                 let response = work(

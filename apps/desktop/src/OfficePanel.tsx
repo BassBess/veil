@@ -35,7 +35,7 @@ type Credentials = { username: string; password: string };
 type Endpoint = { pairing: string; address: string };
 type Action =
   | { action: "device"; operation: DeviceOperation }
-  | { action: "personal" | "status" | "stop" | "reconnect" | "logout" | "invite" }
+  | { action: "status" | "stop" | "reconnect" | "logout" | "invite" }
   | { action: "revoke"; id: string }
   | { action: "invite_role"; role: "member" | "reviewer" }
   | { action: "employees" | "issue_recovery" | "invitations" }
@@ -65,8 +65,8 @@ function readOfficeInvitation(message: string) {
   return pairing && invitation ? { pairing, invitation } : null;
 }
 
-export default function OfficePanel({ onPersonal, entities, onInferenceSetup, returnHost }: {
-  onPersonal: (notice?: string) => void; entities: string[]; onInferenceSetup: () => void; returnHost: HTMLElement | null;
+export default function OfficePanel({ onPersonal, entities, onInferenceSetup, returnHost, visible, onActivity }: {
+  onPersonal: () => void; visible: boolean; onActivity: (mode: "hosting" | "connected" | null) => void; entities: string[]; onInferenceSetup: () => void; returnHost: HTMLElement | null;
 }) {
   const [screen, setScreen] = useState<Screen>("choose");
   const [section, setSection] = useState<OfficeSection>("documents");
@@ -79,9 +79,16 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
   const [removeUser, setRemoveUser] = useState<string | null>(null);
   const running = useRef(false);
   const revision = useRef(0);
+  const lastProject = useRef<{ scope: string; id: string } | null>(null);
   const pendingUpload = useRef<{ scope: string; id: string } | null>(null);
   const host = status?.mode === "hosting" || status?.mode === "host_stopped";
   const client = status?.mode === "connected" || status?.mode === "disconnected" || status?.mode === "signed_out";
+
+  useEffect(() => {
+    const mode = status?.mode;
+    onActivity(mode === "hosting" || mode === "connected" ? mode : null);
+    if (mode === "signed_out") pendingUpload.current = null;
+  }, [status?.mode, onActivity]);
 
   useEffect(() => {
     let current = true;
@@ -155,7 +162,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
     setScreen(next);
   }
 
-  async function run(action: Action, leave = false) {
+  async function run(action: Action) {
     if (running.current) return;
     running.current = true;
     revision.current += 1;
@@ -168,6 +175,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
       setStatus(next);
       setRemoveUser(null);
       if (next.mode === "personal" || next.mode === "signed_out") pendingUpload.current = null;
+      if (next.mode === "personal") lastProject.current = null;
       if (next.mode === "personal" && (action.action !== "device" || action.operation.action !== "connect")) {
         setScreen("choose");
         setSection("documents");
@@ -175,8 +183,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
       if (action.action === "device" && action.operation.action === "connect" && next.mode !== "connected") {
         setScreen("device_connect");
       }
-      if (action.action === "device" && (next.mode === "hosting" || next.mode === "connected")) setScreen("choose");
-      if (leave) onPersonal(next.warning ?? undefined);
+      if (next.mode === "hosting" || next.mode === "connected") setScreen("choose");
     } catch (failure) {
       setError(String(failure));
       if (action.action === "device" && action.operation.action === "start") setScreen(action.operation.recovered ? "device_start_recovered" : "device_start");
@@ -251,19 +258,19 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
   const login = screen === "login";
   const recovering = screen === "recover";
   const backups = screen === "backups";
-  const showForm = !deviceScreen && !backups && ((!host && !client && screen !== "choose") || (status?.mode === "signed_out" && login));
+  const reauth = status?.mode === "signed_out" || status?.mode === "disconnected";
+  const showForm = !deviceScreen && !backups && ((!host && !client && screen !== "choose") || (reauth && login));
   const choosing = status?.mode === "personal" && screen === "choose";
   const online = status?.mode === "hosting" || status?.mode === "connected";
   const retainWorkspace = online || status?.mode === "disconnected";
+  const workspaceScope = `${status?.fingerprint}:${status?.identity?.username}:${status?.identity?.role}`;
   const administrator = status?.identity?.role === "admin";
   const currentSection = section === "team" && !administrator ? "documents" : section;
   return (
     <div className="office-panel" aria-busy={busy}>
-      {returnHost && createPortal(<button type="button" className="nav-item nav-return-button" disabled={busy}
-        aria-label={host ? t("Stop hosting and return to Personal") : t("Return to Personal")}
-        title={host ? t("Stop hosting and return to Personal") : t("Return to Personal")}
-        onClick={() => status && !choosing ? void run({ action: "personal" }, true) : onPersonal()}>
-        <Icon name="home" />{host ? t("Stop and return") : t("Personal")}
+      {returnHost && createPortal(<button type="button" className="nav-item nav-return-button"
+        aria-label={t("Return to Personal")} onClick={onPersonal}>
+        <Icon name="home" />{t("Personal")}
       </button>, returnHost)}
       {error && <div className="error" role="alert">{t(error)}</div>}
       {status?.warning && <p className="office-message" role="status">{t(status.warning)}</p>}
@@ -346,21 +353,15 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
         }}>
           <fieldset disabled={busy}>
             {(joining || login) && <>
-              {status?.mode !== "signed_out" && <button type="button" className="office-text-action" onClick={() => open(joining ? "login" : "join")}>
+              {!reauth && <button type="button" className="office-text-action" onClick={() => open(joining ? "login" : "join")}>
                 {joining ? t("I already have an account") : t("I have a new invitation")}
               </button>}
               <p id="office-trust" className="office-field-note">{joining
                 ? t("Paste the full message from your host.")
-                : status?.mode === "signed_out" && status.pairing
+                : reauth && status?.pairing
                   ? t("Your connection is saved. Enter your account password.")
                   : t("Use the pairing code sent by your host and your existing account details.")}</p>
-              {login && status?.mode === "signed_out" && status.pairing
-                ? <details className="office-connection-options">
-                  <summary>{t("Connection details")}</summary>
-                  <label>{t("Office pairing code")}<textarea name="pairing" rows={3} maxLength={8500} required
-                    defaultValue={status.pairing} autoComplete="off" spellCheck={false} /></label>
-                </details>
-                : <label>{joining ? t("Office invitation") : t("Office pairing code")}<textarea name="pairing" rows={3} maxLength={8500}
+              {!(login && reauth) && <label>{joining ? t("Office invitation") : t("Office pairing code")}<textarea name="pairing" rows={3} maxLength={8500}
                   required aria-describedby="office-trust" autoComplete="off" spellCheck={false} /></label>}
               {joining && <details className="office-connection-options">
                 <summary>{t("Separate codes")}</summary>
@@ -371,7 +372,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
             {creating && <label>{t("Office name")}<input name="name" required maxLength={120} /></label>}
             {(creating || joining) && <label>{creating ? t("Administrator display name") : t("Display name")}<input name="display_name" required maxLength={120} autoComplete="name" /></label>}
             {!starting && <label>{t("Username")}<input name="username" required minLength={3} maxLength={48} autoComplete="username"
-              defaultValue={status?.mode === "signed_out" ? status.identity?.username : ""} /></label>}
+              defaultValue={reauth ? status?.identity?.username : ""} /></label>}
             {creating || joining ? <OfficePasswordFields label={creating ? t("Administrator password") : t("New password")} />
               : <label>{starting ? t("Administrator password") : t("Password")}
                 <input name="password" type="password" required maxLength={256} autoComplete="current-password" /></label>}
@@ -423,6 +424,11 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
             if (status.device_session) runDevice({ action: "connect", address: "" });
             else open("login");
           }}>{t(status.device_session ? "Reconnect" : "Sign in again")}</button>}
+          {status.mode === "disconnected" && <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => {
+              open(status.device_session ? "device_connect" : "login");
+              setShowOtherAddress(true);
+            }}>{t("Use a different network address")}</button>}
           {status.mode === "disconnected" && <button type="button" className="primary" disabled={busy}
             onClick={() => void run({ action: "reconnect" })}>{t("Reconnect")}</button>}
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "logout" })}>{t("Leave Office")}</button>
@@ -439,7 +445,9 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
       </nav>}
       {status?.mode === "disconnected" && <p role="status">{t("Your review is kept while Veil reconnects.")}</p>}
       {retainWorkspace && status?.identity && <div hidden={!online || currentSection !== "documents"}>
-        <OfficeWorkspace online={online} key={`${status.fingerprint}:${status.identity.username}:${status.identity.role}`} admin={status.identity.role === "admin"} entities={entities} onInferenceSetup={onInferenceSetup}
+        <OfficeWorkspace online={online} visible={visible && currentSection === "documents"} key={workspaceScope}
+          initialProjectId={lastProject.current?.scope === workspaceScope ? lastProject.current.id : undefined}
+          rememberProject={id => { lastProject.current = { scope: workspaceScope, id }; }} admin={status.identity.role === "admin"} entities={entities} onInferenceSetup={onInferenceSetup}
           uploadId={(scope) => {
             const key = `${status.fingerprint}:${status.identity?.username}:${status.identity?.role}:${scope}`;
             if (pendingUpload.current?.scope !== key) pendingUpload.current = { scope: key, id: crypto.randomUUID() };

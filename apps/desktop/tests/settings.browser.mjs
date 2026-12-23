@@ -417,8 +417,6 @@ try {
     await until(`!!findButton('main button',${selector})`);
     await evaluate(`findButton('main button',${selector}).click()`);
   }
-  await officeButton("Open client");
-  await officeButton("Open project");
   await officeButton("Review latest revision");
   await until("!!document.querySelector('.office-review-fields textarea')");
   await evaluate(`{
@@ -427,7 +425,17 @@ try {
     document.querySelector('.office-review-fields textarea').setSelectionRange(10, 15);
   }`);
   await officeButton("Mark selected text");
+  await officeButton("Accept all");
+  await until("document.querySelector('.office-review-list li').textContent.includes('accepted')");
+  await officeButton("Reject all");
+  await until("document.querySelector('.office-review-list li').textContent.includes('Ignored')");
   await officeButton("Approve");
+  const officeCalls = await evaluate("window.veilTest.calls.filter(([cmd]) => cmd === 'office_action').length");
+  await evaluate("document.querySelector('.nav-return-button').click()");
+  await until("!visible(document.querySelector('.office-review')) && document.querySelector('nav [role=status]')?.textContent === 'Connected'");
+  await evaluate("findButton('nav button','Office').click()");
+  await until("visible(document.querySelector('.office-review-list mark'))");
+  assert.equal(await evaluate("window.veilTest.calls.filter(([cmd]) => cmd === 'office_action').length"), officeCalls);
   const firstSourceReads = await evaluate("window.veilTest.sourceReads");
   const approvedText = await evaluate("document.querySelector('.office-review-list mark').textContent");
   assert.equal(approvedText, "Casey");

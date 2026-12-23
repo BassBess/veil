@@ -38,7 +38,7 @@ type Result =
   | { result: "members"; items: Assignment[] }
   | { result: "preview"; text: string; truncated: boolean }
   | { result: "text"; text: string }
-  | { result: "uploaded"; id: string; revision: number }
+  | { result: "upload_selected"; source: OfficeSource; name: string }
   | { result: "saved"; id: string };
 type Operation =
   | { action: "browse"; kind: Kind; parent: string | null; query: string; archived: boolean; offset: number }
@@ -65,13 +65,16 @@ function date(timestamp: number) {
   return new Date(timestamp * 1000).toLocaleString();
 }
 
-export default function OfficeWorkspace({ online, admin, entities, onInferenceSetup, uploadId, uploaded }: {
-  online: boolean;
+export default function OfficeWorkspace({ online, visible, admin, entities, onInferenceSetup, initialProjectId, rememberProject, uploadId, uploaded }: {
+  online: boolean; visible: boolean;
   admin: boolean; entities: string[]; onInferenceSetup: () => void;
+  initialProjectId?: string; rememberProject: (id: string) => void;
   uploadId: (scope: string) => string; uploaded: (id: string) => void;
 }) {
-  const [view, setView] = useState<Kind>("client");
-  const [client, setClient] = useState<Entry | null>(null);
+  const [view, setView] = useState<Kind>("project");
+  const initialProject = useRef(true);
+  const [resumeId, setResumeId] = useState(initialProjectId);
+  const [client, setClient] = useState<Pick<Entry, "id" | "name" | "archived"> | null>(null);
   const [project, setProject] = useState<Entry | null>(null);
   const [query, setQuery] = useState("");
   const [archived, setArchived] = useState(false);
@@ -103,18 +106,51 @@ export default function OfficeWorkspace({ online, admin, entities, onInferenceSe
   const activeConnection = useRef(0);
 
   useEffect(() => {
-    if (!online) return;
+    if (!online || !resumeId) return;
+    let current = true;
+    void request({ action: "project", id: resumeId }).then(result => {
+      if (!current) return;
+      if (result.result === "project") {
+        initialProject.current = false;
+        setProject(result.item);
+        setView("document");
+      }
+      setResumeId(undefined);
+    }, () => { if (current) setResumeId(undefined); });
+    return () => { current = false; };
+  }, [resumeId, online]);
+
+  useEffect(() => {
+    if (projectId) rememberProject(projectId);
+  }, [projectId, rememberProject]);
+
+  useEffect(() => {
+    if (!online || resumeId) return;
     let current = true;
     void request({ action: "browse", kind: view, parent, query, archived, offset }).then(
       (result) => {
         if (!current) return;
-        if (result.result === "entries") setList(result);
+        if (result.result === "entries") {
+          if (initialProject.current && view === "project") {
+            initialProject.current = false;
+            if (result.items.length === 1 && !result.more) {
+              setProject(result.items[0]);
+              setView("document");
+              return;
+            }
+            if (admin && !result.items.length) {
+              setView("client");
+              return;
+            }
+          }
+          setList(result);
+        }
         setListError("");
       },
       (failure) => { if (current) { setList(null); setListError(String(failure)); } },
     );
     return () => { current = false; };
-  }, [view, parent, query, archived, offset, refresh, online]);
+  }, [view, parent, query, archived, offset, refresh, online, admin, resumeId]);
 
   useEffect(() => {
     if (!online || !projectId) return;
@@ -137,6 +173,8 @@ export default function OfficeWorkspace({ online, admin, entities, onInferenceSe
   }
 
   function go(next: Kind, entry?: Entry) {
+    initialProject.current = false;
+    setResumeId(undefined);
     setEditor(null);
     setAssignments(null);
     setHistory(null);
@@ -194,8 +232,21 @@ export default function OfficeWorkspace({ online, admin, entities, onInferenceSe
     if (!editor) return;
     const name = String(new FormData(event.currentTarget).get("name") ?? "");
     if (editor === "new") {
-      if (view === "client") save({ action: "create_client", name });
-      if (view === "project" && client) save({ action: "create_project", client: client.id, name });
+      if (view === "client") ask({ action: "create_client", name }, result => {
+        if (result.result === "saved") {
+          go("project");
+          setClient({ id: result.id, name: name.trim(), archived: false });
+        }
+      });
+      if (view === "project" && client) ask({ action: "create_project", client: client.id, name }, result => {
+        if (result.result === "saved") {
+          setEditor(null);
+          void request({ action: "project", id: result.id }).then(
+            project => { if (project.result === "project") go("document", project.item); },
+            failure => { setError(String(failure)); load(); },
+          );
+        }
+      });
     } else if (view === "project") {
       save({ action: "rename_project", id: editor.id, expected: editor.name, name });
     } else {
@@ -216,11 +267,14 @@ export default function OfficeWorkspace({ online, admin, entities, onInferenceSe
     const transfer = uploadId(scope);
     void run({ action: "pick_upload", project: projectId, document: item?.id ?? null,
       version: item?.version ?? null, transfer }, (result) => {
-      if (result.result !== "uploaded") return;
+      if (result.result !== "upload_selected") return;
       uploaded(transfer);
       setHistory(null);
       setPreview(null);
-      setNotice(t("Revision {0} uploaded.", result.revision));
+      setNotice(t("Revision {0} uploaded.", result.source.revision));
+      if (item?.original_view ?? project?.original_view) {
+        setReview({ source: result.source, name: item?.name ?? result.name });
+      }
       load();
     });
   }
@@ -254,7 +308,7 @@ export default function OfficeWorkspace({ online, admin, entities, onInferenceSe
   const canCreate = admin && (view === "client" || (view === "project" && client && !client.archived));
   const currentTitle = view === "project" && client ? t("Projects for {0}", client.name) : project?.name ?? t(titles[view]);
   const historyDoc = list?.items.find((item) => item.id === history?.doc.id) ?? history?.doc;
-  if (review) return <OfficeReview {...review} online={online} entities={entities} onInferenceSetup={onInferenceSetup} onClose={() => { setReview(null); load(); }} onPublished={() => {
+  if (review) return <OfficeReview {...review} online={online} visible={visible} entities={entities} onInferenceSetup={onInferenceSetup} onClose={() => { setReview(null); load(); }} onPublished={() => {
     setReview(null);
     setHistory(null);
     setNotice("Processed copy published. Open document history to view it.");
@@ -262,10 +316,12 @@ export default function OfficeWorkspace({ online, admin, entities, onInferenceSe
   }} />;
   return <section className="view-details office-workspace" aria-label={t("Shared Office documents")} aria-busy={busy}>
     {parent && <nav className="office-document-path" aria-label={t("Office document location")}>
-      <button type="button" disabled={busy} onClick={() => go("client")}>{t("Clients")}</button>
+      <button type="button" disabled={busy} onClick={() => go(view === "document" ? "project" : "client")}>
+        {t(view === "document" ? "Projects" : "Clients")}
+      </button>
       {view === "document" && client && <>
         <span aria-hidden="true">/</span>
-        <button type="button" disabled={busy} onClick={() => go("project", client)}>{client.name}</button>
+        <button type="button" disabled={busy} onClick={() => { go("project"); setClient(client); }}>{client.name}</button>
       </>}
     </nav>}
     <div className="office-heading">
@@ -281,7 +337,8 @@ export default function OfficeWorkspace({ online, admin, entities, onInferenceSe
       </div>
     </div>
     {view === "client" && <p className="helper-note">{t("Open a client, then a project, to see its shared documents.")}</p>}
-    {view === "project" && admin && !client && <p className="helper-note">{t("Open a client to add a project.")}</p>}
+    {view === "project" && admin && !client && <button type="button" className="secondary-button" disabled={busy}
+      onClick={() => go("client")}>{t("Manage clients and add projects")}</button>}
     {view === "document" && project && !project.edit && project.manage && <p>{t("Use Manage access to grant yourself or an employee permission to upload.")}</p>}
     <form key={`${view}:${parent ?? ""}`} className="office-controls office-search" onSubmit={(event) => {
       event.preventDefault();

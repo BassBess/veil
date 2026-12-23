@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 import { DetectionStatus } from "./DetectionStatus";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { applyReviewDecision, manualScalarSelection, prepareProcessing, type ReviewItem } from "./reviewActions";
+import { applyReviewDecision, groupDetections, manualScalarSelection, prepareProcessing, type ReviewItem } from "./reviewActions";
 import { categoryLabels, privacyCategories } from "./taxonomy";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { inferenceReadiness } from "./inferenceReadiness";
@@ -13,7 +13,7 @@ import { prepareCompletionClick } from "./completionSound";
 
 export type OfficeSource = { id: string; version: number; revision: number };
 type Mode = "anonymize" | "pseudonymize";
-type Choice = { choice: "new" } | { choice: "existing"; token: string } | { choice: "earlier"; start: number };
+type Choice = { choice: "auto" } | { choice: "new" } | { choice: "existing"; token: string } | { choice: "earlier"; start: number };
 type ReviewRow = ReviewItem & { identity?: Choice };
 type Exclusion = Pick<ReviewItem, "start" | "end">;
 type ReviewReply = { suppressed?: Exclusion[]; detections: Omit<ReviewItem, "id" | "status">[] };
@@ -25,7 +25,7 @@ type PublicationRequest = {
 type PublicationPreview = {
   result: "publication_text"; confirmation: string;
   text: string;
-  verification: { exact: number; token_matches: number; variant_advisory: boolean; limited: boolean };
+  verification: { exact: number; ambiguous_numeric?: number; token_matches: number; variant_advisory: boolean; limited: boolean };
 };
 type PublicationFailure = {
   result: "publication_failed";
@@ -36,8 +36,8 @@ type PublicationOutcome = { result: "uploaded" | "saved" } | PublicationFailure;
 const pageSize = 20;
 const span = ({ entity_type, start, end }: ReviewItem) => ({ category: entity_type, start, end });
 
-export function OfficeReview({ source, name, entities, online, onInferenceSetup, onClose, onPublished }: {
-  source: OfficeSource; name: string; entities: string[]; online: boolean;
+export function OfficeReview({ source, name, entities, online, visible, onInferenceSetup, onClose, onPublished }: {
+  source: OfficeSource; name: string; entities: string[]; online: boolean; visible: boolean;
   onClose: () => void; onPublished: () => void; onInferenceSetup: () => void;
 }) {
   const [text, setText] = useState<string | null>(null);
@@ -50,6 +50,8 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [suggestions, setSuggestions] = useState<Record<string, { tokens: string[]; more: boolean }>>({});
   const [page, setPage] = useState(0);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<ReviewItem["status"] | "all">("all");
   const [task, setTask] = useState<"detect" | "publish" | "lookup" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -63,16 +65,17 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
   const detection = useDetectionPreference();
   const detectReady = detection?.developer ? readiness.available : detection?.ready;
 
-  const [checkedOnline, setCheckedOnline] = useState(online);
+  const activeReview = online && visible;
+  const [checkedOnline, setCheckedOnline] = useState(activeReview);
   const [authorized, setAuthorized] = useState(false);
   const [retryPublication, setRetryPublication] = useState(false);
-  if (online !== checkedOnline) {
-    setCheckedOnline(online);
+  if (activeReview !== checkedOnline) {
+    setCheckedOnline(activeReview);
     setAuthorized(false);
   }
 
   useEffect(() => {
-    if (!online) return;
+    if (!activeReview) return;
     let current = true;
     void invoke<{ result: "text"; text: string; warnings?: string[] } | PublicationFailure>("office_workspace",
       { action: { action: "read_source", source } }).then(result => {
@@ -98,21 +101,30 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
       setError("");
     }, failure => { if (current) setError(String(failure)); });
     return () => { current = false; };
-  }, [source, online]);
+  }, [source, activeReview]);
 
   useEffect(() => {
-    if (!authorized || !online) return;
+    if (!authorized || !online || !visible) return;
     if (publication) previewField.current?.focus();
     else if (restorePreviewFocus.current) {
       restorePreviewFocus.current = false;
       previewButton.current?.focus();
     }
-  }, [publication, authorized, online]);
+  }, [publication, authorized, online, visible]);
 
   const chars = useMemo(() => Array.from(text ?? ""), [text]);
   const ordered = useMemo(() => [...rows].sort((a, b) => a.start - b.start), [rows]);
   const accepted = ordered.filter((row) => row.status === "accepted");
   const pending = rows.filter((row) => row.status === "pending").length;
+  const groups = groupDetections(ordered.map(row => ({ ...row, requires_review: false })));
+  const visibleGroups = groups.map(group => group.filter(row =>
+    (filter === "all" || row.status === filter) &&
+    (!query.trim() || `${row.text} ${t(categoryLabels.get(row.entity_type) ?? row.entity_type)} ${row.start + 1}`
+      .toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))).filter(group => group.length);
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(visibleGroups.length / pageSize) - 1));
+  const splitRequired = groupDetections(accepted.map(row => ({ ...row, requires_review: false }))).some(group =>
+    group.length > 1 && !["EMAIL_ADDRESS", "IBAN"].includes(group[0].entity_type)
+    && group.slice(1).some(row => !row.identity || row.identity.choice === "auto"));
   const busy = task !== null;
 
   async function detect() {
@@ -156,20 +168,30 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
     }
     const row: ReviewRow = { ...selection, entity_type: manualCategory,
       id: crypto.randomUUID(), confidence: null, status: "pending" };
-    const position = ordered.filter((item) => item.start <= row.start).length;
     setRows([...rows, row]);
-    setPage(Math.floor(position / pageSize));
+    setQuery("");
+    setFilter("all");
+    const updated = groupDetections([...ordered, row].sort((a, b) => a.start - b.start));
+    setPage(Math.floor(updated.findIndex(group => group.some(item => item.id === row.id)) / pageSize));
   }
 
-  function decide(row: ReviewRow, status: "accepted" | "rejected", findRepeats = false) {
-    const decision = applyReviewDecision(text ?? "", rows, [row.id], status, findRepeats, excluded);
+  function decide(targets: ReviewRow[], status: "accepted" | "rejected", findRepeats = false) {
+    const decision = applyReviewDecision(text ?? "", rows, targets.map(row => row.id), status, findRepeats, excluded);
     setRows(decision.items);
-    setError(decision.skipped ? "Ignore the overlapping suggestion before approving this occurrence." : "");
+    setError(decision.skipped ? "Some suggestions overlap or need correction. Review those occurrences individually." : "");
     setNotice(decision.added ? t("{0} additional occurrence(s) added for review.", decision.added) + (decision.truncated ? " " + t("More matches are available. Run Find repeats again to continue.") : "") : "");
   }
 
   function choose(row: ReviewRow, identity: Choice | undefined) {
     setRows((old) => old.map((item) => item.id === row.id ? { ...item, identity } : item));
+  }
+
+  function linkGroup(group: ReviewRow[]) {
+    const [first, ...rest] = group.filter(row => row.status === "accepted");
+    if (!first || !rest.length) return;
+    const targets = new Set(rest.map(row => row.id));
+    setRows(old => old.map(row => targets.has(row.id) && !row.identity
+      ? { ...row, identity: { choice: "earlier", start: first.start } } : row));
   }
 
   async function findMatches(row: ReviewRow) {
@@ -206,13 +228,14 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
         const selected = prepareProcessing(text ?? "", ordered, false);
         if (selected.length > 1000) throw new Error("Approve at most 1,000 replacements per review.");
         if (mode === "pseudonymize") {
+          if (splitRequired) throw new Error("Confirm whether repeated values refer to the same identity.");
           const approved = new Map(selected.map((row) => [row.start, row]));
           for (const row of selected) {
             const identity = row.identity;
-            if (!identity || (identity.choice === "existing" && !identity.token.trim())) {
+            if (identity?.choice === "existing" && !identity.token.trim()) {
               throw new Error("Confirm a new or existing identity for every approved occurrence.");
             }
-            if (identity.choice === "earlier" && (identity.start >= row.start ||
+            if (identity?.choice === "earlier" && (identity.start >= row.start ||
                 approved.get(identity.start)?.entity_type !== row.entity_type)) {
               throw new Error("Choose an earlier approved occurrence of the same category.");
             }
@@ -220,7 +243,7 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
         }
         const review = { mode, replacements: selected.map((row) => ({
           ...span(row),
-          identity: mode === "pseudonymize" ? row.identity : null,
+          identity: mode === "pseudonymize" ? row.identity ?? { choice: "auto" as const } : null,
         })) };
         const request = { source, request_id: crypto.randomUUID(), review };
         setPublication(null);
@@ -273,7 +296,7 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
 
   return <section className="view-details office-review" aria-label={t("Office document review")} aria-busy={busy}>
     <div className="office-heading"><div><h2>{t("Review document")}</h2><p dir="auto">{name} {t("· Revision")} {source.revision}</p></div>
-      <button type="button" className="secondary-button" disabled={busy || retryPublication} onClick={() => { discardPreview(); onClose(); }}>{t("Back to history")}</button>
+      <button type="button" className="secondary-button" disabled={busy || retryPublication} onClick={() => { discardPreview(); onClose(); }}>{t("Back to documents")}</button>
     </div>
     {error && <p className="error" role="alert">{t(error)}</p>}
     {notice && <p role="status">{t(notice)}</p>}
@@ -281,9 +304,18 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
     {publication && authorized && <section aria-label={t("Office publication preview")}>
       <h3>{t("Office publication preview")}</h3>
       <textarea ref={previewField} readOnly rows={10} dir="auto" aria-label={t("Processed text")} value={publication.text} />
+      <details><summary>{t("Original text")}</summary>
+        <textarea readOnly rows={10} dir="auto" aria-label={t("Original text")} value={text ?? ""} />
+      </details>
       <p>{t("This preview is the text the Office will share. Images and other source content are outside the text review.")}</p>
       {(publication.verification.exact > 0 || publication.verification.token_matches > 0 || publication.verification.variant_advisory || publication.verification.limited) &&
-        <p role="alert">{t("Known-value findings remain or the check was limited. Continue only after reviewing the copy.")} {t("{0} known matches in unchanged text.", publication.verification.exact)}</p>}
+        <p role="alert">
+          {t("{0} exact matches to approved values in unchanged text. Check their context before sharing.", publication.verification.exact)}
+          {!!publication.verification.ambiguous_numeric && " " + t("{0} matches are short numbers with potentially unrelated uses.", publication.verification.ambiguous_numeric)}
+          {publication.verification.token_matches > 0 && " " + t("A generated token matches a reviewed value.")}
+          {publication.verification.variant_advisory && " " + t("Possible normalized variants remain.")}
+          {publication.verification.limited && " " + t("The known-value check reached its search limit.")}
+        </p>}
       <p>{t("The host keeps this preview for five minutes.")}</p>
       <button type="button" disabled={busy || retryPublication} onClick={() => { restorePreviewFocus.current = true; discardPreview(); }}>{t("Return to review")}</button>
       <button type="button" className="primary" disabled={busy} onClick={() => void publish(true)}>{t(retryPublication ? "Check or retry publication" : "Confirm and publish this copy")}</button>
@@ -323,26 +355,45 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
       <p className="helper-note">{mode === "pseudonymize"
         ? t("Confirm links using the document context. The same spelling can refer to different people.")
         : t("Veil uses category placeholders and saves no restoration record for this output.")}</p>
-      {rows.length === 0 ? <p>{t("Run detection or mark text to start review.")}</p> : <ul className="office-review-list">
-        {ordered.slice(page * pageSize, (page + 1) * pageSize).map((row) => {
+      {rows.length > 0 && <div className="office-controls">
+        <button type="button" className="secondary-button" disabled={!pending} onClick={() => decide(rows.filter(row => row.status === "pending"), "accepted")}>{t("Accept all")}</button>
+        <button type="button" className="secondary-button" disabled={rows.every(row => row.status === "rejected")} onClick={() => decide(rows, "rejected")}>{t("Reject all")}</button>
+        <label>{t("Search occurrences")}<input type="search" value={query} onChange={event => { setQuery(event.currentTarget.value); setPage(0); }} /></label>
+        <label>{t("Review status")}<select value={filter} onChange={event => { setFilter(event.currentTarget.value as typeof filter); setPage(0); }}>
+          <option value="all">{t("All")}</option><option value="pending">{t("pending")}</option>
+          <option value="accepted">{t("accepted")}</option><option value="rejected">{t("Ignored")}</option>
+        </select></label>
+      </div>}
+      {rows.length === 0 && <p>{t("Run detection or mark text to start review.")}</p>}
+      {rows.length > 0 && !visibleGroups.length && <p>{t("No matching occurrences.")}</p>}
+      {visibleGroups.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map(group => <div key={group[0].id}>
+        {group.length > 1 && <div className="office-controls">
+          <strong dir="auto">{group[0].text} · {group.length}</strong>
+          <button type="button" className="secondary-button" onClick={() => decide(group, "accepted")}>{t("Approve group")}</button>
+          <button type="button" className="secondary-button" onClick={() => decide(group, "rejected")}>{t("Ignore group")}</button>
+          {mode === "pseudonymize" && <button type="button" className="secondary-button"
+            disabled={group.filter(row => row.status === "accepted").length < 2} onClick={() => linkGroup(group)}>{t("Link approved occurrences to the first identity")}</button>}
+        </div>}
+        <ul className="office-review-list">{group.map((row) => {
           const matches = suggestions[row.id];
           const earlier = accepted.filter((item) => item.start < row.start && item.entity_type === row.entity_type);
           return <li key={row.id}>
             <p><strong>{t(categoryLabels.get(row.entity_type) ?? row.entity_type)}</strong> · {row.status === "rejected" ? t("Ignored") : t(row.status)}</p>
             <p className="office-occurrence" dir="auto">{chars.slice(Math.max(0, row.start - 30), row.start).join("")}<mark>{row.text}</mark>{chars.slice(row.end, row.end + 30).join("")}</p>
             <div className="office-controls">
-              {row.status !== "accepted" && <button type="button" className="secondary-button" onClick={() => decide(row, "accepted")}>{t("Approve")}</button>}
-              {row.status !== "rejected" && <button type="button" className="secondary-button" onClick={() => decide(row, "rejected")}>{t("Ignore")}</button>}
-              {row.status !== "rejected" && <button type="button" className="secondary-button" onClick={() => decide(row, "accepted", true)}>{t("Approve and find repeats")}</button>}
+              {row.status !== "accepted" && <button type="button" className="secondary-button" onClick={() => decide([row], "accepted")}>{t("Approve")}</button>}
+              {row.status !== "rejected" && <button type="button" className="secondary-button" onClick={() => decide([row], "rejected")}>{t("Ignore")}</button>}
+              {row.status !== "rejected" && <button type="button" className="secondary-button" onClick={() => decide([row], "accepted", true)}>{t("Approve and find repeats")}</button>}
             </div>
-            {row.status === "accepted" && mode === "pseudonymize" && <div className="office-review-identity">
+            {row.status === "accepted" && mode === "pseudonymize" && <details className="office-review-identity">
+              <summary>{t(row.identity?.choice === "earlier" ? "Linked identity" : row.identity?.choice === "existing" ? "Existing identity" : row.identity?.choice === "new" ? "New identity" : "Automatic identity")}</summary>
               <label>{t("Identity")}<select value={row.identity?.choice ?? ""} onChange={(event) => {
                 const choice = event.currentTarget.value;
                 if (choice === "existing") choose(row, { choice, token: "" });
                 else if (choice === "earlier") choose(row, { choice, start: -1 });
                 else choose(row, choice === "new" ? { choice } : undefined);
               }}>
-                <option value="">{t("Choose an identity")}</option><option value="new">{t("Create new identity")}</option>
+                <option value="">{t("Automatic identity")}</option><option value="new">{t("Create new identity")}</option>
                 <option value="existing">{t("Use an existing project token")}</option>
                 {(earlier.length > 0 || row.identity?.choice === "earlier") && <option value="earlier">{t("Link to an earlier occurrence")}</option>}
               </select></label>
@@ -361,17 +412,19 @@ export function OfficeReview({ source, name, entities, online, onInferenceSetup,
                 <option value={-1}>{t("Select an occurrence")}</option>
                 {earlier.map((item) => <option key={item.id} value={item.start}>{item.text} · {t("Position {0}", item.start + 1)}</option>)}
               </select></label>}
-            </div>}
+            </details>}
           </li>;
-        })}
-      </ul>}
-      {rows.length > pageSize && <div className="office-controls">
-        <button type="button" className="secondary-button" disabled={!page} onClick={() => setPage(page - 1)}>{t("Previous occurrences")}</button>
-        <span>{t("Page")} {page + 1} {t("of")} {Math.ceil(rows.length / pageSize)}</span>
-        <button type="button" className="secondary-button" disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)}>{t("More occurrences")}</button>
+        })}</ul>
+      </div>)}
+      {visibleGroups.length > pageSize && <div className="office-controls">
+        <button type="button" className="secondary-button" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>{t("Previous occurrences")}</button>
+        <span>{t("Page")} {currentPage + 1} {t("of")} {Math.ceil(visibleGroups.length / pageSize)}</span>
+        <button type="button" className="secondary-button" disabled={(currentPage + 1) * pageSize >= visibleGroups.length} onClick={() => setPage(currentPage + 1)}>{t("More occurrences")}</button>
       </div>}
       <p>{t("Review the full text before sharing. Identifying information may remain.")}</p>
-      <button ref={previewButton} type="button" className="primary" disabled={!accepted.length || pending > 0} onClick={() => void publish()}>{t("Preview publication")}</button>
+      {accepted.length > 1000 && <p role="status">{t("Approve at most 1,000 replacements per review.")}</p>}
+      {mode === "pseudonymize" && splitRequired && <p role="status">{t("Confirm whether repeated values refer to the same identity.")}</p>}
+      <button ref={previewButton} type="button" className="primary" disabled={!accepted.length || accepted.length > 1000 || pending > 0 || (mode === "pseudonymize" && splitRequired)} onClick={() => void publish()}>{t("Preview publication")}</button>
       {rows.length > 0 && <p>{accepted.length} {t("approved ·")} {pending} {t("pending")}</p>}
     </fieldset>}
     {task === "detect" && <button type="button" className="secondary-button" onClick={() => {
