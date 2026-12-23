@@ -53,3 +53,15 @@ The 50-page synthetic benchmark measured baseline and branch import at 267 and 1
 - In a project with repeated names, accept the group, link occurrences that refer to one person and give a homonym a separate identity. Preview, publish, reopen history and restore the original. Repeat with a reviewer who lacks original access. Try stale preview confirmation after changing the source from a second client.
 - Reimport the lecture, confirm the image omission warning and use fresh PDF. Reopen both fresh output and a supported original-layout sample. Check repeated short-number verification with a fictional source. The bounded lecture result does not replace broader multilingual or cross-platform detection acceptance.
 - The teammate can refine the persistent status, grouped review controls and original/processed comparison layout. Visual treatment was limited to existing controls and layout classes. The project preference is in-memory for the active desktop run. A full Windows/macOS Office rehearsal and native UI walkthrough remain open.
+
+## Subsequent detection scope decision
+
+The stricter detection validation introduced in this branch
+was reverted to the d77bbc6 baseline to avoid potential
+recall regressions before capstone delivery.
+
+The 141-to-3 lecture result is historical experimental
+evidence and does not describe the final branch behavior.
+
+Office functional improvements, verification explanations,
+and PDF import warning improvements remain implemented.

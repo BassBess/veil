@@ -404,83 +404,10 @@ def impossible_date(value):
     return True
 
 
-AGE_VALUE = re.compile(r"(?P<years>[0-9]{1,3})(?:[ 	]*[- ]?[ 	]*(?:years?[- ]old|yrs?\.?|ans|años|سنوات|سنة|عامًا|عاما))?", re.I)
-AGE_BEFORE = re.compile(
-    r"(?<!\w)(?:age[dt]?|[âa]g[ée]e?|edad|(?:tiene|cumplió)|(?:ال)?عمر[هها]*|بلغ)"
-    r"[ 	]*(?:(?:is|of|de|est|es|هو|هي)[ 	]+)?[:=]?[ 	]*$", re.I,
-)
-AGE_AFTER = re.compile(r"^[ 	-]*(?:years?[- ]old|yrs?\b|ans\b|años\b|سنوات\b|سنة\b|عامًا\b|عاما\b)", re.I)
-ACCOUNT_CUE = re.compile(r"(?<!\w)(?:account(?:[ 	]+(?:no\.?|number|id))?|(?:numéro[ 	]+de[ 	]+)?compte|"
-                         r"(?:número[ 	]+de[ 	]+)?cuenta|رقم[ 	]+الحساب)[ 	]*[:=#]?[ 	]*$", re.I)
-PLATE_CUE = re.compile(r"(?<!\w)(?:" + FIELD_LABELS["LICENSE_PLATE"] + r")[ 	]*[:=#]?[ 	]*$", re.I)
-CLOCK_VALUE = re.compile(r"(?P<hour>[0-9]{1,2})(?:[:h][ 	]*(?P<minute>[0-9]{2})(?::(?P<second>[0-9]{2}))?)?"
-                         r"(?:[ 	]*(?P<period>[ap]\.?m\.?|ص|م))?", re.I)
-TABLE_NUMBER_RUN = re.compile(r"[0-9]{1,2}(?:[ 	]+[0-9]{1,2}){4,}")
-PASSWORD_CUE = re.compile(r"(?<!\w)(?:" + FIELD_LABELS["PASSWORD"] + r")[ 	]*[:=][ 	]*$", re.I)
-
-
-def whole_word_span(text, start, end):
-    def word(char):
-        return char.isalnum() or char == "_" or unicodedata.category(char).startswith("M")
-
-    return not (start and word(text[start - 1]) and word(text[start])
-                or end < len(text) and word(text[end - 1]) and word(text[end]))
-
-
-def whole_person(text, item):
-    return (item["entity_type"] != "PERSON" or item.get("source") in {None, "custom phrase"}
-            or item.get("evidence") in {"validated", "field"}
-            or whole_word_span(text, item["start"], item["end"]))
-
-
-def plausible_clock(value):
-    match = CLOCK_VALUE.fullmatch(value)
-    if not match or not (match["minute"] or match["period"]):
-        return False
-    hour = int(match["hour"])
-    return (0 <= hour < 24 and (not match["period"] or 1 <= hour <= 12)
-            and int(match["minute"] or 0) < 60 and int(match["second"] or 0) < 60)
-
-
-def agrees_with_structure(item, normalized=""):
+def agrees_with_structure(item):
     code = item["entity_type"]
     if item.get("source") == "custom phrase":
         return True
-    value = normalize(item["text"]).strip()
-    start, end = item["start"], item["end"]
-    before = normalized[max(0, start - 64):start]
-    after = normalized[end:end + 32]
-    if code in {"AGE", "TIME", "DATE_OF_BIRTH", "POSTAL_CODE", "ACCOUNT_NUMBER",
-                "LICENSE_PLATE", "PHONE_NUMBER", "PASSWORD", "SECRET", "URL"}:
-        if normalized and not whole_word_span(normalized, start, end):
-            return False
-    if code == "AGE" and (match := AGE_VALUE.fullmatch(value)):
-        return (int(match["years"]) <= 130 and
-                (value != match["years"] or bool(AGE_BEFORE.search(before) or AGE_AFTER.match(after))))
-    if code == "AGE" and any(char.isdecimal() for char in value):
-        # Models may include the cue with the number.
-        return any(int(match["years"]) <= 130 and AGE_BEFORE.search(value[:match.start()])
-                   for match in AGE_VALUE.finditer(value))
-    if code == "TIME":
-        return plausible_clock(value)
-    if code == "DATE_OF_BIRTH" and not any(char.isalpha() for char in value) and not (ISO_DATE.fullmatch(value) or LOCAL_DATE.fullmatch(value)):
-        return False  # A bare year remains eligible as a date, when requested.
-    if code == "POSTAL_CODE":
-        return bool(POSTAL.fullmatch(value))
-    if code == "ACCOUNT_NUMBER":
-        return bool(ACCOUNT_CUE.search(before) and any(c.isdecimal() for c in value)
-                    or value.isdecimal() and len(value) >= 3 or valid_field("BANK_ACCOUNT", value))
-    if code == "LICENSE_PLATE":
-        compact = re.sub(r"[ -]", "", value)
-        return (compact.isalnum() and any(c.isdecimal() for c in compact) and
-                (bool(PLATE_CUE.search(before)) or 4 <= len(compact) <= 12 and any(c.isalpha() for c in compact)))
-    if code == "PHONE_NUMBER" and TABLE_NUMBER_RUN.fullmatch(value) and any(len(group) == 1 for group in value.split()):
-        from veil_engine.phones import PHONE_CUE
-        return bool(PHONE_CUE.search(before))
-    if code == "PASSWORD" and len(value) < 4 and not any(char.isalpha() for char in value):
-        return bool(PASSWORD_CUE.search(before))
-    if code == "SECRET":
-        return valid_field(code, value)
     if code == "EMAIL_ADDRESS":
         return bool(EMAIL.fullmatch(normalize(item["text"])))
     if code == "IP_ADDRESS":
