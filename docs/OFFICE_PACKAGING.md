@@ -16,12 +16,16 @@ Follow the [Windows development prerequisites](../README.md#development) and run
 
 Prepare CPython 3.12 x64 from the Windows base wheel lock in `engines/python/requirements-windows-x86_64.lock`. Prepare the base from hash-verified wheels. Keep the separate [PDF release wheel](../engines/python/requirements-pdf-release-windows-x86_64.lock) in a local wheel directory. Setup installs it into a fresh staging copy with hash checking and verifies both locks. The packed runtime supports fresh rendering and original-layout export for eligible PDFs. [Windows distribution notices](WINDOWS_DISTRIBUTION.md)
 
+Download the [upstream Tauri 2.12.4 NSIS template](https://raw.githubusercontent.com/tauri-apps/tauri/tauri-cli-v2.12.4/crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi) once and pass its local path. The script verifies its SHA-256 before adding Veil’s custom page and preserves Tauri’s existing install and uninstall pages. The generated header uses Veil’s icon and Archivo Black brand font.
+
 ```powershell
 .\scripts\package-office-windows.ps1 `
   -RuntimeDirectory C:\build-inputs\python-runtime `
   -PdfWheelDirectory C:\build-inputs\wheels `
+  -NsisTemplate C:\build-inputs\tauri-2.12.4-installer.nsi `
   -NoticesDirectory C:\build-inputs\notices `
-  -OutputDirectory C:\build-output\Veil-Office
+  -OutputDirectory C:\build-output\Veil-Review `
+  -ReviewBuild
 ```
 
 The installer uses the Windows WebView2 runtime when present and downloads the bootstrapper when needed. Add `-OfflineWebView` to embed the offline WebView2 installer. Model weights are kept outside the install payload. The installed app includes Personal and Office, its private Python runtime, ONNX, and both PDF export paths. [Tauri Windows installation modes](https://v2.tauri.app/distribute/windows-installer/)
@@ -29,6 +33,8 @@ The installer uses the Windows WebView2 runtime when present and downloads the b
 The output is `Veil-Setup.exe` with a staged portable copy and a byte count and SHA-256 report. The payload excludes the optional Tracer runtime. Use `-StageOnly` to verify the private runtime and both PDF exports before compilation. Use `-ReviewBuild` for design and acceptance on an existing Windows machine. It uses separate install paths, registry keys and app data. The separate historical Full ZIP workflow keeps its own requirements.
 
 The production identifier is `org.veilapp.desktop`, preserving the existing `%APPDATA%\com.tauri.dev` directory for the Vault, Office storage and model catalog. The design review uses `org.veilapp.windowsrelease.review`.
+
+The bilingual page defaults to **Ready to use**, shows the measured setup executable size and the pinned standard model download size in decimal MB, and disables **Advanced**. The review wizard records the selection in `veil-setup.ini` alongside the app and explicitly directs users to enable detection in Veil. The first-launch provisioning phase will consume that choice after the installation design is approved. The wizard does not initiate model downloads in this review build.
 
 Run `Veil.exe --check-runtime` from the portable folder or `app.exe --check-runtime` from the installed files. The check uses temporary fictional data to exercise the embedded Python engine, reopen freshly rendered PDF and DOCX files, and sign in to a short-lived loopback Office host. Keep the portable folder intact beside `Veil.exe`.
 

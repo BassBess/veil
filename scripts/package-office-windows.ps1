@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory)] [string]$RuntimeDirectory,
     [Parameter(Mandatory)] [string]$OutputDirectory,
     [Parameter(Mandatory)] [string]$PdfWheelDirectory,
+    [string]$NsisTemplate,
     [string]$BuildPython = 'python',
     [string]$NoticesDirectory,
     [switch]$OfflineWebView,
@@ -10,6 +11,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (!$StageOnly -and !$NsisTemplate) { throw 'Supply the pinned upstream NSIS template with -NsisTemplate.' }
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $sourceRuntime = (Resolve-Path -LiteralPath $RuntimeDirectory).Path
 $output = [IO.Path]::GetFullPath($OutputDirectory)
@@ -56,7 +58,6 @@ foreach ($file in $tracked) {
 if ($NoticesDirectory) {
     Copy-RuntimeDirectory (Resolve-Path -LiteralPath $NoticesDirectory).Path $notices
 }
-Copy-Item -LiteralPath (Join-Path $repo 'docs/phase6-1-third-party-notices.md') -Destination $notices -Force
 Copy-Item -LiteralPath (Join-Path $repo 'LICENSE'), (Join-Path $repo 'docs/WINDOWS_DISTRIBUTION.md'), (Join-Path $repo 'apps/desktop/public/Tabler-Icons-LICENSE.txt') -Destination $notices -Force
 $fontLicenses = Join-Path $repo 'apps/desktop/src/assets/fonts'
 Get-ChildItem -LiteralPath $fontLicenses -Filter '*-OFL.txt' | Copy-Item -Destination $notices -Force
@@ -87,11 +88,20 @@ if ($StageOnly) {
     Write-Output "Verified staged runtime: $runtime"
     return
 }
+Push-Location $repo
+try {
+    & $runtimePython -I -B (Join-Path $repo 'scripts/package-windows-full.py') --notices-only $notices
+    if ($LASTEXITCODE -ne 0) { throw 'The installer dependency notices could not be generated from cached sources.' }
+} finally {
+    Pop-Location
+}
 
 $resources = @{}
 $resources[$runtime.Replace('\', '/') + '/'] = 'lib/veil/engine/'
 $resources[$notices.Replace('\', '/') + '/'] = 'notices/'
 $webViewMode = if ($OfflineWebView) { 'offlineInstaller' } else { 'downloadBootstrapper' }
+. (Join-Path $PSScriptRoot 'windows/setup-wizard.ps1')
+$wizard = New-VeilSetupWizard $repo $output $NsisTemplate
 $overlay = @{
     identifier = $(if ($ReviewBuild) { 'org.veilapp.windowsrelease.review' } else { 'org.veilapp.desktop' })
     bundle = @{
@@ -100,7 +110,7 @@ $overlay = @{
         targets = @('nsis')
         resources = $resources
         windows = @{
-            nsis = @{ installMode = 'currentUser'; compression = 'zlib' }
+            nsis = $wizard
             webviewInstallMode = @{ type = $webViewMode; silent = $true }
         }
     }

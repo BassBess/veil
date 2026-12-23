@@ -41,10 +41,11 @@ def copy_licenses(source, destination):
             shutil.copy2(path, destination)
 
 
-def add_application_notices(notices):
+def add_application_notices(notices, *, offline=False):
     cargo = json.loads(subprocess.check_output([
         "cargo", "metadata", "--locked", "--format-version=1", "--filter-platform", "x86_64-pc-windows-msvc",
         "--manifest-path", "apps/desktop/src-tauri/Cargo.toml",
+        *(["--offline"] if offline else []),
     ]))
     resolved = {node["id"] for node in cargo["resolve"]["nodes"]}
     inventory = []
@@ -171,4 +172,7 @@ def main(prefix, work, out):
 
 
 if __name__ == "__main__":
-    main(*(Path(path).resolve() for path in sys.argv[1:]))
+    if len(sys.argv) == 3 and sys.argv[1] == "--notices-only":
+        add_application_notices(Path(sys.argv[2]).resolve(), offline=True)
+    else:
+        main(*(Path(path).resolve() for path in sys.argv[1:]))
