@@ -79,7 +79,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
   const [removeUser, setRemoveUser] = useState<string | null>(null);
   const running = useRef(false);
   const revision = useRef(0);
-  const lastProject = useRef<{ scope: string; id: string } | null>(null);
+  const [lastProject, setLastProject] = useState<{ scope: string; id: string } | null>(null);
   const pendingUpload = useRef<{ scope: string; id: string } | null>(null);
   const host = status?.mode === "hosting" || status?.mode === "host_stopped";
   const client = status?.mode === "connected" || status?.mode === "disconnected" || status?.mode === "signed_out";
@@ -175,7 +175,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
       setStatus(next);
       setRemoveUser(null);
       if (next.mode === "personal" || next.mode === "signed_out") pendingUpload.current = null;
-      if (next.mode === "personal") lastProject.current = null;
+      if (next.mode === "personal") setLastProject(null);
       if (next.mode === "personal" && (action.action !== "device" || action.operation.action !== "connect")) {
         setScreen("choose");
         setSection("documents");
@@ -446,8 +446,8 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
       {status?.mode === "disconnected" && <p role="status">{t("Your review is kept while Veil reconnects.")}</p>}
       {retainWorkspace && status?.identity && <div hidden={!online || currentSection !== "documents"}>
         <OfficeWorkspace online={online} visible={visible && currentSection === "documents"} key={workspaceScope}
-          initialProjectId={lastProject.current?.scope === workspaceScope ? lastProject.current.id : undefined}
-          rememberProject={id => { lastProject.current = { scope: workspaceScope, id }; }} admin={status.identity.role === "admin"} entities={entities} onInferenceSetup={onInferenceSetup}
+          initialProjectId={lastProject?.scope === workspaceScope ? lastProject.id : undefined}
+          rememberProject={id => { setLastProject({ scope: workspaceScope, id }); }} admin={status.identity.role === "admin"} entities={entities} onInferenceSetup={onInferenceSetup}
           uploadId={(scope) => {
             const key = `${status.fingerprint}:${status.identity?.username}:${status.identity?.role}:${scope}`;
             if (pendingUpload.current?.scope !== key) pendingUpload.current = { scope: key, id: crypto.randomUUID() };
