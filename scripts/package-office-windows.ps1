@@ -5,7 +5,8 @@ param(
     [string]$BuildPython = 'python',
     [string]$NoticesDirectory,
     [switch]$OfflineWebView,
-    [switch]$BaseRuntimeOnly
+    [switch]$ReviewBuild,
+    [switch]$StageOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -70,20 +71,32 @@ $wheelDirectory = (Resolve-Path -LiteralPath $PdfWheelDirectory).Path
 if ($LASTEXITCODE -ne 0) { throw 'The pinned PDF runtime could not be staged from the verified wheel directory.' }
 & $runtimePython -I -B (Join-Path $repo 'scripts/setup/check-runtime-pins.py') $runtimeLock $pdfLock
 if ($LASTEXITCODE -ne 0) { throw 'The staged PDF runtime failed the Windows pin check.' }
-if (!$BaseRuntimeOnly) {
-    & $runtimePython -B (Join-Path $repo 'scripts/setup/tracer-runtime.py')
-    if ($LASTEXITCODE -ne 0) { throw 'The staged Tracer runtime could not be prepared. Use -BaseRuntimeOnly for a Default v1 installer.' }
-}
-& $runtimePython -I -B -c 'import onnx, onnxruntime, tokenizers, pypdf, pymupdf, docx, spacy, presidio_analyzer; import veil_engine.service'
+& $runtimePython -I -B -c 'from importlib.util import find_spec; assert find_spec(''torch'') is None, ''Choose a base runtime without optional Torch''; import onnx, onnxruntime, tokenizers, pypdf, pymupdf, docx, spacy, presidio_analyzer; import veil_engine.service'
 if ($LASTEXITCODE -ne 0) { throw 'The staged Windows runtime could not import its required packages.' }
+& $runtimePython -I -B (Join-Path $repo 'scripts/test-windows-release-pdf.py')
+if ($LASTEXITCODE -ne 0) { throw 'The staged Windows runtime failed the PDF export checks.' }
+
+$revision = git -C $repo rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Could not read the source revision.' }
+$sourceUrl = "https://github.com/BassBess/veil/tree/$revision"
+@("Veil source revision: $revision", "Source and build instructions: $sourceUrl",
+  "Build guide: $sourceUrl/docs/OFFICE_PACKAGING.md",
+  'PyMuPDF Lite 2.3 upstream source and license: https://pypi.org/project/pymupdf-lite/2.3/#files') |
+    Set-Content -LiteralPath (Join-Path $notices 'VEIL-SOURCE.txt') -Encoding utf8
+if ($StageOnly) {
+    Write-Output "Verified staged runtime: $runtime"
+    return
+}
 
 $resources = @{}
 $resources[$runtime.Replace('\', '/') + '/'] = 'lib/veil/engine/'
 $resources[$notices.Replace('\', '/') + '/'] = 'notices/'
 $webViewMode = if ($OfflineWebView) { 'offlineInstaller' } else { 'downloadBootstrapper' }
 $overlay = @{
-    identifier = 'org.veilapp.desktop'
+    identifier = $(if ($ReviewBuild) { 'org.veilapp.windowsrelease.review' } else { 'org.veilapp.desktop' })
     bundle = @{
+        publisher = 'Veil Contributors'
+        copyright = "Copyright $([char]0x00A9) Veil contributors"
         targets = @('nsis')
         resources = $resources
         windows = @{
@@ -92,6 +105,7 @@ $overlay = @{
         }
     }
 }
+if ($ReviewBuild) { $overlay.productName = 'Veil Setup Review' }
 $configuration = Join-Path $output 'tauri-windows.json'
 [IO.File]::WriteAllText($configuration, ($overlay | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
 
@@ -99,13 +113,6 @@ $desktop = Join-Path $repo 'apps/desktop'
 $target = 'x86_64-pc-windows-msvc'
 $targetRoot = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $desktop 'src-tauri/target' }
 $previousRevision = $env:VEIL_BUILD_REVISION
-$revision = git -C $repo rev-parse HEAD
-if ($LASTEXITCODE -ne 0) { throw 'Could not read the source revision.' }
-$sourceUrl = "https://github.com/BassBess/veil/tree/$revision"
-@("Veil source revision: $revision", "Source and build instructions: $sourceUrl",
-  "Build guide: $sourceUrl/docs/OFFICE_PACKAGING.md",
-  'PyMuPDF Lite 2.3 upstream source and license: https://pypi.org/project/pymupdf-lite/2.3/#files') |
-    Set-Content -LiteralPath (Join-Path $notices 'VEIL-SOURCE.txt') -Encoding utf8
 Push-Location $desktop
 try {
     $env:VEIL_BUILD_REVISION = $revision
@@ -135,13 +142,17 @@ if (-not $built) { throw 'Could not identify the newly built desktop executable.
 $installer = Get-ChildItem -LiteralPath (Join-Path $release 'bundle/nsis') -Filter '*-setup.exe' |
     Where-Object { $_.LastWriteTimeUtc -ge $buildStart.AddSeconds(-2) } | Select-Object -First 1
 if (-not $installer) { throw 'The NSIS installer was not produced.' }
-$setup = Join-Path $output 'Veil-Office-Setup.exe'
+$setup = Join-Path $output 'Veil-Setup.exe'
 Copy-Item -LiteralPath $installer.FullName -Destination $setup
 
 $portableBytes = (Get-ChildItem -LiteralPath $portable -Recurse -File | Measure-Object Length -Sum).Sum
 $setupFile = Get-Item -LiteralPath $setup
 $report = [ordered]@{
-    tracerRuntimeIncluded = !$BaseRuntimeOnly
+    sourceRevision = $revision
+    reviewBuild = [bool]$ReviewBuild
+    originalLayoutPdfIncluded = $true
+    modelWeightsIncluded = $false
+    tracerRuntimeIncluded = $false
     installer = $setup
     installerBytes = $setupFile.Length
     installerSha256 = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
