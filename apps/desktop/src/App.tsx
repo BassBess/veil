@@ -1,3 +1,4 @@
+import { CategoryPicker, ReviewList, DetectionToolbar } from "./ReviewControls";
 import { exportOutcomes, type SaveOutcome } from "./saveOutcome";
 import { changeLanguage, language, t } from "./i18n";
 import { PdfResultPreview } from "./PdfResultPreview";
@@ -10,7 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
-import { categoryGroups, categoryStorage, enabledCategories, previousCategoryStorage,
+import { categoryStorage, enabledCategories, previousCategoryStorage,
   privacyCategories as PRIVACY_CATEGORIES, restoreCategoryPreferences, setAllCategories,
   toggleCategorySelection } from "./taxonomy.ts";
 import { EnginePanel } from "./EnginePanel";
@@ -22,7 +23,7 @@ import { Icon } from "./Icon";
 import { engineStatus, engineStatusText, useEngineStatus } from "./useEngineStatus";
 import { SettingsPanel, SettingsTabs } from "./SettingsTabs";
 import { captureSourceEdit, rebaseDetections, rebaseExclusions, type SourceEdit } from "./rebaseDetections";
-import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "./reviewActions";
+import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing, reconcileScan } from "./reviewActions";
 import { completionSoundEnabled, prepareCompletionClick, setCompletionSoundEnabled } from "./completionSound";
 import { DocumentWorkspace, type DocumentWorkspaceHandle } from "./DocumentWorkspace";
 import type { Replacement } from "./documentProjection";
@@ -125,63 +126,6 @@ type ManualSelection = {
   end: number;
   text: string;
 };
-
-function CategoryPicker({ selected, custom, toggle, toggleGroup, setAll, disabled }: {
-  selected: string[];
-  custom?: { value: string; label: string }[];
-  toggle: (value: string) => void;
-  toggleGroup: (values: string[]) => void;
-  setAll: (enabled: boolean) => void;
-  disabled: boolean;
-}) {
-  const [activeCategoryGroup, setActiveCategoryGroup] = useState<string>(categoryGroups[0]);
-  const sections = categoryGroups.map(label => ({
-    label, entries: PRIVACY_CATEGORIES.filter(category => category.group === label),
-  }));
-  const groups = custom?.length ? [...sections, { label: "Custom categories", entries: custom }] : sections;
-  const activeGroup = groups.find(group => group.label === activeCategoryGroup) ?? groups[0];
-  const total = PRIVACY_CATEGORIES.length + (custom?.length ?? 0);
-  function checkbox(category: { value: string; label: string }) {
-    return <label key={category.value} className="privacy-category">
-      <input type="checkbox" disabled={disabled} checked={selected.includes(category.value)}
-        onChange={() => toggle(category.value)} />
-      <span>{t(category.label)}</span>
-    </label>;
-  }
-
-  function count(codes: string[]) {
-    return t("{0} of {1} selected", codes.filter(code => selected.includes(code)).length, codes.length);
-  }
-
-  function controls(label: string, codes: string[]) {
-    const all = codes.every(code => selected.includes(code));
-    return <button type="button" className="secondary-button category-group-toggle" disabled={disabled}
-      onClick={() => toggleGroup(codes)} aria-label={t("{0} all {1}", t(all ? "Clear" : "Select"), t(label))}>
-      {all ? t("Clear group") : t("Select group")}
-    </button>;
-  }
-
-  return <div className="taxonomy-groups">
-    <div className="category-actions">
-      <span role="status">{selected.length} {t("of")} {total} {t("enabled")}</span>
-      <button type="button" className="secondary-button" disabled={disabled || selected.length === total}
-        onClick={() => setAll(true)}>{t("Select all")}</button>
-      <button type="button" className="secondary-button" disabled={disabled || selected.length === 0}
-        onClick={() => setAll(false)}>{t("Clear all")}</button>
-    </div>
-      <div className="settings-category-groups" role="group" aria-label={t("Category group")}>
-        {groups.map(({ label }) => <button type="button" className="secondary-button" key={label}
-          aria-pressed={activeGroup.label === label} onClick={() => setActiveCategoryGroup(label)}>{t(label)}</button>)}
-      </div>
-      <section className="settings-category-content" aria-label={t(activeGroup.label)}>
-        <header><span>{count(activeGroup.entries.map(item => item.value))}</span>
-          {activeGroup.entries.length > 1 && controls(activeGroup.label, activeGroup.entries.map(item => item.value))}
-        </header>
-        {activeGroup.label === "Indirect identifiers" && <p className="helper-note">{t("Distinctive details such as a rare job title.")}</p>}
-        <div className="taxonomy-choices">{activeGroup.entries.map(checkbox)}</div>
-      </section>
-  </div>;
-}
 
 function invalidCustomPseudonym(value: string) {
   return Array.from(value).length > 64 || /[\u005b\u005d\p{Cc}\u2028\u2029]/u.test(value) || value.startsWith("ANON: ");
@@ -303,7 +247,7 @@ function App() {
     // A WebView reload can happen while the native Office session is still active.
     let current = true;
     void invoke<{ mode: string }>("office_action", { action: { action: "status" } }).then(
-      ({ mode }) => { if (current && mode !== "personal") updateWorkspaceView("Office"); },
+      ({ mode }) => { if (current && mode !== "personal") { setOfficeOpened(true); updateWorkspaceView("Office"); } },
       () => { /* Personal mode works independently of Office storage. */ },
     );
     return () => { current = false; };
@@ -1193,22 +1137,9 @@ function App() {
       }
 
       if (epoch !== outputEpoch.current) return;
-      const key = (item: Pick<Detection, "start" | "end" | "entity_type" | "text">) =>
-        JSON.stringify([item.start, item.end, item.entity_type, item.text]);
-      const prior = new Map(detections.filter(item => !item.needsCorrection).map(item => [key(item), item]));
-      const nextDetections = response.detections.map(item => {
-        const identity = key(item);
-        const previous = prior.get(identity);
-        prior.delete(identity);
-        return {
-          ...item,
-          id: previous?.id ?? crypto.randomUUID(),
-          status: previous?.status ?? "pending" as const,
-          pseudonym: previous?.pseudonym,
-          requires_review: item.requires_review || previous?.requires_review,
-        };
-      });
-      if ([...prior.values()].some(item => item.status !== "pending" || item.confidence === null)
+      const { items: nextDetections, removesWork } = reconcileScan(detections, response.detections,
+        previous => ({ pseudonym: previous?.pseudonym }));
+      if (removesWork
         && !window.confirm(t("Apply the new scan? Some reviewed or manually added occurrences are missing. Cancel to keep reviewing."))) return;
       void invalidateOutput(pseudonymizing);
       playCompletion();
@@ -1648,109 +1579,6 @@ function App() {
                     </span>)}<small>{proposal.reasons.map(reason => t(linkReasons[reason])).filter(Boolean).join(" · ")}</small></span>
                   </label>)}</>)}
             </>;
-  const bulkAcceptIds = detections.filter(item =>
-    item.status === "pending" && !item.requires_review && !item.needsCorrection
-  ).map(item => item.id);
-
-  function reviewList() {
-    return <>
-          <div className="panel-header">
-            <h2 id="results-heading">{t("Review detections")}</h2>
-            <span className="result-count">{detections.length - unresolvedCount} / {detections.length} {t("reviewed")}</span>
-          </div>
-          {documentEdited && <p className="selection-hint" role="status">{t("Review the affected detections after editing.")}</p>}
-          {reviewError && !editingDetection && <div className="error" role="alert">{t(reviewError)}</div>}
-          {detections.length > 0 && <div className="review-controls">
-            <button className="secondary-button" disabled={loading || editingId !== null || bulkAcceptIds.length === 0}
-              title={t("Accept all eligible pending detections. Individually flagged items still need review.")}
-              onClick={() => applyDecision(bulkAcceptIds, "accepted")}>{t("Accept all")}</button>
-            <details className="review-options">
-              <summary>{t("Review options")}</summary>
-          <div className="review-toolbar">
-            <input type="search" aria-label={t("Search detected information")} placeholder={t("Search detected information")} value={reviewQuery} onChange={(event) => { setReviewQuery(event.target.value); setReviewPage(0); }} />
-            <select aria-label={t("Filter review status")} value={reviewFilter} onChange={(event) => { setReviewFilter(event.target.value); setReviewPage(0); }}>
-              <option value="all">{t("All detections")}</option>
-              <option value="pending">{t("Pending review")}</option>
-              <option value="accepted">{t("Accepted")}</option>
-              <option value="rejected">{t("Rejected")}</option>
-            </select>
-            <select aria-label={t("Filter detection category")} value={reviewCategory} onChange={event => { setReviewCategory(event.target.value); setReviewPage(0); }}>
-              <option value="all">{t("All categories")}</option>{documentCategories.map(category => <option key={category.value} value={category.value}>{t(category.label)}</option>)}
-            </select>
-            <button className="secondary-button" disabled={!reviewQuery && reviewFilter === "all" && reviewCategory === "all"} onClick={() => { setReviewQuery(""); setReviewFilter("all"); setReviewCategory("all"); setReviewPage(0); }}>{t("Clear filters")}</button>
-          </div>
-              <div className="bulk-review-actions">
-                <button className="secondary-button" disabled={loading || editingId !== null || !filteredDetections.length}
-                  onClick={() => applyDecision(filteredDetections.map(item => item.id), "rejected", false)}>{t("Reject filtered detections")}</button>
-                {identityControls}
-              </div>
-            </details>
-          </div>}
-          {suppressed.length > 0 && <details className="suppressed-results"><summary>{suppressed.length} {t("suggestions excluded during detection")}</summary><p>{t("Excluded suggestions will stay unchanged. Select text in the document to add an item manually if needed.")}</p><ul>{suppressed.map((item, index) => <li key={index}><bdi>{item.text}</bdi> · {t(documentCategories.find(category => category.value === item.entity_type)?.label ?? item.entity_type)} · {t(item.reason)}</li>)}</ul></details>}
-          {reviewNotice && <p className="review-notice" role="status">{typeof reviewNotice === "string" ? t(reviewNotice) : <>
-            {t(reviewNotice.status === "pending" ? "{0} item(s) reset for review." :
-              reviewNotice.status === "accepted" ? "{0} item(s) accepted." : "{0} item(s) rejected.", reviewNotice.changed)}
-            {reviewNotice.added > 0 && " " + t("Found {0} additional occurrence(s) for individual review.", reviewNotice.added)}
-            {reviewNotice.truncated && " " + t("More matches are available. Run Find repeats again to continue.")}
-            {reviewNotice.skipped > 0 && " " + t("{0} item(s) need correction or overlap another detection.", reviewNotice.skipped)}
-          </>}</p>}
-          {detections.length > 0 && filteredDetections.length === 0 && <p role="status" className="selection-hint">{t("No detections match these filters.")}</p>}
-          {detections.length === 0 ? (
-            <div className="empty-results">{analyzed ? t("No detections to review.") : t("No detections yet.")}</div>
-          ) : (
-            <div className="detection-list">
-              {reviewGroups.slice(visibleReviewPage * 50, (visibleReviewPage + 1) * 50).map(group => {
-                const activeId = activeOccurrences[matchKey(group[0])];
-                const item = group.find(occurrence => occurrence.id === activeId) ?? group[0];
-                return <div className={`detection-item review-row ${item.status} ${editingId === item.id ? "editing" : ""}`}
-                  key={item.id}>
-                  <div className="entity-text">
-                    <button className="detected-text-link" disabled={loading || !!item.needsCorrection} onClick={() => revealDetection(item)}
-                      title={t("Show in document")}><strong><bdi>{item.text}</bdi></strong></button>
-                    <p className="review-row-description">
-                      {t(documentCategories.find(category => category.value === item.entity_type)?.label ?? item.entity_type)}
-                      {item.status !== "pending" ? ` · ${t(item.status)}`
-                        : item.needsCorrection ? " " + t("? Needs correction") : item.requires_review ? " " + t("? Review individually") : ""}
-                    </p>
-                  </div>
-                  <div className="row-actions">
-                    {item.status !== "accepted" && <button className="review-button accept-button" aria-label={t("Accept {0}", item.text)}
-                      disabled={loading || editingId !== null || item.needsCorrection} onClick={() => updateReviewStatus(item.id, "accepted")}>{t("Accept")}</button>}
-                    {item.status !== "rejected" && <button className="review-button reject-button" aria-label={t("Reject {0}", item.text)}
-                      disabled={loading || editingId !== null} onClick={() => updateReviewStatus(item.id, "rejected")}>{t("Reject")}</button>}
-                    <details className="review-item-options">
-                      <summary aria-label={t("More actions for {0}", item.text)}>{t("More")}</summary>
-                      <div className="review-item-fields">
-                        <label>{t("Category")}<select aria-label={t("Category for {0}", item.text)} value={item.entity_type}
-                          disabled={loading || editingId !== null} onChange={event => updateDetectionCategory(item.id, event.target.value)}>
-                          {documentCategories.map(category => <option key={category.value} value={category.value}>{t(category.label)}</option>)}
-                        </select></label>
-                        <button className="secondary-button edit-button" aria-label={t("Edit {0}", item.text)} disabled={loading || editingId !== null}
-                          onClick={() => startEdit(item)}><Icon name="edit" />{t("Edit range")}</button>
-                        {group.length > 1 && <button type="button" className="secondary-button"
-                          disabled={loading || editingId !== null} onClick={() => nextOccurrence(item)}>{t("Next match")}</button>}
-                        {item.suggested_entity_type === "EMPLOYEE_ID" && item.status === "pending" &&
-                          <button className="secondary-button" disabled={loading || editingId !== null || item.needsCorrection}
-                            onClick={() => updateDetectionCategory(item.id, "EMPLOYEE_ID", true)}>{t("Use employee ID category")}</button>}
-                        {item.status === "accepted" && <button className="secondary-button" disabled={loading || editingId !== null}
-                          onClick={() => applyDecision([item.id], "accepted", true)}>{t("Find repeated text")}</button>}
-                        {item.status !== "pending" && <button className="secondary-button" disabled={loading || editingId !== null}
-                          onClick={() => updateReviewStatus(item.id, "pending")} aria-label={t("Reset review for {0}", item.text)}>{t("Reset decision")}</button>}
-                      </div>
-                    </details>
-                  </div>
-                </div>
-              })}
-            </div>
-          )}
-          {reviewGroups.length > 50 && <div className="review-pagination" aria-label={t("Detection pages")}>
-            <button className="secondary-button" disabled={loading || visibleReviewPage === 0} onClick={() => setReviewPage(visibleReviewPage - 1)}>{t("Previous")}</button>
-            <span>{t("Page")} {visibleReviewPage + 1} {t("of")} {reviewPageCount} - {reviewGroups.length} {t("matching groups")}</span>
-            <button className="secondary-button" disabled={loading || visibleReviewPage + 1 >= reviewPageCount} onClick={() => setReviewPage(visibleReviewPage + 1)}>{t("Next")}</button>
-          </div>}
-    </>;
-  }
-
   const detectDisabled = loading || engineBusy || !engineReady || !detectionReady || vaultBusy
     || !text.trim() || textBytes > 500_000 || detectionEntities.length === 0;
   const processingDisabled = loading || !analyzed || editingId !== null || !text.trim() || textBytes > 500_000;
@@ -1758,12 +1586,6 @@ function App() {
     || (item.status === "pending" && !item.requires_review && !item.needsCorrection));
   const includesPending = !confirmedIdentityLinks.length && detections.some(item =>
     item.status === "pending" && !item.requires_review && !item.needsCorrection);
-  const documentLanguageControl = <label className="document-language">{t("Document language")}
-    <select aria-label={t("Document language")} disabled={loading} value={documentLanguage}
-      onChange={event => { setDocumentLanguage(event.target.value); }}>
-      <option value="en">{t("English")}</option><option value="fr">Français</option><option value="es">{t("Español")}</option><option value="ar">{t("العربية")}</option>
-    </select>
-  </label>;
   const workspaceNotice = validation?.snapshot === reviewSnapshot ? validation : undefined;
 
   function occurrenceActions(id: string) {
@@ -1957,15 +1779,8 @@ function App() {
         <div className="sidebar-wave" aria-hidden="true" />
       </header>
 
-      <main hidden={helpOpen} className={`workspace ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""}`}>
+      <main hidden={helpOpen} className={`workspace ${workspaceView === "Office" && !officeInferenceOpen ? "office-shell" : ""} ${workspaceView === "Vault" && showVaultProjects ? "vault-workspace" : ""}`}>
         <div hidden={workspaceView !== "Office"}>
-          {workspaceView === "Office" && <header className="intro office-intro">
-            <span className="help-heading-icon" aria-hidden="true">
-              <span className="help-heading-document office-heading-building"><Icon name="office" /></span>
-              <span className="help-heading-question office-heading-team"><Icon name="users" /></span>
-            </span>
-            <h1>Veil Office</h1>
-          </header>}
           <div hidden={officeInferenceOpen}>
             {officeOpened && <OfficePanel entities={categoryPreferences.selected} returnHost={officeReturnHost} onActivity={setOfficeActivity}
               visible={workspaceView === "Office" && !officeInferenceOpen && !helpOpen}
@@ -2244,25 +2059,15 @@ function App() {
               onClick={() => void engineStatus.refresh()}>{t("Retry engine status")}</button>}
           </div>}
           {manualError && !manualSelection && <p role="status">{t(manualError)}</p>}
-          <div className="detect-toolbar">
-            {documentLanguageControl}
-            <details className="category-picker"><summary>{t("Data categories")}</summary>
-              {categoryPicker()}
-            </details>
-            <button className="secondary-button" disabled={loading || analyzed || !text.trim() || textBytes > 500_000}
-              onClick={() => {
-                setAnalyzed(true);
-                inputRef.current?.focus();
-              }}>{t("Review manually")}</button>
+          <DetectionToolbar documentLanguage={documentLanguage} setDocumentLanguage={setDocumentLanguage}
+            loading={loading} categories={categoryPicker()} analyzed={analyzed} manualDisabled={!text.trim() || textBytes > 500_000}
+            reviewManually={() => { setAnalyzed(true); inputRef.current?.focus(); }}
+            detectDisabled={detectDisabled} detecting={detecting} detect={() => void detectPII()}>
             {pseudonymizing && vaultStatus.unlocked && <button className="secondary-button" type="button"
               disabled={loading || engineBusy || vaultBusy || !text.trim() || textBytes > 500_000 || !detectionEntities.length}
               onClick={() => void detectPII(true)}>{t("Find Vault matches only")}</button>}
             {pseudonymizing && vaultStatus.unlocked && <p className="detection-help">{t("Vault matching uses exact spelling and case in enabled categories. Review matches before processing.")}</p>}
-            <button className="primary detect-button" onClick={() => void detectPII()} disabled={detectDisabled} aria-busy={detecting}>
-              {detecting ? t("Detecting…") : t("Detect")}<Icon name="scope" />
-            </button>
-
-          </div>
+          </DetectionToolbar>
           {detecting && <button className="secondary-button" disabled={cancellingDetection} onClick={cancelDetection}>
             {cancellingDetection ? t("Cancelling…") : t("Cancel detection")}
           </button>}
@@ -2274,7 +2079,14 @@ function App() {
         </section>
 
         <section className="results-panel" id="review" aria-labelledby="results-heading">
-          {reviewList()}
+          <ReviewList {...{
+            detections, unresolvedCount, documentEdited, reviewError, editingId,
+            loading, reviewQuery, setReviewQuery, setReviewPage, reviewFilter,
+            setReviewFilter, reviewCategory, setReviewCategory, documentCategories, filteredDetections,
+            identityControls, suppressed, reviewNotice, analyzed, reviewGroups,
+            visibleReviewPage, reviewPageCount, activeOccurrences, revealDetection, updateReviewStatus,
+            updateDetectionCategory, startEdit, nextOccurrence, applyDecision,
+          }} />
           <button className="add-button" disabled={!analyzed || loading || editingId !== null} onClick={() => {
             setSelectionHint(true);
             inputRef.current?.focus();

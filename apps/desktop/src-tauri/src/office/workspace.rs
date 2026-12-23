@@ -14,7 +14,6 @@ pub(super) const PAGE: usize = 25;
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
-    Client,
     Project,
     Document,
 }
@@ -48,18 +47,10 @@ pub enum Operation {
         archived: bool,
         offset: u32,
     },
-    CreateClient {
+    RecoverProject { id: String },
+    CreateSharedProject {
         name: String,
-    },
-    UpdateClient {
-        id: String,
-        name: String,
-        version: u32,
-        archived: bool,
-    },
-    CreateProject {
-        client: String,
-        name: String,
+        creator_access: bool,
     },
     RenameProject {
         id: String,
@@ -81,6 +72,8 @@ pub enum Operation {
     Upload {
         file: Upload,
     },
+    DeleteProject { id: String, expected: String },
+    DeleteDocument { id: String, version: u32 },
     UpdateDocument {
         id: String,
         name: String,
@@ -141,6 +134,10 @@ pub struct Entry {
     pub edit: bool,
     pub archive: bool,
     pub manage: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documents: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<i64>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -368,6 +365,7 @@ pub enum WorkAction {
         operation: Operation,
     },
     PickUpload {
+        dropped_path: Option<std::path::PathBuf>,
         project: String,
         document: Option<String>,
         version: Option<u32>,
@@ -558,18 +556,23 @@ pub async fn office_workspace(
                 document,
                 version,
                 transfer,
+                dropped_path,
             } => {
-                let Some(path) = app
-                    .dialog()
-                    .file()
-                    .add_filter("Office documents", &["pdf", "docx", "txt"])
-                    .blocking_pick_file()
-                else {
-                    return Ok(None);
+                let path = if let Some(path) = dropped_path {
+                    use tauri::Manager;
+                    app.state::<crate::documents::DroppedDocuments>()
+                        .consume(&path)
+                        .map_err(|error| error.message().to_owned())?;
+                    path
+                } else {
+                    let Some(path) = app.dialog().file()
+                        .add_filter("Office documents", &["pdf", "docx", "txt"])
+                        .blocking_pick_file()
+                    else {
+                        return Ok(None);
+                    };
+                    path.into_path().map_err(|_| "Choose a local Office document.")?
                 };
-                let path = path
-                    .into_path()
-                    .map_err(|_| "Choose a local Office document.")?;
                 let name = path
                     .file_name()
                     .and_then(|name| name.to_str())

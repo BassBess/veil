@@ -221,11 +221,8 @@ fn office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions() {
     let (_, invite) = host.invite_as(Role::Reviewer).unwrap();
     let reviewer = connect(&second, register(&invite, "reviewer"));
     let admin_work = |operation| first.work(admin.clone(), operation, None).unwrap();
-    let client = saved(admin_work(Operation::CreateClient {
-        name: "Example Client".into(),
-    }));
-    let project = saved(admin_work(Operation::CreateProject {
-        client: client.clone(),
+    let project = saved(admin_work(Operation::CreateSharedProject {
+        creator_access: false,
         name: "Fictional matter".into(),
     }));
     let browse = |kind, query: &str, archived| Operation::Browse {
@@ -235,7 +232,7 @@ fn office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions() {
         archived,
         offset: 0,
     };
-    for kind in [Kind::Client, Kind::Project, Kind::Document] {
+    for kind in [Kind::Project, Kind::Document] {
         assert!(
             matches!(second.work(member.clone(),browse(kind,"",false),None).unwrap().output,Output::Entries {items,..} if items.is_empty())
         );
@@ -435,21 +432,8 @@ fn office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions() {
         version: 4,
         archived: false,
     });
-    let _ = admin_work(Operation::UpdateClient {
-        id: client.clone(),
-        name: "Revised client".into(),
-        version: 1,
-        archived: true,
-    });
-    assert!(first.work(admin.clone(), download(), None).is_err());
-    let _ = admin_work(Operation::UpdateClient {
-        id: client.clone(),
-        name: "Revised client".into(),
-        version: 2,
-        archived: false,
-    });
-    admin_work(Operation::CreateProject {
-        client,
+    admin_work(Operation::CreateSharedProject {
+        creator_access: false,
         name: "Another matter".into(),
     });
     let rename = |name: &str| Operation::RenameProject {
@@ -473,6 +457,9 @@ fn office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions() {
             .work(admin.clone(), rename("Stale rename"), None)
             .is_err()
     );
+    let delete = |version| Operation::DeleteDocument { id: id.clone(), version };
+    assert!(second.work(member.clone(), delete(5), None).is_err());
+    assert!(first.work(admin.clone(), delete(1), None).is_err());
     drop(host);
     let host = Host::start(listener(), Store::open(&path, ADMIN).unwrap()).unwrap();
     let reopened = Pairing::from_code(&code, Some(&host.pairing.address.to_string())).unwrap();
@@ -491,13 +478,21 @@ fn office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions() {
     );
     assert_eq!(
         reopened
-            .work(session, download(), None)
+            .work(session.clone(), download(), None)
             .unwrap()
             .bytes
             .unwrap()
             .as_slice(),
         bytes
     );
+    reopened.work(session.clone(), delete(5), None).unwrap();
+    assert!(reopened.work(session.clone(), download(), None).is_err());
+    let replacement = upload_file(&project, None, "Replacement.txt", bytes);
+    reopened.work(session.clone(), Operation::Upload { file: replacement }, Some(bytes)).unwrap();
+    let remove = |expected: &str| Operation::DeleteProject { id: project.clone(), expected: expected.into() };
+    assert!(reopened.work(session.clone(), remove("Old name"), None).is_err());
+    reopened.work(session.clone(), remove("Updated matter"), None).unwrap();
+    assert!(reopened.work(session, Operation::Project { id: project }, None).is_err());
 }
 
 #[test]
@@ -508,11 +503,8 @@ fn office_pdf_and_docx_through_real_tls() {
     let peer = Pairing::from_code(&host.pairing.code().unwrap(), None).unwrap();
     let session = connect(&peer, login("admin", ADMIN));
     let call = |op| peer.work(session.clone(), op, None).unwrap();
-    let client = saved(call(Operation::CreateClient {
-        name: "Format Test".into(),
-    }));
-    let project = saved(call(Operation::CreateProject {
-        client,
+    let project = saved(call(Operation::CreateSharedProject {
+        creator_access: false,
         name: "Format Test".into(),
     }));
     call(Operation::Assign {

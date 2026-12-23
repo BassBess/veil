@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing } from "../src/reviewActions.ts";
+import { applyReviewDecision, groupDetections, manualScalarSelection, matchKey, prepareProcessing, reconcileScan } from "../src/reviewActions.ts";
 
 function item(source, value, id, category = "PERSON", status = "pending", from = 0) {
   const offset = source.indexOf(value, from);
@@ -173,4 +173,21 @@ test("repeat discovery reports remaining matches and can continue after the cap"
     assert.equal(second.added, Math.max(0, remaining - 200));
     assert.equal(second.items.find(row => row.id === rejected.id).status, "rejected");
   }
+});
+
+test("rescans preserve exact Office choices and flag missing manual or reviewed work", () => {
+  const source = "🌿 Casey met Pat";
+  const first = { ...item(source, "Casey", "a", "PERSON", "accepted"),
+    identity: { choice: "existing", token: "PERSON_002" }, requires_review: true };
+  const other = item(source, "Pat", "b");
+  const preserve = previous => ({ identity: previous?.identity });
+  const scan = [item(source, "Casey", "new")];
+  const result = reconcileScan([first, other], scan, preserve);
+  assert.equal(result.removesWork, false);
+  assert.deepEqual(result.items, [first]);
+  assert.ok(reconcileScan([first, {...other, confidence: null}], scan, preserve).removesWork);
+  const changed = reconcileScan([first], [item(source, "Casey", "x", "LOCATION")], preserve);
+  assert.ok(changed.removesWork);
+  assert.equal(changed.items[0].identity, undefined);
+  assert.equal(changed.items[0].status, "pending");
 });

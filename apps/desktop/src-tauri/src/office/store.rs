@@ -23,6 +23,7 @@ use zeroize::Zeroizing;
 pub(super) mod backup;
 mod content;
 mod management;
+mod migration;
 mod privacy;
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;
@@ -39,7 +40,7 @@ const APP_ID: i64 = 0x564f4643;
 mod devices;
 pub(super) use devices::{Device, DeviceLogin};
 
-const VERSION: i64 = 4;
+const VERSION: i64 = 5;
 const DENIED: &str = "Office access denied.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -378,16 +379,7 @@ fn connection(dir: &Path, create: bool, key: &[u8; 32]) -> Result<Connection> {
             return Err("Unsupported Office database version.".into());
         }
         if version < VERSION {
-            let tx = db(conn.transaction())?;
-            if version == 1 {
-                db(tx.execute_batch(include_str!("workspace.sql")))?;
-            }
-            if version < 3 {
-                db(tx.execute_batch(include_str!("privacy.sql")))?;
-            }
-            db(tx.execute_batch(include_str!("devices.sql")))?;
-            db(tx.pragma_update(None, "user_version", VERSION))?;
-            db(tx.commit())?;
+            migration::upgrade(&mut conn, version)?;
         }
     }
     Ok(conn)
@@ -955,8 +947,8 @@ impl Store {
         }
         let allowed: bool = db(self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM project_permissions g JOIN projects p ON p.id=g.project_id
-             JOIN clients c ON c.id=p.client_id WHERE g.username=?1 AND g.project_id=?2 AND g.permission=?3
-              AND p.archived_at IS NULL AND c.archived_at IS NULL)",
+             WHERE g.username=?1 AND g.project_id=?2 AND g.permission=?3
+              AND p.archived_at IS NULL)",
             params![user, project, permission.as_str()], |r| r.get(0)))?;
         if allowed { Ok(()) } else { Err(DENIED.into()) }
     }

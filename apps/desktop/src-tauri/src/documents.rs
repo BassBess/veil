@@ -444,7 +444,7 @@ impl DroppedDocuments {
         }
     }
 
-    fn consume(&self, path: &std::path::Path) -> Result<(), DocumentError> {
+    pub(crate) fn consume(&self, path: &std::path::Path) -> Result<(), DocumentError> {
         let mut allowed = self
             .0
             .lock()

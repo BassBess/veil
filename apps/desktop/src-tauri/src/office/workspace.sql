@@ -1,4 +1,3 @@
-ALTER TABLE clients ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0);
 ALTER TABLE documents ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0);
 CREATE TABLE upload_receipts (
     actor TEXT NOT NULL REFERENCES users(username),

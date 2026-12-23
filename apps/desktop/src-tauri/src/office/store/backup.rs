@@ -409,11 +409,11 @@ mod tests {
             private_key,
         )
         .unwrap();
-        let original = "Fictional private client";
+        let original = "Fictional private project";
         store
             .conn
             .execute(
-                "INSERT INTO clients(id,name) VALUES ('fixture',?1)",
+                "INSERT INTO projects(id,name) VALUES ('fixture',?1)",
                 [original],
             )
             .unwrap();
@@ -461,7 +461,7 @@ mod tests {
         assert_eq!(recovered.data.certificate, cert);
         let name: String = recovered
             .conn
-            .query_row("SELECT name FROM clients WHERE id='fixture'", [], |r| {
+            .query_row("SELECT name FROM projects WHERE id='fixture'", [], |r| {
                 r.get(0)
             })
             .unwrap();

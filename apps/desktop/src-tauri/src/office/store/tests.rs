@@ -8,6 +8,7 @@ fn office_v3_migration_keeps_existing_accounts_and_documents() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("bootstrap.v1");
     let store = create(&path);
+    store.conn.execute_batch(include_str!("legacy_projects.sql")).unwrap();
     store.conn.execute_batch(
         "INSERT INTO clients(id,name) VALUES ('client','Fictional client');
          INSERT INTO projects(id,client_id,name) VALUES ('project','client','Fictional project');
@@ -90,6 +91,7 @@ fn migrates_v1_relational_database_without_replacing_its_rows_or_pairing() {
     let path = temp.path().join("bootstrap.v1");
     let office = create(&path);
     let pairing = office.data.certificate.clone();
+    office.conn.execute_batch(include_str!("legacy_projects.sql")).unwrap();
     office
         .conn
         .execute_batch(
@@ -100,10 +102,10 @@ fn migrates_v1_relational_database_without_replacing_its_rows_or_pairing() {
         DROP TABLE pseudonym_counters;
         DROP INDEX identity_alias_lookup;
         DROP TABLE upload_receipts;
-        ALTER TABLE clients DROP COLUMN version;
         ALTER TABLE documents DROP COLUMN version;
         PRAGMA user_version=1;
-        INSERT INTO clients(id,name) VALUES ('legacy','Legacy client');",
+        INSERT INTO clients(id,name) VALUES ('legacy','Legacy client');
+        INSERT INTO projects(id,client_id,name) VALUES ('project','legacy','Legacy project');",
         )
         .unwrap();
     drop(office);
@@ -120,12 +122,12 @@ fn migrates_v1_relational_database_without_replacing_its_rows_or_pairing() {
         migrated
             .conn
             .query_row(
-                "SELECT name,version FROM clients WHERE id='legacy'",
+                "SELECT name FROM projects WHERE id='project'",
                 [],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?))
+                |r| r.get::<_, String>(0)
             )
             .unwrap(),
-        ("Legacy client".into(), 1)
+        "Legacy project"
     );
 }
 
@@ -148,8 +150,7 @@ impl Store {
     pub(in crate::office) fn test_assign(&self, user: &str) {
         self.conn
             .execute_batch(
-                "INSERT INTO clients(id,name) VALUES ('c','Fictional client');
-            INSERT INTO projects(id,client_id,name) VALUES ('p','c','Fictional project');",
+                "INSERT INTO projects(id,name) VALUES ('p','Fictional project');",
             )
             .unwrap();
         self.conn
@@ -235,8 +236,7 @@ fn content_is_encrypted_integrity_checked_and_project_scoped() {
         .register(&token, "reviewer", "Test Reviewer", PASSWORD)
         .unwrap();
     office.conn.execute_batch(
-        "INSERT INTO clients(id,name) VALUES ('c','Fictional client');
-         INSERT INTO projects(id,client_id,name) VALUES ('p','c','Fictional project'), ('q','c','Second project');
+        "INSERT INTO projects(id,name) VALUES ('p','Fictional project'), ('q','Second project');
          INSERT INTO project_memberships VALUES ('p','host'), ('p','reviewer');
          INSERT INTO documents(id,project_id,name) VALUES ('d','p','Fictional note'), ('e','q','Other note');
          INSERT INTO document_revisions VALUES ('d',1,'host',1), ('e',1,'host',1);").unwrap();

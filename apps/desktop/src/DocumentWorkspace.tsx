@@ -17,10 +17,11 @@ export type DocumentWorkspaceHandle = {
 };
 
 
-export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, stale, busy, correcting, pending,
+export function DocumentWorkspace({ sharedRevision = false, pseudonymizing, ref, text, items, output, stale, busy, correcting, pending,
   categories, selection, selectionError, onSelection, onText, onDecision, onCategory, onSavePseudonym,
   onAdd, onHideSource, toolbar, actionStatus, sourceStatus, resultOnlyStatus, resultStatus, occurrenceActions, correction }: {
   pseudonymizing: boolean;
+  sharedRevision?: boolean;
   ref: Ref<DocumentWorkspaceHandle>;
   text: string;
   items: DocumentOccurrence[];
@@ -245,6 +246,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
   }
 
   function addProtection(selected: TextSelection) {
+    if (busy || correcting) return;
     setOpened(null);
     setAdding(selected);
     setReviewOpen(true);
@@ -305,7 +307,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
             </div>
             <textarea ref={source} className="document-text" aria-label={t("Original document")}
               aria-describedby="original-shortcuts" aria-keyshortcuts="Control+Enter Meta+Enter"
-              dir="auto" spellCheck={false} value={resultOnly ? "" : text} readOnly={busy}
+              dir="auto" spellCheck={false} value={resultOnly ? "" : text} readOnly={busy || sharedRevision}
               placeholder={t("Type or paste your text here…")} onScroll={event => {
                 syncHighlightScroll();
                 syncComparison(event.currentTarget, resultPane.current);
@@ -353,7 +355,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
         <section className="document-pane" data-pane="result" aria-labelledby="result-title" hidden={effectiveView === "original"}>
           <header><h2 id="result-title">{t(resultName)}</h2></header>
           {output ? <div className="document-reading document-text" ref={resultPane} aria-label={t(resultName + " document")} tabIndex={0} dir="auto" onScroll={event => syncComparison(event.currentTarget, source.current)}>
-            {projection.result.map((part, index) => part.id ? <span key={part.id} role="button" tabIndex={0}
+            {projection.result.map((part, index) => part.id && sharedRevision ? <span key={part.id} className="document-highlight accepted">{part.text}</span> : part.id ? <span key={part.id} role="button" tabIndex={0}
               className="document-highlight accepted" data-occurrence={part.id} data-current={visibleActive?.id === part.id}
               aria-expanded={visibleActive?.id === part.id} aria-disabled={busy}
               onClick={() => { if (window.getSelection()?.isCollapsed && part.id) openOccurrence(part.id, "result"); }}
@@ -369,7 +371,7 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
         </section>
       </div>
     </div>
-    {!reviewOpen && (output || items.length > 0) && <div className="document-review-actions">
+    {!reviewOpen && !(sharedRevision && output) && (output || items.length > 0) && <div className="document-review-actions">
         <button ref={reviewToggle} type="button" className="secondary-button document-review-toggle"
           aria-expanded={reviewOpen} aria-controls="document-review"
           onClick={() => {
@@ -387,10 +389,10 @@ export function DocumentWorkspace({ pseudonymizing, ref, text, items, output, st
           {visibleActive && opened && (!correcting || resultOnly) && <OccurrenceEditor
             key={JSON.stringify([visibleActive.id, visibleActive.entity_type, assigned ?? visibleActive.pseudonym, resultOnly ? "" : visibleActive.text])}
             item={visibleActive} selectedText={opened.pane === "result" ? assigned ?? "" : visibleActive.text}
-            pseudonymizing={pseudonymizing} assigned={assigned} groupIds={groupIds} categories={categories} busy={busy} resultOnly={resultOnly}
+            pseudonymizing={pseudonymizing && !sharedRevision} assigned={assigned} groupIds={groupIds} categories={categories} busy={busy} resultOnly={resultOnly}
             extraActions={!resultOnly && occurrenceActions(visibleActive.id)} closeRef={close} onClose={dismissOccurrence}
             onDecision={onDecision} onCategory={onCategory} onSavePseudonym={onSavePseudonym} />}
-          {addingSelection && <ProtectionEditor pseudonymizing={pseudonymizing} selection={addingSelection} conflicts={conflicts}
+          {addingSelection && <ProtectionEditor pseudonymizing={pseudonymizing && !sharedRevision} selection={addingSelection} conflicts={conflicts}
             categories={categories} busy={busy} closeRef={close} onClose={dismissOccurrence} onAdd={(...args) => {
               setAdding(null);
               onAdd(...args);

@@ -506,8 +506,7 @@ mod publication_preview_tests {
             INSERT INTO users(username,display_name,password_hash,role)
                 VALUES ('writer','Fictional Writer','fixture','member');
             INSERT INTO offices VALUES (1,'Fictional Office','writer',X'00',X'00',NULL);
-            INSERT INTO clients(id,name) VALUES ('client','Fictional Client');
-            INSERT INTO projects(id,client_id,name) VALUES ('project','client','Fictional Project');
+            INSERT INTO projects(id,name) VALUES ('project','Fictional Project');
             INSERT INTO project_memberships VALUES ('project','writer');
             INSERT INTO project_permissions VALUES ('project','writer','view_original'),
                 ('project','writer','edit_document');

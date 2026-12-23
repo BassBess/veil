@@ -22,8 +22,8 @@ const DOC_ACCESS: &str = "
              (?2=0 AND g.vo) AS vo, (?2=0 AND g.dl) AS dl, g.vp AS vp,
              (?2=0 AND g.ed) AS ed, (?2=0 AND g.del) AS del, (?2=0 AND g.ri) AS ri
         FROM documents d JOIN grants g USING(project_id)
-        JOIN projects p ON p.id=d.project_id JOIN clients c ON c.id=p.client_id
-       WHERE p.archived_at IS NULL AND c.archived_at IS NULL
+        JOIN projects p ON p.id=d.project_id
+       WHERE p.archived_at IS NULL
     ), visible AS (
       SELECT a.*, CASE WHEN a.vo OR a.dl THEN a.name ELSE 'Processed document ' || substr(a.id,1,8) END AS public_name, (
         SELECT max(r.revision) FROM document_revisions r WHERE r.document_id=a.id AND
@@ -54,59 +54,19 @@ impl Store {
                 archived,
                 offset,
             )?,
-            Operation::CreateClient { name } => {
-                self.require_admin(actor)?;
-                let id = Uuid::new_v4().to_string();
-                let tx = db(self.conn.transaction())?;
-                db(tx.execute(
-                    "INSERT INTO clients(id,name) VALUES (?1,?2)",
-                    params![id, label(&name)?],
-                ))?;
-                audit(&tx, Some(actor), "client_created")?;
-                db(tx.commit())?;
-                Output::Saved { id }
+            Operation::CreateSharedProject { name, creator_access } => {
+                self.create_project(actor, &name, creator_access)?
             }
-            Operation::UpdateClient {
-                id,
-                name,
-                version,
-                archived,
-            } => {
+            Operation::RecoverProject { id } => {
                 self.require_admin(actor)?;
                 let tx = db(self.conn.transaction())?;
-                let changed = db(tx.execute(
-                    "UPDATE clients SET name=?1,archived_at=?2,version=version+1
-                    WHERE id=?3 AND version=?4",
-                    params![label(&name)?, archived.then(now), id, version],
-                ))?;
-                if changed != 1 {
+                if db(tx.execute(
+                    "UPDATE projects SET archived_at=NULL WHERE id=?1 AND archived_at IS NOT NULL",
+                    [&id],
+                ))? != 1 {
                     return Err(CONFLICT.into());
                 }
-                audit(
-                    &tx,
-                    Some(actor),
-                    if archived {
-                        "client_archived"
-                    } else {
-                        "client_updated"
-                    },
-                )?;
-                db(tx.commit())?;
-                Output::Saved { id }
-            }
-            Operation::CreateProject { client, name } => {
-                self.require_admin(actor)?;
-                let id = Uuid::new_v4().to_string();
-                let tx = db(self.conn.transaction())?;
-                let changed = db(tx.execute(
-                    "INSERT INTO projects(id,client_id,name)
-                    SELECT ?1,id,?2 FROM clients WHERE id=?3 AND archived_at IS NULL",
-                    params![id, label(&name)?, client],
-                ))?;
-                if changed != 1 {
-                    return Err("Select an active Office client.".into());
-                }
-                audit(&tx, Some(actor), "project_created")?;
+                audit(&tx, Some(actor), "project_recovered")?;
                 db(tx.commit())?;
                 Output::Saved { id }
             }
@@ -114,21 +74,21 @@ impl Store {
                 self.require_admin(actor)?;
                 let name = label(&name)?;
                 let tx = db(self.conn.transaction())?;
-                let client: String = db(tx.query_row(
-                    "SELECT p.client_id FROM projects p JOIN clients c ON c.id=p.client_id
-                     WHERE p.id=?1 AND p.name=?2 AND p.archived_at IS NULL AND c.archived_at IS NULL",
+                db(tx.query_row(
+                    "SELECT 1 FROM projects p
+                     WHERE p.id=?1 AND p.name=?2 AND p.archived_at IS NULL",
                     params![id, expected],
-                    |row| row.get(0),
+                    |_| Ok(()),
                 ).optional())?.ok_or(CONFLICT)?;
                 if name != expected {
                     let duplicate: bool = db(tx.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM projects WHERE client_id=?1 AND name=?2)",
-                        params![client, name],
+                        "SELECT EXISTS(SELECT 1 FROM projects WHERE name=?1)",
+                        [&name],
                         |row| row.get(0),
                     ))?;
                     if duplicate {
                         return Err(
-                            "A project with this name already exists for this client.".into()
+                            "A project with this name already exists.".into()
                         );
                     }
                     db(tx.execute("UPDATE projects SET name=?1 WHERE id=?2", params![name, id]))?;
@@ -138,13 +98,13 @@ impl Store {
                 Output::Saved { id }
             }
             Operation::Project { id } => {
-                let item = db(self.conn.query_row("SELECT p.id,p.client_id,p.name FROM projects p JOIN clients c ON c.id=p.client_id
-                    WHERE p.id=?1 AND p.archived_at IS NULL AND c.archived_at IS NULL AND (?2 OR EXISTS
+                let item = db(self.conn.query_row("SELECT p.id,p.name FROM projects p
+                    WHERE p.id=?1 AND p.archived_at IS NULL AND (?2 OR EXISTS
                     (SELECT 1 FROM project_memberships m WHERE m.project_id=p.id AND m.username=?3))",
                     params![id,employee.role==Role::Admin,actor],
-                    |r| Ok(basic(r.get(0)?,Some(r.get(1)?),r.get(2)?,1,false))).optional())?.ok_or(DENIED)?;
+                    |r| Ok(basic(r.get(0)?,None,r.get(1)?,1,false))).optional())?.ok_or(DENIED)?;
                 Output::Project {
-                    item: self.project_access(actor, employee.role, item),
+                    item: self.project_access(actor, employee.role, item)?,
                 }
             }
             Operation::Members { project } => self.assignments(actor, employee.role, &project)?,
@@ -165,6 +125,41 @@ impl Store {
                 self.assignments(actor, employee.role, &project)?
             }
             Operation::Upload { file } => self.prepare_upload(actor, &file)?,
+            Operation::DeleteProject { id, expected } => {
+                self.require_admin(actor)?;
+                let tx = db(self.conn.transaction())?;
+                db(tx.query_row(
+                    "SELECT 1 FROM projects WHERE id=?1 AND name=?2 AND archived_at IS NULL",
+                    params![id, expected], |_| Ok(()),
+                ).optional())?.ok_or(CONFLICT)?;
+                let ids = {
+                    let mut stmt = db(tx.prepare("SELECT id FROM documents WHERE project_id=?1"))?;
+                    db(db(stmt.query_map([&id], |row| row.get::<_, String>(0)))?.collect::<rusqlite::Result<Vec<_>>>())?
+                };
+                for document in ids {
+                    remove_document(&tx, &document)?;
+                }
+                db(tx.execute("DELETE FROM pseudonym_mappings WHERE project_id=?1", [&id]))?;
+                db(tx.execute("DELETE FROM identities WHERE project_id=?1", [&id]))?;
+                db(tx.execute("DELETE FROM pseudonym_counters WHERE project_id=?1", [&id]))?;
+                db(tx.execute("DELETE FROM projects WHERE id=?1", [&id]))?;
+                audit(&tx, Some(actor), "project_deleted")?;
+                db(tx.commit())?;
+                Output::Saved { id }
+            }
+            Operation::DeleteDocument { id, version } => {
+                self.require_admin(actor)?;
+                let project: String = db(self.conn.query_row(
+                    "SELECT project_id FROM documents WHERE id=?1 AND version=?2",
+                    params![id, version], |row| row.get(0),
+                ).optional())?.ok_or(CONFLICT)?;
+                self.authorize(actor, &project, Permission::DeleteDocument)?;
+                let tx = db(self.conn.transaction())?;
+                remove_document(&tx, &id)?;
+                audit(&tx, Some(actor), "document_deleted")?;
+                db(tx.commit())?;
+                Output::Saved { id }
+            }
             Operation::UpdateDocument {
                 id,
                 name,
@@ -219,6 +214,41 @@ impl Store {
         Ok(output.into())
     }
 
+    fn create_project(
+        &mut self,
+        actor: &str,
+        name: &str,
+        creator_access: bool,
+    ) -> Result<Output> {
+        self.require_admin(actor)?;
+        let name = label(name)?;
+        let id = Uuid::new_v4().to_string();
+        let tx = db(self.conn.transaction())?;
+        let changed = db(tx.execute(
+            "INSERT INTO projects(id,name) VALUES (?1,?2) ON CONFLICT(name) DO NOTHING",
+            params![id, name],
+        ))?;
+        if changed == 0 {
+            return Err("A project with this name already exists.".into());
+        }
+        audit(&tx, Some(actor), "project_created")?;
+        // Only the creating administrator can opt in, and only on this new project.
+        if creator_access {
+            db(tx.execute(
+                "INSERT INTO project_memberships VALUES (?1,?2)", params![id, actor],
+            ))?;
+            for permission in [Permission::ViewOriginal, Permission::EditDocument, Permission::ViewProcessed] {
+                db(tx.execute(
+                    "INSERT INTO project_permissions VALUES (?1,?2,?3)",
+                    params![id, actor, permission.as_str()],
+                ))?;
+            }
+            audit(&tx, Some(actor), "project_assignment_changed")?;
+        }
+        db(tx.commit())?;
+        Ok(Output::Saved { id })
+    }
+
     fn browse(
         &self,
         actor: &str,
@@ -236,39 +266,24 @@ impl Store {
             return Err("Use up to 120 UTF-8 bytes to search.".into());
         }
         let mut entries = match kind {
-            Kind::Client => {
-                let mut stmt = db(self.conn.prepare("SELECT c.id,c.name,c.version,c.archived_at IS NOT NULL
-                    FROM clients c WHERE (?1 OR c.archived_at IS NULL) AND instr(lower(c.name),lower(?2))>0
-                    AND (?3 OR (c.archived_at IS NULL AND EXISTS(SELECT 1 FROM projects p JOIN project_memberships m ON m.project_id=p.id
-                    WHERE p.client_id=c.id AND p.archived_at IS NULL AND m.username=?4)))
-                    ORDER BY lower(c.name),c.id LIMIT 26 OFFSET ?5"))?;
-                let rows = db(stmt.query_map(
-                    params![archived, query, admin, actor, offset],
-                    |row| {
-                        let mut entry =
-                            basic(row.get(0)?, None, row.get(1)?, row.get(2)?, row.get(3)?);
-                        entry.manage = admin;
-                        Ok(entry)
-                    },
-                ))?;
-                db(rows.collect::<rusqlite::Result<Vec<_>>>())?
-            }
             Kind::Project => {
-                let mut stmt = db(self.conn.prepare("SELECT p.id,p.client_id,p.name
-                    FROM projects p JOIN clients c ON c.id=p.client_id
-                    WHERE p.archived_at IS NULL AND c.archived_at IS NULL AND (?1 IS NULL OR p.client_id=?1)
-                    AND instr(lower(p.name),lower(?2))>0
+                if parent.is_some() || (archived && !admin) {
+                    return Err(DENIED.into());
+                }
+                let mut stmt = db(self.conn.prepare("SELECT p.id,p.name FROM projects p
+                    WHERE (p.archived_at IS NOT NULL)=?1 AND instr(lower(p.name),lower(?2))>0
                     AND (?3 OR EXISTS (SELECT 1 FROM project_memberships m WHERE m.project_id=p.id AND m.username=?4))
                     ORDER BY lower(p.name),p.id LIMIT 26 OFFSET ?5"))?;
-                let rows = db(stmt
-                    .query_map(params![parent, query, admin, actor, offset], |row| {
-                        Ok(basic(row.get(0)?, Some(row.get(1)?), row.get(2)?, 1, false))
-                    }))?;
-                let mut entries = db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
-                entries
-                    .drain(..)
-                    .map(|entry| self.project_access(actor, role, entry))
-                    .collect()
+                let rows = db(stmt.query_map(params![archived, query, admin, actor, offset], |row| {
+                    Ok(basic(row.get(0)?, None, row.get(1)?, 1, archived))
+                }))?;
+                let entries = db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
+                if archived {
+                    entries
+                } else {
+                    entries.into_iter().map(|entry| self.project_access(actor, role, entry))
+                        .collect::<Result<Vec<_>>>()?
+                }
             }
             Kind::Document => {
                 let sql = format!("{DOC_ACCESS}
@@ -312,7 +327,7 @@ impl Store {
         })
     }
 
-    fn project_access(&self, actor: &str, role: Role, mut entry: Entry) -> Entry {
+    fn project_access(&self, actor: &str, role: Role, mut entry: Entry) -> Result<Entry> {
         entry.manage = role == Role::Admin
             || self
                 .authorize(actor, &entry.id, Permission::ManageProjectMembers)
@@ -321,7 +336,20 @@ impl Store {
         entry.edit = self
             .authorize(actor, &entry.id, Permission::EditDocument)
             .is_ok();
-        entry
+        if entry.manage {
+            entry.members = Some(db(self.conn.query_row(
+                "SELECT count(*) FROM project_memberships JOIN users USING(username)
+                 WHERE project_id=?1 AND state='active'", [&entry.id], |row| row.get(0),
+            ))?);
+        }
+        // Use the same visibility rules as the list, including neutral, processed-only copies.
+        let sql = format!("{DOC_ACCESS}
+            SELECT count(*) FROM visible WHERE project_id=?3 AND NOT archived AND revision IS NOT NULL");
+        let mut count = db(self.conn.prepare_cached(&sql))?;
+        entry.documents = Some(db(count.query_row(
+            params![actor, role == Role::Reviewer, entry.id], |row| row.get(0),
+        ))?);
+        Ok(entry)
     }
 
     fn manage_project(&self, actor: &str, role: Role, project: &str) -> Result<()> {
@@ -329,8 +357,8 @@ impl Store {
             return self.authorize(actor, project, Permission::ManageProjectMembers);
         }
         let active: bool = db(self.conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM projects p JOIN clients c ON c.id=p.client_id
-            WHERE p.id=?1 AND p.archived_at IS NULL AND c.archived_at IS NULL)",
+            "SELECT EXISTS(SELECT 1 FROM projects p
+            WHERE p.id=?1 AND p.archived_at IS NULL)",
             [project],
             |r| r.get(0),
         ))?;
@@ -692,5 +720,85 @@ fn basic(id: String, parent: Option<String>, name: String, version: u32, archive
         edit: false,
         archive: false,
         manage: false,
+        documents: None,
+        members: None,
     }
+}
+
+#[cfg(test)]
+mod shared_project_tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    #[test]
+    fn quick_creation_is_scoped_and_counts_only_visible_documents() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../schema.sql")).unwrap();
+        conn.execute_batch(include_str!("../workspace.sql")).unwrap();
+        conn.execute_batch("
+            PRAGMA foreign_keys=ON;
+            INSERT INTO users(username,display_name,password_hash,role) VALUES
+                ('owner','Owner','fixture','admin'),('reader','Reader','fixture','reviewer');
+            INSERT INTO offices VALUES (1,'Demo','owner',X'00',X'00',NULL);
+        ").unwrap();
+        let mut store = Store {
+            conn, _lock: tempfile::tempfile().unwrap(), recent_sessions: Default::default(),
+            enrollment: None, publication_previews: Default::default(),
+            data: super::super::HostIdentity {
+                name: "Demo".into(), admin: "owner".into(),
+                certificate: vec![], private_key: Default::default(),
+            },
+        };
+        let create = |access| Operation::CreateSharedProject {
+            name: "First project".into(), creator_access: access,
+        };
+        assert!(store.work("reader", create(true)).is_err());
+        let Output::Saved { id } = store.work("owner", create(true)).unwrap().output else { panic!() };
+        assert!(store.work("owner", create(true)).is_err());
+        for grant in Permission::ALL {
+            assert_eq!(store.authorize("owner", &id, grant).is_ok(), matches!(grant,
+                Permission::ViewOriginal | Permission::EditDocument | Permission::ViewProcessed));
+        }
+        let Output::Saved { id: other } = store.create_project("owner", "Second project", false).unwrap() else { panic!() };
+        assert!(store.authorize("owner", &other, Permission::ViewOriginal).is_err());
+        store.conn.execute("UPDATE projects SET archived_at=1 WHERE id=?1", [&other]).unwrap();
+        assert!(store.browse("reader", Role::Reviewer, Kind::Project, None, "", true, 0).is_err());
+        let Output::Entries { items, .. } = store.browse("owner", Role::Admin, Kind::Project, None, "", true, 0).unwrap() else { panic!() };
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, other);
+        assert!(store.work("reader", Operation::RecoverProject { id: other.clone() }).is_err());
+        store.work("owner", Operation::RecoverProject { id: other }).unwrap();
+        store.conn.execute("INSERT INTO documents(id,project_id,name) VALUES ('doc',?1,'private.txt')", [&id]).unwrap();
+        store.conn.execute("INSERT INTO document_revisions VALUES ('doc',1,'owner',1)", []).unwrap();
+        store.assign("owner", Role::Admin, &id, "reader", None, Some(&[Permission::ViewProcessed])).unwrap();
+        for (user, count, members) in [("reader", 0, None), ("owner", 1, Some(2))] {
+            let Output::Project { item } = store.work(user, Operation::Project { id: id.clone() }).unwrap().output else { panic!() };
+            assert_eq!(item.documents, Some(count));
+            assert_eq!(item.members, members);
+            assert_eq!(item.parent, None);
+        }
+        insert_content(&store.conn, "doc", 1, ContentKind::Processed, b"Shared").unwrap();
+        let Output::Entries { items, .. } = store.browse(
+            "reader", Role::Reviewer, Kind::Project, None, "", false, 0,
+        ).unwrap() else { panic!() };
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].documents, Some(1));
+    }
+}
+
+fn remove_document(tx: &rusqlite::Transaction<'_>, id: &str) -> Result<()> {
+    // Keep aliases used in other documents and never recycle project tokens.
+    db(tx.execute(
+        "DELETE FROM identity_aliases WHERE (project_id,identity_id,alias) IN (
+           SELECT project_id,identity_id,alias FROM privacy_alias_sources WHERE document_id=?1
+         ) AND NOT EXISTS (SELECT 1 FROM privacy_alias_sources a WHERE
+           a.project_id=identity_aliases.project_id AND a.identity_id=identity_aliases.identity_id
+           AND a.alias=identity_aliases.alias AND a.document_id<>?1)",
+        [id],
+    ))?;
+    db(tx.execute("DELETE FROM privacy_receipts WHERE document_id=?1", [id]))?;
+    db(tx.execute("DELETE FROM upload_receipts WHERE document_id=?1", [id]))?;
+    db(tx.execute("DELETE FROM document_revisions WHERE document_id=?1", [id]))?;
+    db(tx.execute("DELETE FROM documents WHERE id=?1", [id]))?;
+    Ok(())
 }

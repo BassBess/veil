@@ -1,15 +1,18 @@
+import { Icon } from "./Icon";
+import { OfficeDialog, OfficeMenu, OfficeUpload } from "./OfficeControls";
 import { exportOutcomes, type SaveOutcome } from "./saveOutcome";
 import { t } from "./i18n";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { OfficeReview, type OfficeSource } from "./OfficeReview";
 
-type Kind = "client" | "project" | "document";
+type Kind = "project" | "document";
 type FileKind = "original" | "processed";
 type Entry = {
   id: string; parent: string | null; name: string; version: number; archived: boolean;
   revision: number | null; author: string | null; uploaded_at: number | null;
   original_view: boolean; original_download: boolean; processed_view: boolean;
+  documents?: number; members?: number;
   edit: boolean; archive: boolean; manage: boolean;
 };
 type Revision = {
@@ -42,9 +45,11 @@ type Result =
   | { result: "saved"; id: string };
 type Operation =
   | { action: "browse"; kind: Kind; parent: string | null; query: string; archived: boolean; offset: number }
-  | { action: "create_client"; name: string }
-  | { action: "update_client" | "update_document"; id: string; name: string; version: number; archived: boolean }
-  | { action: "create_project"; client: string; name: string }
+  | { action: "recover_project"; id: string }
+  | { action: "delete_project"; id: string; expected: string }
+  | { action: "delete_document"; id: string; version: number }
+  | { action: "update_document"; id: string; name: string; version: number; archived: boolean }
+  | { action: "create_shared_project"; creator_access: boolean; name: string }
   | { action: "rename_project"; id: string; expected: string; name: string }
   | { action: "project"; id: string }
   | { action: "history"; id: string; offset: number }
@@ -53,143 +58,155 @@ type Operation =
   | { action: "assign"; project: string; username: string; expected: Permission[] | null; permissions: Permission[] | null };
 type WorkAction =
   | { action: "request"; operation: Operation }
-  | { action: "pick_upload"; project: string; document: string | null; version: number | null; transfer: string }
+  | { action: "pick_upload"; dropped_path?: string; project: string; document: string | null; version: number | null; transfer: string }
   | { action: "restore"; id: string; revision: number }
   | { action: "save_download"; id: string; revision: number; kind: FileKind };
 
-const titles: Record<Kind, string> = { client: "Clients", project: "Projects", document: "Documents" };
 const pageSize = 25;
 const request = (operation: Operation) => invoke<Result>("office_workspace", { action: { action: "request", operation } });
 
 function date(timestamp: number) {
-  return new Date(timestamp * 1000).toLocaleString();
+  return new Date(timestamp * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-export default function OfficeWorkspace({ online, visible, admin, entities, onInferenceSetup, initialProjectId, rememberProject, uploadId, uploaded }: {
+function useList(enabled: boolean, kind: Kind, parent: string | null,
+  { query, offset, archived = false }: { query: string; offset: number; archived?: boolean }, refresh: number) {
+  const [result, setResult] = useState<{ key: string; data?: Extract<Result, { result: "entries" }>; error?: string }>();
+  const key = JSON.stringify([kind, parent, query, archived, offset, refresh, enabled]);
+  useEffect(() => {
+    if (!enabled) return;
+    let current = true;
+    const timer = window.setTimeout(() => {
+      void request({ action: "browse", kind, parent, query, archived, offset }).then(
+        data => { if (current && data.result === "entries") setResult({ key, data }); },
+        failure => { if (current) setResult({ key, error: String(failure) }); },
+      );
+    }, query ? 180 : 0);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [enabled, key, kind, parent, query, archived, offset]);
+  return result?.key === key ? result : { data: undefined, error: undefined };
+}
+
+function Pages({ offset, more, change }: { offset: number; more?: boolean; change: (offset: number) => void }) {
+  if (!offset && !more) return null;
+  return <div className="office-pages">
+    <button type="button" disabled={!offset} onClick={() => change(offset - pageSize)}>{t("Previous")}</button>
+    <button type="button" disabled={!more} onClick={() => change(offset + pageSize)}>{t("Next")}</button>
+  </div>;
+}
+
+function Search({ label, value, change }: { label: string; value: string; change: (next: string) => void }) {
+  return <div className="office-find"><Icon name="search" />
+    <input type="search" aria-label={t(label)} placeholder={t(label)} maxLength={120} value={value}
+      onChange={event => change(event.currentTarget.value)} />
+  </div>;
+}
+
+function summary(item: Entry) {
+  return [
+    item.documents != null && t(item.documents === 1 ? "1 document" : "{0} documents", item.documents),
+    item.members != null && t(item.members === 1 ? "1 member" : "{0} members", item.members),
+  ].filter(Boolean).join(" · ");
+}
+
+export default function OfficeWorkspace({ username, onTeam, online, visible, admin, entities, onInferenceSetup, initialProjectId, rememberProject, uploadId, uploaded }: {
+  username: string; onTeam: () => void;
   online: boolean; visible: boolean;
   admin: boolean; entities: string[]; onInferenceSetup: () => void;
   initialProjectId?: string; rememberProject: (id: string) => void;
   uploadId: (scope: string) => string; uploaded: (id: string) => void;
 }) {
-  const [view, setView] = useState<Kind>("project");
-  const initialProject = useRef(true);
-  const [resumeId, setResumeId] = useState(initialProjectId);
-  const [client, setClient] = useState<Pick<Entry, "id" | "name" | "archived"> | null>(null);
   const [project, setProject] = useState<Entry | null>(null);
-  const [query, setQuery] = useState("");
-  const [archived, setArchived] = useState(false);
-  const [offset, setOffset] = useState(0);
+  const [all, setAll] = useState(false);
+  const [deletion, setDeletion] = useState<{ kind: Kind; item: Entry } | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [finder, setFinder] = useState({ query: "", offset: 0 });
+  const [files, setFiles] = useState({ query: "", offset: 0, archived: false });
+  const [archiveOffset, setArchiveOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
-  const [list, setList] = useState<Extract<Result, { result: "entries" }> | null>(null);
-  const [listError, setListError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
-  const [editor, setEditor] = useState<Entry | "new" | null>(null);
+  const [editor, setEditor] = useState<{ kind: Kind; item?: Entry } | null>(null);
   const [history, setHistory] = useState<{ doc: Entry; revisions: Revision[]; offset: number; more: boolean } | null>(null);
   const [preview, setPreview] = useState<Extract<Result, { result: "preview" }> | null>(null);
   const [restored, setRestored] = useState<string | null>(null);
   const [review, setReview] = useState<{ source: OfficeSource; name: string } | null>(null);
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
-  const parent = view === "project" ? client?.id ?? null : view === "document" ? project?.id ?? null : null;
   const projectId = project?.id;
+  const activeConnection = useRef(0);
   const [previousOnline, setPreviousOnline] = useState(online);
   if (online !== previousOnline) {
     setPreviousOnline(online);
+    setRefresh(refresh + 1);
     setPreview(null);
     setRestored(null);
     setAssignments(null);
     setHistory(null);
-    setList(null);
+    setEditor(null);
+    setDeletion(null);
+    setArchiveOpen(false);
   }
-  const activeConnection = useRef(0);
+  const projects = useList(online, "project", null, finder, refresh);
+  const documents = useList(online && (all || !!projectId), "document", projectId ?? null, files, refresh);
+  const archived = useList(online && admin && archiveOpen, "project", null, { query: "", offset: archiveOffset, archived: true }, refresh);
+  const list = documents.data;
+  const resume = useRef(initialProjectId);
+  const first = projectId ? undefined : projects.data?.items[0];
 
   useEffect(() => {
-    if (!online || !resumeId) return;
+    if (!online || all) return;
     let current = true;
-    void request({ action: "project", id: resumeId }).then(result => {
-      if (!current) return;
-      if (result.result === "project") {
-        initialProject.current = false;
-        setProject(result.item);
-        setView("document");
-      }
-      setResumeId(undefined);
-    }, () => { if (current) setResumeId(undefined); });
+    const id = projectId ?? resume.current;
+    if (!id && first) {
+      void Promise.resolve(first).then(item => { if (current) setProject(item); });
+    } else if (id) {
+      void request({ action: "project", id }).then(result => {
+        if (!current) return;
+        resume.current = undefined;
+        if (result.result === "project") setProject(result.item);
+      }, failure => {
+        if (!current) return;
+        resume.current = undefined;
+        setProject(null);
+        if (projectId) {
+          setError(String(failure));
+          setAll(true);
+        } else if (first) setProject(first);
+      });
+    }
     return () => { current = false; };
-  }, [resumeId, online]);
+  }, [online, all, projectId, first, refresh]);
 
   useEffect(() => {
     if (projectId) rememberProject(projectId);
   }, [projectId, rememberProject]);
 
-  useEffect(() => {
-    if (!online || resumeId) return;
-    let current = true;
-    void request({ action: "browse", kind: view, parent, query, archived, offset }).then(
-      (result) => {
-        if (!current) return;
-        if (result.result === "entries") {
-          if (initialProject.current && view === "project") {
-            initialProject.current = false;
-            if (result.items.length === 1 && !result.more) {
-              setProject(result.items[0]);
-              setView("document");
-              return;
-            }
-            if (admin && !result.items.length) {
-              setView("client");
-              return;
-            }
-          }
-          setList(result);
-        }
-        setListError("");
-      },
-      (failure) => { if (current) { setList(null); setListError(String(failure)); } },
-    );
-    return () => { current = false; };
-  }, [view, parent, query, archived, offset, refresh, online, admin, resumeId]);
-
-  useEffect(() => {
-    if (!online || !projectId) return;
-    let current = true;
-    void request({ action: "project", id: projectId }).then(
-      (result) => { if (current && result.result === "project") setProject(result.item); },
-      () => {
-        if (current) setProject((prev) => prev && { ...prev, manage: false, edit: false });
-      },
-    );
-    return () => { current = false; };
-  }, [projectId, refresh, online]);
-
   useEffect(() => () => { ++activeConnection.current; }, [online]);
 
   function load() {
-    setList(null);
-    setListError("");
-    setRefresh((value) => value + 1);
+    setRefresh(value => value + 1);
   }
 
-  function go(next: Kind, entry?: Entry) {
-    initialProject.current = false;
-    setResumeId(undefined);
+  function closeDetails() {
     setEditor(null);
-    setAssignments(null);
     setHistory(null);
     setPreview(null);
     setRestored(null);
+    setAssignments(null);
+    setDeletion(null);
+    setArchiveOpen(false);
     setError("");
     setNotice("");
-    setArchived(false);
-    setOffset(0);
-    setQuery("");
-    setView(next);
-    if (next === "client") { setClient(null); setProject(null); }
-    if (next === "project") { setClient(entry ?? null); setProject(null); }
-    if (next === "document") setProject(entry ?? null);
-    load();
+  }
+
+  function selectProject(item: Entry | null, showAll = false) {
+    closeDetails();
+    resume.current = undefined;
+    setFiles({ query: "", archived: false, offset: 0 });
+    setProject(item);
+    setAll(showAll);
   }
 
   async function run(action: WorkAction, done: (result: Result) => void) {
@@ -230,45 +247,57 @@ export default function OfficeWorkspace({ online, visible, admin, entities, onIn
   function submitName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editor) return;
-    const name = String(new FormData(event.currentTarget).get("name") ?? "");
-    if (editor === "new") {
-      if (view === "client") ask({ action: "create_client", name }, result => {
-        if (result.result === "saved") {
-          go("project");
-          setClient({ id: result.id, name: name.trim(), archived: false });
-        }
-      });
-      if (view === "project" && client) ask({ action: "create_project", client: client.id, name }, result => {
-        if (result.result === "saved") {
-          setEditor(null);
-          void request({ action: "project", id: result.id }).then(
-            project => { if (project.result === "project") go("document", project.item); },
-            failure => { setError(String(failure)); load(); },
-          );
-        }
-      });
-    } else if (view === "project") {
-      save({ action: "rename_project", id: editor.id, expected: editor.name, name });
+    const form = new FormData(event.currentTarget);
+    const name = String(form.get("name") ?? "").trim();
+    if (!name) { setError("Enter a name."); return; }
+    const { kind, item } = editor;
+    if (item) {
+      save(kind === "project" ? { action: "rename_project", id: item.id, expected: item.name, name }
+        : { action: "update_document", id: item.id,
+          version: item.version, archived: item.archived, name });
     } else {
-      save({ action: view === "client" ? "update_client" : "update_document", id: editor.id,
-        version: editor.version, archived: editor.archived, name });
+      ask({ action: "create_shared_project", name, creator_access: true }, result => {
+        if (result.result !== "saved") return;
+        selectProject(null);
+        resume.current = result.id;
+        setFinder({ query: "", offset: 0 });
+        load();
+      });
     }
   }
 
-  function archive(item: Entry) {
-    save({ action: view === "client" ? "update_client" : "update_document",
-      id: item.id, version: item.version, name: item.name, archived: !item.archived });
+  function confirmDeletion() {
+    if (!deletion || !admin) return;
+    const { kind, item } = deletion;
+    ask(kind === "project" ? { action: "delete_project", id: item.id, expected: item.name }
+      : { action: "delete_document", id: item.id, version: item.version }, result => {
+      if (result.result !== "saved") return;
+      if (kind === "project") {
+        selectProject(null);
+        setFinder({ query: "", offset: 0 });
+      } else {
+        closeDetails();
+        setFiles(previous => ({ ...previous, offset: 0 }));
+      }
+      setNotice(kind === "project" ? "Project deleted." : "Document deleted.");
+      load();
+    });
   }
 
-  function upload(item?: Entry) {
+  function archive(item: Entry) {
+    save({ action: "update_document",
+      id: item.id, version: item.version, name: item.name, archived: !item.archived });
+  }
+  function upload(item?: Entry, dropped_path?: string) {
     const projectId = item?.parent ?? project?.id;
     if (!projectId) return;
     const scope = `${projectId}:${item?.id ?? ""}:${item?.version ?? ""}`;
     const transfer = uploadId(scope);
-    void run({ action: "pick_upload", project: projectId, document: item?.id ?? null,
+    void run({ action: "pick_upload", dropped_path, project: projectId, document: item?.id ?? null,
       version: item?.version ?? null, transfer }, (result) => {
       if (result.result !== "upload_selected") return;
       uploaded(transfer);
+      if (!item) setFiles({ query: "", archived: false, offset: 0 });
       setHistory(null);
       setPreview(null);
       setNotice(t("Revision {0} uploaded.", result.source.revision));
@@ -305,124 +334,162 @@ export default function OfficeWorkspace({ online, visible, admin, entities, onIn
     });
   }
 
-  const canCreate = admin && (view === "client" || (view === "project" && client && !client.archived));
-  const currentTitle = view === "project" && client ? t("Projects for {0}", client.name) : project?.name ?? t(titles[view]);
-  const historyDoc = list?.items.find((item) => item.id === history?.doc.id) ?? history?.doc;
-  if (review) return <OfficeReview {...review} online={online} visible={visible} entities={entities} onInferenceSetup={onInferenceSetup} onClose={() => { setReview(null); load(); }} onPublished={() => {
-    setReview(null);
-    setHistory(null);
-    setNotice("Processed copy published. Open document history to view it.");
-    load();
-  }} />;
-  return <section className="view-details office-workspace" aria-label={t("Shared Office documents")} aria-busy={busy}>
-    {parent && <nav className="office-document-path" aria-label={t("Office document location")}>
-      <button type="button" disabled={busy} onClick={() => go(view === "document" ? "project" : "client")}>
-        {t(view === "document" ? "Projects" : "Clients")}
-      </button>
-      {view === "document" && client && <>
-        <span aria-hidden="true">/</span>
-        <button type="button" disabled={busy} onClick={() => { go("project"); setClient(client); }}>{client.name}</button>
-      </>}
-    </nav>}
-    <div className="office-heading">
-      <h2>{currentTitle}</h2>
-      <div className="office-controls">
-        {canCreate && <button type="button" className="primary" disabled={busy} onClick={() => setEditor("new")}>
-          {view === "client" ? t("Add client") : t("Add project")}</button>}
-        {view === "document" && project?.edit && <button type="button" className="primary" disabled={busy} onClick={() => upload()}>{t("Upload document")}</button>}
-        {view === "document" && project?.manage && <button type="button" className={project.edit ? "secondary-button" : "primary"} disabled={busy}
-          onClick={() => ask({ action: "members", project: project.id }, (result) => {
-            if (result.result === "members") setAssignments(result.items);
-          })}>{t("Manage access")}</button>}
-      </div>
-    </div>
-    {view === "client" && <p className="helper-note">{t("Open a client, then a project, to see its shared documents.")}</p>}
-    {view === "project" && admin && !client && <button type="button" className="secondary-button" disabled={busy}
-      onClick={() => go("client")}>{t("Manage clients and add projects")}</button>}
-    {view === "document" && project && !project.edit && project.manage && <p>{t("Use Manage access to grant yourself or an employee permission to upload.")}</p>}
-    <form key={`${view}:${parent ?? ""}`} className="office-controls office-search" onSubmit={(event) => {
-      event.preventDefault();
-      setQuery(String(new FormData(event.currentTarget).get("query") ?? ""));
-      setOffset(0);
-      setHistory(null);
-      setPreview(null);
-      setRestored(null);
-      load();
-    }}>
-      <label>{t("Search")} {t(titles[view]).toLowerCase()}<input name="query" maxLength={120} type="search" /></label>
-      <button type="submit" className="secondary-button" disabled={busy}>{t("Search")}</button>
-      <details className="office-list-options">
-        <summary>{t("View options")}</summary>
-        <div className="office-controls">
-          <label>{t("Browse all")}<select value={parent ? "" : view} disabled={busy} onChange={event => go(event.currentTarget.value as Kind)}>
-            {parent && <option value="" disabled>{t("Choose a list")}</option>}
-            {(["client", "project", "document"] as const).map(kind => <option key={kind} value={kind}>{t(titles[kind])}</option>)}
-          </select></label>
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => {
-            load();
-            if (history) revisions(historyDoc ?? history.doc, history.offset);
-            setAssignments(null);
-            setEditor(null);
-          }}>{t("Refresh")}</button>
-          {view !== "project" && <label className="office-check"><input type="checkbox" checked={archived} disabled={busy}
-            onChange={(event) => { setArchived(event.currentTarget.checked); setOffset(0); load(); }} /> {t("Include archived")}</label>}
-        </div>
-      </details>
-    </form>
+  const historyDoc = list?.items.find(item => item.id === history?.doc.id) ?? history?.doc;
+  const modal = !!(deletion || editor || history || assignments || archiveOpen);
+  const feedback = <>
     {error && <p className="error" role="alert">{t(error)}</p>}
-    {listError && <p className="error" role="alert">{t(listError)}</p>}
-    {notice && <p role="status">{t(notice)}</p>}
-    {busy && <p role="status">{t("Working…")}</p>}
-    {editor && <form key={editor === "new" ? "new" : `${editor.id}:${editor.version}`} className="office-controls office-edit" onSubmit={submitName}>
-      <label>{view === "client" ? t("Client name") : view === "project" ? t("Project name") : t("Document name")}
-        <input name="name" maxLength={120} required defaultValue={editor === "new" ? "" : editor.name} /></label>
-      <button type="submit" className="primary" disabled={busy}>{t("Save")}</button>
-      <button type="button" className="secondary-button" onClick={() => setEditor(null)} disabled={busy}>{t("Cancel")}</button>
-    </form>}
-    {!list && !listError && <p role="status">{t("Loading")} {t(titles[view]).toLowerCase()}…</p>}
-    {list && (list.items.length ? <ul className="office-invite-list">
-      {list.items.map((item) => {
-        const canUploadRevision = view === "document" && !item.archived && item.edit;
-        const canReview = canUploadRevision && item.original_view && item.revision !== null;
-        const canRename = view === "document" ? canUploadRevision : admin;
-        const canArchive = view === "client" ? admin : view === "document" && item.archive;
-        return <li key={item.id}>
-        <div><strong>{item.name}</strong>{item.archived && ` · ${t("Archived")}`}
-          {item.revision !== null && <div>{t("Revision")} {item.revision}{item.author && ` · ${item.author}`}{item.uploaded_at !== null && ` · ${date(item.uploaded_at)}`}</div>}
+    {notice && <p className="office-feedback" role="status">{t(notice)}</p>}
+    {busy && <p className="office-feedback" role="status">{t("Working…")}</p>}
+  </>;
+  function manage() {
+    if (!project) return;
+    ask({ action: "members", project: project.id }, result => {
+      if (result.result === "members") setAssignments(result.items);
+    });
+  }
+  if (review) return <OfficeReview {...review} online={online} visible={visible} entities={entities} onInferenceSetup={onInferenceSetup}
+    onClose={() => { setReview(null); load(); }} onPublished={() => {
+      setReview(null);
+      setHistory(null);
+      setNotice("Processed copy published. Open document history to view it.");
+      load();
+    }} />;
+  return <section className="office-workspace" aria-label={t("Shared Office documents")} aria-busy={busy}>
+    {!modal && feedback}
+    <div className="vault-layout office-grid">
+      <aside className="projects-panel office-projects">
+        <div className="office-heading">
+          <h2><Icon name="folder" />{t("Projects")}</h2>
+          <OfficeMenu label={t("Project options")}>
+            <button type="button" disabled={busy} onClick={() => selectProject(null, true)}>{t("All documents")}</button>
+            {admin && <button type="button" disabled={busy} onClick={() => {
+              closeDetails(); setArchiveOffset(0); setArchiveOpen(true);
+            }}>{t("Archived projects")}</button>}
+          </OfficeMenu>
         </div>
-        <div className="office-controls">
-          {!item.archived && view !== "document" && <button type="button" className="secondary-button" disabled={busy}
-            onClick={() => go(view === "client" ? "project" : "document", item)}>{view === "client" ? t("Open client") : t("Open project")}</button>}
-          {view === "document" && !item.archived && !canReview && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>{t("History")}</button>}
-          {canReview &&
-            <button type="button" className="secondary-button" disabled={busy}
-              onClick={() => reviewRevision(item)}>{t("Review latest revision")}</button>}
-          {(canUploadRevision || canRename || canArchive) && <details className="office-row-actions">
-            <summary aria-label={t("More actions for {0}", item.name)}>{t("More")}</summary>
-            <div className="office-controls">
-              {canReview && <button type="button" className="secondary-button" disabled={busy} onClick={() => revisions(item)}>{t("History")}</button>}
-              {canUploadRevision && <button type="button" className="secondary-button" disabled={busy} onClick={() => upload(item)}>{t("Upload revision")}</button>}
-              {canRename && <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditor(item)}>
-                {view === "project" ? t("Rename project") : t("Rename")}</button>}
-              {canArchive && <button type="button" className="secondary-button" disabled={busy} onClick={() => archive(item)}>{item.archived ? t("Recover") : t("Archive")}</button>}
+        <Search label="Search projects" value={finder.query} change={query => setFinder({ query, offset: 0 })} />
+        {projects.error && <p role="alert" className="error">{t(projects.error)}</p>}
+        <div className="project-list">
+          {projects.data?.items.map(item => <button type="button" key={item.id} className={item.id === projectId ? "project-item selected" : "project-item"} aria-current={item.id === projectId ? "true" : undefined}
+            disabled={busy} onClick={() => selectProject(item)}>
+            <Icon name="folder" /><span><strong>{item.name}</strong>
+              <small>{summary(item)}</small></span>{item.id === projectId && <Icon name="check" />}
+          </button>)}
+          {projects.data?.items.length === 0 && <small>{t(finder.query ? "No results match this search." : "No shared projects yet.")}</small>}
+        </div>
+        <Pages {...finder} more={projects.data?.more} change={offset => setFinder({ ...finder, offset })} />
+        {admin && <button type="button" className="office-text-action office-new" disabled={busy}
+          onClick={() => { closeDetails(); setEditor({ kind: "project" }); }}><Icon name="plus" />{t("New shared project")}</button>}
+      </aside>
+      <section className="office-card office-files">
+        <div className="office-heading">
+          <div className="office-project-title">
+            <div><h2>{project?.name ?? t(all ? "All documents" : "Documents")}</h2>
+              {project && <small>{summary(project)}</small>}
             </div>
-          </details>}
+          </div>
+          <div className="office-controls">
+            {project?.manage && <button type="button" className={project.edit ? "secondary-button" : "primary"} disabled={busy}
+              onClick={manage}>{t("Manage access")}</button>}
+            <OfficeMenu label={t("Project actions")}>
+              <button disabled={busy} onClick={() => { closeDetails(); load(); }}>{t("Refresh")}</button>
+              {project && admin && <button disabled={busy} onClick={() => { closeDetails(); setEditor({ kind: "project", item: project }); }}>{t("Rename project")}</button>}
+              {project && admin && <button className="office-delete" disabled={busy}
+                onClick={() => { closeDetails(); setDeletion({ kind: "project", item: project }); }}>{t("Delete project")}</button>}
+            </OfficeMenu>
+          </div>
         </div>
-        </li>;
-      })}
-    </ul> : <p>{query ? t("No results match this search.")
-      : view === "client" ? (admin ? t("Add a client to organize projects.") : t("Projects assigned to you appear under their clients."))
-        : view === "project" ? t("There are no projects available here.")
-          : project?.edit ? t("Upload a PDF, DOCX, or TXT to start this project.")
-            : t("There are no documents available to you here.")}</p>)}
-    {(offset > 0 || list?.more) && <div className="office-controls">
-      <button type="button" className="secondary-button" disabled={busy || offset === 0} onClick={() => { setOffset(offset - pageSize); load(); }}>{t("Previous")}</button>
-      <button type="button" className="secondary-button" disabled={busy || !list?.more} onClick={() => { setOffset(offset + pageSize); load(); }}>{t("Next")}</button>
-    </div>}
-    {history && <div className="office-workspace-detail">
-      <div className="office-heading"><h3>{t("History of")} {history.doc.name}</h3>
-        <button type="button" className="secondary-button" disabled={busy}
-          onClick={() => { setHistory(null); setPreview(null); setRestored(null); }}>{t("Close history")}</button></div>
+        {!all && !project ? <div className="office-empty"><Icon name="folder" />
+          {projects.data ? <><h3>{t(admin ? "Create a shared project" : "No projects selected")}</h3>
+            <p>{t(admin ? "Choose New shared project to start uploading files." : "Your administrator can give you project access. Refresh after they add you.")}</p></>
+            : <p>{t("Loading")}</p>}
+        </div> : <>
+          {project?.edit && <OfficeUpload visible={visible && !modal} busy={busy} error={setError} upload={path => upload(undefined, path)} />}
+          {project && !project.edit && <p className="office-hint">{t(project.manage
+            ? "Choose Manage access to give yourself or a teammate permission to upload."
+            : "Your project permissions do not include uploading.")}</p>}
+          {all && <p className="office-hint">{t("Choose a project to upload a document.")}</p>}
+          <div className="office-file-tools">
+            <div className="office-controls">
+              <Search label="Search documents" value={files.query} change={query => setFiles({ ...files, query, offset: 0 })} />
+              <label className="office-check"><input type="checkbox" checked={files.archived}
+                onChange={event => setFiles({ ...files, archived: event.currentTarget.checked, offset: 0 })} />{t("Include archived")}</label>
+            </div>
+          </div>
+          {documents.error ? <p className="error" role="alert">{t(documents.error)}</p> : !list ? <p>{t("Loading")}</p>
+            : !list.items.length ? <div className="office-empty"><Icon name="document" /><h3>{t(files.query ? "No results match this search." : "No documents to show")}</h3>
+              {!files.query && project?.edit && <p>{t("Upload a file above to start reviewing it.")}</p>}</div>
+            : <table className="office-table">
+              <thead><tr><th>{t("Name")}</th><th>{t("Uploaded by")}</th><th>{t("Last updated")}</th><th aria-label={t("Actions")} /></tr></thead>
+              <tbody>{list.items.map(item => {
+                const editable = !item.archived && item.edit;
+                const canReview = editable && item.original_view && item.revision !== null;
+                return <tr key={item.id}>
+                  <td><button className="office-filename" data-format={item.name.split(".").pop()?.toLowerCase()} disabled={busy} onClick={() => revisions(item)}>
+                    <span>{item.name}{item.archived && <small>{t("Archived")}</small>}</span>
+                  </button></td>
+                  <td>{item.author ?? "—"}</td>
+                  <td>{item.uploaded_at != null ? date(item.uploaded_at) : "—"}</td>
+                  <td><div className="office-row-tools">
+                    {canReview && <button type="button" className="office-review-link" disabled={busy}
+                      title={t("Review latest revision")} onClick={() => reviewRevision(item)}>{t("Review")}</button>}
+                    <OfficeMenu label={t("More actions for {0}", item.name)}>
+                      <button disabled={busy} onClick={() => revisions(item)}>{t("History")}</button>
+                      {editable && <button disabled={busy} onClick={() => upload(item)}>{t("Upload revision")}</button>}
+                      {editable && <button disabled={busy} onClick={() => { closeDetails(); setEditor({ kind: "document", item }); }}>{t("Rename")}</button>}
+                      {item.archive && <button disabled={busy} onClick={() => archive(item)}>{t(item.archived ? "Recover" : "Archive")}</button>}
+                      {admin && item.archive && <button className="office-delete" disabled={busy}
+                        onClick={() => { closeDetails(); setDeletion({ kind: "document", item }); }}>{t("Delete document")}</button>}
+                    </OfficeMenu>
+                  </div></td>
+                </tr>;
+              })}</tbody>
+            </table>}
+          <Pages {...files} more={list?.more} change={offset => setFiles({ ...files, offset })} />
+        </>}
+      </section>
+    </div>
+    {visible && modal && <OfficeDialog busy={busy} close={closeDetails}
+      title={deletion ? t(deletion.kind === "project" ? "Delete project" : "Delete document") : editor ? t(editor.item ? (editor.kind === "project" ? "Rename project" : "Rename")
+        : "New shared project")
+        : archiveOpen ? t("Archived projects") : history ? t("History of {0}", history.doc.name) : t("Manage access")}>
+      {feedback}
+      {deletion ? <div className="office-delete-confirm">
+        <strong>{deletion.item.name}</strong>
+        <p>{t(deletion.kind === "project"
+          ? "This permanently deletes the project, all documents including archived files, revision history and project mappings for everyone. This cannot be undone."
+          : "This permanently deletes the document, all revisions and processed copies for everyone. This cannot be undone.")}</p>
+        <div className="office-controls">
+          <button className="secondary-button" disabled={busy} onClick={closeDetails}>{t("Cancel")}</button>
+          <button className="primary office-delete" disabled={busy} onClick={confirmDeletion}>
+            {t(deletion.kind === "project" ? "Delete project" : "Delete document")}
+          </button>
+        </div>
+      </div> : editor ? <form onSubmit={submitName}>
+        <label>{t(editor.kind === "project" ? "Project name" : "Document name")}
+          <input type="text" name="name" required maxLength={120} defaultValue={editor.item?.name ?? ""} /></label>
+        <div className="office-controls">
+          <button type="submit" className="primary" disabled={busy}>{t(editor.kind === "project" && !editor.item ? "Create project" : "Save")}</button>
+          <button type="button" className="secondary-button" onClick={closeDetails} disabled={busy}>{t("Cancel")}</button>
+        </div>
+      </form> : archiveOpen && admin && <>
+        {archived.error && <p role="alert">{t(archived.error)}</p>}
+        {archived.data?.items.length === 0 && !archiveOffset && <p>{t("No archived projects.")}</p>}
+        <ul className="office-invite-list">{archived.data?.items.map(item => <li key={item.id}>
+          <span>{item.name}</span>
+          <button className="secondary-button" disabled={busy} onClick={() => {
+            if (!window.confirm(t("Recover {0} with its previous access permissions?", item.name))) return;
+            ask({ action: "recover_project", id: item.id }, () => {
+              selectProject(null);
+              resume.current = item.id;
+              setFinder({ query: "", offset: 0 });
+              load();
+            });
+          }}>{t("Recover")}</button>
+        </li>)}</ul>
+        <Pages offset={archiveOffset} more={archived.data?.more} change={setArchiveOffset} />
+      </>}
+      {history && <div className="office-workspace-detail">
       {history.revisions.length === 0 ? <p>{t("No accessible revisions.")}</p> : <ul className="office-invite-list">
         {history.revisions.map((revision) => <li key={revision.number}>
           <span>{t("Revision")} {revision.number}{revision.author && ` · ${revision.author}`}{revision.created_at !== null && ` · ${date(revision.created_at)}`}</span>
@@ -465,11 +532,11 @@ export default function OfficeWorkspace({ online, visible, admin, entities, onIn
       </div>}
     </div>}
     {assignments && project && <div className="office-workspace-detail">
-      <div className="office-heading"><h3>{t("Assignments for")} {project.name}</h3>
-        <button type="button" className="secondary-button" onClick={() => setAssignments(null)}>{t("Close assignments")}</button></div>
+      <p><b>{project.name}</b> · {t("To review a document, enable original viewing and editing.")}</p>
+      {admin && <button className="office-text-action" onClick={() => { closeDetails(); onTeam(); }}>{t("Invite employees")}</button>}
       {assignments.length === 0 && <p>{t("No active employees to assign.")}</p>}
-      {assignments.map((assignment) => <details key={assignment.employee.username}>
-        <summary>{assignment.employee.display_name} ({assignment.employee.username}) · {t(assignment.employee.role)} · {assignment.permissions ? t("Assigned") : t("Unassigned")}</summary>
+      {assignments.map((assignment) => <details key={assignment.employee.username} open={assignment.employee.username === username && !project.edit}>
+        <summary>{assignment.employee.display_name} ({assignment.employee.username}) · {t(assignment.employee.role === "admin" ? "Administrator" : assignment.employee.role === "member" ? "Member" : "Reviewer")} · {assignment.permissions ? t("Assigned") : t("Unassigned")}</summary>
         <form key={assignment.permissions?.join(",") ?? "unassigned"} onSubmit={(event) => {
           event.preventDefault();
           memberChanges(assignment, new FormData(event.currentTarget).getAll("permission").map(String) as Permission[]);
@@ -485,5 +552,6 @@ export default function OfficeWorkspace({ online, visible, admin, entities, onIn
         </form>
       </details>)}
     </div>}
+    </OfficeDialog>}
   </section>;
 }

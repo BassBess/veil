@@ -1,5 +1,6 @@
+import { OfficeDialog } from "./OfficeControls";
 import { t } from "./i18n";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { OfficeDeviceForm, OfficeDeviceManagement, type DeviceAccess, type DeviceOperation } from "./OfficeDeviceAccess";
@@ -56,7 +57,7 @@ const labels: Record<Mode, string> = {
   signed_out: "Session ended",
 };
 const reconnectDelays = [2_000, 4_000, 8_000, 16_000, 30_000];
-const sectionLabels: Record<OfficeSection, string> = { documents: "Documents", team: "Team", settings: "Settings" };
+const sectionLabels: Record<OfficeSection, string> = { documents: "Shared projects", team: "Team", settings: "Office settings" };
 const roleLabels: Record<Role, string> = { admin: "Administrator", member: "Member", reviewer: "Reviewer" };
 
 function readOfficeInvitation(message: string) {
@@ -73,6 +74,8 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [inviting, setInviting] = useState(false);
+  const [inviteRole, setInviteRole] = useState<"member" | "reviewer">("member");
   const [copyNotice, setCopyNotice] = useState("");
   const [copyFallback, setCopyFallback] = useState("");
   const [showOtherAddress, setShowOtherAddress] = useState(false);
@@ -106,7 +109,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
       const current = revision.current;
       void invoke<Status>("office_action", { action: { action: "status" } }).then(next => {
         if (active && revision.current === current) setStatus(previous => ({
-          ...next, employees: previous?.employees ?? null, new_invitation: previous?.new_invitation ?? null,
+          ...next, employees: previous?.employees ?? null, invitations: previous?.invitations ?? null, new_invitation: previous?.new_invitation ?? null,
           recovery_code: previous?.recovery_code ?? null,
         }));
       }, () => { /* Foreground actions show connection errors inline. */ });
@@ -172,7 +175,14 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
     setCopyFallback("");
     try {
       const next = await invoke<Status>("office_action", { action });
-      setStatus(next);
+      if (action.action === "employees" || action.action === "manage_employee") {
+        setStatus(previous => ({ ...next, invitations: previous?.invitations ?? null }));
+      } else if (action.action === "invite_role" || action.action === "invitations" || action.action === "revoke") {
+        setStatus(previous => ({ ...next, employees: previous?.employees ?? null }));
+      } else {
+        setStatus(next);
+        setInviting(false);
+      }
       setRemoveUser(null);
       if (next.mode === "personal" || next.mode === "signed_out") pendingUpload.current = null;
       if (next.mode === "personal") setLastProject(null);
@@ -247,7 +257,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
   }
 
   const invitationMessage = status?.new_invitation && status.pairing
-    ? t("In Veil, open Office, select Connect to an Office, and paste this message into Office invitation.\n\nPairing code: {0}\nInvitation code: {1}", status.pairing, status.new_invitation)
+    ? t("In Veil, open Office, select Join an Office, and paste this message into Office invitation.\n\nPairing code: {0}\nInvitation code: {1}", status.pairing, status.new_invitation)
     : "";
   const deviceScreen = screen === "device_create" || screen === "device_start" || screen === "device_start_recovered" || screen === "device_join" || screen === "device_connect" ? screen : null;
   const runDevice = (operation: DeviceOperation) => void run({ action: "device", operation });
@@ -264,14 +274,111 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
   const online = status?.mode === "hosting" || status?.mode === "connected";
   const retainWorkspace = online || status?.mode === "disconnected";
   const workspaceScope = `${status?.fingerprint}:${status?.identity?.username}:${status?.identity?.role}`;
+  const rememberProject = useCallback((id: string) => {
+    setLastProject({ scope: workspaceScope, id });
+  }, [workspaceScope]);
+  function navigate(section: OfficeSection) {
+    setSection(section);
+    if (section === "team") void run({ action: "employees" });
+  }
+  function toggleInvite(open: boolean) {
+    setInviting(open);
+    setError("");
+    setCopyFallback("");
+    setCopyNotice("");
+    setInviteRole("member");
+    setStatus(previous => previous && { ...previous, new_invitation: null });
+  }
   const administrator = status?.identity?.role === "admin";
   const currentSection = section === "team" && !administrator ? "documents" : section;
+  const connection = status?.identity && !showForm && !deviceScreen && <section className={online ? "office-network" : "view-details office-identity"} aria-label={t("Office connection")}>
+      {(!status.device_access || currentSection === "settings") && <div className="office-connection-details">
+        <h2>{t(online ? "Network and security" : "Connection details")}</h2>
+        <dl className="office-details">
+          <dt>{t("Username")}</dt><dd>{status.identity.username}</dd>
+          <dt>{t("Host address")}</dt><dd>{status.address}</dd>
+          {online && <><dt>{t("Connection verification")}</dt><dd>{t("Pinned host certificate (TLS)")}</dd></>}
+          <dt>{t("Certificate fingerprint")}</dt><dd className="office-fingerprint">{status.fingerprint}</dd>
+        </dl>
+        {status.mode === "connected" && <button type="button" className="secondary-button" disabled={busy}
+          onClick={() => void run({ action: "reconnect" })}>{t("Check connection")}</button>}
+      </div>}
+      {host && <p className="helper-note">{t("To change the address or port, stop hosting and enter the new address when starting again.")}</p>}
+      {host && <div className="office-controls">
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "stop" })}>{t("Stop hosting")}</button>
+      </div>}
+      {client && <div className="office-controls">
+        {status.device_access && !status.device_session && status.mode === "connected" && currentSection === "settings" &&
+          <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => runDevice({ action: "enroll_account" })}>{t("Enroll this device")}</button>}
+        {status.mode === "signed_out" && <button type="button" className="primary" disabled={busy} onClick={() => {
+          if (status.device_session) runDevice({ action: "connect", address: "" });
+          else open("login");
+        }}>{t(status.device_session ? "Reconnect" : "Sign in again")}</button>}
+        {status.mode === "disconnected" && <button type="button" className="secondary-button" disabled={busy}
+          onClick={() => {
+            open(status.device_session ? "device_connect" : "login");
+            setShowOtherAddress(true);
+          }}>{t("Use a different network address")}</button>}
+        {status.mode === "disconnected" && <button type="button" className="primary" disabled={busy}
+          onClick={() => void run({ action: "reconnect" })}>{t("Reconnect")}</button>}
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "logout" })}>{t("Leave Office")}</button>
+      </div>}
+    </section>;
+
+  const account = online && (host || (!status.device_session && !status.device_host)) && <section className="office-account">
+      <h2>{t("Office account")}</h2>
+      {(!status.device_session && !status.device_host) && <details>
+        <summary>{t("Change password")}</summary>
+        <form className="office-form" onSubmit={(event) => {
+          event.preventDefault();
+          const fields = new FormData(event.currentTarget);
+          const password = String(fields.get("new") ?? "");
+          if (password !== fields.get("confirm")) { setError("The passwords do not match."); return; }
+          event.currentTarget.reset();
+          void run({ action: "change_password", old: String(fields.get("old") ?? ""), new: password });
+        }}>
+          <fieldset disabled={busy}>
+            <label>{t("Current password")}<input type="password" name="old" required maxLength={256} autoComplete="current-password" /></label>
+            <OfficePasswordFields name="new" />
+            {host && <p className="helper-note">{t("Changing the host administrator password stops hosting. Start it again with the new password.")}</p>}
+            <button className="primary" type="submit">{t("Change password")}</button>
+          </fieldset>
+        </form>
+      </details>}
+      {status.mode === "hosting" && <details>
+        <summary>{t("Administrator recovery")}</summary>
+        <p>{t("Keep one recovery code somewhere safe. A new code replaces the old one.")}</p>
+        <button type="button" className="secondary-button" disabled={busy}
+          onClick={() => void run({ action: "issue_recovery" })}>{status.recovery_code ? t("Replace recovery code") : t("Create recovery code")}</button>
+        {status.recovery_code && <div className="office-new-invitation">
+          {copyFallback === "Recovery code" && <label>{t("Recovery code")}<input readOnly value={status.recovery_code} spellCheck={false} /></label>}
+          <button className="secondary-button" type="button" onClick={() => void copy(status.recovery_code ?? "", "Recovery code")}>{t("Copy recovery code")}</button>
+          {copyNotice && <p role="status">{t(copyNotice)}</p>}
+        </div>}
+      </details>}
+    </section>;
+
   return (
     <div className="office-panel" aria-busy={busy}>
       {returnHost && createPortal(<button type="button" className="nav-item nav-return-button"
         aria-label={t("Return to Personal")} onClick={onPersonal}>
         <Icon name="home" />{t("Personal")}
       </button>, returnHost)}
+      <header className="intro office-intro">
+        <span className="help-heading-icon" aria-hidden="true">
+          <span className="help-heading-document office-heading-building"><Icon name="office" /></span>
+          <span className="help-heading-question office-heading-team"><Icon name="users" /></span>
+        </span>
+        <div className="office-title">
+          <h1>{status?.identity?.office || "Veil Office"}</h1>
+          {status?.identity && <p>{status.identity.display_name} · {t(roleLabels[status.identity.role])}</p>}
+          {choosing && <p>{t("Share projects and review documents on your local network.")}</p>}
+        </div>
+        {status?.identity && <span className={`office-status ${online ? "office-online" : ""}`}>
+          <span aria-hidden="true" />{t(labels[status.mode])}
+        </span>}
+      </header>
       {error && <div className="error" role="alert">{t(error)}</div>}
       {status?.warning && <p className="office-message" role="status">{t(status.warning)}</p>}
       {!status && !error && <p role="status">{t("Checking Office availability…")}</p>}
@@ -290,6 +397,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
         </section>
         <section className="view-details">
           <h2>{t("Join your team")}</h2>
+          <p>{t("Use an invitation from your host or sign in to an existing account.")}</p>
           <div className="office-controls">
             <button type="button" className="primary" disabled={busy}
               onClick={() => {
@@ -393,61 +501,21 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
         </form>
       </section>}
 
-      {status?.identity && !showForm && !deviceScreen && <section className="view-details office-identity" aria-label={t("Office connection")}>
-        <div className="office-heading">
-          <div><h2>{status.identity.office}</h2>
-            <p>{status.identity.display_name} <span>· {t(roleLabels[status.identity.role])}</span></p></div>
-          <span className={`office-status ${online ? "office-online" : ""}`} role="status">
-            <span aria-hidden="true" />{t(labels[status.mode])}
-          </span>
-        </div>
-        {(!status.device_access || currentSection === "settings") && <details className="office-connection-details">
-          <summary>{t("Connection details")}</summary>
-          <dl className="office-details">
-            <dt>{t("Username")}</dt><dd>{status.identity.username}</dd>
-            <dt>{t("Host address")}</dt><dd>{status.address}</dd>
-            <dt>{t("Certificate fingerprint")}</dt><dd className="office-fingerprint">{status.fingerprint}</dd>
-          </dl>
-          {status.mode === "connected" && <button type="button" className="secondary-button" disabled={busy}
-            onClick={() => void run({ action: "reconnect" })}>{t("Check connection")}</button>}
-        </details>}
-        {host && <div className="office-controls">
-          {status.mode === "hosting" && !status.device_access && currentSection !== "team" && <button type="button" className="primary" disabled={busy}
-            onClick={() => setSection("team")}>{t("Invite employees")}</button>}
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "stop" })}>{t("Stop hosting")}</button>
-        </div>}
-        {client && <div className="office-controls">
-          {status.device_access && !status.device_session && status.mode === "connected" && currentSection === "settings" &&
-            <button type="button" className="secondary-button" disabled={busy}
-              onClick={() => runDevice({ action: "enroll_account" })}>{t("Enroll this device")}</button>}
-          {status.mode === "signed_out" && <button type="button" className="primary" disabled={busy} onClick={() => {
-            if (status.device_session) runDevice({ action: "connect", address: "" });
-            else open("login");
-          }}>{t(status.device_session ? "Reconnect" : "Sign in again")}</button>}
-          {status.mode === "disconnected" && <button type="button" className="secondary-button" disabled={busy}
-            onClick={() => {
-              open(status.device_session ? "device_connect" : "login");
-              setShowOtherAddress(true);
-            }}>{t("Use a different network address")}</button>}
-          {status.mode === "disconnected" && <button type="button" className="primary" disabled={busy}
-            onClick={() => void run({ action: "reconnect" })}>{t("Reconnect")}</button>}
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "logout" })}>{t("Leave Office")}</button>
-        </div>}
-      </section>}
-
-      {status?.mode === "hosting" && status.device_access && <OfficeDeviceManagement status={status} busy={busy}
-        run={runDevice} copy={value => void copy(value, "Join code")} copyNotice={copyNotice}
-        showCopiedCode={copyFallback === "Join code"} />}
       {online && <nav className="office-sections" aria-label={t("Office sections")}>
         {(["documents", ...(administrator ? ["team" as const] : []), "settings"] as const).map((item) =>
           <button key={item} type="button" aria-current={currentSection === item ? "page" : undefined}
-            onClick={() => setSection(item)}>{t(sectionLabels[item])}</button>)}
+            onClick={() => navigate(item)}>
+            <Icon name={item === "documents" ? "folder" : item === "team" ? "users" : "settings"} />{t(sectionLabels[item])}</button>)}
       </nav>}
+      {!online && connection}
+      {status?.mode === "hosting" && status.device_access && currentSection === "team" && <OfficeDeviceManagement status={status} busy={busy}
+        run={runDevice} copy={value => void copy(value, "Join code")} copyNotice={copyNotice}
+        showCopiedCode={copyFallback === "Join code"} />}
       {status?.mode === "disconnected" && <p role="status">{t("Your review is kept while Veil reconnects.")}</p>}
       {retainWorkspace && status?.identity && <div hidden={!online || currentSection !== "documents"}>
         <OfficeWorkspace online={online} visible={visible && currentSection === "documents"} key={workspaceScope}
-          initialProjectId={lastProject?.scope === workspaceScope ? lastProject.id : undefined}
-          rememberProject={id => { setLastProject({ scope: workspaceScope, id }); }} admin={status.identity.role === "admin"} entities={entities} onInferenceSetup={onInferenceSetup}
+          username={status.identity.username} onTeam={() => navigate("team")} initialProjectId={lastProject?.scope === workspaceScope ? lastProject.id : undefined}
+          rememberProject={rememberProject} admin={status.identity.role === "admin"} entities={entities} onInferenceSetup={onInferenceSetup}
           uploadId={(scope) => {
             const key = `${status.fingerprint}:${status.identity?.username}:${status.identity?.role}:${scope}`;
             if (pendingUpload.current?.scope !== key) pendingUpload.current = { scope: key, id: crypto.randomUUID() };
@@ -456,85 +524,27 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
           uploaded={(id) => { if (pendingUpload.current?.id === id) pendingUpload.current = null; }} />
       </div>}
 
-      {online && administrator && <div hidden={currentSection !== "settings"}>
-        <OfficeSettings busy={busy} host={host} address={status.address}
+      {online && <div hidden={currentSection !== "settings"}>
+        <OfficeSettings key={workspaceScope} active={visible && currentSection === "settings"}
+          administrator={administrator} busy={busy} connection={connection} account={account}
+          backups={administrator && host && <OfficeBackups hosting busy={busy} />}
           onRename={() => void run({ action: host ? "status" : "reconnect" })} />
-        {host && <OfficeBackups hosting busy={busy} />}
       </div>}
-
-      {online && administrator && <section className="view-details office-invitations" hidden={currentSection !== "team"}>
-        <h2>{t("Employee invitations")}</h2>
-        <p>{t("Create an invitation for each employee. It works once and expires after 24 hours.")}</p>
-        <div className="office-controls">
-          <button type="button" className="primary" disabled={busy} onClick={() => void run({ action: "invite_role", role: "member" })}>{t("Invite member")}</button>
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "invite_role", role: "reviewer" })}>{t("Invite reviewer")}</button>
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "invitations" })}>{status.invitations ? t("Refresh invitations") : t("Load invitations")}</button>
+      {online && administrator && <section className="view-details office-team" hidden={currentSection !== "team"}>
+        <div className="office-heading">
+          <h2>{t("Employees")}</h2>
+          <div className="office-controls">
+            <button type="button" className="office-icon" disabled={busy} title={t("Refresh employees")} aria-label={t("Refresh employees")}
+              onClick={() => void run({ action: "employees" })}><Icon name="refresh" /></button>
+            <button type="button" className="primary" disabled={busy} onClick={() => toggleInvite(true)}>{t("Invite employee")}</button>
+          </div>
         </div>
-        {status.new_invitation && <div className="office-new-invitation">
-          <button type="button" className="primary" onClick={() => void copy(
-            invitationMessage || status.new_invitation || "", "Invitation"
-          )}>{invitationMessage ? t("Copy invitation") : t("Copy invitation code")}</button>
-          {!invitationMessage && <p className="office-field-note">{t("Share this code with the Office pairing code.")}</p>}
-          {copyFallback === "Invitation" && <label>{t("Invitation")}<textarea rows={3} readOnly
-            value={invitationMessage || status.new_invitation} spellCheck={false} /></label>}
-        </div>}
-        <details className="office-connection-options">
-          <summary>{t("Pairing for existing accounts")}</summary>
-          <button type="button" className="secondary-button" disabled={busy || !status.pairing}
-            onClick={() => void copy(status.pairing ?? "", "Pairing code")}>{t("Copy pairing code")}</button>
-          {copyFallback === "Pairing code" && <label>{t("Pairing code")}<textarea rows={3} readOnly
-            value={status.pairing ?? ""} spellCheck={false} /></label>}
-        </details>
-        {copyNotice && <p role="status">{t(copyNotice)}</p>}
-        {status.invitations && (status.invitations.length === 0 ? <p>{t("No outstanding invitations.")}</p> : <ul className="office-invite-list">
-          {status.invitations.map((invite) => <li key={invite.id}>
-            <span><strong>{invite.id.slice(0, 8)}</strong> {t("· expires")} {new Date(invite.expires_at * 1000).toLocaleString()}</span>
-            <button type="button" className="secondary-button" disabled={busy} aria-label={t("Revoke invitation {0}", invite.id.slice(0, 8))}
-              onClick={() => void run({ action: "revoke", id: invite.id })}>{t("Revoke")}</button>
-          </li>)}
-        </ul>)}
-      </section>}
-      {online && <section className="view-details" hidden={currentSection !== "settings"}>
-        <h2>{t("Office account")}</h2>
-        {(!status.device_session && !status.device_host) && <details>
-          <summary>{t("Change password")}</summary>
-          <form className="office-form" onSubmit={(event) => {
-            event.preventDefault();
-            const fields = new FormData(event.currentTarget);
-            const password = String(fields.get("new") ?? "");
-            if (password !== fields.get("confirm")) { setError("The passwords do not match."); return; }
-            event.currentTarget.reset();
-            void run({ action: "change_password", old: String(fields.get("old") ?? ""), new: password });
-          }}>
-            <fieldset disabled={busy}>
-              <label>{t("Current password")}<input type="password" name="old" required maxLength={256} autoComplete="current-password" /></label>
-              <OfficePasswordFields name="new" />
-              {host && <p className="helper-note">{t("Changing the host administrator password stops hosting. Start it again with the new password.")}</p>}
-              <button className="primary" type="submit">{t("Change password")}</button>
-            </fieldset>
-          </form>
-        </details>}
-        {status.mode === "hosting" && <details>
-          <summary>{t("Administrator recovery")}</summary>
-          <p>{t("Keep one recovery code somewhere safe. A new code replaces the old one.")}</p>
-          <button type="button" className="secondary-button" disabled={busy}
-            onClick={() => void run({ action: "issue_recovery" })}>{status.recovery_code ? t("Replace recovery code") : t("Create recovery code")}</button>
-          {status.recovery_code && <div className="office-new-invitation">
-            {copyFallback === "Recovery code" && <label>{t("Recovery code")}<input readOnly value={status.recovery_code} spellCheck={false} /></label>}
-            <button className="secondary-button" type="button" onClick={() => void copy(status.recovery_code ?? "", "Recovery code")}>{t("Copy recovery code")}</button>
-            {copyNotice && <p role="status">{t(copyNotice)}</p>}
-          </div>}
-        </details>}
-      </section>}
-      {online && administrator && <section className="view-details" hidden={currentSection !== "team"}>
-        <h2>{t("Employees")}</h2>
-        <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ action: "employees" })}>
-          {status.employees ? t("Refresh employees") : t("Load employees")}
-        </button>
         {status.employees && <ul className="office-invite-list">
           {status.employees.map((employee) => <li key={employee.username}>
-            <span>{employee.display_name} ({employee.username}) · {t(roleLabels[employee.role])} · {t(employee.state)}</span>
-            {!employee.host_owner && employee.username !== status.identity?.username && <div className="office-controls">
+            <span><strong>{employee.display_name}</strong><small>{employee.username} · {t(roleLabels[employee.role])} · {t(employee.state)}</small></span>
+            {!employee.host_owner && employee.username !== status.identity?.username && <details className="office-employee-edit">
+              <summary>{t("Edit")}</summary>
+              <div className="office-controls">
               <label>{t("Role")}<select disabled={busy} value={employee.role} onChange={(event) => void run({
                 action: "manage_employee", username: employee.username,
                 change: { set_role: { role: event.currentTarget.value as Role } },
@@ -552,9 +562,50 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
                 <button type="button" className="secondary-button" onClick={() => setRemoveUser(null)}>{t("Cancel")}</button>
               </> : <button type="button" className="secondary-button" disabled={busy}
                 onClick={() => setRemoveUser(employee.username)}>{t("Remove")}</button>}
-            </div>}
+              </div></details>}
           </li>)}
         </ul>}
+        <details onToggle={event => { if (event.currentTarget.open) void run({ action: "invitations" }); }}>
+          <summary>{t("Pending invitations")}</summary>
+        {status.invitations && (status.invitations.length === 0 ? <p>{t("No outstanding invitations.")}</p> : <ul className="office-invite-list">
+          {status.invitations.map((invite) => <li key={invite.id}>
+            <span><strong>{invite.id.slice(0, 8)}</strong> {t("· expires")} {new Date(invite.expires_at * 1000).toLocaleString()}</span>
+            <button type="button" className="secondary-button" disabled={busy} aria-label={t("Revoke invitation {0}", invite.id.slice(0, 8))}
+              onClick={() => void run({ action: "revoke", id: invite.id })}>{t("Revoke")}</button>
+          </li>)}
+        </ul>)}
+        </details>
+        <details className="office-connection-options">
+          <summary>{t("Pairing for existing accounts")}</summary>
+          <button type="button" className="secondary-button" disabled={busy || !status.pairing}
+            onClick={() => void copy(status.pairing ?? "", "Pairing code")}>{t("Copy pairing code")}</button>
+          {copyFallback === "Pairing code" && <label>{t("Pairing code")}<textarea rows={3} readOnly
+            value={status.pairing ?? ""} spellCheck={false} /></label>}
+        </details>
+        {!inviting && copyNotice && <p role="status">{t(copyNotice)}</p>}
+        {inviting && visible && currentSection === "team" && <OfficeDialog title={t("Invite employee")} busy={busy} close={() => toggleInvite(false)}>
+          {error && <p className="error" role="alert">{t(error)}</p>}
+          {!status.new_invitation ? <>
+            <label className="office-role">{t("Role")}
+              <select disabled={busy} value={inviteRole} onChange={event => setInviteRole(event.currentTarget.value === "reviewer" ? "reviewer" : "member")}>
+                <option value="member">{t("Member")}</option>
+                <option value="reviewer">{t("Reviewer")}</option>
+              </select>
+            </label>
+            <p>{t(inviteRole === "member" ? "Members can work on documents you assign to them." : "Reviewers can only view and download shared processed copies.")}</p>
+            <button type="button" className="primary" disabled={busy} onClick={() => void run({ action: "invite_role", role: inviteRole })}>{t("Create invitation")}</button>
+          </> : <>
+            <p>{t("Send this invitation privately. It expires in 24 hours.")}</p>
+            <p>{t("After they join, open the project and choose Manage access.")}</p>
+          <button type="button" className="primary" onClick={() => void copy(
+            invitationMessage || status.new_invitation || "", "Invitation"
+          )}>{invitationMessage ? t("Copy invitation") : t("Copy invitation code")}</button>
+          {!invitationMessage && <p className="office-field-note">{t("Share this code with the Office pairing code.")}</p>}
+          {copyFallback === "Invitation" && <label>{t("Invitation")}<textarea rows={3} readOnly
+            value={invitationMessage || status.new_invitation} spellCheck={false} /></label>}
+            {copyNotice && <p role="status">{t(copyNotice)}</p>}
+          </>}
+        </OfficeDialog>}
       </section>}
     </div>
   );

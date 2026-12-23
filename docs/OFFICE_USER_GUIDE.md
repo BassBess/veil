@@ -6,21 +6,34 @@ Veil starts in Personal mode. Open **Office** to host an Office or connect to on
 
 Choose **Create an Office** or **Start hosting**. Select **Only this computer** for a local test or **Devices on my local network** so employees can join. In local-network mode, choose the host address for the network your team uses. Enter it manually if Veil cannot find it. To change the address or port, stop hosting and start with the new settings.
 
-Open **Team**, create an invitation, and select **Copy invitation**. Send that message to the employee through a trusted channel. On the employee’s computer, open **Office → Connect to an Office** and paste the whole message into **Office invitation**. Use **Separate codes** if you received the codes individually. For an existing account, choose **I already have an account** and sign in with your existing password and Office pairing code.
+Open **Team → Invite employee**, choose a role, select **Create invitation**, and select **Copy invitation**. Send that message to the employee through a trusted channel. On the employee’s computer, open **Office → Join an Office** and paste the whole message into **Office invitation**. Use **Separate codes** if you received the codes individually. For an existing account, choose **I already have an account** and sign in with your existing password and Office pairing code.
 
 New Office account passwords use exactly 12 ASCII letters and digits, with at least one of each. Existing passwords still sign in, and Office backup passphrases have their own rules. Open **Help** in the main navigation from either mode.
 
+## Share and review a document
+
+1. As an administrator, choose **Shared projects → New shared project**, type a name and select **Create project**. Veil automatically gives the creator **View original text**, **Upload and edit documents** and **View processed files** on this project. Use **Manage access** to adjust these permissions later. Existing projects keep their permissions.
+2. In the selected project, click **Upload document** or drop one PDF, DOCX or UTF-8 TXT file there. The limit is 8 MiB. The original is uploaded to the Office immediately. If the upload area is missing, ask a project manager for **Upload and edit documents**.
+3. With permission to view original text and edit documents, review opens after upload. You can also select **Review** beside a file. Choose **Pseudonymize** or **Anonymize**, then use **Detect** or choose **Review manually**, select text, and choose **Add information**. Review the matches before previewing and publishing.
+4. Use **Team** to invite people. After they join, open the project and select **Manage access**, expand their name, choose permissions and save. For someone who should only read published copies, grant only **View processed files**.
+
+Select a file name for its revision history and published copies. The **…** menu on each row contains other permitted actions, including **Upload revision**, **Rename** and **Archive**. Select **Include archived** to recover a document.
+
+Administrators with archive permission can choose **Delete document** from the document’s **…** menu to remove every revision and processed copy. Administrators can choose **Delete project** from the **…** menu beside **Manage access** to remove the entire project, including archived documents and project mappings. Both actions require confirmation and affect everyone. Existing backups and exported files remain unchanged.
+
+## Upgrading existing Offices
+
+Update the host and other computers together. Make an encrypted backup before opening an older Office in this version. The host upgrades the database automatically on opening it. Projects appear in one list. Duplicate names get numbered suffixes, and previously archived groups leave their projects archived. The upgrade removes group names and preserves project IDs, document history, permissions and pseudonyms. Older builds cannot open the upgraded database.
+
 ## Administer an Office
 
-**Documents** starts at the client list. Open a client, then a project. The links above the list return to the client or project list. Open **View options → Browse all** to switch between the clients, projects, or documents the current account can access. Administrators use **Team** for employees and invitations. **Settings** contains the account, security and Office administration controls available to your role.
+Open **…** beside **Projects** to see **All documents** across your projects. Administrators can use **Archived projects** to recover a project with its previous permissions. Renaming a project keeps its assignments, documents and pseudonyms.
 
-Use **Manage access** inside a project to give employees the permissions they need. If you are the host and need to upload or open originals, explicitly grant the appropriate project permissions to your account. Use **Upload document** to share a file. **History** shows the accessible revisions and processed copies. If **Review latest revision** appears, open **More** to find **History**. Secondary actions such as renaming, archiving and uploading a revision are also under **More**. Renaming a project keeps its existing assignments, documents and pseudonyms.
-
-- **Office Settings** shows the encrypted database size, document content size, and employees who contacted the host within the last 90 seconds. It also shows the network and certificate verification settings. Administrators can rename the Office and refresh the overview.
-- **Employee invitations** issues and revokes invitations. **Employees** changes roles, suspends accounts, and removes employees.
+- **Office settings** opens **Overview** automatically for administrators. Here you can rename the Office, check database and document sizes, and see the host and employees active in the last 90 seconds. Choose **Network and security** for the address and certificate details. Employees open directly to this section.
+- Use **Invite employee** to issue invitations and **Pending invitations** to revoke them. **Employees** changes roles, suspends accounts, and removes employees.
 - **Office account** changes the current password. The hosting administrator can create a one-use recovery code. Keep it separately from the host. While hosting is stopped, **Recover administrator password** uses that code under the original OS account.
 - **Activity history** shows timestamps, event types, and signed-in usernames where applicable. Entries cover authentication, employee and grant changes, document actions, publication, and restoration. Failed sign-ins omit the attempted username. The host retains the most recent 10,000 events.
-- **Leave Office** ends the employee session on this desktop. **Stop hosting** shuts down the listener. Returning to Personal also ends the current Office connection or stops the host.
+- **Leave Office** ends the employee session on this desktop. **Stop hosting** shuts down the listener. Both controls are in **Office settings**. Switching to **Personal** keeps the Office session running.
 
 See [shared documents](OFFICE_PHASE6.md) and [shared pseudonymization](OFFICE_PHASE7.md) for the document workflow.
 
@@ -37,7 +50,9 @@ The Office panel checks a connected host while visible and makes up to five auto
 
 ## Review the copy before publishing
 
-Choose **Preview publication** after reviewing the occurrences. The Office host prepares the processed text without saving a published copy or retaining new mappings. Inspect the preview and any residual findings before choosing **Confirm and publish this copy**. Return to review to change your selections. If the source version, permissions or resulting pseudonyms change, Veil asks you to generate and review a new preview.
+Review detections as in Personal. Choose a match to see it in context, or use **More** to change its category, correct its range or move to the next match. Use **Review options** to search and filter. For repeated names, confirm the identity in context before linking them.
+
+Choose **Pseudonymize** or **Anonymize** below the results to preview the copy. This includes eligible pending matches. **Process accepted only** leaves pending matches unchanged. Check the original and result side by side before sharing. The Office host prepares the processed text without saving a published copy or retaining new mappings. Inspect the preview and any residual findings before choosing **Confirm and publish this copy**. Return to review to change your selections. If the source version, permissions or resulting pseudonyms change, Veil asks you to generate and review a new preview.
 
 Update both the host and clients together for this feature. Veil's Office protocol negotiation requires a matching version before review data can be sent. A client that cannot connect after an upgrade should check the host version and confirm the pairing details.
 

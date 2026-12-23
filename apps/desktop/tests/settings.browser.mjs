@@ -43,12 +43,27 @@ function mock() {
     if (cmd === "office_action") {
       const mode = window.veilTest.officeMode || "personal";
       return { mode, can_host:false, device_access:false, fingerprint:"fixture-host",
-        identity: mode === "personal" ? null : { username:"casey", display_name:"Casey", role:"member", office:"Fictional Office" } };
+        identity: mode === "personal" ? null : { username:"casey", display_name:"Casey", role:window.veilTest.officeAdmin ? "admin" : "member", office:"Fictional Office" } };
     }
+    if (cmd === "office_detect") return { detections: [
+      { text:"Casey", start:10, end:15, entity_type:"PERSON", confidence:0.9 },
+    ] };
     if (cmd === "office_workspace") {
       const action = args.action;
+      if (action.operation?.action === "settings") return { result:"settings", overview:{
+        name:"Fictional Office", database_bytes:2048, document_bytes:512, active_employees:[] } };
+      if (action.operation?.action === "activity") return { result:"activity", events:[], next:null };
       const entry = { id:"fixture-document", name:"Fictional document", version:1, revision:1,
         archived:false, original_view:true, original_download:true, processed_view:true, edit:true, uploaded_at:null };
+      if (action.operation?.action === "create_shared_project") {
+        window.veilTest.project = { ...entry, id:"new-project", name:action.operation.name,
+          edit:action.operation.creator_access, original_view:action.operation.creator_access, manage:true };
+        return { result:"saved", id:"new-project" };
+      }
+      if (action.action === "pick_upload") return { result:"upload_selected", name:"Sample.txt",
+        source:{ id:"uploaded", revision:1, version:1 } };
+      if (window.veilTest.project && action.operation?.action === "project" && action.operation.id === "new-project")
+        return { result:"project", item:window.veilTest.project };
       if (action.operation?.action === "browse") return { result:"entries", items:[entry], more:false };
       if (action.operation?.action === "project") return { result:"project", item:entry };
       if (action.action === "read_source") {
@@ -58,7 +73,7 @@ function mock() {
         return { result:"text", text:"Fictional Casey" };
       }
       if (action.action === "publish_review" && action.preview) return {
-        result:"publication_text", text:"[PERSON]", confirmation:"fixture-confirmation", verification:{exact:0, token_matches:0},
+        result:"publication_text", text:action.review.mode === "anonymize" ? "[PERSON]" : "Fictional [PERSON_001]", confirmation:"fixture-confirmation", verification:{exact:0, token_matches:0},
       };
       if (action.action === "publish_review") {
         window.veilTest.publishAttempts = (window.veilTest.publishAttempts || 0) + 1;
@@ -422,48 +437,53 @@ try {
     await until(`!!findButton('main button',${selector})`);
     await evaluate(`findButton('main button',${selector}).click()`);
   }
-  await officeButton("Review latest revision");
+  await officeButton("Review");
   await until("!!document.querySelector('.office-review-fields textarea')");
+  await click(".office-review .input-methods button:first-child");
+  await officeButton("Review manually");
   await evaluate(`{
-    const output = document.querySelector('.office-review-fields select');
-    output.value = 'anonymize'; output.dispatchEvent(new Event('change',{bubbles:true}));
-    document.querySelector('.office-review-fields textarea').setSelectionRange(10, 15);
+    const input = document.querySelector('.office-review-fields textarea');
+    input.focus(); input.setSelectionRange(10, 15); input.dispatchEvent(new KeyboardEvent("keyup", {key:"Shift", bubbles:true}));
   }`);
-  await officeButton("Mark selected text");
+  await officeButton("Add information");
   await officeButton("Accept all");
-  await until("document.querySelector('.office-review-list li').textContent.includes('accepted')");
-  await officeButton("Reject all");
-  await until("document.querySelector('.office-review-list li').textContent.includes('Ignored')");
-  await officeButton("Approve");
+  await until("!!document.querySelector('.office-review .review-row.accepted')");
+  await officeButton("Reject");
+  await until("!!document.querySelector('.office-review .review-row.rejected')");
+  await officeButton("Accept");
   const officeCalls = await evaluate("window.veilTest.calls.filter(([cmd]) => cmd === 'office_action').length");
   await evaluate("document.querySelector('.nav-return-button').click()");
   await until("!visible(document.querySelector('.office-review')) && document.querySelector('nav [role=status]')?.textContent === 'Connected'");
   await evaluate("findButton('nav button','Office').click()");
-  await until("visible(document.querySelector('.office-review-list mark'))");
+  await until("visible(document.querySelector('.office-review .detected-text-link'))");
   assert.equal(await evaluate("window.veilTest.calls.filter(([cmd]) => cmd === 'office_action').length"), officeCalls);
   const firstSourceReads = await evaluate("window.veilTest.sourceReads");
-  const approvedText = await evaluate("document.querySelector('.office-review-list mark').textContent");
+  const approvedText = await evaluate("document.querySelector('.office-review .detected-text-link').textContent");
   assert.equal(approvedText, "Casey");
   await evaluate("window.veilTest.officeMode = 'disconnected'; document.querySelector('.office-connection-details').open = true");
+  await officeButton("Office settings");
   await officeButton("Check connection");
   await until("document.querySelector('.office-review') && !visible(document.querySelector('.office-review'))");
   await evaluate("window.veilTest.officeMode = 'connected'");
   await officeButton("Reconnect");
-  await until(`window.veilTest.sourceReads > ${firstSourceReads} && visible(document.querySelector('.office-review-list mark')) && document.querySelector('.office-review-list mark').textContent === ${JSON.stringify(approvedText)}`);
-  await officeButton("Preview publication");
-  await until("document.querySelector('.office-review textarea[aria-label=\"Processed text\"]')?.value === '[PERSON]'");
-  await until("document.activeElement.matches('.office-review textarea[aria-label=\"Processed text\"]')");
+  await officeButton("Shared projects");
+  await until(`window.veilTest.sourceReads > ${firstSourceReads} && visible(document.querySelector('.office-review .detected-text-link')) && document.querySelector('.office-review .detected-text-link').textContent === ${JSON.stringify(approvedText)}`);
+  await click(".office-review .continue-button");
+  await until("document.querySelector('.office-publication .document-reading')?.textContent === '[PERSON]'");
+  await until("document.activeElement.matches('.office-publication')");
   await officeButton("Return to review");
-  await until("document.activeElement.textContent === 'Preview publication'");
-  await officeButton("Preview publication");
+  await until("document.activeElement.matches('.office-review .continue-button')");
+  await click(".office-review .continue-button");
   await officeButton("Confirm and publish this copy");
   await until("!!findButton('main button','Check or retry publication')");
   await evaluate("window.veilTest.officeMode = 'disconnected'; document.querySelector('.office-connection-details').open = true");
+  await officeButton("Office settings");
   await officeButton("Check connection");
   await until("document.querySelector('.office-review') && !visible(document.querySelector('.office-review'))");
   const lastSourceReads = await evaluate("window.veilTest.sourceReads");
   await evaluate("window.veilTest.officeMode = 'connected'; window.veilTest.officeStale = true");
   await officeButton("Reconnect");
+  await officeButton("Shared projects");
   await until(`window.veilTest.sourceReads > ${lastSourceReads} && !document.querySelector('.office-review textarea')`);
   await officeButton("Check or retry publication");
   await until("document.querySelector('.office-workspace [role=status]')?.textContent.includes('published')");
@@ -476,7 +496,35 @@ try {
   await until("!visible(document.querySelector('.office-workspace')) && !document.querySelector('nav [role=status]')");
   await evaluate("window.veilTest.officeMode = 'connected'");
   await until("document.querySelector('nav [role=status]')?.textContent === 'Connected'");
-  console.log("Browser at 850px and 1180px: navigation, categories, profiles, model actions, history and Office receipt retry passed (mock IPC).");
+  await evaluate("window.veilTest.officeAdmin = true; window.veilTest.officeStale = false; findButton('nav button','Office').click()");
+  await until("!!findButton('.office-projects button','New shared project')");
+  await officeButton("New shared project");
+  await until("!!document.querySelector('.office-dialog[open] input[name=name]')");
+  await evaluate("setValue('.office-dialog input[name=name]', 'New case')");
+  await officeButton("Create project");
+  await until("document.querySelector('.office-project-title h2')?.textContent === 'New case'");
+  assert.ok(await evaluate("window.veilTest.calls.some(([,p]) => p?.action?.operation?.action === 'create_shared_project' && !Object.hasOwn(p.action.operation, 'client') && p.action.operation.creator_access)"));
+  await click('.office-upload');
+  await until("document.querySelector('.office-review-fields textarea')?.value === 'Fictional Casey'");
+  assert.ok(await evaluate("window.veilTest.calls.some(([,p]) => p?.action?.action === 'pick_upload' && p.action.project === 'new-project')"));
+  await until("document.querySelector('.office-review .detect-button')?.disabled === false");
+  await click(".office-review .detect-button");
+  await until("document.querySelector('.office-review .review-row.pending strong')?.textContent === 'Casey'");
+  await click(".office-review .detected-text-link");
+  await until("visible(document.querySelector('.office-review .document-highlight'))");
+  await click(".office-review .continue-button");
+  await until("document.querySelector('.office-publication .document-reading .document-highlight')?.textContent === '[PERSON_001]'");
+  await officeButton("Return to review");
+  await until("visible(document.querySelector('.office-review .review-row.pending'))");
+  assert.ok(await evaluate("window.veilTest.calls.some(([cmd,p]) => cmd === 'office_detect' && p.source.id === 'uploaded' && p.entities.length > 0)"));
+  assert.ok(await evaluate("!window.veilTest.calls.some(([,p]) => p?.action?.operation?.action === 'settings')"));
+  await officeButton("Office settings");
+  await until("visible(document.querySelector('.office-metrics')) && document.querySelector('.office-edit input').value === 'Fictional Office'");
+  await click("#settings-tab-office-activity");
+  await until("document.querySelector('#settings-panel-office-activity').textContent.includes('No Office activity recorded yet.')");
+  await click("#settings-tab-office-overview");
+  await until("visible(document.querySelector('.office-metrics'))");
+  console.log("Browser at 850px and 1180px: navigation, categories, profiles, model actions, history and Office receipt retry, project creation and upload passed (mock IPC).");
 } finally {
   if (userContext) await command("browser.removeUserContext", { userContext }).catch(() => {});
   await command("session.end").catch(() => {});

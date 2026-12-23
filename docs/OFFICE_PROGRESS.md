@@ -44,7 +44,7 @@ Windows Rust suite passed 105 tests with zero failures and 12 ignored. Eight Off
 
 ## Phase 6
 
-The Office panel now includes authorized client, project and document lists, project assignments, search and refresh, uploads and downloads, revision history, and archive and recovery. The host checks document requests against stored project IDs and uses record versions and durable upload receipts. See the [Phase 6 walkthrough](OFFICE_PHASE6.md).
+The Office panel now includes authorized project and document lists, project assignments, search and refresh, uploads and downloads, revision history, and archive and recovery. The host checks document requests against stored project IDs and uses record versions and durable upload receipts. See the [Phase 6 walkthrough](OFFICE_PHASE6.md).
 
 Windows verification passed 107 Rust tests with zero failures and 13 ignored. Independent clients over loopback TLS exercised project access, reviewer metadata filtering, upload retry, interrupted transfer, and concurrent edits. Four targeted ignored tests also passed, covering PDF and DOCX transfers through the Office host, Personal v1 inference over native IPC, Personal PDF export through the bridge, and repeated email review. All 34 frontend tests, lint, and the TypeScript production build passed. Physical LAN, desktop interaction, and native open and save dialogs remain manual checks.
 

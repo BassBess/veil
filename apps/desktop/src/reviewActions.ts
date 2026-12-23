@@ -157,3 +157,24 @@ export function manualScalarSelection(value: string, start: number, end: number)
   return { text: value.slice(start, end), start: Array.from(value.slice(0, start)).length,
     end: Array.from(value.slice(0, end)).length };
 }
+
+// Retain decisions only for exact matches, including category and source range.
+export function reconcileScan<T extends ReviewItem, U extends Omit<ReviewItem, "id" | "status">>(
+  existing: T[], scan: U[], preserve: (previous: T | undefined) => Partial<T>,
+) {
+  const key = (item: Pick<ReviewItem, "start" | "end" | "entity_type" | "text">) =>
+    JSON.stringify([item.start, item.end, item.entity_type, item.text]);
+  const prior = new Map(existing.filter(item => !item.needsCorrection).map(item => [key(item), item]));
+  const items = scan.map(item => {
+    const identity = key(item);
+    const previous = prior.get(identity);
+    prior.delete(identity);
+    return {
+      ...item, ...preserve(previous),
+      id: previous?.id ?? crypto.randomUUID(),
+      status: previous?.status ?? "pending" as const,
+      requires_review: item.requires_review || previous?.requires_review,
+    };
+  });
+  return { items, removesWork: [...prior.values()].some(item => item.status !== "pending" || item.confidence === null) };
+}

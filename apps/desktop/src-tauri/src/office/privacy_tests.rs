@@ -107,12 +107,12 @@ fn employee(host: &Host, role: Role, name: &str) -> EmployeeClient {
     EmployeeClient { pairing, session }
 }
 
-fn project(admin: &EmployeeClient, client: &str, name: &str) -> String {
+fn project(admin: &EmployeeClient, name: &str) -> String {
     let project = saved(
         admin
             .work(
-                Operation::CreateProject {
-                    client: client.into(),
+                Operation::CreateSharedProject {
+                    creator_access: false,
                     name: name.into(),
                 },
                 None,
@@ -185,18 +185,8 @@ fn shared_pseudonyms_and_restoration_work_across_independent_tls_clients() {
     let second = employee(&host, Role::Member, "second");
     let reviewer = employee(&host, Role::Reviewer, "reviewer");
     let restorer = employee(&host, Role::Member, "restorer");
-    let client = saved(
-        admin
-            .work(
-                Operation::CreateClient {
-                    name: "Example Client".into(),
-                },
-                None,
-            )
-            .unwrap(),
-    );
-    let matter = project(&admin, &client, "Shared project");
-    let unrelated = project(&admin, &client, "Unrelated project");
+    let matter = project(&admin, "Shared project");
+    let unrelated = project(&admin, "Unrelated project");
 
     let original = "🌱 Maya Chen. Maya Chen. Literal PERSON_001.";
     let a = writer.upload(&matter, original);
@@ -449,17 +439,7 @@ fn authorized_office_snapshot_runs_through_local_engine_before_publication() {
     let _second = employee(&host, Role::Member, "second");
     let reviewer = employee(&host, Role::Reviewer, "reviewer");
     let restorer = employee(&host, Role::Member, "restorer");
-    let client = saved(
-        admin
-            .work(
-                Operation::CreateClient {
-                    name: "Example Client".into(),
-                },
-                None,
-            )
-            .unwrap(),
-    );
-    let project = project(&admin, &client, "Sample");
+    let project = project(&admin, "Sample");
     let original = "Fictional patient: Maya Chen. Email maya.chen@example.org.";
     let source = writer.upload(&project, original);
     let text = unpack_text(
@@ -521,17 +501,7 @@ fn office_extraction_warnings_follow_the_authorized_source() {
     let _second = employee(&host, Role::Member, "second");
     let reviewer = employee(&host, Role::Reviewer, "reviewer");
     let _restorer = employee(&host, Role::Member, "restorer");
-    let client = saved(
-        admin
-            .work(
-                Operation::CreateClient {
-                    name: "Example Client".into(),
-                },
-                None,
-            )
-            .unwrap(),
-    );
-    let matter = project(&admin, &client, "Shared project");
+    let matter = project(&admin, "Shared project");
     let text = "Extracted text";
     let file = upload_file(&matter, None, "sample.pdf", text.as_bytes());
     let expected = vec!["Check the original for scanned pages.".to_owned()];
