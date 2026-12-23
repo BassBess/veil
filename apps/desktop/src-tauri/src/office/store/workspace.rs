@@ -317,6 +317,7 @@ impl Store {
             || self
                 .authorize(actor, &entry.id, Permission::ManageProjectMembers)
                 .is_ok();
+        entry.original_view = self.authorize(actor, &entry.id, Permission::ViewOriginal).is_ok();
         entry.edit = self
             .authorize(actor, &entry.id, Permission::EditDocument)
             .is_ok();

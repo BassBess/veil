@@ -411,14 +411,17 @@ try {
   await until("document.querySelector('.vault-reactive:not(.is-open)') && getComputedStyle(document.querySelector('.vault-reactive .vault-door')).transform === 'none'");
   await evaluate("findButton('nav button','Vault').click()");
   await until("document.querySelector('.vault-reactive.is-open') && getComputedStyle(document.querySelector('.vault-reactive .vault-door')).transform !== 'none'");
-  await evaluate("window.veilTest.officeMode = 'connected'; findButton('nav button','Office').click()");
+  await evaluate(`{
+    const schedule = window.setTimeout.bind(window);
+    window.setTimeout = (callback, delay, ...args) => schedule(callback, delay === 20_000 ? 1800 : delay, ...args);
+    window.veilTest.officeMode = 'connected';
+    findButton('nav button','Office').click();
+  }`);
   async function officeButton(label) {
     const selector = JSON.stringify(label);
     await until(`!!findButton('main button',${selector})`);
     await evaluate(`findButton('main button',${selector}).click()`);
   }
-  await officeButton("Open client");
-  await officeButton("Open project");
   await officeButton("Review latest revision");
   await until("!!document.querySelector('.office-review-fields textarea')");
   await evaluate(`{
@@ -427,7 +430,17 @@ try {
     document.querySelector('.office-review-fields textarea').setSelectionRange(10, 15);
   }`);
   await officeButton("Mark selected text");
+  await officeButton("Accept all");
+  await until("document.querySelector('.office-review-list li').textContent.includes('accepted')");
+  await officeButton("Reject all");
+  await until("document.querySelector('.office-review-list li').textContent.includes('Ignored')");
   await officeButton("Approve");
+  const officeCalls = await evaluate("window.veilTest.calls.filter(([cmd]) => cmd === 'office_action').length");
+  await evaluate("document.querySelector('.nav-return-button').click()");
+  await until("!visible(document.querySelector('.office-review')) && document.querySelector('nav [role=status]')?.textContent === 'Connected'");
+  await evaluate("findButton('nav button','Office').click()");
+  await until("visible(document.querySelector('.office-review-list mark'))");
+  assert.equal(await evaluate("window.veilTest.calls.filter(([cmd]) => cmd === 'office_action').length"), officeCalls);
   const firstSourceReads = await evaluate("window.veilTest.sourceReads");
   const approvedText = await evaluate("document.querySelector('.office-review-list mark').textContent");
   assert.equal(approvedText, "Casey");
@@ -459,6 +472,10 @@ try {
     return [first, retry].every(action => action.request_id === preview.request_id && action.confirmation === 'fixture-confirmation'
       && JSON.stringify(action.review) === JSON.stringify(preview.review));
   })()`));
+  await evaluate(`window.veilTest.officeMode = 'disconnected'; document.querySelector('.nav-return-button').click()`);
+  await until("!visible(document.querySelector('.office-workspace')) && !document.querySelector('nav [role=status]')");
+  await evaluate("window.veilTest.officeMode = 'connected'");
+  await until("document.querySelector('nav [role=status]')?.textContent === 'Connected'");
   console.log("Browser at 850px and 1180px: navigation, categories, profiles, model actions, history and Office receipt retry passed (mock IPC).");
 } finally {
   if (userContext) await command("browser.removeUserContext", { userContext }).catch(() => {});

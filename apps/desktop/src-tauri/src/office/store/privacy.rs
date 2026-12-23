@@ -31,6 +31,23 @@ pub(super) struct PublicationPreview {
     output_hash: [u8; 32],
 }
 
+fn matching_tokens(
+    conn: &Connection,
+    project: &str,
+    category: &str,
+    alias: &str,
+    limit: u32,
+) -> Result<Vec<String>> {
+    let mut stmt = db(conn.prepare_cached(
+        "SELECT DISTINCT m.token FROM identity_aliases a JOIN identities i
+            ON i.project_id=a.project_id AND i.id=a.identity_id
+          JOIN pseudonym_mappings m ON m.project_id=i.project_id AND m.identity_id=i.id
+          WHERE a.project_id=?1 AND a.alias=?2 AND i.category=?3 ORDER BY m.token LIMIT ?4",
+    ))?;
+    db(db(stmt.query_map(params![project, alias, category, limit], |r| r.get(0)))?
+        .collect::<rusqlite::Result<Vec<String>>>())
+}
+
 impl Store {
     pub(in crate::office) fn discard_publication(&mut self, actor: &str, scope: &str, id: Uuid) {
         if self.publication_previews.get(&id)
@@ -118,16 +135,7 @@ impl Store {
         let (start, end) = privacy::range(span, &privacy::scalars(text))?;
         let (category, _) = privacy::category(&span.category)?;
         let alias = Zeroizing::new(identity_key(category, &text[start..end]));
-        let mut stmt = db(self.conn.prepare(
-            "SELECT DISTINCT m.token FROM identity_aliases a JOIN identities i
-                ON i.project_id=a.project_id AND i.id=a.identity_id
-              JOIN pseudonym_mappings m ON m.project_id=i.project_id AND m.identity_id=i.id
-              WHERE a.project_id=?1 AND a.alias=?2 AND i.category=?3 ORDER BY m.token LIMIT 16",
-        ))?;
-        let mut tokens = db(
-            db(stmt.query_map(params![project, &*alias, category], |r| r.get(0)))?
-                .collect::<rusqlite::Result<Vec<String>>>(),
-        )?;
+        let mut tokens = matching_tokens(&self.conn, &project, category, &alias, 16)?;
         let more = tokens.len() > 15;
         tokens.truncate(15);
         Ok(Output::IdentityCandidates { tokens, more })
@@ -210,6 +218,15 @@ impl Store {
         if changed != 1 {
             return Err(CONFLICT.into());
         }
+        let mut previous_tokens = HashMap::new();
+        for row in &review.replacements {
+            if matches!(row.identity, Some(Identity::Auto)) {
+                let (start, end) = privacy::range(&row.span, &offsets)?;
+                let (category, _) = privacy::category(&row.span.category)?;
+                let alias = Zeroizing::new(identity_key(category, &text[start..end]));
+                previous_tokens.insert(row.span.start, matching_tokens(&tx, &project, category, &alias, 2)?);
+            }
+        }
         clear_source_aliases(&tx, source)?;
 
         let mut output = Zeroizing::new(String::with_capacity(text.len()));
@@ -238,11 +255,27 @@ impl Store {
                     crate::protection::push_display_pseudonym(&mut output, prefix);
                 }
                 Mode::Pseudonymize => {
+                    let alias = Zeroizing::new(identity_key(category, original));
                     let (id, token) = match row
                         .identity
                         .as_ref()
                         .ok_or("Confirm each approved identity.")?
                     {
+                        Identity::Auto => {
+                            let mut tokens = previous_tokens.remove(&row.span.start).unwrap_or_default();
+                            tokens.extend(matching_tokens(&tx, &project, category, &alias, 2)?);
+                            tokens.sort_unstable();
+                            tokens.dedup();
+                            match tokens.as_slice() {
+                                [] => allocate(&tx, &project, category, prefix)?,
+                                [token] if matches!(category, "EMAIL_ADDRESS" | "IBAN") =>
+                                    find_identity(&tx, &project, category, token)?,
+                                _ => return Err(format!(
+                                    "Confirm the identity at position {}. This value matches an existing project identity.",
+                                    row.span.start + 1
+                                )),
+                            }
+                        }
                         Identity::New => allocate(&tx, &project, category, prefix)?,
                         Identity::Existing { token } => {
                             find_identity(&tx, &project, category, token)?
@@ -257,7 +290,6 @@ impl Store {
                             (id.clone(), token.clone())
                         }
                     };
-                    let alias = Zeroizing::new(identity_key(category, original));
                     db(tx.execute(
                         "INSERT OR IGNORE INTO identity_aliases VALUES (?1,?2,?3)",
                         params![project, id, &*alias],
@@ -495,7 +527,7 @@ mod publication_preview_tests {
             mode: Mode::Pseudonymize,
             replacements: vec![privacy::Replacement {
                 span: Span { category: "PERSON".into(), start: 2, end: 11 },
-                identity: Some(Identity::New),
+                identity: Some(Identity::Auto),
             }],
         };
         let body = serde_json::to_vec(&review).unwrap();
@@ -539,5 +571,25 @@ mod publication_preview_tests {
         }
         assert_eq!(&*store.checked_content("fixture", 1, ContentKind::Processed).unwrap(), &**preview.bytes.as_ref().unwrap());
         assert_eq!(store.conn.query_row("SELECT count(*) FROM privacy_receipts", [], |row| row.get::<_, u32>(0)).unwrap(), 1);
+        let split = |identity| {
+            let body = serde_json::to_vec(&Review {
+                mode: Mode::Pseudonymize,
+                replacements: vec![privacy::Replacement {
+                    span: Span { category: "PERSON".into(), start: 13, end: 22 },
+                    identity: Some(identity),
+                }],
+            }).unwrap();
+            let request = Publish {
+                source: Source { version: 2, ..request.source.clone() },
+                request_id: Uuid::new_v4(), length: body.len(), sha256: sha(&body),
+                preview: true, confirmation: None,
+            };
+            (request, body)
+        };
+        let (automatic, body) = split(Identity::Auto);
+        assert!(store.finish_publication("writer", &automatic, &body, "session-a").err().is_some_and(|error| error.contains("Confirm the identity")));
+        let (distinct, body) = split(Identity::New);
+        assert!(store.finish_publication("writer", &distinct, &body, "session-a").is_ok());
+
     }
 }

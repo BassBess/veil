@@ -1440,9 +1440,9 @@ pub(crate) fn confirm_export(
         Some(report) if report.needs_confirmation() => {
             let locations = report.sample.join("\n");
             if french {
-                format!("Valeurs connues dans le texte inchangé : {}. Correspondances dans les pseudonymes : {}. Variante possible : {}. Recherche limitée : {}.\n\nExemples et positions UTF-8 :\n{}\n\nContinuer ?", report.exact, report.token_matches, if report.variant_advisory { "oui" } else { "non" }, if report.limited { "oui" } else { "non" }, locations)
+                format!("Correspondances exactes dans le texte inchangé : {}, dont {} nombres courts à vérifier en contexte. Correspondances dans les pseudonymes : {}. Variante possible : {}. Recherche limitée : {}.\n\nExemples et positions UTF-8 :\n{}\n\nContinuer ?", report.exact, report.ambiguous_numeric, report.token_matches, if report.variant_advisory { "oui" } else { "non" }, if report.limited { "oui" } else { "non" }, locations)
             } else {
-                format!("Known values in unchanged text: {}. Matches in pseudonyms: {}. Possible normalized variant: {}. Search limited: {}.\n\nExamples and UTF-8 positions:\n{}\n\nContinue?", report.exact, report.token_matches, report.variant_advisory, report.limited, locations)
+                format!("Exact matches in unchanged text: {}, including {} short numbers to check in context. Matches in pseudonyms: {}. Possible normalized variant: {}. Search limited: {}.\n\nExamples and UTF-8 positions:\n{}\n\nContinue?", report.exact, report.ambiguous_numeric, report.token_matches, report.variant_advisory, report.limited, locations)
             }
         },
         Some(_) => return true,

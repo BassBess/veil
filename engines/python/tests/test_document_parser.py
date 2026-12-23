@@ -161,6 +161,21 @@ class TestDocumentParser(unittest.TestCase):
     def test_whitespace_only(self):
         self.assert_error(self.write('blank.txt', b'   \n'), 'empty_document')
 
+    def test_pdf_selectable_text_with_image_warns_only_about_omitted_image_text(self):
+        try:
+            import pymupdf
+        except ImportError:
+            self.skipTest("Optional PyMuPDF fixture writer is unavailable")
+        with pymupdf.open() as document:
+            page = document.new_page()
+            page.insert_text((40, 40), "Fictional slide with selectable text and an illustration")
+            pixel = pymupdf.Pixmap(pymupdf.csRGB, 1, 1, b"\xff\xff\xff", False)
+            page.insert_image(pymupdf.Rect(50, 50, 100, 100), pixmap=pixel)
+            result = parse_document(self.write("illustrated.pdf", document.tobytes()))
+        self.assertIn("Fictional slide", result["text"])
+        self.assertNotIn(PDF_WARNING, result["warnings"])
+        self.assertIn("PDF pages contain images. Text inside images was omitted.", result["warnings"])
+
     def test_pdf_sparse_text_warns(self):
         result = parse_document(self.pdf('sparse.pdf', 'Hi'))
         self.assertIn('Hi', result['text'])

@@ -12,6 +12,8 @@ const MAX_SCANNED_MATCHES: usize = 10_000;
 #[derive(Clone, Default, Deserialize, Serialize)]
 pub struct Verification {
     pub exact: usize,
+    #[serde(default)]
+    pub ambiguous_numeric: usize,
     pub token_matches: usize,
     pub variant_advisory: bool,
     pub limited: bool,
@@ -78,6 +80,9 @@ impl KnownValues {
                     report.token_matches += 1;
                 } else {
                     report.exact += 1;
+                    if value.chars().count() <= 3 && value.chars().all(|c| c.is_numeric()) {
+                        report.ambiguous_numeric += 1;
+                    }
                     if report.offsets_utf8.len() < MAX_REPORTED_MATCHES {
                         report.offsets_utf8.push(hit.start());
                     }
@@ -225,6 +230,18 @@ pub fn invalidate_review_export(state: tauri::State<'_, ReviewExports>, record_i
 #[cfg(test)]
 mod known_value_tests {
     use super::*;
+
+    #[test]
+    fn common_numbers_are_classified_without_removing_exact_findings() {
+        let known = KnownValues::new(&["5", "Mira Vale", "202-555-0142"].map(|value| Replacement {
+            start: 0, end: value.len(), text: value.into(), replacement: "[REDACTED]".into(),
+        })).unwrap();
+        let report = known.check("5 15 5 55 A5. Mira Vale met Mira Vale. Call 202-555-0142.", &[]);
+        assert_eq!(report.exact, 5);
+        assert_eq!(report.ambiguous_numeric, 2);
+        assert_eq!(report.offsets_utf8.len(), 5);
+        assert!(report.needs_confirmation());
+    }
 
     #[test]
     fn normalized_candidates_overlap_and_report_truncation() {

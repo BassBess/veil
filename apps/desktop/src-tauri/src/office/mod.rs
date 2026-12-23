@@ -292,14 +292,24 @@ impl Office {
                 username,
                 password,
             } => {
-                if !matches!(self, Self::Client(client) if client.session.is_none()) {
-                    self.require_personal()?;
+                let pairing = match self {
+                    Self::Client(client)
+                        if client.device_epoch.is_none()
+                            && (client.session.is_none() || client.warning.is_some()) =>
+                    {
+                        // Reauthentication can update the address while retaining the trusted host.
+                        Pairing::from_code(&client.pairing.code()?, address.as_deref())?
+                    }
+                    _ => {
+                        self.require_personal()?;
+                        Pairing::from_code(&pairing, address.as_deref())?
+                    }
+                };
+                let next = Client::connect(pairing, Request::Login { username, password })?;
+                if let Self::Client(previous) = self {
+                    let _ = previous.sign_out();
                 }
-                let pairing = Pairing::from_code(&pairing, address.as_deref())?;
-                *self = Self::Client(Client::connect(
-                    pairing,
-                    Request::Login { username, password },
-                )?);
+                *self = Self::Client(next);
             }
             Action::Reconnect => {
                 let Self::Client(client) = self else {

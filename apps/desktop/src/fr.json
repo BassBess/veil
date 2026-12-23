@@ -1230,5 +1230,21 @@
   "Generate runtime report": "Générer le rapport de diagnostic",
   "Checking the local runtime…": "Vérification de l’environnement local…",
   "The runtime report could not be generated. Check the engine status and try again.": "Impossible de générer le rapport. Vérifiez l’état du moteur puis réessayez.",
-  "Runtime report": "Rapport de diagnostic"
+  "Runtime report": "Rapport de diagnostic",
+  "Reject all": "Tout rejeter",
+  "Search occurrences": "Rechercher des occurrences",
+  "Review status": "État de la révision",
+  "Approve group": "Approuver le groupe",
+  "Ignore group": "Ignorer le groupe",
+  "No matching occurrences.": "Aucune occurrence correspondante.",
+  "Back to documents": "Retour aux documents",
+  "Automatic identity": "Identité automatique",
+  "Linked identity": "Identité associée",
+  "Existing identity": "Identité existante",
+  "New identity": "Nouvelle identité",
+  "Link approved occurrences to the first identity": "Associer les occurrences approuvées à la première identité",
+  "Confirm whether repeated values refer to the same identity.": "Confirmez si les valeurs répétées désignent la même identité.",
+  "Manage clients and add projects": "Gérer les clients et ajouter des projets",
+  "{0} exact matches to approved values in unchanged text. Check their context before sharing.": "{0} correspondances exactes avec des valeurs approuvées dans le texte inchangé. Vérifiez leur contexte avant le partage.",
+  "{0} matches are short numbers with potentially unrelated uses.": "{0} correspondances concernent des nombres courts qui peuvent avoir un autre sens."
 }
