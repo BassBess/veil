@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from veil_engine import language_pack, model_download, service, tracer_runtime
+from veil_engine import language_pack, model_download, service, tracer_provision, tracer_runtime
 from veil_engine.components import EngineError
 from veil_engine.default_recipe import profile_template, recommended_profile
 from veil_engine.model_store import Store, canonical
@@ -141,6 +141,99 @@ class TracerInstallationTests(unittest.TestCase):
             library.parent.mkdir()
             library.write_bytes(b"fixture binary")
             self.assertTrue(tracer_runtime.installed_runtime())
+
+    def test_runtime_lock_reuses_pinned_base_dependencies(self):
+        lock, _ = tracer_provision.runtime_lock()
+        windows_lock = Path(__file__).resolve().parents[1] / "requirements-windows-x86_64.lock"
+        base = dict(line.split()[0].split("==") for line in windows_lock.read_text().splitlines()
+                    if line and not line.startswith("#"))
+        for name, version in lock["base"].items():
+            self.assertEqual(base[name], version)
+        self.assertTrue(set(lock["base"]).isdisjoint(tracer_provision.wheel_versions(lock["wheels"])))
+        self.assertTrue(all(tracer_provision.allowed_url(item["source"]) for item in lock["wheels"].values()))
+        self.assertFalse(tracer_provision.allowed_url("https://files.pythonhosted.org.example.org/wheel"))
+        self.assertFalse(tracer_provision.allowed_url("https://example.org@files.pythonhosted.org/wheel"))
+
+    def test_runtime_worker_requires_explicit_authorization(self):
+        with Store(self.root) as store, patch.object(tracer_provision, "open_wheels") as opener:
+            with self.assertRaisesRegex(EngineError, "Authorize"):
+                tracer_provision.install_runtime(store, False, lambda: None, lambda *_: None)
+            opener.assert_not_called()
+
+    def test_wheel_copy_reuses_verified_checkpoint_and_rejects_model_import(self):
+        from contextlib import contextmanager
+        from veil_engine.model_import import copy_artifacts
+
+        wheel = "fixture-1.0-py3-none-any.whl"
+        data = b"fictional wheel fixture"
+        checksums = {wheel: hashlib.sha256(data).hexdigest()}
+        sizes = {wheel: len(data)}
+        requested = []
+
+        def unopened(_):
+            self.fail("Expected the wheel transfer to resume")
+
+        @contextmanager
+        def resume(name, offset, size):
+            requested.append((name, offset, size))
+            yield io.BytesIO(data[offset:]), True
+
+        with TemporaryDirectory() as folder:
+            target = Path(folder)
+            (target / wheel).write_bytes(data[:7])
+            with self.assertRaises(EngineError):
+                copy_artifacts(target, [wheel], unopened, lambda: None, lambda *_: None, checksums, sizes,
+                               resume=resume, pinned_sizes=True)
+            for _ in range(2):
+                copy_artifacts(target, [wheel], unopened, lambda: None, lambda *_: None, checksums, sizes,
+                               resume=resume, pinned_sizes=True, pinned_wheels=True)
+            self.assertEqual(requested, [(wheel, 7, len(data))])
+            self.assertEqual((target / wheel).read_bytes(), data)
+
+    def test_runtime_publishes_only_after_the_offline_probe_succeeds(self):
+        from zipfile import ZipFile
+
+        contents = {}
+        wheels = ("pip-26.0.1-py3-none-any.whl", "fixture-1.0-py3-none-any.whl")
+        for name in wheels:
+            stream = io.BytesIO()
+            with ZipFile(stream, "w") as archive:
+                archive.writestr("module.py", "# fictional wheel contents")
+            contents[name] = stream.getvalue()
+        lock = {"base": {}, "wheels": {
+            name: {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+            for name, data in contents.items()
+        }}
+        accepted = False
+        fetched = []
+
+        def fetch(name):
+            fetched.append(name)
+            return io.BytesIO(contents[name])
+
+        def local(code, args, checkpoint):
+            if code == tracer_provision.INSTALL:
+                target = args[args.index("--target") + 1]
+                metadata = target / "fixture-1.0.dist-info" / "METADATA"
+                metadata.parent.mkdir(parents=True)
+                metadata.write_text("Name: fixture\nVersion: 1.0\n", encoding="ascii")
+                return True
+            return accepted
+
+        with (Store(self.root) as store,
+              patch.object(tracer_provision, "runtime_lock", return_value=(lock, "a" * 64)),
+              patch.object(tracer_provision, "windows_supported", return_value=True),
+              patch.object(tracer_provision, "open_wheels",
+                           return_value=(fetch, lambda *_: self.fail("Complete wheels should be reused"))),
+              patch.object(tracer_provision, "run_local", side_effect=local)):
+            destination = self.root / tracer_runtime.RUNTIME_FOLDER
+            with self.assertRaisesRegex(EngineError, "import check"):
+                tracer_provision.install_runtime(store, True, lambda: None, lambda *_: None, job_id=JOB_ID)
+            self.assertFalse(destination.exists())
+            accepted = True
+            tracer_provision.install_runtime(store, True, lambda: None, lambda *_: None, job_id=JOB_ID)
+            self.assertTrue(tracer_provision.verified_installation(destination))
+            self.assertEqual(fetched, list(wheels))
 
     def test_failed_tracer_activation_preserves_default_v1(self):
         with Store(self.root) as store:

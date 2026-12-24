@@ -14,7 +14,7 @@ import types
 
 from veil_engine.components import EngineError
 from veil_engine.language_pack import ASSET, KEY, fingerprints, ready, write_receipt
-from veil_engine.model_paths import check_path
+from veil_engine.model_paths import acquire, check_path
 
 RUNTIME_FOLDER = "tracer-runtime"
 TORCH = "2.8.0+cpu"
@@ -41,6 +41,10 @@ def installed_runtime(root=None):
                  folder / "torch/lib" / cpu_library)
         if not all(check_path(path, managed=False) and path.stat().st_size > 0 for path in files):
             return False
+        if root is not None and folder == Path(root) / RUNTIME_FOLDER:
+            from veil_engine.tracer_provision import verified_installation
+
+            return verified_installation(folder)
         versions = {name.lower(): dist.version for dist in distributions(path=[str(folder)])
                     if (name := dist.metadata["Name"])}
         return versions.get("torch") == TORCH and versions.get("transformers") == TRANSFORMERS
@@ -57,17 +61,22 @@ class TracerWorker:
     def __init__(self, root):
         self.root = Path(root)
         self.process = None
+        self.runtime_lease = None
 
     def close(self):
         process, self.process = self.process, None
-        if process is None:
-            return
-        if process.poll() is None:
-            process.kill()
+        lease, self.runtime_lease = self.runtime_lease, None
         try:
-            process.wait(timeout=1)
-        except subprocess.TimeoutExpired:
-            pass
+            if process is not None:
+                if process.poll() is None:
+                    process.kill()
+                try:
+                    process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
+        finally:
+            if lease is not None:
+                os.close(lease)
 
     def _wait(self, operation, checkpoint, timeout=None):
         result = Queue(maxsize=1)
@@ -117,9 +126,14 @@ class TracerWorker:
         source = Path(__file__).resolve().parent.parent
         python_flags = ["-I"] if sys.flags.isolated else ["-E", "-s"]
         try:
+            runtime = runtime_folder(self.root)
+            if runtime == self.root / RUNTIME_FOLDER:
+                self.runtime_lease = acquire(self.root / ".locks/tracer-runtime", exclusive=False, checkpoint=checkpoint)
+                if not installed_runtime(self.root):
+                    raise unavailable()
             process = subprocess.Popen(
                 [sys.executable, *python_flags, "-B", "-u", "-m", "veil_engine.tracer_runtime",
-                 str(pack), str(os.getpid()), str(runtime_folder(self.root))],
+                 str(pack), str(os.getpid()), str(runtime)],
                 cwd=source, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,

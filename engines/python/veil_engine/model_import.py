@@ -104,7 +104,8 @@ def raw_metadata(name, version, license_name, directory, files, model_name, lang
 
 
 def copy_artifacts(directory, paths, opener, checkpoint, progress, expected_hashes=None, sizes=None,
-                   *, tokenizers=(), packaged=False, boundary=False, resume=None, pinned_sizes=False):
+                   *, tokenizers=(), packaged=False, boundary=False, resume=None, pinned_sizes=False,
+                   pinned_wheels=False):
     total_bytes = 0
     files = {}
     if not 1 <= len(paths) <= 32 or len({name.casefold() for name in paths}) != len(paths):
@@ -117,7 +118,16 @@ def copy_artifacts(directory, paths, opener, checkpoint, progress, expected_hash
         raise EngineError("The model exceeds the installation size limit.")
     for name in paths:
         # Only the explicitly size- and hash-pinned Tracer pack may carry this file.
-        if not (pinned_sizes and name == "modeling_pii_masking.py"):
+        if pinned_wheels:
+            from packaging.utils import InvalidWheelFilename, parse_wheel_filename
+
+            if not pinned_sizes or Path(name).name != name or "\\" in name or not name.isascii():
+                raise EngineError("Runtime wheels require pinned sizes and checksums.")
+            try:
+                parse_wheel_filename(name)
+            except InvalidWheelFilename:
+                raise EngineError("The runtime wheel filename is invalid.") from None
+        elif not (pinned_sizes and name == "modeling_pii_masking.py"):
             artifact_path(name)
         checkpoint()
         is_tokenizer = name == "tokenizer.json" or name in tokenizers

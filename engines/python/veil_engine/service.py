@@ -11,7 +11,7 @@ from veil_engine.local_only import offline
 from veil_engine.catalog import LANGUAGES
 from veil_engine.components import Capability, EngineError, algorithms
 from veil_engine.controller import Budget
-from veil_engine.language_pack import KEY as TRACER_KEY, SOURCE as TRACER_SOURCE, ready as tracer_ready
+from veil_engine.language_pack import KEY as TRACER_KEY, SIZES as TRACER_SIZES, SOURCE as TRACER_SOURCE, ready as tracer_ready
 from veil_engine.preview_profiles import LocalDetector, review_business_numbers
 from veil_engine.tracer_runtime import LANGUAGES as TRACER_LANGUAGES, TracerWorker, installed_runtime
 from veil_engine.default_recipe import NAME, RECIPE, profile_template, recommended_profile
@@ -127,6 +127,8 @@ class Engine:
                         self.profiles.activate(None)
                 return None
             case "status":
+                from veil_engine.tracer_provision import runtime_option
+
                 core = {"id": CORE.component, "name": CORE_NAME, "capabilities": [CORE.capability], "mandatory": True}
                 active = self.profiles.active_id()
                 profile = self.profiles.get(active) if active else None
@@ -165,7 +167,9 @@ class Engine:
                 return {"models": models, "catalog": catalog,
                         "profile_template": profile_template(DEFAULT_STEPS),
                         "tracer_pack": {"source": TRACER_SOURCE, "ready": tracer_ready(self.store.root),
-                                        "runtime_ready": installed_runtime(self.store.root)},
+                                        "runtime_ready": installed_runtime(self.store.root),
+                                        "size": sum(TRACER_SIZES.values()),
+                                        "runtime_download": runtime_option()},
                         "recommended_profile": {**RECIPE, "name": NAME, "saved_id": saved, "models": required},
                         "profiles": profiles, "active_profile": active,
                         "runtime_status": {"onnx": onnx_available(), "gliner": optional["usable"]},
@@ -355,6 +359,7 @@ def serve_requests(engine):
 def download_job(root):
     from veil_engine.model_download import discard_download, download, repair
     from veil_engine.language_pack import SOURCE, install
+    from veil_engine.tracer_provision import SOURCE as RUNTIME_SOURCE, install_runtime
 
     try:
         request = request_from_stdin()
@@ -375,6 +380,8 @@ def download_job(root):
             else:
                 if request.get("model_id") is not None:
                     model = repair(store, request["model_id"], request["authorized"], checkpoint, progress, job_id=job_id)
+                elif request.get("source") == RUNTIME_SOURCE:
+                    model = install_runtime(store, request["authorized"], checkpoint, progress, job_id=job_id)
                 elif request.get("source") == SOURCE:
                     if not installed_runtime(store.root) and not (store.root / "preview77.enabled").is_file():
                         raise EngineError("The optional Tracer runtime is missing. Open Language profiles for setup.",
