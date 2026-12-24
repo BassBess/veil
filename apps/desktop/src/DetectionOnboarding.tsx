@@ -9,7 +9,7 @@ export function DetectionOnboarding() {
   const [started, setStarted] = useState(false);
   const welcome = detection?.intent?.mode === "essential"
     && detection.intent.id !== detection.handled && !detection.ready && !detection.developer
-    && detection.canSetUp && (detection.size > 0 || !!detection.notice || !!detection.job);
+    && detection.canSetUp && (detection.setupInfoReady || !!detection.job);
   const show = started || !!welcome;
   useEffect(() => {
     const box = dialog.current;

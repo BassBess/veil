@@ -3,6 +3,7 @@ export type Download = {
   source?: string | null;
   model_id?: string | null;
   status: "running" | "paused" | "pausing" | "interrupted" | "cancelling" | "cancelled" | "finished" | "failed";
+  error?: string | null;
   progress?: { received: number; total: number | null };
 };
 

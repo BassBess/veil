@@ -36,6 +36,8 @@ The exact installer hash matched the package report. 7-Zip extracted the NSIS ar
 
 ## Resume after design approval
 
+See the [Phase 4–6 provisioning review](WINDOWS_PROVISIONING_REVIEW.md) for the implementation and current verification. The artifact described above remains the Phase 3 design build.
+
 Start with Phase 4 on `release/veil-windows`. Use `veil-setup.ini` in the installation directory as the hand-off from the wizard. Treat it as an installation preference and activate detection only after the existing downloader and runtime checks verify the models. Keep Essential usable offline with manual review. Reuse the existing resumable verified downloads in the React/Rust/Python flow. Preserve already-installed models and current configurations across upgrades. Keep Advanced disabled until native Windows verification succeeds.
 
 The public release still needs clean-account installation, upgrade and uninstall tests, packaged end-to-end acceptance, verified source and redistributable notices, and a signing decision. No public release was created.

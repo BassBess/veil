@@ -5,6 +5,7 @@ import { PdfResultPreview } from "./PdfResultPreview";
 import { EverydayDetectionContext, initialDeveloperMode, saveDeveloperMode, useEverydayDetection } from "./useEverydayDetection";
 import { EverydayDetectionSetup } from "./EverydayDetection";
 import { DetectionOnboarding } from "./DetectionOnboarding";
+import { AutomaticDetectionSettings } from "./AutomaticDetectionSettings";
 import { RuntimeDiagnostics } from "./RuntimeDiagnostics";
 import { DetectionStatus } from "./DetectionStatus";
 import { useMemo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
@@ -31,6 +32,7 @@ import type { Replacement } from "./documentProjection";
 
 const settingsTabs = [
   { id: "language", label: "Language" },
+  { id: "automatic", label: "Automatic detection" },
   { id: "documents", label: "Documents" },
   { id: "detection", label: "Detection Categories" },
   { id: "phrases", label: "Saved phrases" },
@@ -1651,15 +1653,20 @@ function App() {
           <option lang="fr" value="fr">Français</option>
         </select>
             </label></div>
-            <h3>{t("Detection languages")}</h3>
-            <p className="helper-note">{t("Standard detection covers English, French, Spanish, and Arabic.")}</p>
-            <EverydayDetectionSetup />
+            <a className="settings-text-link" href="#settings-panel-automatic" onClick={event => {
+              event.preventDefault();
+              setSettingsTab("automatic");
+              document.getElementById("settings-tab-automatic")?.focus();
+            }}>{t("Manage automatic detection")}</a>
             <a className="settings-text-link" href="#settings-panel-developer" onClick={event => {
               event.preventDefault();
               setInferenceTab("profiles");
               setSettingsTab("developer");
               document.getElementById("settings-tab-developer")?.focus();
             }}>{t("Language-specific downloads")}</a>
+          </SettingsPanel>
+          <SettingsPanel id="automatic" visible={settingsTab === "automatic"}>
+            <AutomaticDetectionSettings />
           </SettingsPanel>
           <SettingsPanel id="developer" visible={settingsTab === "developer"}>
             <h2>{t("Developer mode")}</h2>

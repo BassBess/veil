@@ -109,23 +109,27 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
       const bytes = plan.reduce((sum, entry) => sum + entry.size, 0);
       setAmount(bytes);
       if (mode === "local" && plan.length) {
-        setNotice("Detection files need repair. Manual review is available.");
+        setNotice(plan.some(item => "modelId" in item) ? "Detection files need repair. Manual review is available."
+          : "Detection needs setup. Manual review is available.");
         return;
       }
       if (mode === "confirm" && bytes && !window.confirm(t("Set up detection? Veil will download {0} to this device.", formatSize(bytes)))) return;
       if (mode !== "local") acknowledge();
+      let storageNeeded = false;
       const result = await provisionDetection(plan, {
         command: invoke,
         wait: () => new Promise(resolve => window.setTimeout(resolve, 350)),
         stopped: () => cancelled.current,
         update(next, total, completed) {
+          storageNeeded = next.error === "Free local storage before resuming this model download.";
           setTransfer(next);
           setProgress({ received: Math.min(total, completed + (next.progress?.received ?? 0)), total });
         },
       });
       switch (result) {
         case "blocked": setNotice("Finish or cancel the other download, then try again."); break;
-        case "interrupted": setNotice("Download interrupted. Check your connection and select Resume download."); break;
+        case "interrupted": setNotice(storageNeeded ? "Free storage on this device, then select Resume download."
+          : "Download interrupted. Check your connection and select Resume download."); break;
         case "paused": setNotice("Download paused. You can resume it later."); break;
         case "failed": setNotice("Detection setup could not finish. Try again."); break;
         case "cancelled": setNotice("Download cancelled. Manual review is available."); break;
@@ -151,7 +155,8 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
       void perform("installer");
       return;
     }
-    if (missing.length || autoAttempt.current === request) return;
+    const firstEssential = intent?.mode === "essential" && intent.id !== handled;
+    if ((missing.length && !firstEssential) || autoAttempt.current === request) return;
     autoAttempt.current = request;
     void perform("local");
   });
@@ -199,7 +204,8 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
   const canSetUp = !!recipe && status.phase === "ready" && intent !== undefined;
   return { developer, ready, busy, progress: progress ?? (job?.progress?.total
     ? { received: job.progress.received, total: job.progress.total } : null),
-    job, stopping, notice, size, canSetUp, intent, handled, acknowledge,
+    job, stopping, notice, size, canSetUp, unavailable: status.phase === "error" || status.phase === "stale",
+    intent, handled, acknowledge, setupInfoReady: amount !== null || !!notice,
     setup: () => void perform("confirm"), enable: () => void perform("installer"), resume: () => void perform("resume"),
     cancel: () => void cancel(), pause: () => void pause() };
 }

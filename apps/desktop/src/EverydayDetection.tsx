@@ -2,16 +2,21 @@ import { t } from "./i18n";
 import { formatSize, useDetectionPreference } from "./useEverydayDetection";
 import { resumableDownload } from "./provisionDetection";
 
-export function EverydayDetectionSetup() {
+export function EverydayDetectionSetup({ inSettings = false }: { inSettings?: boolean } = {}) {
   const detection = useDetectionPreference();
-  if (!detection || detection.developer || detection.ready || (!detection.canSetUp && !detection.busy)) return null;
+  if (!detection || (detection.developer && !inSettings) || detection.ready
+    || (!detection.canSetUp && !detection.busy && !detection.job)) return null;
   const { progress, job, stopping } = detection;
   const canResume = !!job && resumableDownload(job) && !detection.busy;
+  const notice = detection.notice || (canResume ? "Download paused. You can resume it later."
+    : inSettings ? "" : "Detection needs setup. Manual review is available.");
   return <div className="everyday-detection">
     {detection.busy ? <p role="status">{t(progress && job ? "Downloading detection files…" : "Preparing detection…")}</p> : <>
-      <p role="status">{t(detection.notice || "Detection needs setup. Manual review is available.")}</p>
+      {notice && <p role="status">{t(notice)}</p>}
       {detection.canSetUp && !job && <button type="button" className="secondary-button" onClick={detection.setup}>
-        {detection.size ? t("Set up detection · {0}", formatSize(detection.size)) : t("Set up detection")}
+        {detection.notice.startsWith("Detection setup could not finish") ? t("Retry detection setup")
+          : detection.size ? t("Set up detection · {0}", formatSize(detection.size))
+          : t(inSettings ? "Enable standard detection" : "Set up detection")}
       </button>}
     </>}
     {progress && progress.total > 0 && (job || detection.busy) && <div className="detection-download-progress">
