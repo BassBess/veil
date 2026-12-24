@@ -143,7 +143,7 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
   const attempt = useEffectEvent(() => {
     if (!request || !required.length || job || notice) return;
     if (ready || (snapshot?.active_profile && snapshot.active_profile !== recipe?.saved_id)) {
-      if (intent?.mode === "ready" && intent.id !== handled) acknowledge();
+      if (intent && intent.id !== handled && (ready || intent.mode === "ready")) acknowledge();
       return;
     }
     if (intent?.mode === "ready" && intent.id !== handled) {
@@ -200,7 +200,7 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
   return { developer, ready, busy, progress: progress ?? (job?.progress?.total
     ? { received: job.progress.received, total: job.progress.total } : null),
     job, stopping, notice, size, canSetUp, intent, handled, acknowledge,
-    setup: () => void perform("confirm"), resume: () => void perform("resume"),
+    setup: () => void perform("confirm"), enable: () => void perform("installer"), resume: () => void perform("resume"),
     cancel: () => void cancel(), pause: () => void pause() };
 }
 

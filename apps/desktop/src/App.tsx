@@ -1,9 +1,10 @@
 import { CategoryPicker, ReviewList, DetectionToolbar } from "./ReviewControls";
 import { exportOutcomes, type SaveOutcome } from "./saveOutcome";
-import { changeLanguage, language, t } from "./i18n";
+import { changeLanguage, language, savedInterfaceLanguage, t } from "./i18n";
 import { PdfResultPreview } from "./PdfResultPreview";
 import { EverydayDetectionContext, initialDeveloperMode, saveDeveloperMode, useEverydayDetection } from "./useEverydayDetection";
 import { EverydayDetectionSetup } from "./EverydayDetection";
+import { DetectionOnboarding } from "./DetectionOnboarding";
 import { RuntimeDiagnostics } from "./RuntimeDiagnostics";
 import { DetectionStatus } from "./DetectionStatus";
 import { useMemo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
@@ -277,6 +278,16 @@ function App() {
   const [cancellingDetection, setCancellingDetection] = useState(false);
   const statusRead = useEngineStatus();
   const detection = useEverydayDetection(statusRead, developerMode);
+  const installerLanguage = detection.intent?.language;
+  useEffect(() => {
+    if (!installerLanguage) return;
+    const timer = window.setTimeout(() => {
+      if (savedInterfaceLanguage()) return;
+      changeLanguage(installerLanguage);
+      setInterfaceLanguage(installerLanguage);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [installerLanguage]);
   const engineSnapshot = statusRead.snapshot;
   const activeProfile = engineSnapshot?.profiles.find(profile => profile.id === engineSnapshot.active_profile)?.name ?? "";
   const engineReady = statusRead.phase === "ready";
@@ -1725,6 +1736,7 @@ function App() {
 
   return (
     <EverydayDetectionContext.Provider value={detection}>
+    <DetectionOnboarding />
     <div className="app" aria-busy={loading}>
       <header className="sidebar">
         <div className="brand">

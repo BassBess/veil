@@ -1333,6 +1333,20 @@ textarea:focus { background: white; }
 .settings-preferences { max-width: 32rem; }
 .everyday-detection { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-block: 8px; }
 .everyday-detection p { margin: 0; }
+.detection-download-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.detection-download-progress progress { width: min(11rem, 65vw); accent-color: #246286; }
+.detection-onboarding {
+  width: min(440px, calc(100vw - 40px));
+  box-sizing: border-box;
+  padding: clamp(18px, 5vw, 30px);
+  border: 1px solid #cbd8e3;
+  border-radius: 12px;
+  box-shadow: 0 18px 60px #10223646;
+  color: #203748;
+}
+.detection-onboarding::backdrop { background: #14284075; }
+.detection-onboarding h2 { margin-block-start: 0; }
+.detection-onboarding-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 18px; }
 .settings-preferences > label {
   display: flex;
   align-items: center;

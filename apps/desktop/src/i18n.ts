@@ -4,15 +4,16 @@ export type Language = "en" | "fr";
 const key = "veil.interfaceLanguage";
 const messages: Record<string, string> = french;
 
-function initialLanguage(): Language {
+export function savedInterfaceLanguage(): Language | null {
   try {
     const saved = localStorage.getItem(key);
     if (saved === "fr" || saved === "en") return saved;
   } catch { /* Storage may be disabled. */ }
-  return globalThis.navigator?.language?.split("-")[0] === "fr" ? "fr" : "en";
+  return null;
 }
 
-export let language = initialLanguage();
+export let language = savedInterfaceLanguage()
+  ?? (globalThis.navigator?.language?.split("-")[0] === "fr" ? "fr" : "en");
 
 export function changeLanguage(next: Language) {
   language = next;
