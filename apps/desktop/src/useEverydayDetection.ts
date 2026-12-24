@@ -45,9 +45,12 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
   const snapshot = status.snapshot;
   const recipe = snapshot?.recommended_profile;
   const required = recipe?.models ?? [];
-  const ready = status.phase === "ready" && !!recipe?.saved_id && recipe.saved_id === snapshot?.active_profile
+  const localModelsReady = status.phase === "ready" && !!snapshot
     && required.length > 0 && required.every(entry => snapshot.models.some(model =>
       model.id === entry.installed_id && model.loaded && model.execution_status === "compatible"));
+  const standardReady = localModelsReady && !!recipe?.saved_id && recipe.saved_id === snapshot?.active_profile;
+  const advanced = snapshot?.advanced_profile;
+  const ready = standardReady || (localModelsReady && advanced?.available === true && advanced.active);
   const missing = required.filter(entry => !entry.installed_id || snapshot?.models.some(model =>
     model.id === entry.installed_id && (model.execution_status === "missing_artifacts" || model.execution_status === "corrupt")));
   const size = amount ?? missing.reduce((sum, entry) => sum + entry.size, 0);
@@ -202,12 +205,14 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
   }
 
   const canSetUp = !!recipe && status.phase === "ready" && intent !== undefined;
-  const advanced = snapshot?.tracer_pack;
-  const advancedDownloadSize = advanced?.size && advanced.runtime_download
-    ? advanced.size + advanced.runtime_download.size : null;
-  return { developer, ready, busy, progress: progress ?? (job?.progress?.total
+  const addon = snapshot?.tracer_pack;
+  const advancedDownloadSize = addon?.size && addon.runtime_download
+    ? addon.size + addon.runtime_download.size : null;
+  return { developer, ready, standardReady, advanced, busy, progress: progress ?? (job?.progress?.total
     ? { received: job.progress.received, total: job.progress.total } : null),
-    job, stopping, notice, size, canSetUp, advancedDownloadSize, unavailable: status.phase === "error" || status.phase === "stale",
+    job, stopping, notice, size, canSetUp, advancedDownloadSize,
+    advancedRemovable: addon?.removable === true, advancedInUse: addon?.active === true,
+    unavailable: status.phase === "error" || status.phase === "stale",
     intent, handled, acknowledge, setupInfoReady: amount !== null || !!notice,
     setup: () => void perform("confirm"), enable: () => void perform("installer"), resume: () => void perform("resume"),
     cancel: () => void cancel(), pause: () => void pause() };

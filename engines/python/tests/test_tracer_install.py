@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from veil_engine import language_pack, model_download, service, tracer_provision, tracer_runtime
 from veil_engine.components import EngineError
-from veil_engine.default_recipe import profile_template, recommended_profile
+from veil_engine.default_recipe import ADVANCED_RECIPE, profile_template, recommended_profile
 from veil_engine.model_store import Store, canonical
 
 
@@ -270,6 +270,35 @@ class TracerInstallationTests(unittest.TestCase):
             self.assertEqual(engine.profiles.active_id(), standard_id)
             self.assertEqual(engine.profiles.get(advanced_id), advanced)
 
+    def test_advanced_recipe_keeps_standard_models_and_rolls_back_failed_activation(self):
+        from veil_engine import profiles
+
+        catalog = [{"id": key, "installed_id": marker * 64}
+                   for key, marker in (("horizon-small", "a"), ("nym-small", "b"))]
+        standard_model = {"adapters": [{"capability": "span_detection",
+                                       "languages": ["en", "fr", "es", "ar"]}]}
+        with (Store(self.root) as store,
+              patch.object(service, "library_entries", return_value=catalog),
+              patch.object(profiles, "library_entries", return_value=catalog),
+              patch.object(store, "model", return_value=standard_model),
+              patch.object(tracer_runtime.TracerWorker, "load") as load):
+            engine = service.Engine(store)
+            with patch.object(engine.sessions, "load"):
+                standard = engine.dispatch({"action": "profile_activate_recommended"})
+                load.side_effect = EngineError("Missing fixture add-on.", "model_unavailable")
+                with self.assertRaises(EngineError):
+                    engine.dispatch({"action": "profile_activate_advanced"})
+                self.assertEqual(engine.profiles.active_id(), standard)
+
+                load.side_effect = None
+                advanced_id = engine.dispatch({"action": "profile_activate_advanced"})
+                advanced = engine.profiles.get(advanced_id)
+                self.assertEqual(advanced["recipe"], ADVANCED_RECIPE)
+                self.assertIn("ar", advanced["languages"])
+                self.assertEqual(advanced["steps"][1:], engine.profiles.get(standard)["steps"])
+                self.assertNotIn("ar", engine.registry.components[language_pack.KEY].languages)
+                self.assertEqual(engine.dispatch({"action": "profile_activate_advanced"}), advanced_id)
+                self.assertEqual(engine.dispatch({"action": "profile_activate_recommended"}), standard)
     def test_failed_tracer_activation_preserves_default_v1(self):
         with Store(self.root) as store:
             default_id = "b" * 32

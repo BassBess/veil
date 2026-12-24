@@ -14,7 +14,7 @@ from veil_engine.controller import Budget
 from veil_engine.language_pack import KEY as TRACER_KEY, SIZES as TRACER_SIZES, SOURCE as TRACER_SOURCE, ready as tracer_ready
 from veil_engine.preview_profiles import LocalDetector, review_business_numbers
 from veil_engine.tracer_runtime import LANGUAGES as TRACER_LANGUAGES, RUNTIME_FOLDER, TracerWorker, installed_runtime
-from veil_engine.default_recipe import NAME, RECIPE, profile_template, recommended_profile
+from veil_engine.default_recipe import ADVANCED_RECIPE, NAME, RECIPE, advanced_profile, profile_template, recommended_profile
 from veil_engine.entity_taxonomy import CATEGORIES
 from veil_engine.model_configuration import (can_reset_mapping, candidates_for, configure,
                                               describe_configuration, preview_mapping_reset, reset_mapping)
@@ -95,6 +95,20 @@ class Engine:
         return (not self.tracer_active(profile)
                 or profile["budget"]["max_latency_ms"] < Budget().max_latency_ms)
 
+    def activate_profile(self, profile_id):
+        previous_id = self.profiles.active_id()
+        previous = self.profiles.get(previous_id) if previous_id else None
+        try:
+            activated = self.profiles.activate(profile_id)
+        except Exception:
+            if self.tracer is not None and not self.tracer_active(previous):
+                self.tracer.close()
+            raise
+        active = self.profiles.get(profile_id) if profile_id else None
+        if self.tracer is not None and not self.tracer_active(active):
+            self.tracer.close()
+        return activated
+
     def recommended_downloads(self):
         if not onnx_available():
             raise EngineError("The standard detection runtime is unavailable.", "model_unavailable")
@@ -122,9 +136,9 @@ class Engine:
                 active = self.profiles.active_id()
                 if active:
                     profile = self.profiles.get(active)
-                    if (profile.get("recipe") == RECIPE and request["id"] in model_refs(profile)
+                    if (profile.get("recipe") in (RECIPE, ADVANCED_RECIPE) and request["id"] in model_refs(profile)
                             and any(task.get("modelId") == request["id"] for task in self.recommended_downloads())):
-                        self.profiles.activate(None)
+                        self.activate_profile(None)
                 return None
             case "status":
                 from veil_engine.tracer_provision import runtime_option
@@ -164,16 +178,25 @@ class Engine:
                 recommended, required = recommended_profile(catalog, DEFAULT_STEPS)
                 saved = next((doc["id"] for doc in profiles
                               if {k: v for k, v in doc.items() if k != "id"} == recommended), None)
+                pack_ready = tracer_ready(self.store.root)
+                runtime_ready = installed_runtime(self.store.root)
+                runtime_download = runtime_option()
+                compatible = {model["id"] for model in models if model["execution_status"] == "compatible"}
+                standard_artifacts = all(entry["installed_id"] in compatible for entry in required)
                 return {"models": models, "catalog": catalog,
                         "profile_template": profile_template(DEFAULT_STEPS),
-                        "tracer_pack": {"source": TRACER_SOURCE, "ready": tracer_ready(self.store.root),
-                                        "runtime_ready": installed_runtime(self.store.root),
+                        "tracer_pack": {"source": TRACER_SOURCE, "ready": pack_ready,
+                                        "runtime_ready": runtime_ready,
                                         "size": sum(TRACER_SIZES.values()),
                                         "removable": any((self.store.root / name).is_dir()
                                                          for name in (TRACER_KEY, RUNTIME_FOLDER)),
                                         "active": self.tracer_active(profile),
-                                        "runtime_download": runtime_option()},
+                                        "runtime_download": runtime_download},
                         "recommended_profile": {**RECIPE, "name": NAME, "saved_id": saved, "models": required},
+                        "advanced_profile": {
+                            "available": bool(standard_artifacts and pack_ready and runtime_ready and runtime_download),
+                            "active": bool(profile and profile.get("recipe") == ADVANCED_RECIPE),
+                        },
                         "profiles": profiles, "active_profile": active,
                         "runtime_status": {"onnx": onnx_available(), "gliner": optional["usable"]},
                         "runtime_capabilities": {"onnx": {"usable": onnx_available()}, "gliner": optional,
@@ -262,8 +285,12 @@ class Engine:
                 return remove_addon(self.store)
             case "profile_save":
                 return self.profiles.save(request["profile"], request.get("id"))
-            case "profile_save_recommended" | "profile_activate_recommended":
-                profile, _ = recommended_profile(list(library_entries(self.store.installed())), DEFAULT_STEPS)
+            case "profile_save_recommended" | "profile_activate_recommended" | "profile_activate_advanced":
+                catalog = list(library_entries(self.store.installed()))
+                if request["action"] == "profile_activate_advanced":
+                    profile = advanced_profile(catalog, DEFAULT_STEPS)
+                else:
+                    profile, _ = recommended_profile(catalog, DEFAULT_STEPS)
                 if profile is None:
                     raise EngineError("Install the verified models listed for Veil Default first.", "model_unavailable")
                 existing = next((doc for doc in self.profiles.listing()
@@ -271,16 +298,9 @@ class Engine:
                 saved = existing if existing is not None else self.profiles.save(profile)
                 if request["action"] == "profile_save_recommended":
                     return saved
-                self.profiles.activate(saved["id"])
-                if self.tracer is not None:
-                    self.tracer.close()
-                return saved["id"]
+                return self.activate_profile(saved["id"])
             case "profile_activate":
-                activated = self.profiles.activate(request["id"])
-                active = self.profiles.get(request["id"]) if request["id"] else None
-                if self.tracer is not None and not self.tracer_active(active):
-                    self.tracer.close()
-                return activated
+                return self.activate_profile(request["id"])
             case "profile_delete":
                 self.profiles.delete(request["id"])
             case "profile_export":

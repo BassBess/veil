@@ -7,7 +7,7 @@ from uuid import uuid4
 from veil_engine.catalog import LANGUAGES
 from veil_engine.components import Capability, EngineError, Step
 from veil_engine.controller import Budget
-from veil_engine.default_recipe import recommended_profile
+from veil_engine.default_recipe import ADVANCED_RECIPE, advanced_profile, recommended_profile
 from veil_engine.labels import group_label, is_custom
 from veil_engine.model_specs import bounded_string
 from veil_engine.model_library import library_entries
@@ -121,7 +121,9 @@ def validate_profile(document, store, registry):
         raise EngineError("The contextual classifier requires Context and boundary candidates.")
     validated = {**document, "name": name, "budget": vars(Budget.parse(document["budget"])), "steps": normalized}
     if "recipe" in validated:
-        expected, _ = recommended_profile(list(library_entries(store.installed())), DEFAULT_STEPS)
+        catalog = list(library_entries(store.installed()))
+        expected = (advanced_profile(catalog, DEFAULT_STEPS) if validated["recipe"] == ADVANCED_RECIPE
+                    else recommended_profile(catalog, DEFAULT_STEPS)[0])
         if validated != expected:
             raise EngineError("Install the matching verified models to use this recommended recipe. "
                               "Save changes as a custom profile.")

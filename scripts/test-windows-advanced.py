@@ -87,18 +87,6 @@ def installed_bytes(directory):
     return sum(path.stat().st_size for path in directory.rglob("*") if path.is_file())
 
 
-def tracer_profile(engine):
-    draft = engine.dispatch({"action": "status"})["profile_template"]
-    draft["name"] = "Fictional Advanced release test"
-    draft["languages"] = list(LANGUAGES)
-    draft["steps"] = [{"component": component, "capability": capability} for component, capability in (
-        (KEY, "span_detection"), ("contextual-regions", "candidate_generation"),
-        ("contextual-linear", "contextual_classification"), ("taxonomy-aware", "detection_fusion"),
-        ("veil-ranking", "entity_ranking"),
-    )]
-    return engine.profiles.save(draft)["id"]
-
-
 def long_scan(engine):
     from tokenizers import Tokenizer
 
@@ -154,16 +142,20 @@ def main():
                 if args.standard_only:
                     return
                 start = perf_counter()
-                advanced = tracer_profile(engine)
-                engine.dispatch({"action": "profile_activate", "id": advanced})
+                advanced = engine.dispatch({"action": "profile_activate_advanced"})
                 print(json.dumps({"mode": "advanced", "activation_ms": round((perf_counter() - start) * 1000),
                                   "runtime_bytes": installed_bytes(runtime_folder(store.root)),
                                   "model_bytes": installed_bytes(store.root / KEY),
-                                  "arabic": "unsupported by this recipe"}), flush=True)
+                                  "arabic": "standard components only"}), flush=True)
                 for language in LANGUAGES:
                     text, marks = DOCUMENTS[language]
                     print(json.dumps({"mode": "advanced", "language": language,
                                       **score(engine, language, text, marks)}), flush=True)
+                text, marks = DOCUMENTS["ar"]
+                print(json.dumps({"mode": "advanced_with_standard_arabic", "language": "ar",
+                                  **score(engine, "ar", text, marks)}), flush=True)
+                assert not any(metric["component"] == KEY and metric["model_calls"] > 0
+                               for metric in engine.last_run["metrics"])
                 cancel_worker(engine, long_scan(engine))
                 engine.dispatch({"action": "profile_activate", "id": advanced})
                 engine.dispatch({"action": "profile_activate", "id": standard})

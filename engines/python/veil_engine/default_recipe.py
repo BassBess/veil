@@ -2,8 +2,10 @@
 from dataclasses import asdict
 
 from veil_engine.controller import Budget
+from veil_engine.language_pack import KEY as TRACER_KEY
 
 RECIPE = {"id": "veil.default", "version": 1}
+ADVANCED_RECIPE = {"id": "veil.advanced", "version": 1}
 NAME = "Veil Default"
 MODELS = ("horizon-small", "nym-small")
 
@@ -29,3 +31,11 @@ def recommended_profile(catalog, default_steps):
     ]
     profile["steps"][-2]["component"] = "taxonomy-aware"
     return profile, required
+
+
+def advanced_profile(catalog, default_steps):
+    profile, _ = recommended_profile(catalog, default_steps)
+    if profile is not None:
+        profile.update(name="Advanced detection", recipe=ADVANCED_RECIPE)
+        profile["steps"].insert(0, {"component": TRACER_KEY, "capability": "span_detection"})
+    return profile

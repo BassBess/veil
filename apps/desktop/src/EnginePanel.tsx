@@ -108,6 +108,7 @@ export type EngineStatus = {
     removable?: boolean; active?: boolean;
     runtime_download?: { source: string; size: number } | null;
   };
+  advanced_profile?: { available: boolean; active: boolean };
   active_profile: string | null;
   custom_categories: string[];
   profiles: Profile[];
