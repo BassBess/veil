@@ -1,4 +1,5 @@
-param([int]$ProcessId, [ValidateSet("file", "yes")] [string]$Action, [string]$FilePath)
+param([int]$ProcessId, [ValidateSet("file", "yes")] [string]$Action, [string]$FilePath,
+      [string]$Title)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
 $automation = [Windows.Automation.AutomationElement]
@@ -65,10 +66,13 @@ public static class VeilTestDialog {
 
 $deadline = [DateTime]::UtcNow.AddSeconds(20)
 do {
-    $dialog = $automation::RootElement.FindAll($tree::Children, $findPid) |
-        Where-Object { $_.Current.ClassName -eq '#32770' } | Select-Object -First 1
-    if ($dialog) {
+    foreach ($dialog in $automation::RootElement.FindAll($tree::Children, $findPid)) {
+      try {
+        $window = $dialog.Current
+        if ($window.ClassName -ne '#32770' -or ($Title -and $window.Name -ne $Title)) { continue }
+        $isFileDialog = $window.Name -match '^(Open|Open document|Save As|Ouvrir un document|Enregistrer sous)$'
         if ($Action -eq "yes") {
+            if ($isFileDialog) { continue }
             $button = $dialog.FindFirst($tree::Descendants, $condition::new($automation::AutomationIdProperty, "6"))
         } else {
             $button = $null
@@ -84,7 +88,7 @@ do {
             }
             if ($button) {
                 $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($FilePath)
-            } elseif ($dialog.Current.Name -match '^(Open|Open document|Save As|Ouvrir un document|Enregistrer sous)$') {
+            } elseif ($isFileDialog) {
                 Submit-FileName $dialog $FilePath
                 exit 0
             }
@@ -93,6 +97,9 @@ do {
             $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
             exit 0
         }
+      } catch {
+        if ($_.Exception.InnerException -isnot [Windows.Automation.ElementNotAvailableException]) { throw }
+      }
     }
     Start-Sleep -Milliseconds 250
 } while ([DateTime]::UtcNow -lt $deadline)
