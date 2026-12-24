@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 import pymupdf
 from pypdf import PdfReader
@@ -22,7 +23,7 @@ def export(action, **fields):
     result = json.loads(response.stdout)
     if "pdf" not in result:
         raise RuntimeError(result)
-    return PdfReader(BytesIO(base64.b64decode(result["pdf"])))
+    return base64.b64decode(result["pdf"])
 
 
 def main():
@@ -33,28 +34,40 @@ def main():
         os.environ["FONTCONFIG_PATH"] = str(native)
 
     name, alias = "Maya Chen", "PERSON_001"
+    email, email_alias = "maya.chen@example.com", "EMAIL_001"
     with pymupdf.open() as document:
         page = document.new_page(width=430, height=550)
         page.draw_rect(pymupdf.Rect(30, 35, 400, 220))
         page.insert_text((40, 65), "Fictional report")
         page.insert_text((40, 105), name)
+        page.insert_text((40, 135), email)
         page.insert_text((40, 165), "Status: Active")
         data = document.tobytes()
 
     text = parse_snapshot(data, "fictional.pdf")["text"]
-    start = text.index(name)
+    name_start, email_start = text.index(name), text.index(email)
     original = PdfReader(BytesIO(data))
     layout = export("export_pdf_layout", text=text, source_pdf=base64.b64encode(data).decode("ascii"),
-                    replacements=[{"start": start, "end": start + len(name),
-                                   "text": name, "replacement": alias}])
-    fresh = export("export_pdf", text=text.replace(name, alias))
-    for result in (layout, fresh):
-        assert len(result.pages) == 1
-        extracted = result.pages[0].extract_text()
-        assert name not in extracted and name not in str(result.metadata)
-        assert alias in extracted and "Status: Active" in extracted and "Fictional report" in extracted
-    assert layout.pages[0].mediabox == original.pages[0].mediabox
-    print("Passed staged original-layout and fresh PDF exports, independently reopened with pypdf.")
+                    replacements=[{"start": name_start, "end": name_start + len(name),
+                                   "text": name, "replacement": alias},
+                                  {"start": email_start, "end": email_start + len(email),
+                                   "text": email, "replacement": email_alias}])
+    fresh = export("export_pdf", text=text.replace(name, alias).replace(email, email_alias))
+    with TemporaryDirectory(prefix="veil-pdf-") as directory:
+        for mode, payload in (("original-layout", layout), ("fresh", fresh)):
+            path = Path(directory) / f"Export {mode}.pdf"
+            path.write_bytes(payload)
+            with path.open("rb") as saved_file:
+                result = PdfReader(saved_file)
+                assert len(result.pages) == 1
+                extracted = result.pages[0].extract_text()
+                for original_value in (name, email):
+                    assert original_value not in extracted and original_value not in str(result.metadata)
+                for expected in (alias, email_alias, "Status: Active", "Fictional report"):
+                    assert expected in extracted
+                if mode == "original-layout":
+                    assert result.pages[0].mediabox == original.pages[0].mediabox
+    print("Passed original-layout and fresh PDF exports, independently reopened from disk with pypdf.")
 
 
 if __name__ == "__main__":
