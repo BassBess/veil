@@ -202,9 +202,12 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
   }
 
   const canSetUp = !!recipe && status.phase === "ready" && intent !== undefined;
+  const advanced = snapshot?.tracer_pack;
+  const advancedDownloadSize = advanced?.size && advanced.runtime_download
+    ? advanced.size + advanced.runtime_download.size : null;
   return { developer, ready, busy, progress: progress ?? (job?.progress?.total
     ? { received: job.progress.received, total: job.progress.total } : null),
-    job, stopping, notice, size, canSetUp, unavailable: status.phase === "error" || status.phase === "stale",
+    job, stopping, notice, size, canSetUp, advancedDownloadSize, unavailable: status.phase === "error" || status.phase === "stale",
     intent, handled, acknowledge, setupInfoReady: amount !== null || !!notice,
     setup: () => void perform("confirm"), enable: () => void perform("installer"), resume: () => void perform("resume"),
     cancel: () => void cancel(), pause: () => void pause() };

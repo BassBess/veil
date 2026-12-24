@@ -1,6 +1,6 @@
 import { EverydayDetectionSetup } from "./EverydayDetection";
 import { t } from "./i18n";
-import { useDetectionPreference } from "./useEverydayDetection";
+import { formatSize, useDetectionPreference } from "./useEverydayDetection";
 import { engineStatus } from "./useEngineStatus";
 
 export function AutomaticDetectionSettings() {
@@ -22,9 +22,11 @@ export function AutomaticDetectionSettings() {
     </section>
     <section aria-labelledby="advanced-detection-heading">
       <h3 id="advanced-detection-heading">{t("Advanced detection")}</h3>
-      <p>{t("Additional detection capabilities for more demanding documents.")}</p>
+      <p>{t("Additional AI detection for English, French, and Spanish. Use Standard for Arabic.")}</p>
       <p className="automatic-detection-status">{t("Unavailable")}</p>
-      <p className="helper-note">{t("Download size and system requirements are pending verification.")}</p>
+      <p className="helper-note">{detection.advancedDownloadSize
+        ? t("Full download · {0}. Installed storage is still being verified.", formatSize(detection.advancedDownloadSize))
+        : t("Download size and system requirements are pending verification.")}</p>
     </section>
   </div>;
 }

@@ -5,6 +5,7 @@ import { categoryLabels } from "./taxonomy.ts";
 import { ModelLabelEditor, type LabelResetPreview, type ModelConfiguration } from "./ModelLabelEditor";
 import type { StatusSnapshot } from "./engineStatus";
 import { engineStatus, engineStatusText } from "./useEngineStatus";
+import { formatSize } from "./useEverydayDetection";
 
 type Step = {
   component: string;
@@ -102,7 +103,10 @@ type Algorithm = {
 };
 type ProfileOption = Pick<Algorithm, "id" | "name" | "description" | "experimental" | "languages">;
 export type EngineStatus = {
-  tracer_pack?: {source: string; ready: boolean; runtime_ready: boolean};
+  tracer_pack?: {
+    source: string; ready: boolean; runtime_ready: boolean; size?: number;
+    runtime_download?: { source: string; size: number } | null;
+  };
   active_profile: string | null;
   custom_categories: string[];
   profiles: Profile[];
@@ -516,7 +520,13 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           <p>{pack.langs.map(l => t(languages[l])).join(" · ")}</p>
           {pack.shared && <p>{t("PII-Tracer · 1.12 GiB shared by English, French and Spanish ·")} {tracer?.ready ? t("Installed") : t("Required")}{t(". Long scans can take several minutes. You can cancel while detection is running.")}</p>}
           {models.map(m => <p key={m.id}>{displayModelName(m.name)} · {readableSize(m.size)} · {m.installed_id ? t("Installed") : t("Required")}</p>)}
-          {needsTracerRuntime ? <p>{t("The optional Tracer runtime is missing. Use Veil Default v1, or run")} <code>npm run setup:tracer</code> {t("from the desktop source folder.")}</p>
+          {needsTracerRuntime ? tracer?.runtime_download ? <button type="button" className="secondary-button"
+            disabled={busy || downloading || resumable} onClick={() => {
+              const runtime = tracer.runtime_download;
+              if (runtime && window.confirm(t("Install the optional CPU runtime? Veil may download up to {0}.",
+                formatSize(runtime.size)))) void downloadModel(runtime.source);
+            }}>{t("Install optional CPU runtime · {0}", formatSize(tracer.runtime_download.size))}</button>
+          : <p>{t("The optional Tracer runtime is missing. Use Veil Default v1, or run")} <code>npm run setup:tracer</code> {t("from the desktop source folder.")}</p>
           : sources.length ? <button className="primary" disabled={busy || downloading || resumable}
             onClick={() => void perform(async () => {
               for (const source of sources) {
