@@ -104,10 +104,13 @@ $resources = @{}
 $resources[$runtime.Replace('\', '/') + '/'] = 'lib/veil/engine/'
 $resources[$notices.Replace('\', '/') + '/'] = 'notices/'
 $webViewMode = if ($OfflineWebView) { 'offlineInstaller' } else { 'downloadBootstrapper' }
+$applicationIdentifier = if ($ReviewBuild) { 'org.veilapp.windowsrelease.review' } else { 'org.veilapp.desktop' }
+$desktop = Join-Path $repo 'apps/desktop'
+$baseConfiguration = Get-Content -LiteralPath (Join-Path $desktop 'src-tauri/tauri.conf.json') -Raw | ConvertFrom-Json
 . (Join-Path $PSScriptRoot 'windows/setup-wizard.ps1')
 $wizard = New-VeilSetupWizard $repo $output $NsisTemplate
 $overlay = @{
-    identifier = $(if ($ReviewBuild) { 'org.veilapp.windowsrelease.review' } else { 'org.veilapp.desktop' })
+    identifier = $applicationIdentifier
     bundle = @{
         publisher = 'Veil Contributors'
         copyright = "Copyright $([char]0x00A9) Veil contributors"
@@ -123,7 +126,6 @@ if ($ReviewBuild) { $overlay.productName = 'Veil Setup Review' }
 $configuration = Join-Path $output 'tauri-windows.json'
 [IO.File]::WriteAllText($configuration, ($overlay | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
 
-$desktop = Join-Path $repo 'apps/desktop'
 $target = 'x86_64-pc-windows-msvc'
 $targetRoot = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $desktop 'src-tauri/target' }
 $previousRevision = $env:VEIL_BUILD_REVISION
@@ -163,6 +165,8 @@ $portableBytes = (Get-ChildItem -LiteralPath $portable -Recurse -File | Measure-
 $setupFile = Get-Item -LiteralPath $setup
 $report = [ordered]@{
     sourceRevision = $revision
+    applicationVersion = $baseConfiguration.version
+    applicationIdentifier = $applicationIdentifier
     reviewBuild = [bool]$ReviewBuild
     originalLayoutPdfIncluded = $true
     modelWeightsIncluded = $false
