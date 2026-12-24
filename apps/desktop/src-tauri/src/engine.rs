@@ -340,6 +340,8 @@ pub async fn engine_configuration(
             | "profile_save"
             | "profile_save_recommended"
             | "profile_activate_recommended"
+            | "recommended_downloads"
+            | "prepare_standard_repair"
             | "profile_activate"
             | "profile_delete"
     ) {

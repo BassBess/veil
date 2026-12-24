@@ -12,7 +12,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 from veil_engine.components import EngineError
 from veil_engine.model_import import MAX_TOKENIZER, copy_artifacts, open_local, raw_metadata, read_json
 from veil_engine.model_configuration import resolved_metadata
-from veil_engine.model_library import matching_model, pinned_variant
+from veil_engine.model_library import VERIFIED_MODELS, matching_model, pinned_variant
 from veil_engine.model_paths import check_path, lease, open_artifact
 from veil_engine.model_store import MAX_BUNDLE, STAGE_NAME
 from veil_engine.model_specs import (HASH, MANIFEST, MODEL_SUFFIXES, artifact_path, boundary_package,
@@ -254,15 +254,7 @@ def download(store, source, authorized, checkpoint, progress, hub=None, *, job_i
             raise EngineError("The repository has no supported model artifacts or inspectable metadata.")
         checkpoint()
         verified_hashes = hub_hashes(entries, names, hashes or {})
-        remaining = 0
-        for name in names:
-            artifact_path(name)
-            required = sizes[name] or 0
-            if job_id is not None and name in verified_hashes and check_path(directory / name, missing=True):
-                required = max(0, required - (directory / name).stat().st_size)
-            remaining += required
-        if remaining > disk_usage(directory).free:
-            raise EngineError("Free local storage before resuming this model download.", "download_interrupted")
+        check_transfer_space(directory, names, sizes, verified_hashes, job_id)
         files = copy_artifacts(directory, names, open_file, checkpoint, progress,
                                verified_hashes, {name: sizes[name] for name in names},
                                tokenizers=tokenizer_files(metadata) if hashes is not None else (),
@@ -305,6 +297,18 @@ def hub_hashes(entries, names, expected):
     return hashes
 
 
+def check_transfer_space(directory, names, sizes, hashes, job_id):
+    remaining = 0
+    for name in names:
+        artifact_path(name)
+        required = sizes[name] or 0
+        if job_id is not None and name in hashes and check_path(directory / name, missing=True):
+            required = max(0, required - (directory / name).stat().st_size)
+        remaining += required
+    if remaining > disk_usage(directory).free:
+        raise EngineError("Free local storage before resuming this model download.", "download_interrupted")
+
+
 def matches_file(directory, name, entry, checkpoint):
     try:
         with open_local(directory, name, managed=True) as stream:
@@ -340,6 +344,10 @@ def repair_locked(store, model_id, checkpoint, progress, hub, job_id):
     store.require_inactive(model_id)
     source = old.get("source", {})
     repo, revision = source.get("repository", ""), source.get("revision", "")
+    if not repo:
+        pinned = next((entry for entry in VERIFIED_MODELS.values() if matching_model(entry, [old])), None)
+        if pinned:
+            repo, revision = pinned["repository"], pinned["manifest"]["version"]
     if (not repo or not isinstance(revision, str) or not COMMIT.fullmatch(revision)
             or parse_source(repo) != (repo, "main", None)):
         raise EngineError("This model has no pinned Hugging Face source for repair.")
@@ -375,6 +383,7 @@ def repair_locked(store, model_id, checkpoint, progress, hub, job_id):
 
     open_file, resume_file = open_artifacts(hub, repo, revision)
     with transfer_stage(store, job_id, f"repair:{model_id}:{revision}:{old.get('generation', 0)}") as staged:
+        check_transfer_space(staged, missing, sizes, expected, job_id)
         restored = (copy_artifacts(staged, missing, open_file, checkpoint, progress, expected,
                                    {name: sizes[name] for name in missing}, tokenizers=tokenizer_files(old),
                                    packaged=source.get("kind") == "package", boundary=boundary,

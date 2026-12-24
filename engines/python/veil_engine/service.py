@@ -19,6 +19,7 @@ from veil_engine.entity_taxonomy import CATEGORIES
 from veil_engine.model_configuration import (can_reset_mapping, candidates_for, configure,
                                               describe_configuration, preview_mapping_reset, reset_mapping)
 from veil_engine.model_import import install_local, read_json
+from veil_engine.model_download import matches_file
 from veil_engine.model_library import library_entries
 from veil_engine.model_specs import boundary_package, ADAPTER_TASKS
 from veil_engine.model_store import Store
@@ -94,8 +95,37 @@ class Engine:
         return (not self.tracer_active(profile)
                 or profile["budget"]["max_latency_ms"] < Budget().max_latency_ms)
 
+    def recommended_downloads(self):
+        if not onnx_available():
+            raise EngineError("The standard detection runtime is unavailable.", "model_unavailable")
+        _, entries = recommended_profile(list(library_entries(self.store.installed())), DEFAULT_STEPS)
+        downloads = []
+        for entry in entries:
+            model_id = entry["installed_id"]
+            if not model_id:
+                downloads.append({"source": entry["source"], "size": entry["size"]})
+                continue
+            with self.store.model_lease(model_id):
+                model = self.store.model(model_id)
+                directory = self.store.models / model_id
+                damaged = sum(expected["size"] for name, expected in model["files"].items()
+                              if not matches_file(directory, name, expected, lambda: None))
+            if damaged:
+                downloads.append({"modelId": model_id, "size": damaged})
+        return downloads
+
     def dispatch(self, request):
         match request["action"]:
+            case "recommended_downloads":
+                return self.recommended_downloads()
+            case "prepare_standard_repair":
+                active = self.profiles.active_id()
+                if active:
+                    profile = self.profiles.get(active)
+                    if (profile.get("recipe") == RECIPE and request["id"] in model_refs(profile)
+                            and any(task.get("modelId") == request["id"] for task in self.recommended_downloads())):
+                        self.profiles.activate(None)
+                return None
             case "status":
                 core = {"id": CORE.component, "name": CORE_NAME, "capabilities": [CORE.capability], "mandatory": True}
                 active = self.profiles.active_id()

@@ -154,13 +154,16 @@ class OnnxTests(unittest.TestCase):
                      "sizes": {name: (self.bundle / name).stat().st_size for name in manifest["files"]}}
             required[key] = entry
         with patch("veil_engine.model_library.VERIFIED_MODELS", required):
+            plan = {"action": "recommended_downloads"}
+            self.assertEqual(len(self.engine.dispatch(plan)), 2)
             self.assertTrue(all(m["installed_id"] is None for m in
                                 self.engine.dispatch({"action": "status"})["catalog"]))
             with self.assertRaisesRegex(EngineError, "Install the verified models"):
                 self.engine.dispatch({"action": "profile_save_recommended"})
             for entry in required.values():
                 (self.bundle / "veil-model.json").write_text(json.dumps(entry["manifest"]))
-                install_local(self.store, self.bundle / "veil-model.json")
+                installed = install_local(self.store, self.bundle / "veil-model.json")
+            self.assertEqual(self.engine.dispatch(plan), [])
             fresh = self.engine.dispatch({"action": "status"})
             self.assertIsNone(fresh["active_profile"])
             self.assertFalse(any(m["loaded"] for m in fresh["models"]))
@@ -175,6 +178,18 @@ class OnnxTests(unittest.TestCase):
             self.assertEqual(self.engine.profiles.active_id(), profile["id"])
             self.assertEqual(self.engine.profiles.get(profile["id"])["recipe"], {"id": "veil.default", "version": 1})
             self.assertTrue(all(model["loaded"] for model in self.engine.dispatch({"action": "status"})["models"]))
+            artifact = self.store.models / installed["id"] / "tokenizer.json"
+            original = artifact.read_bytes()
+            artifact.unlink()
+            repair = [{"modelId": installed["id"], "size": len(original)}]
+            self.assertEqual(self.engine.dispatch(plan), repair)
+            artifact.write_bytes(b"x" * len(original))
+            self.assertEqual(self.engine.dispatch(plan), repair)
+            action = {"action": "prepare_standard_repair", "id": installed["id"]}
+            self.engine.dispatch(action)
+            self.assertIsNone(self.engine.profiles.active_id())
+            artifact.write_bytes(original)
+            self.assertEqual(self.engine.dispatch(plan), [])
 
     def test_native_runtime_rejects_external_data_and_custom_ops(self):
         from veil_engine.runtime import OnnxRuntime

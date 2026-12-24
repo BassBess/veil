@@ -16,6 +16,7 @@ mod office;
 mod protection;
 mod process;
 mod review;
+mod setup_choice;
 mod vault_storage;
 use std::path::PathBuf;
 use std::process::Command;
@@ -244,6 +245,7 @@ pub fn run() {
             engine::cancel_detection,
             engine::engine_configuration,
             engine::engine_status,
+            setup_choice::installer_setup_choice,
             diagnostics::runtime_diagnostics,
             engine::import_engine_file,
             engine::export_engine_profile,

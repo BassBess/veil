@@ -18,7 +18,7 @@ Var VeilSetupSize
   LangString VeilAdvancedTitle ${LANG_ENGLISH} "Advanced (Unavailable)"
   LangString VeilAdvancedText ${LANG_ENGLISH} "Additional AI detection. Requires more storage and computing resources."
   LangString VeilPrivacy ${LANG_ENGLISH} "Your documents stay on your device."
-  LangString VeilReview ${LANG_ENGLISH} "Review build. Enable detection in Veil after installation."
+  LangString VeilFirstLaunch ${LANG_ENGLISH} "Ready to use downloads detection files when you first open Veil."
   LangString VeilInstall ${LANG_ENGLISH} "Install Veil"
 
   LangString VeilTitle ${LANG_FRENCH} "Configurer Veil"
@@ -33,7 +33,7 @@ Var VeilSetupSize
   LangString VeilAdvancedTitle ${LANG_FRENCH} "Avancé (indisponible)"
   LangString VeilAdvancedText ${LANG_FRENCH} "Détection IA supplémentaire. Exige plus d’espace et de ressources."
   LangString VeilPrivacy ${LANG_FRENCH} "Vos documents restent sur votre appareil."
-  LangString VeilReview ${LANG_FRENCH} "Version de test. Activez la détection dans Veil après l’installation."
+  LangString VeilFirstLaunch ${LANG_FRENCH} "Prêt à l’emploi télécharge la détection à la première ouverture."
   LangString VeilInstall ${LANG_FRENCH} "Installer Veil"
 !macroend
 
@@ -90,7 +90,7 @@ Function VeilChoiceCreate
   Pop $0
   ${NSD_CreateLabel} 0 113u 100% 9u "$(VeilPrivacy)"
   Pop $0
-  ${NSD_CreateLabel} 0 125u 100% 9u "$(VeilReview)"
+  ${NSD_CreateLabel} 0 125u 100% 9u "$(VeilFirstLaunch)"
   Pop $0
   SetCtlColors $0 385673 transparent
 
@@ -106,12 +106,14 @@ FunctionEnd
 
 Function VeilChooseEssential
   Pop $0
+  StrCpy $VeilDetection "essential"
   ${NSD_Check} $VeilEssential
   ${NSD_Uncheck} $VeilReady
 FunctionEnd
 
 Function VeilChooseReady
   Pop $0
+  StrCpy $VeilDetection "ready"
   ${NSD_Check} $VeilReady
   ${NSD_Uncheck} $VeilEssential
 FunctionEnd
@@ -128,6 +130,11 @@ FunctionEnd
 !macro NSIS_HOOK_POSTINSTALL
   ${If} $VeilDetection != ""
     WriteINIStr "$INSTDIR\veil-setup.ini" "setup" "detection" "$VeilDetection"
+    ${If} $LANGUAGE == ${LANG_FRENCH}
+      WriteINIStr "$INSTDIR\veil-setup.ini" "setup" "language" "fr"
+    ${Else}
+      WriteINIStr "$INSTDIR\veil-setup.ini" "setup" "language" "en"
+    ${EndIf}
   ${EndIf}
 !macroend
 
