@@ -34,7 +34,7 @@ The output is `Veil-Setup.exe` with a staged portable copy and a byte count and 
 
 The production identifier is `org.veilapp.desktop`, preserving the existing `%APPDATA%\com.tauri.dev` directory for the Vault, Office storage and model catalog. The design review uses `org.veilapp.windowsrelease.review`.
 
-The bilingual page defaults to **Ready to use**, shows the measured setup executable size and the pinned standard model download size in decimal MB, and disables **Advanced**. The review wizard records the selection in `veil-setup.ini` alongside the app and explicitly directs users to enable detection in Veil. The first-launch provisioning phase will consume that choice after the installation design is approved. The wizard does not initiate model downloads in this review build.
+The bilingual page defaults to **Ready to use**, shows the measured setup executable size and the pinned standard model download size in decimal MB, and disables **Advanced**. The wizard records the selection and language in `veil-setup.ini` alongside the app. After **Ready to use**, Veil checks for verified detection files on first launch and downloads any missing files. **Essential** opens a welcome screen where users can enable automatic detection or defer setup and review documents manually. Users can manage automatic detection later in Settings.
 
 Run `Veil.exe --check-runtime` from the portable folder or `app.exe --check-runtime` from the installed files. The check uses temporary fictional data to exercise the embedded Python engine, reopen freshly rendered PDF and DOCX files, and sign in to a short-lived loopback Office host. Keep the portable folder intact beside `Veil.exe`.
 
