@@ -36,6 +36,16 @@ The production identifier is `org.veilapp.desktop`, preserving the existing `%AP
 
 The bilingual page defaults to **Ready to use**, shows the measured setup executable size and the pinned standard model download size in decimal MB, and disables **Advanced**. The wizard records the selection and language in `veil-setup.ini` alongside the app. After **Ready to use**, Veil checks for verified detection files on first launch and downloads any missing files. **Essential** opens a welcome screen where users can enable automatic detection or defer setup and review documents manually. Users can manage automatic detection later in Settings.
 
+For a production-identity build, prepare the private review files from its package report:
+
+```powershell
+.\scripts\windows\prepare-release-files.ps1 `
+  -PackageReport C:\build-output\Veil\package-report.json `
+  -OutputDirectory C:\build-output\Veil-Release
+```
+
+This verifies the setup digest, archives the exact compiled Veil revision, collects the shipped notices and wheel licenses, and writes SHA-256 manifests. Check the remaining redistribution requirements before publication. [Source and notices](WINDOWS_DISTRIBUTION.md)
+
 Run `Veil.exe --check-runtime` from the portable folder or `app.exe --check-runtime` from the installed files. The check uses temporary fictional data to exercise the embedded Python engine, reopen freshly rendered PDF and DOCX files, and sign in to a short-lived loopback Office host. Keep the portable folder intact beside `Veil.exe`.
 
 ## Verified Windows x64 build
