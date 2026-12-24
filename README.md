@@ -4,7 +4,7 @@ Veil is a local-first desktop app for reviewing and replacing personal informati
 
 ## Get started
 
-- **Windows Office installer.** Open the setup executable supplied with your build. It includes Python and the PDF libraries. A lightweight build may require separate model setup. [Windows installer and build instructions](docs/OFFICE_PACKAGING.md)
+- **Windows installer.** Open the setup executable supplied with your build. Choose Ready to use for automatic detection setup or Essential to set it up later. The installer includes Python and the PDF libraries. [Installation guide in English and French](docs/WINDOWS_INSTALL.md) · [Windows build instructions](docs/OFFICE_PACKAGING.md)
 - **Windows Full portable preview.** Extract the whole ZIP and run `Launch Veil.cmd`. Its first launch registers the bundled models and sets up the recommended profile for a fresh catalog. [Portable preview instructions](docs/windows-full-preview.md)
 - **From source.** See [Development](#development) for the toolchain and launch commands.
 
