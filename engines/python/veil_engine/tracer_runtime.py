@@ -61,11 +61,11 @@ class TracerWorker:
     def __init__(self, root):
         self.root = Path(root)
         self.process = None
-        self.runtime_lease = None
+        self.leases = []
 
     def close(self):
         process, self.process = self.process, None
-        lease, self.runtime_lease = self.runtime_lease, None
+        leases, self.leases = self.leases, []
         try:
             if process is not None:
                 if process.poll() is None:
@@ -75,8 +75,8 @@ class TracerWorker:
                 except subprocess.TimeoutExpired:
                     pass
         finally:
-            if lease is not None:
-                os.close(lease)
+            for descriptor in reversed(leases):
+                os.close(descriptor)
 
     def _wait(self, operation, checkpoint, timeout=None):
         result = Queue(maxsize=1)
@@ -128,9 +128,12 @@ class TracerWorker:
         try:
             runtime = runtime_folder(self.root)
             if runtime == self.root / RUNTIME_FOLDER:
-                self.runtime_lease = acquire(self.root / ".locks/tracer-runtime", exclusive=False, checkpoint=checkpoint)
+                self.leases.append(acquire(self.root / ".locks/tracer-runtime", exclusive=False, checkpoint=checkpoint))
                 if not installed_runtime(self.root):
                     raise unavailable()
+            self.leases.append(acquire(self.root / ".locks/tracer-pack", exclusive=False, checkpoint=checkpoint))
+            if fingerprints(pack) != before:
+                raise unavailable()
             process = subprocess.Popen(
                 [sys.executable, *python_flags, "-B", "-u", "-m", "veil_engine.tracer_runtime",
                  str(pack), str(os.getpid()), str(runtime)],

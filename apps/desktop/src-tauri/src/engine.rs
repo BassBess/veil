@@ -333,6 +333,7 @@ pub async fn engine_configuration(
             | "model_load"
             | "model_unload"
             | "model_remove"
+            | "tracer_remove"
             | "model_configuration"
             | "model_configure"
             | "model_label_reset_preview"

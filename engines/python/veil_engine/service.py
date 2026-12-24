@@ -13,7 +13,7 @@ from veil_engine.components import Capability, EngineError, algorithms
 from veil_engine.controller import Budget
 from veil_engine.language_pack import KEY as TRACER_KEY, SIZES as TRACER_SIZES, SOURCE as TRACER_SOURCE, ready as tracer_ready
 from veil_engine.preview_profiles import LocalDetector, review_business_numbers
-from veil_engine.tracer_runtime import LANGUAGES as TRACER_LANGUAGES, TracerWorker, installed_runtime
+from veil_engine.tracer_runtime import LANGUAGES as TRACER_LANGUAGES, RUNTIME_FOLDER, TracerWorker, installed_runtime
 from veil_engine.default_recipe import NAME, RECIPE, profile_template, recommended_profile
 from veil_engine.entity_taxonomy import CATEGORIES
 from veil_engine.model_configuration import (can_reset_mapping, candidates_for, configure,
@@ -169,6 +169,9 @@ class Engine:
                         "tracer_pack": {"source": TRACER_SOURCE, "ready": tracer_ready(self.store.root),
                                         "runtime_ready": installed_runtime(self.store.root),
                                         "size": sum(TRACER_SIZES.values()),
+                                        "removable": any((self.store.root / name).is_dir()
+                                                         for name in (TRACER_KEY, RUNTIME_FOLDER)),
+                                        "active": self.tracer_active(profile),
                                         "runtime_download": runtime_option()},
                         "recommended_profile": {**RECIPE, "name": NAME, "saved_id": saved, "models": required},
                         "profiles": profiles, "active_profile": active,
@@ -248,6 +251,15 @@ class Engine:
                 self.store.require_inactive(model_id)
                 self.sessions.unload(model_id)
                 self.store.remove(model_id)
+            case "tracer_remove":
+                from veil_engine.tracer_provision import remove_addon
+
+                active = self.profiles.active_id()
+                if active and self.tracer_active(self.profiles.get(active)):
+                    raise EngineError("Switch to Standard detection before removing the optional add-on.")
+                if self.tracer is not None:
+                    self.tracer.close()
+                return remove_addon(self.store)
             case "profile_save":
                 return self.profiles.save(request["profile"], request.get("id"))
             case "profile_save_recommended" | "profile_activate_recommended":

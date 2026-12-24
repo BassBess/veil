@@ -200,6 +200,30 @@ def publish(prepared, target):
     rmtree(backup, ignore_errors=True)
 
 
+def remove_addon(store):
+    from veil_engine.language_pack import KEY
+
+    targets = [store.root / RUNTIME_FOLDER, store.root / KEY]
+    with (lease(store.locks / "tracer-runtime", exclusive=True),
+          lease(store.locks / "tracer-pack", exclusive=True)):
+        present = [target for target in targets if check_path(target, directory=True, missing=True)]
+        if not present:
+            return
+        removed = Path(mkdtemp(prefix=".tracer-remove-", dir=store.root))
+        moved = []
+        try:
+            for target in present:
+                target.rename(removed / target.name)
+                moved.append(target)
+        except OSError:
+            for target in reversed(moved):
+                (removed / target.name).rename(target)
+            removed.rmdir()
+            raise
+        sync_directory(store.root)
+        rmtree(removed)
+
+
 def install_runtime(store, authorized, checkpoint, progress, *, job_id=None):
     if authorized is not True:
         raise EngineError("Authorize the optional runtime download first.")

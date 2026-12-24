@@ -235,6 +235,41 @@ class TracerInstallationTests(unittest.TestCase):
             self.assertTrue(tracer_provision.verified_installation(destination))
             self.assertEqual(fetched, list(wheels))
 
+    def test_remove_addon_protects_active_profiles_and_leaves_standard_data(self):
+        from veil_engine.model_paths import lease
+
+        with Store(self.root) as store:
+            runtime = self.root / tracer_runtime.RUNTIME_FOLDER
+            runtime.mkdir()
+            self.target.mkdir()
+            standard_file = store.models / "standard-fixture"
+            standard_file.write_bytes(b"keep the standard model")
+            engine = service.Engine(store)
+            standard = profile_template(service.DEFAULT_STEPS)
+            standard["name"] = "Standard fixture"
+            standard_id = engine.profiles.save(standard)["id"]
+            advanced = {**standard, "name": "Advanced fixture", "steps": [
+                {"component": language_pack.KEY, "capability": "span_detection"}, *standard["steps"],
+            ]}
+            advanced_id = engine.profiles.save(advanced)["id"]
+            with store.write():
+                store.db.execute("INSERT INTO active VALUES (1, ?)", (advanced_id,))
+            with self.assertRaisesRegex(EngineError, "Switch to Standard"):
+                engine.dispatch({"action": "tracer_remove"})
+            self.assertTrue(runtime.is_dir())
+            engine.dispatch({"action": "profile_activate", "id": standard_id})
+            with lease(store.locks / "tracer-pack", exclusive=False):
+                with self.assertRaises(EngineError) as blocked:
+                    engine.dispatch({"action": "tracer_remove"})
+                self.assertEqual(blocked.exception.code, "model_busy")
+            self.assertTrue(self.target.is_dir())
+            engine.dispatch({"action": "tracer_remove"})
+            self.assertFalse(runtime.exists())
+            self.assertFalse(self.target.exists())
+            self.assertEqual(standard_file.read_bytes(), b"keep the standard model")
+            self.assertEqual(engine.profiles.active_id(), standard_id)
+            self.assertEqual(engine.profiles.get(advanced_id), advanced)
+
     def test_failed_tracer_activation_preserves_default_v1(self):
         with Store(self.root) as store:
             default_id = "b" * 32

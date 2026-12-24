@@ -105,6 +105,7 @@ type ProfileOption = Pick<Algorithm, "id" | "name" | "description" | "experiment
 export type EngineStatus = {
   tracer_pack?: {
     source: string; ready: boolean; runtime_ready: boolean; size?: number;
+    removable?: boolean; active?: boolean;
     runtime_download?: { source: string; size: number } | null;
   };
   active_profile: string | null;
@@ -519,6 +520,13 @@ export function EnginePanel({ view, visible, busy, onBusy, onProfileChanged, onS
           <h2>{name}{multilingual && <span>{t("Default v1")}</span>}</h2>
           <p>{pack.langs.map(l => t(languages[l])).join(" · ")}</p>
           {pack.shared && <p>{t("PII-Tracer · 1.12 GiB shared by English, French and Spanish ·")} {tracer?.ready ? t("Installed") : t("Required")}{t(". Long scans can take several minutes. You can cancel while detection is running.")}</p>}
+          {pack.shared && tracer?.removable && <button type="button" className="secondary-button"
+            disabled={busy || downloading || resumable || tracer.active} onClick={() => {
+              if (window.confirm(t("Remove the optional Advanced detection files?"))) void perform(async () => {
+                await config("tracer_remove");
+                setMessage("Optional Advanced detection files removed.");
+              });
+            }}>{t(tracer.active ? "Switch to Standard before removing" : "Remove optional Advanced files")}</button>}
           {models.map(m => <p key={m.id}>{displayModelName(m.name)} · {readableSize(m.size)} · {m.installed_id ? t("Installed") : t("Required")}</p>)}
           {needsTracerRuntime ? tracer?.runtime_download ? <button type="button" className="secondary-button"
             disabled={busy || downloading || resumable} onClick={() => {
