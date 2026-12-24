@@ -111,6 +111,21 @@ class TracerInstallationTests(unittest.TestCase):
             os.utime(model, ns=(previous.st_atime_ns, previous.st_mtime_ns + 2_000_000_000))
             self.assertFalse(language_pack.ready(self.root))
 
+    def test_repair_only_downloads_the_corrupt_or_missing_files(self):
+        hub = FixtureHub()
+        hub.interrupted = False
+        with Store(self.root) as store:
+            self.target.mkdir()
+            weights = self.target / "model.safetensors"
+            weights.write_bytes(FILES[weights.name])
+            before = weights.stat()
+            (self.target / "config.json").write_bytes(b"[]")
+            language_pack.install(store, True, lambda: None, lambda *_: None, job_id=JOB_ID, hub=hub)
+            self.assertEqual(hub.requests, [("config.json", 0), ("modeling_pii_masking.py", 0)])
+            self.assertEqual(weights.stat().st_ino, before.st_ino)
+            self.assertEqual(weights.stat().st_mtime_ns, before.st_mtime_ns)
+            self.assertTrue(language_pack.ready(self.root))
+
     def test_runtime_metadata_without_cpu_binary_is_unavailable(self):
         folder = self.root / "runtime"
         for name, version in (("torch", tracer_runtime.TORCH), ("transformers", tracer_runtime.TRANSFORMERS)):

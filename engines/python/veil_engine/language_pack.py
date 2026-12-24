@@ -39,20 +39,30 @@ def ready(root):
         return False
 
 
-def verify_existing(directory, checkpoint):
+def matches_artifact(directory, name, checkpoint):
     from veil_engine.model_store import BLOCK_SIZE
+
+    digest = hashlib.sha256()
+    try:
+        with open_artifact(directory, Path(name), managed=True) as stream:
+            if os.fstat(stream.fileno()).st_size != SIZES[name]:
+                return False
+            while block := stream.read(BLOCK_SIZE):
+                checkpoint()
+                digest.update(block)
+    except FileNotFoundError:
+        return False
+    return digest.hexdigest() == ASSET["sha256"][name]
+
+
+def verify_existing(directory, checkpoint):
 
     try:
         original = fingerprints(directory)
     except (OSError, EngineError):
         return None
-    for name, expected in ASSET["sha256"].items():
-        digest = hashlib.sha256()
-        with open_artifact(directory, Path(name), managed=True) as stream:
-            while block := stream.read(BLOCK_SIZE):
-                checkpoint()
-                digest.update(block)
-        if digest.hexdigest() != expected:
+    for name in SIZES:
+        if not matches_artifact(directory, name, checkpoint):
             return None
     return original if original == fingerprints(directory) else None
 
@@ -87,14 +97,16 @@ def install(store, authorized, checkpoint, progress, *, job_id=None, hub=None):
         return use_cache and check_path(cache / name, missing=True, managed=False)
 
     with lease(store.locks / "tracer-pack", exclusive=True, checkpoint=checkpoint):
-        if check_path(target, directory=True, missing=True):
+        existing = check_path(target, directory=True, missing=True)
+        needed = list(SIZES)
+        if existing:
             if ready(root):
                 return {"id": KEY}
             progress(0, None, "Verifying local Tracer files")
-            receipt = verify_existing(target, checkpoint)
-            if receipt is not None:
+            needed = [name for name in SIZES if not matches_artifact(target, name, checkpoint)]
+            if not needed:
                 checkpoint()
-                write_receipt(target, receipt)
+                refresh_receipt(target, checkpoint)
                 return {"id": KEY}
 
         open_file, resume_file = open_artifacts(hub if hub is not None else Hub(), ASSET["repo"], ASSET["revision"])
@@ -113,15 +125,25 @@ def install(store, authorized, checkpoint, progress, *, job_id=None, hub=None):
                     yield result
 
         with transfer_stage(store, job_id, f"{KEY}:{ASSET['revision']}") as stage:
-            copy_artifacts(stage, SIZES, open_source, checkpoint, progress, ASSET["sha256"], SIZES,
+            copy_artifacts(stage, needed, open_source, checkpoint, progress, ASSET["sha256"], SIZES,
                            resume=resume_source if job_id is not None else None, pinned_sizes=True)
             checkpoint()
-            if check_path(target, directory=True, missing=True):
-                for name in SIZES:
+            if existing:
+                for name in needed:
                     os.replace(stage / name, target / name)
             else:
                 stage.rename(target)
-            write_receipt(target, fingerprints(target))
+            if existing:
+                refresh_receipt(target, checkpoint)
+            else:
+                write_receipt(target, fingerprints(target))
             sync_directory(target)
             sync_directory(root)
     return {"id": KEY}
+
+
+def refresh_receipt(target, checkpoint):
+    receipt = verify_existing(target, checkpoint)
+    if receipt is None:
+        raise EngineError("The local Tracer files changed during verification. Retry setup.")
+    write_receipt(target, receipt)

@@ -165,7 +165,7 @@ class Engine:
                 return {"models": models, "catalog": catalog,
                         "profile_template": profile_template(DEFAULT_STEPS),
                         "tracer_pack": {"source": TRACER_SOURCE, "ready": tracer_ready(self.store.root),
-                                        "runtime_ready": installed_runtime()},
+                                        "runtime_ready": installed_runtime(self.store.root)},
                         "recommended_profile": {**RECIPE, "name": NAME, "saved_id": saved, "models": required},
                         "profiles": profiles, "active_profile": active,
                         "runtime_status": {"onnx": onnx_available(), "gliner": optional["usable"]},
@@ -376,7 +376,7 @@ def download_job(root):
                 if request.get("model_id") is not None:
                     model = repair(store, request["model_id"], request["authorized"], checkpoint, progress, job_id=job_id)
                 elif request.get("source") == SOURCE:
-                    if not installed_runtime() and not (store.root / "preview77.enabled").is_file():
+                    if not installed_runtime(store.root) and not (store.root / "preview77.enabled").is_file():
                         raise EngineError("The optional Tracer runtime is missing. Open Language profiles for setup.",
                                           "model_unavailable")
                     model = install(store, request["authorized"], checkpoint, progress, job_id=job_id)

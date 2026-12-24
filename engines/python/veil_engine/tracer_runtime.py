@@ -25,16 +25,20 @@ MAX_REPLY_BYTES = 16_000_000
 STARTUP_SECONDS = 90
 
 
-def runtime_folder():
+def runtime_folder(root=None):
+    if root is not None:
+        managed = Path(root) / RUNTIME_FOLDER
+        if check_path(managed, directory=True, missing=True):
+            return managed
     return Path(sys.prefix) / RUNTIME_FOLDER
 
 
-def installed_runtime():
-    folder = runtime_folder()
+def installed_runtime(root=None):
     cpu_library = "torch_cpu.dll" if sys.platform == "win32" else "libtorch_cpu.so"
-    files = (folder / "torch/__init__.py", folder / "transformers/__init__.py",
-             folder / "torch/lib" / cpu_library)
     try:
+        folder = runtime_folder(root)
+        files = (folder / "torch/__init__.py", folder / "transformers/__init__.py",
+                 folder / "torch/lib" / cpu_library)
         if not all(check_path(path, managed=False) and path.stat().st_size > 0 for path in files):
             return False
         versions = {name.lower(): dist.version for dist in distributions(path=[str(folder)])
@@ -103,7 +107,7 @@ class TracerWorker:
         if self.process is not None and self.process.poll() is None:
             return
         self.close()
-        if not installed_runtime():
+        if not installed_runtime(self.root):
             raise unavailable()
         pack = self.root / KEY
         try:
@@ -115,7 +119,7 @@ class TracerWorker:
         try:
             process = subprocess.Popen(
                 [sys.executable, *python_flags, "-B", "-u", "-m", "veil_engine.tracer_runtime",
-                 str(pack), str(os.getpid())],
+                 str(pack), str(os.getpid()), str(runtime_folder(self.root))],
                 cwd=source, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
@@ -153,8 +157,8 @@ class TracerWorker:
                               "incomplete") from None
 
 
-def load_detector(pack):
-    sys.path.insert(0, str(runtime_folder()))
+def load_detector(pack, runtime=None):
+    sys.path.insert(0, str(runtime if runtime is not None else runtime_folder(pack.parent)))
     import torch
     import torch._dynamo
     import transformers
@@ -214,7 +218,7 @@ def load_detector(pack):
     return detect
 
 
-def serve(pack):
+def serve(pack, runtime=None):
     from veil_engine.local_only import offline
 
     offline()
@@ -222,7 +226,7 @@ def serve(pack):
                       HF_HUB_DISABLE_IMPLICIT_TOKEN="1", TOKENIZERS_PARALLELISM="false")
     stdout = sys.stdout
     with redirect_stdout(sys.stderr):
-        detect = load_detector(pack)
+        detect = load_detector(pack, runtime)
         print('{"ready":true}', file=stdout, flush=True)
         while line := sys.stdin.buffer.readline(MAX_TEXT_BYTES * 6 + 4):
             if not line.endswith(b"\n"):
@@ -260,4 +264,4 @@ def watch_windows_parent(parent):
 if __name__ == "__main__":
     if sys.platform == "win32":
         watch_windows_parent(int(sys.argv[2]))
-    serve(Path(sys.argv[1]))
+    serve(Path(sys.argv[1]), Path(sys.argv[3]) if len(sys.argv) > 3 else None)
