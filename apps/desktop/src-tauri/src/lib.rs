@@ -142,13 +142,42 @@ fn engine_command() -> Result<Command, String> {
     process::local_worker(python_command("veil_engine.bridge")?, None, None, false)
 }
 
+#[cfg(windows)]
+const WINDOWS_RELEASE_IDENTIFIER: &str = "org.veilapp.desktop";
+#[cfg(windows)]
+const WINDOWS_LEGACY_IDENTIFIER: &str = "com.tauri.dev";
+
 pub(crate) fn veil_data_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let directory = app.path().app_data_dir().map_err(|_| "Could not locate Veil application data.")?;
     #[cfg(windows)]
-    if app.config().identifier == "org.veilapp.desktop" {
-        return Ok(directory.with_file_name("com.tauri.dev"));
+    if app.config().identifier == WINDOWS_RELEASE_IDENTIFIER {
+        return Ok(directory.with_file_name(WINDOWS_LEGACY_IDENTIFIER));
     }
     Ok(directory)
+}
+
+#[cfg(windows)]
+fn windows_release_browser_directory(current: PathBuf) -> PathBuf {
+    let legacy = current.with_file_name(WINDOWS_LEGACY_IDENTIFIER);
+    if !current.exists() && legacy.is_dir() {
+        return legacy;
+    }
+    current
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn windows_release_keeps_an_existing_browser_profile() {
+    let root = tempfile::tempdir().unwrap();
+    let current = root.path().join(WINDOWS_RELEASE_IDENTIFIER);
+    let legacy = root.path().join(WINDOWS_LEGACY_IDENTIFIER);
+
+    assert_eq!(windows_release_browser_directory(current.clone()), current);
+    std::fs::create_dir(&legacy).unwrap();
+    assert_eq!(windows_release_browser_directory(current.clone()), legacy);
+    assert!(!current.exists());
+    std::fs::create_dir(&current).unwrap();
+    assert_eq!(windows_release_browser_directory(current.clone()), current);
 }
 
 #[cfg(windows)]
@@ -202,7 +231,14 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let config = app.config().app.windows.first().ok_or("Missing main window configuration")?;
-            let _window = tauri::WebviewWindowBuilder::from_config(app, config)?
+            let builder = tauri::WebviewWindowBuilder::from_config(app, config)?;
+            #[cfg(windows)]
+            let builder = if app.config().identifier == WINDOWS_RELEASE_IDENTIFIER {
+                builder.data_directory(windows_release_browser_directory(app.path().app_local_data_dir()?))
+            } else {
+                builder
+            };
+            let _window = builder
                 .on_navigation(|url| {
                     let host = url.host_str();
                     let local = (url.scheme() == "tauri" && host == Some("localhost"))
