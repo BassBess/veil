@@ -97,8 +97,20 @@ def add_pdf(prefix, work, out):
     for archive in sorted(packages.iterdir()):
         with tempfile.TemporaryDirectory(dir=work) as unpacked:
             listing = subprocess.check_output(["tar.exe", "-tf", str(archive)], text=True).splitlines()
-            dlls = [name for name in listing if name.startswith("bin/") and name.endswith(".dll")]
-            licenses = [name for name in listing if name.startswith("share/licenses/") and not name.endswith("/")]
+            def archive_path(name):
+                return name.removeprefix("./")
+
+            dlls = [
+                name for name in listing
+                if archive_path(name).startswith("bin/")
+                and name.lower().endswith(".dll")
+            ]
+            licenses = [
+                name for name in listing
+                if archive_path(name).startswith("share/licenses/")
+                and not name.endswith("/")
+            ]
+            print(f"{archive.name}: {len(dlls)} DLLs, {len(licenses)} license files", flush=True)
             if dlls or licenses:
                 subprocess.run(["tar.exe", "-xf", str(archive), "-C", unpacked, *dlls, *licenses], check=True)
             for name in dlls:
@@ -112,6 +124,20 @@ def add_pdf(prefix, work, out):
                 destination = prefix / "notices" / "native" / Path(name).relative_to("share/licenses")
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(Path(unpacked) / name, destination)
+
+
+    required = (
+        "libgobject-2.0-0.dll",
+        "libglib-2.0-0.dll",
+        "libpango-1.0-0.dll",
+        "libpangoft2-1.0-0.dll",
+        "libharfbuzz-0.dll",
+        "libfontconfig-1.dll",
+    )
+    missing = [name for name in required if not (native / name).is_file()]
+    if missing:
+        raise RuntimeError(f"Missing required native PDF DLLs: {missing}")
+    print(f"Staged {len(list(native.glob('*.dll')))} native PDF DLLs.", flush=True)
 
 
 def add_models(prefix, work):
