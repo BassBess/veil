@@ -92,3 +92,15 @@ Copyright © the Veil contributors. Veil is available under the [GNU Affero Gene
 - **Offline use:** Once the required models are installed, local document detection can operate without an internet connection.
 - **Slow downloads:** Advanced detection requires additional runtime components and model files, so initial setup may take longer.
 
+
+## PDF export compatibility
+
+Veil provides two PDF export methods:
+
+- **Original-layout PDF:** Preserves the original document layout when the PDF structure supports safe replacement.
+- **PDF from reviewed text:** Generates a new PDF using the reviewed document content.
+
+Some protected, tagged, interactive or structurally complex PDFs may not support original-layout export. In these cases, use the reviewed-text PDF export instead.
+
+Scanned PDFs without an extractable text layer may require OCR before importing.
+
