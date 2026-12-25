@@ -104,3 +104,23 @@ Some protected, tagged, interactive or structurally complex PDFs may not support
 
 Scanned PDFs without an extractable text layer may require OCR before importing.
 
+
+## Verify the Windows installer
+
+Download `Veil-Setup.exe` and `SHA256SUMS.txt` from the same GitHub release.
+
+On Windows, open PowerShell in the download directory:
+
+```powershell
+Get-FileHash .\Veil-Setup.exe -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+```
+
+On Linux, run:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+The calculated SHA-256 hash must match the published checksum. If it does not match, do not run the installer.
+
