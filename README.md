@@ -83,3 +83,12 @@ Use **Settings → Developer mode → Runtime diagnostics** to compare Python de
 ## License
 
 Copyright © the Veil contributors. Veil is available under the [GNU Affero General Public License, version 3](LICENSE). Bundled components and downloaded models retain their own licenses. The exact build revision and instructions for obtaining corresponding source belong with every release binary. See the [Windows distribution notices and source instructions](docs/WINDOWS_DISTRIBUTION.md).
+
+## Windows installation troubleshooting
+
+- **Windows SmartScreen:** The current pre-release installer is unsigned, so Windows may display a security warning. Verify the installer checksum before proceeding.
+- **WebView2:** An internet connection may be required during installation if Microsoft Edge WebView2 is not already installed.
+- **First launch:** Ready to use and Advanced detection require additional model downloads.
+- **Offline use:** Once the required models are installed, local document detection can operate without an internet connection.
+- **Slow downloads:** Advanced detection requires additional runtime components and model files, so initial setup may take longer.
+
