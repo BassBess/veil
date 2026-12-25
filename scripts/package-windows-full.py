@@ -98,7 +98,7 @@ def add_pdf(prefix, work, out):
         with tempfile.TemporaryDirectory(dir=work) as unpacked:
             listing = subprocess.check_output(["tar.exe", "-tf", str(archive)], text=True).splitlines()
             def archive_path(name):
-                return name.removeprefix("./")
+                return name.removeprefix("./").removeprefix("ucrt64/")
 
             dlls = [
                 name for name in listing
@@ -121,7 +121,7 @@ def add_pdf(prefix, work, out):
                 else:
                     shutil.copy2(path, native)
             for name in licenses:
-                destination = prefix / "notices" / "native" / Path(name).relative_to("share/licenses")
+                destination = prefix / "notices" / "native" / Path(archive_path(name)).relative_to("share/licenses")
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(Path(unpacked) / name, destination)
 
