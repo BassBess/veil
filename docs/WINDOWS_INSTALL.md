@@ -1,15 +1,20 @@
-# Install Veil on Windows / Installer Veil sous Windows
+# Install Veil 1.0.0 on Windows / Installer Veil 1.0.0 sous Windows
 
 [English](#english) · [Français](#français)
 
 ## English
 
 1. Open the Windows x64 setup file provided with Veil. Select **English** if Windows Setup asks for a language.
-2. Choose **Ready to use** to set up automatic detection at first launch. Keep your internet connection until Veil finishes downloading and verifying the detection files. The wizard shows the additional size. Choose **Essential** to install the app and set up detection later. **Advanced** is unavailable.
-3. Select **Install Veil**, then open Veil. With Essential, choose **Enable automatic detection** or **Set up later**. You can return to **Settings → Automatic detection** at any time. Use **Resume download** after a pause or connection interruption.
-4. To process a document, use **Anonymize → Upload document → Detect**. Review the suggestions before applying replacements. **Pseudonymize** uses your Vault to store mappings for later restoration.
+2. Choose an installation option:
 
-![Actual English Veil installer showing Essential, Ready to use, and disabled Advanced](windows-install/choices-en.png)
+   - **Essential** installs Veil and lets you set up automatic detection later. Manual review is available immediately.
+   - **Ready to use (Recommended)** downloads the Standard detection files when you first open Veil. Keep your internet connection until verification finishes.
+   - **Advanced (Preview)** offers an optional, unverified AI add-on. Veil asks before downloading it. The total detection download can reach 2.31 GB on a fresh setup. Choose Standard for Arabic, and review Advanced suggestions before applying them.
+
+3. Select **Install Veil**, then open Veil. With Essential or Advanced, you can choose **Set up later**. Return to **Settings → Automatic detection** to set up detection, switch to Standard, pause, or resume a download.
+4. To process a document, use **Anonymize → Upload document → Detect**. Review the suggestions before applying replacements. **Pseudonymize** uses your Vault to store mappings for later restoration. In **Export**, choose a fresh PDF or original layout when the input PDF supports it.
+
+![Veil 1.0.0 setup in English showing Essential, Ready to use, and Advanced preview](windows-install/1.0.0-choices-en.png)
 
 For an upgrade, close Veil before running the new setup. Use the existing installation. Retain app data if the installer offers a choice. To change the display language later, open **Settings → Language**.
 
@@ -18,11 +23,16 @@ Once detection setup is complete, Personal mode can process documents offline. O
 ## Français
 
 1. Ouvrez le programme d’installation Windows x64 fourni avec Veil. Si le programme vous demande une langue, choisissez **Français**.
-2. Choisissez **Prêt à l’emploi** pour configurer la détection automatique à la première ouverture. Restez en ligne jusqu’à la fin du téléchargement et de la vérification des fichiers. La taille du téléchargement supplémentaire est indiquée dans le programme d’installation. Choisissez **Essentiel** pour installer Veil et configurer la détection plus tard. L’option **Avancé** est indisponible.
-3. Cliquez sur **Installer Veil**, puis ouvrez l’application. Après une installation Essentiel, choisissez **Activer la détection automatique** ou **Configurer plus tard**. Vous pouvez revenir à **Paramètres → Détection automatique** à tout moment. Après une pause ou une perte de connexion, sélectionnez **Reprendre le téléchargement**.
-4. Pour traiter un document, ouvrez **Anonymiser**, importez le document et cliquez sur **Détecter**. Vérifiez les suggestions avant d’appliquer les remplacements. Le mode **Pseudonymiser** utilise votre coffre pour enregistrer les correspondances et permettre la restauration.
+2. Choisissez une option d’installation :
 
-![Capture réelle du programme d’installation français avec les choix Essentiel, Prêt à l’emploi et Avancé indisponible](windows-install/choices-fr.png)
+   - **Essentiel** installe Veil et vous permet de configurer la détection automatique plus tard. La vérification manuelle est disponible immédiatement.
+   - **Prêt à l’emploi (recommandé)** télécharge les fichiers de détection standard à la première ouverture. Restez en ligne jusqu’à la fin de la vérification.
+   - **Avancé (aperçu)** propose un module d’IA facultatif qui reste à vérifier. Veil demande votre accord avant de le télécharger. Le téléchargement total peut atteindre 2 305 MB pour une nouvelle installation. Pour l’arabe, utilisez la détection standard. Vérifiez les suggestions de l’aperçu avant de les appliquer.
+
+3. Cliquez sur **Installer Veil**, puis ouvrez l’application. Avec Essentiel ou Avancé, vous pouvez choisir **Configurer plus tard**. Dans **Paramètres → Détection automatique**, vous pouvez configurer la détection, revenir à la détection standard, mettre en pause ou reprendre un téléchargement.
+4. Pour traiter un document, ouvrez **Anonymiser**, importez le document et cliquez sur **Détecter**. Vérifiez les suggestions avant d’appliquer les remplacements. Le mode **Pseudonymiser** utilise votre coffre pour enregistrer les correspondances et permettre la restauration. Dans **Exporter**, choisissez un nouveau PDF ou la mise en page d’origine si le PDF importé le permet.
+
+![Programme d’installation de Veil 1.0.0 en français, avec Essentiel, Prêt à l’emploi et Avancé](windows-install/1.0.0-choices-fr.png)
 
 Pour une mise à jour, fermez Veil avant de lancer le nouveau programme d’installation. Utilisez le dossier d’installation existant. Conservez les données de l’application si le programme vous le propose. Pour changer la langue par la suite, ouvrez **Paramètres → Langue**.
 
