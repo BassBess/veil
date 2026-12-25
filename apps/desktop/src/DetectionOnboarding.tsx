@@ -34,7 +34,7 @@ export function DetectionOnboarding() {
     {started ? complete
       ? <p>{t("You can now process documents offline.")}</p>
       : <EverydayDetectionSetup preview={advancedSetup} />
-      : preview ? <p>{t("The Advanced preview is optional and unverified. Review its suggestions before using them.")}</p> : <>
+      : preview ? <p>{t("Advanced detection is optional. Review its suggestions before applying replacements.")}</p> : <>
         <p>{t("Enable automatic detection of sensitive information in multiple languages.")}</p>
         <p>{t("Your documents stay on your device.")}</p>
         {detection.size > 0 && <p>{t("Detection download · {0}", formatSize(detection.size))}</p>}

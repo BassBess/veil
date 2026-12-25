@@ -47,7 +47,7 @@ export function AutomaticDetectionSettings() {
     </section>
     <section aria-labelledby="advanced-detection-heading">
       <h3 id="advanced-detection-heading">{t("Advanced detection")}</h3>
-      <p className="helper-note">{t("The Advanced preview is optional and unverified. Review its suggestions before using them.")}</p>
+      <p className="helper-note">{t("Advanced detection is optional. Review its suggestions before applying replacements.")}</p>
       <p>{t("Additional AI detection for English, French, and Spanish. Use Standard for Arabic.")}</p>
       <p className="automatic-detection-status" role="status">{t(advancedAvailable
         ? advancedActive ? "Installed and ready" : "Installed" : detection.advancedDownloadSize ? "Advanced detection preview" : "Unavailable")}</p>
@@ -62,7 +62,7 @@ export function AutomaticDetectionSettings() {
           if (window.confirm(t("Remove the optional Advanced detection files?"))) void changeDetection("tracer_remove");
         }}>{t(detection.advancedInUse ? "Switch to Standard before removing" : "Remove optional Advanced files")}</button>}
       {!advancedAvailable && <p className="helper-note">{detection.advancedDownloadSize
-        ? t("Full download · {0}. Installed storage is still being verified.", formatSize(detection.advancedDownloadSize))
+        ? t("Full download · {0}", formatSize(detection.advancedDownloadSize))
         : t("Download size and system requirements are pending verification.")}</p>}
     </section>
   </div>;

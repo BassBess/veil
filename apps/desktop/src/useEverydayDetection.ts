@@ -111,7 +111,7 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
     const preview = mode === "preview" || (mode === "resume" && (previewJob || previewRequested));
     if (preview && (!addon?.size || !runtime)) return;
     if (mode === "preview" && advancedDownloadSize
-        && !window.confirm(t("Download the unverified Advanced preview? It may require up to {0} plus any missing Standard files.",
+        && !window.confirm(t("Download the Advanced preview? It may require up to {0} plus any missing Standard files.",
           formatSize(advancedDownloadSize)))) return;
     running.current = true;
     cancelled.current = false;
