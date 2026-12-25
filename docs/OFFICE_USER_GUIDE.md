@@ -4,9 +4,19 @@
 
 Veil starts in Personal mode. Open **Office** to host an Office or connect to one. Personal documents and the Personal Vault stay on their own path.
 
-Choose **Create an Office** or **Start hosting**. Select **Only this computer** for a local test or **Devices on my local network** so employees can join. In local-network mode, choose the host address for the network your team uses. Enter it manually if Veil cannot find it. To change the address or port, stop hosting and start with the new settings.
+### Join with a device code on Windows
 
-Open **Team → Invite employee**, choose a role, select **Create invitation**, and select **Copy invitation**. Send that message to the employee through a trusted channel. On the employee’s computer, open **Office → Join an Office** and paste the whole message into **Office invitation**. Use **Separate codes** if you received the codes individually. For an existing account, choose **I already have an account** and sign in with your existing password and Office pairing code.
+1. On the host, choose **Create an Office** or **Start hosting** and verify your system sign-in. In **Team**, use **Enable device sign-in** if prompted. Select **Open enrollment**, then **Copy join code**. Share the code privately.
+2. On another computer on the same network, choose **Join with device code**, enter your display name and the code, and select **Request access**. The host checks the person and device name in **Team → Device requests**, then selects **Approve** or **Decline**.
+3. After approval, choose **Reconnect** and verify your system sign-in. The host assigns project permissions in **Manage access**. The host can close enrollment or revoke a device from **Team**.
+
+Use **Connection details** to enter an address manually if automatic connection fails.
+
+### Join with a password invitation
+
+For password-based hosting, choose **Only this computer** for a local test or **Devices on my local network** so employees can join. Choose or enter the host address for your network. To change the address or port, stop hosting and start with the new settings.
+
+Open **Team → Invite employee**, choose a role, select **Create invitation**, and select **Copy invitation**. Send the message privately. On the employee’s computer, choose **Use a password invitation** on Windows or **Join an Office** on other platforms and paste the message into **Office invitation**. Use **Separate codes** if you received the codes individually. For an existing account, choose **I already have an account** and sign in with your existing password and Office pairing code.
 
 New Office account passwords use exactly 12 ASCII letters and digits, with at least one of each. Existing passwords still sign in, and Office backup passphrases have their own rules. Open **Help** in the main navigation from either mode.
 

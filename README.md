@@ -2,11 +2,17 @@
 
 Veil is a local-first desktop app for reviewing and replacing personal information in documents. Use **Personal** mode on your own computer or **Office** mode to share documents and project-specific pseudonyms with authorized teammates on your local network.
 
-## Get started
+## Get started with Veil 1.0.0
 
-- **Windows installer.** Open the setup executable supplied with your build. Choose Ready to use for automatic detection setup or Essential to set it up later. The installer includes Python and the PDF libraries. [Installation guide in English and French](docs/WINDOWS_INSTALL.md) · [Windows build instructions](docs/OFFICE_PACKAGING.md)
-- **Windows Full portable preview.** Extract the whole ZIP and run `Launch Veil.cmd`. Its first launch registers the bundled models and sets up the recommended profile for a fresh catalog. [Portable preview instructions](docs/windows-full-preview.md)
-- **From source.** See [Development](#development) for the toolchain and launch commands.
+Open the Windows x64 setup executable supplied with your build. It includes the Python runtime and both PDF export mechanisms.
+
+| Setup choice | What happens |
+| --- | --- |
+| **Essential** | Start with manual review and set up automatic detection later. |
+| **Ready to use (Recommended)** | Set up Standard detection on first launch for English, French, Spanish, and Arabic. A fresh setup downloads about 454 MB. |
+| **Advanced (Preview)** | Add an optional AI detector for English, French, and Spanish. Veil asks before downloading up to 2,305 MB on a fresh setup. Arabic uses Standard detection. |
+
+[Windows installation guide in English and French](docs/WINDOWS_INSTALL.md) · [Windows build instructions](docs/OFFICE_PACKAGING.md) · [Build from source](#development)
 
 ## Personal mode
 
@@ -14,34 +20,23 @@ Veil is a local-first desktop app for reviewing and replacing personal informati
 2. Choose a document language and the data categories to check. Select **Detect** for suggestions or **Review manually** to mark sensitive text yourself. Check the suggestions and the whole processed copy before sharing.
 3. **Anonymize** applies document-local placeholders. Export the result to keep a copy. **Pseudonymize** uses an unlocked Vault to save reusable project mappings and processed document history. Open **Vault → Document history** to preview permitted restorations. [Vault storage, sign-in, and recovery](docs/database/ARCHITECTURE.md)
 
-Text-derived TXT, PDF, and DOCX exports use the reviewed preview. Formatting-preserving Word export can retain hidden source content. [Word export scope](docs/docx-export.md)
+Text-derived TXT, PDF, and DOCX exports use the reviewed preview. Windows setup also includes original-layout export for eligible PDFs. Formatting-preserving Word export can retain hidden source content. [Document and PDF import and export](docs/document-import.md) · [Word export scope](docs/docx-export.md)
 
 ## Office mode
 
-Choose **Office → Create an Office** to host or **Join an Office** to use an invitation or sign in. For two computers on the same local network, the host selects **Devices on my local network** and shares the invitation message through a trusted channel. Employees can paste the full message into **Office invitation** to fill in both codes.
+Open **Office** and select **Create an Office** or **Start hosting**. On Windows, a host can share a **Join code** from **Team** and approve the employee’s device. The employee selects **Join with device code** and can use **Reconnect** with system sign-in after enrollment. Use a password invitation where needed. Both computers need access to the same local network.
 
 In **Shared projects**, administrators can select **New shared project**, enter a name, and select **Create project**. The creator can upload and review immediately. Drop a document on **Upload document** or click to browse. Use **Team** to invite employees and **Manage access** in each project to grant permissions. Employees review and publish processed copies within their assignments. Project-scoped pseudonyms can be reused after an authorized user confirms a match. Personal data stays separate from Office storage.
 
 [Office user guide](docs/OFFICE_USER_GUIDE.md) · [Security and permissions](docs/OFFICE_SECURITY.md) · [Acceptance results](docs/OFFICE_TEST_RESULTS.md)
 
-## Models and inference
+## Automatic detection
 
-Open **Settings → Inference → Model Library** to see which models are installed, import verified local copies, or download available models. In **Profiles**, install or select the recommended **Veil Default v1** with **Horizon Small INT8** and **Nym Small INT8**, then activate it. Use the **Inference settings** link beside the document input for quick access.
+Open **Settings → Automatic detection** to set up Standard or Advanced detection, switch between them, or manage a download. Veil reuses verified files and checks new files before activation. Use **Pause** to keep progress and **Resume download** to continue when you are back online. Inference runs on the computer processing the document. Manual review remains available while setup is incomplete.
 
-Inference runs on the computer processing the document. English, French, Spanish, and Arabic are available as document language choices, with coverage depending on the active profile and installed components. Manual review remains available without models.
-
-In the Model Library, choose **Pause** to keep unfinished progress. After a connection loss or app restart, choose **Resume download** when you are online again. Veil continues files that have a known checksum and support resuming. If a file cannot be safely resumed, Veil downloads that file again. **Cancel download** clears the unfinished files for that download.
+Enable **Developer mode** in Settings to access the Model Library, custom inference profiles, and runtime diagnostics. Change the app’s display language under **Settings → Language**.
 
 [Model and profile guide](docs/modular-privacy-engine.md) · [Language coverage](docs/multilingual-detection.md)
-
-## Latest interface updates
-
-- The Vault door opens on the sign-in screen, pauses briefly, then the Projects view slides into place. Locking closes the door. Veil follows the system reduced-motion setting.
-- To rename or delete a Personal project, select it in the Vault. **Rename** and **Delete** appear beside its name for projects you created.
-- Anonymize and Pseudonymize use italic helper notes, with clear warnings and instructions. Each Data categories group opens straight to its checkboxes.
-- A short mouse click signals successful detection, anonymization, or pseudonymization. Model downloads show progress and sizes in MB.
-- **Help** has a question-mark icon in the main navigation. Illustrated instructions show the controls for hosting and joining. Leaving Help returns you to the current Office view.
-- Use **Projects → …** to open **All documents**. Select a filename for history or **Review** for the latest revision.
 
 ## Development
 

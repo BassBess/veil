@@ -2,6 +2,8 @@
 
 23 December 2026 · Windows x64. The dedicated branch `release/veil-windows` started at `35b8eb9`, which already included the agreed GNU AGPLv3 license and the team's current Windows and Office changes.
 
+This design record describes the initial setup wizard. See the [Veil 1.0.0 installation guide](WINDOWS_INSTALL.md) for current instructions.
+
 | Milestone | Evidence |
 | --- | --- |
 | 0. Repository preparation | Fetched `origin/main`, checked a clean working tree, reviewed the Windows acceptance reports and Office architecture, and created the release branch. |
@@ -38,6 +40,6 @@ The exact installer hash matched the package report. 7-Zip extracted the NSIS ar
 
 See the [Phase 4–6 provisioning review](WINDOWS_PROVISIONING_REVIEW.md) for the implementation and current verification. The artifact described above remains the Phase 3 design build.
 
-Start with Phase 4 on `release/veil-windows`. Use `veil-setup.ini` in the installation directory as the hand-off from the wizard. Treat it as an installation preference and activate detection only after the existing downloader and runtime checks verify the models. Keep Essential usable offline with manual review. Reuse the existing resumable verified downloads in the React/Rust/Python flow. Preserve already-installed models and current configurations across upgrades. Keep Advanced disabled until native Windows verification succeeds.
+The next milestone used `veil-setup.ini` in the installation directory as the hand-off from the wizard. Veil checks that the models and runtime are usable before activating detection. Essential supports offline manual review. The app reuses verified installed models and preserves existing configurations across upgrades.
 
 The public release still needs clean-account installation, upgrade and uninstall tests, packaged end-to-end acceptance, verified source and redistributable notices, and a signing decision. No public release was created.

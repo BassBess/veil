@@ -2,11 +2,13 @@
 
 24 December 2026 · Windows x64 · `release/veil-windows` from `fca4169`
 
+This report covers the initial two-option setup. See the [Veil 1.0.0 installation guide](WINDOWS_INSTALL.md) for the current options.
+
 | Phase | Result |
 | --- | --- |
 | 4. Provisioning | **Ready to use** records the choice and installer language. The first app launch checks the installed standard files, downloads only missing or damaged files through the existing resumable downloader, and activates standard detection once it can load both verified bundles. Pause and Resume retain partial files. Cancel discards the current partial transfer and keeps completed models. A working custom configuration is preserved during upgrades. |
 | 5. Onboarding | **Essential** shows a bilingual welcome when setup is needed. The app checks the required size before offering the download. **Set up later** dismisses the welcome and leaves manual review available. The completion screen requires verified files and an active, loaded standard configuration. |
-| 6. Settings | **Settings → Automatic detection** shows the standard languages, status and setup controls. Advanced remains unavailable. Technical model names, profile details and diagnostics remain in Developer mode. An existing interface language preference has priority over the installer language. |
+| 6. Settings | This milestone added the Standard languages, status and setup controls to **Settings → Automatic detection**. Technical model names, profile details and diagnostics stay in Developer mode. An existing interface language preference has priority over the installer language. |
 
 ## Verification
 

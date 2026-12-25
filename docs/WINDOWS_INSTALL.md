@@ -9,7 +9,7 @@
 
    - **Essential** installs Veil and lets you set up automatic detection later. Manual review is available immediately.
    - **Ready to use (Recommended)** downloads the Standard detection files when you first open Veil. Keep your internet connection until verification finishes.
-   - **Advanced (Preview)** offers an optional, unverified AI add-on. Veil asks before downloading it. The total detection download can reach 2.31 GB on a fresh setup. Choose Standard for Arabic, and review Advanced suggestions before applying them.
+   - **Advanced (Preview)** adds an optional AI detector for English, French, and Spanish. Veil asks before downloading it. The total detection download can reach 2.31 GB on a fresh setup. Choose Standard for Arabic, and review Advanced suggestions before applying them.
 
 3. Select **Install Veil**, then open Veil. With Essential or Advanced, you can choose **Set up later**. Return to **Settings → Automatic detection** to set up detection, switch to Standard, pause, or resume a download.
 4. To process a document, use **Anonymize → Upload document → Detect**. Review the suggestions before applying replacements. **Pseudonymize** uses your Vault to store mappings for later restoration. In **Export**, choose a fresh PDF or original layout when the input PDF supports it.
@@ -27,7 +27,7 @@ Once detection setup is complete, Personal mode can process documents offline. O
 
    - **Essentiel** installe Veil et vous permet de configurer la détection automatique plus tard. La vérification manuelle est disponible immédiatement.
    - **Prêt à l’emploi (recommandé)** télécharge les fichiers de détection standard à la première ouverture. Restez en ligne jusqu’à la fin de la vérification.
-   - **Avancé (aperçu)** propose un module d’IA facultatif qui reste à vérifier. Veil demande votre accord avant de le télécharger. Le téléchargement total peut atteindre 2 305 MB pour une nouvelle installation. Pour l’arabe, utilisez la détection standard. Vérifiez les suggestions de l’aperçu avant de les appliquer.
+   - **Avancé (aperçu)** ajoute un module d’IA facultatif pour l’anglais, le français et l’espagnol. Veil demande votre accord avant de le télécharger. Le téléchargement total peut atteindre 2 305 MB pour une nouvelle installation. Pour l’arabe, utilisez la détection standard. Vérifiez les suggestions de l’aperçu avant de les appliquer.
 
 3. Cliquez sur **Installer Veil**, puis ouvrez l’application. Avec Essentiel ou Avancé, vous pouvez choisir **Configurer plus tard**. Dans **Paramètres → Détection automatique**, vous pouvez configurer la détection, revenir à la détection standard, mettre en pause ou reprendre un téléchargement.
 4. Pour traiter un document, ouvrez **Anonymiser**, importez le document et cliquez sur **Détecter**. Vérifiez les suggestions avant d’appliquer les remplacements. Le mode **Pseudonymiser** utilise votre coffre pour enregistrer les correspondances et permettre la restauration. Dans **Exporter**, choisissez un nouveau PDF ou la mise en page d’origine si le PDF importé le permet.
