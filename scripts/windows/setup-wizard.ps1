@@ -1,7 +1,8 @@
 function New-VeilSetupWizard(
     [string]$Repository,
     [string]$OutputDirectory,
-    [string]$UpstreamTemplate
+    [string]$UpstreamTemplate,
+    [long]$AdvancedBytes
 ) {
     $templateFile = (Resolve-Path -LiteralPath $UpstreamTemplate).Path
     $expected = 'D00089D3B1A2C4A30D7B6E098079100CB8F25E980F84D4515ACA4597B95E967D'
@@ -30,7 +31,8 @@ function New-VeilSetupWizard(
     $modelMB = [Math]::Round($modelBytes / 1000000, [MidpointRounding]::AwayFromZero)
     $hooksPath = Join-Path $OutputDirectory 'Veil-installer-hooks.nsh'
     $hooks = [IO.File]::ReadAllText((Join-Path $Repository 'scripts/windows/veil-setup.nsh'))
-    $include = '!define VEIL_STANDARD_MB ' + $modelMB + [Environment]::NewLine + $hooks
+    $advancedMB = [Math]::Ceiling(($modelBytes + $AdvancedBytes) / 1000000)
+    $include = "!define VEIL_STANDARD_MB $modelMB`n!define VEIL_ADVANCED_MB $advancedMB`n$hooks"
     [IO.File]::WriteAllText($hooksPath, $include, [Text.UTF8Encoding]::new($true))
 
     $headerPath = Join-Path $OutputDirectory 'Veil-installer-header.bmp'

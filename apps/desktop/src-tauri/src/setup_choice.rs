@@ -27,6 +27,7 @@ fn parse(contents: &str) -> Option<(&'static str, Option<&'static str>)> {
                         mode = match value.trim() {
                             "essential" => Some("essential"),
                             "ready" => Some("ready"),
+                            "advanced" => Some("advanced"),
                             _ => None,
                         }
                     }
@@ -109,7 +110,8 @@ mod tests {
             parse("[setup]\ndetection=essential"),
             Some(("essential", None))
         );
-        assert_eq!(parse("[setup]\ndetection=advanced"), None);
+        assert_eq!(parse("[setup]\ndetection=advanced"), Some(("advanced", None)));
+        assert_eq!(parse("[setup]\ndetection=unknown"), None);
         assert_eq!(parse("[other]\ndetection=ready"), None);
     }
 }

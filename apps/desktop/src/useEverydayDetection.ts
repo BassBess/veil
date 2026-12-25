@@ -9,7 +9,7 @@ import { pendingDownload, activeDownload, isStandardDownload, provisionDetection
 
 const preference = "veil.developerMode";
 const setupPreference = "veil.handledInstallerSetup";
-type SetupChoice = { id: string; mode: "essential" | "ready"; language: "en" | "fr" | null };
+type SetupChoice = { id: string; mode: "essential" | "ready" | "advanced"; language: "en" | "fr" | null };
 
 export function initialDeveloperMode() {
   try { return localStorage.getItem(preference) === "on"; }
@@ -50,11 +50,17 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
       model.id === entry.installed_id && model.loaded && model.execution_status === "compatible"));
   const standardReady = localModelsReady && !!recipe?.saved_id && recipe.saved_id === snapshot?.active_profile;
   const advanced = snapshot?.advanced_profile;
+  const addon = snapshot?.tracer_pack;
   const ready = standardReady || (localModelsReady && advanced?.available === true && advanced.active);
   const missing = required.filter(entry => !entry.installed_id || snapshot?.models.some(model =>
     model.id === entry.installed_id && (model.execution_status === "missing_artifacts" || model.execution_status === "corrupt")));
   const size = amount ?? missing.reduce((sum, entry) => sum + entry.size, 0);
-  const job = transfer && isStandardDownload(transfer, required) && pendingDownload(transfer) ? transfer : null;
+  const previewJob = pendingDownload(transfer) && !!transfer.source && !!addon
+    && (transfer.source === addon.source || transfer.source === addon.runtime_download?.source);
+  const job = transfer && (previewJob || isStandardDownload(transfer, required)) && pendingDownload(transfer) ? transfer : null;
+  const advancedDownloadSize = addon?.size && addon.runtime_download
+    ? addon.size + addon.runtime_download.size : null;
+  const previewRequested = intent?.mode === "advanced" && intent.id !== handled;
   const request = recipe && status.phase === "ready" && !busy && intent !== undefined
     ? JSON.stringify([recipe.saved_id, snapshot?.active_profile, required.map(entry => entry.installed_id)])
     : "";
@@ -99,8 +105,14 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
     catch { /* The preference still applies to this session. */ }
   }
 
-  async function perform(mode: "local" | "installer" | "confirm" | "resume") {
+  async function perform(mode: "local" | "installer" | "confirm" | "resume" | "preview") {
     if (running.current || !required.length || status.phase !== "ready") return;
+    const runtime = addon?.runtime_download;
+    const preview = mode === "preview" || (mode === "resume" && (previewJob || previewRequested));
+    if (preview && (!addon?.size || !runtime)) return;
+    if (mode === "preview" && advancedDownloadSize
+        && !window.confirm(t("Download the unverified Advanced preview? It may require up to {0} plus any missing Standard files.",
+          formatSize(advancedDownloadSize)))) return;
     running.current = true;
     cancelled.current = false;
     setBusy(true);
@@ -108,7 +120,7 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
     setProgress(null);
     engineStatus.invalidate("model_operation");
     try {
-      const plan = await invoke<DetectionDownload[]>("engine_configuration", { action: "recommended_downloads" });
+      const plan = preview && previewJob ? [] : await invoke<DetectionDownload[]>("engine_configuration", { action: "recommended_downloads" });
       const bytes = plan.reduce((sum, entry) => sum + entry.size, 0);
       setAmount(bytes);
       if (mode === "local" && plan.length) {
@@ -117,9 +129,9 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
         return;
       }
       if (mode === "confirm" && bytes && !window.confirm(t("Set up detection? Veil will download {0} to this device.", formatSize(bytes)))) return;
-      if (mode !== "local") acknowledge();
+      if (mode !== "local" && !preview) acknowledge();
       let storageNeeded = false;
-      const result = await provisionDetection(plan, {
+      const options: Parameters<typeof provisionDetection>[1] = {
         command: invoke,
         wait: () => new Promise(resolve => window.setTimeout(resolve, 350)),
         stopped: () => cancelled.current,
@@ -128,7 +140,16 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
           setTransfer(next);
           setProgress({ received: Math.min(total, completed + (next.progress?.received ?? 0)), total });
         },
-      });
+      };
+      let result = preview && (previewJob || (standardReady && !job)) ? "ready"
+        : await provisionDetection(plan, options);
+      if (preview && addon?.size && runtime && result === "ready" && !cancelled.current) {
+        const extras: DetectionDownload[] = [];
+        if (!addon.runtime_ready) extras.push(runtime);
+        if (!addon.ready) extras.push({ source: addon.source, size: addon.size });
+        result = await provisionDetection(extras, { ...options, activation: "profile_activate_advanced" });
+        if (result === "ready" || result === "cancelled") acknowledge();
+      }
       switch (result) {
         case "blocked": setNotice("Finish or cancel the other download, then try again."); break;
         case "interrupted": setNotice(storageNeeded ? "Free storage on this device, then select Resume download."
@@ -149,6 +170,7 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
 
   const attempt = useEffectEvent(() => {
     if (!request || !required.length || job || notice) return;
+    if (previewRequested && !advanced?.active) return;
     if (ready || (snapshot?.active_profile && snapshot.active_profile !== recipe?.saved_id)) {
       if (intent && intent.id !== handled && (ready || intent.mode === "ready")) acknowledge();
       return;
@@ -170,7 +192,7 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
     }
     const timer = window.setTimeout(() => attempt(), 0);
     return () => window.clearTimeout(timer);
-  }, [developer, request, ready, missing.length, intent, handled, job?.id]);
+  }, [developer, request, ready, missing.length, intent, handled, job?.id, previewRequested]);
 
   async function cancel() {
     if (!job || stopping) return;
@@ -205,16 +227,14 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
   }
 
   const canSetUp = !!recipe && status.phase === "ready" && intent !== undefined;
-  const addon = snapshot?.tracer_pack;
-  const advancedDownloadSize = addon?.size && addon.runtime_download
-    ? addon.size + addon.runtime_download.size : null;
   return { developer, ready, standardReady, advanced, busy, progress: progress ?? (job?.progress?.total
     ? { received: job.progress.received, total: job.progress.total } : null),
-    job, stopping, notice, size, canSetUp, advancedDownloadSize,
+    job, stopping, notice, size, canSetUp, advancedDownloadSize, previewRequested,
     advancedRemovable: addon?.removable === true, advancedInUse: addon?.active === true,
     unavailable: status.phase === "error" || status.phase === "stale",
     intent, handled, acknowledge, setupInfoReady: amount !== null || !!notice,
     setup: () => void perform("confirm"), enable: () => void perform("installer"), resume: () => void perform("resume"),
+    preview: () => void perform("preview"),
     cancel: () => void cancel(), pause: () => void pause() };
 }
 

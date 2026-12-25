@@ -3,6 +3,7 @@
 Var VeilDetection
 Var VeilEssential
 Var VeilReady
+Var VeilAdvanced
 Var VeilSetupSize
 
 !macro VEIL_SETUP_LANGUAGES
@@ -15,10 +16,11 @@ Var VeilSetupSize
   LangString VeilReadyTitle ${LANG_ENGLISH} "Ready to use (Recommended)"
   LangString VeilReadyText ${LANG_ENGLISH} "Automatic detection in multiple languages for everyday use."
   LangString VeilModelSize ${LANG_ENGLISH} "Additional detection download"
-  LangString VeilAdvancedTitle ${LANG_ENGLISH} "Advanced (Unavailable)"
-  LangString VeilAdvancedText ${LANG_ENGLISH} "Additional AI detection. Requires more storage and computing resources."
+  LangString VeilAdvancedTitle ${LANG_ENGLISH} "Advanced (Preview)"
+  LangString VeilAdvancedText ${LANG_ENGLISH} "Optional AI add-on. This preview is unverified."
+  LangString VeilAdvancedSize ${LANG_ENGLISH} "Total detection download · Up to ${VEIL_ADVANCED_MB} MB"
   LangString VeilPrivacy ${LANG_ENGLISH} "Your documents stay on your device."
-  LangString VeilFirstLaunch ${LANG_ENGLISH} "Ready to use downloads detection files when you first open Veil."
+  LangString VeilFirstLaunch ${LANG_ENGLISH} "Ready to use downloads on launch. Advanced asks first."
   LangString VeilInstall ${LANG_ENGLISH} "Install Veil"
 
   LangString VeilTitle ${LANG_FRENCH} "Configurer Veil"
@@ -30,10 +32,11 @@ Var VeilSetupSize
   LangString VeilReadyTitle ${LANG_FRENCH} "Prêt à l’emploi (recommandé)"
   LangString VeilReadyText ${LANG_FRENCH} "Détection automatique multilingue pour un usage quotidien."
   LangString VeilModelSize ${LANG_FRENCH} "Téléchargement de la détection"
-  LangString VeilAdvancedTitle ${LANG_FRENCH} "Avancé (indisponible)"
-  LangString VeilAdvancedText ${LANG_FRENCH} "Détection IA supplémentaire. Exige plus d’espace et de ressources."
+  LangString VeilAdvancedTitle ${LANG_FRENCH} "Avancé (aperçu)"
+  LangString VeilAdvancedText ${LANG_FRENCH} "Module IA facultatif. Cet aperçu reste à vérifier."
+  LangString VeilAdvancedSize ${LANG_FRENCH} "Téléchargement total de la détection · Jusqu’à ${VEIL_ADVANCED_MB} MB"
   LangString VeilPrivacy ${LANG_FRENCH} "Vos documents restent sur votre appareil."
-  LangString VeilFirstLaunch ${LANG_FRENCH} "Prêt à l’emploi télécharge la détection à la première ouverture."
+  LangString VeilFirstLaunch ${LANG_FRENCH} "Prêt à l’emploi télécharge au lancement. Avancé demande votre accord."
   LangString VeilInstall ${LANG_FRENCH} "Installer Veil"
 !macroend
 
@@ -81,22 +84,28 @@ Function VeilChoiceCreate
   Pop $0
   SetCtlColors $0 385673 transparent
 
-  ${NSD_CreateGroupBox} 0 78u 100% 29u ""
+  ${NSD_CreateGroupBox} 0 78u 100% 36u ""
   Pop $0
   ${NSD_CreateRadioButton} 8u 83u 92% 10u "$(VeilAdvancedTitle)"
-  Pop $0
-  EnableWindow $0 0
+  Pop $VeilAdvanced
+  ${NSD_OnClick} $VeilAdvanced VeilChooseAdvanced
   ${NSD_CreateLabel} 20u 94u 90% 10u "$(VeilAdvancedText)"
   Pop $0
-  ${NSD_CreateLabel} 0 113u 100% 9u "$(VeilPrivacy)"
+  ${NSD_CreateLabel} 20u 103u 90% 9u "$(VeilAdvancedSize)"
   Pop $0
-  ${NSD_CreateLabel} 0 125u 100% 9u "$(VeilFirstLaunch)"
+  SetCtlColors $0 385673 transparent
+  ${NSD_CreateLabel} 0 117u 100% 9u "$(VeilPrivacy)"
+  Pop $0
+  ${NSD_CreateLabel} 0 130u 100% 9u "$(VeilFirstLaunch)"
   Pop $0
   SetCtlColors $0 385673 transparent
 
   ${If} $VeilDetection == "essential"
     ${NSD_Check} $VeilEssential
     ${NSD_SetFocus} $VeilEssential
+  ${ElseIf} $VeilDetection == "advanced"
+    ${NSD_Check} $VeilAdvanced
+    ${NSD_SetFocus} $VeilAdvanced
   ${Else}
     ${NSD_Check} $VeilReady
     ${NSD_SetFocus} $VeilReady
@@ -109,12 +118,22 @@ Function VeilChooseEssential
   StrCpy $VeilDetection "essential"
   ${NSD_Check} $VeilEssential
   ${NSD_Uncheck} $VeilReady
+  ${NSD_Uncheck} $VeilAdvanced
 FunctionEnd
 
 Function VeilChooseReady
   Pop $0
   StrCpy $VeilDetection "ready"
   ${NSD_Check} $VeilReady
+  ${NSD_Uncheck} $VeilEssential
+  ${NSD_Uncheck} $VeilAdvanced
+FunctionEnd
+
+Function VeilChooseAdvanced
+  Pop $0
+  StrCpy $VeilDetection "advanced"
+  ${NSD_Check} $VeilAdvanced
+  ${NSD_Uncheck} $VeilReady
   ${NSD_Uncheck} $VeilEssential
 FunctionEnd
 
@@ -123,7 +142,12 @@ Function VeilChoiceLeave
   ${If} $0 == ${BST_CHECKED}
     StrCpy $VeilDetection "essential"
   ${Else}
-    StrCpy $VeilDetection "ready"
+    ${NSD_GetState} $VeilAdvanced $0
+    ${If} $0 == ${BST_CHECKED}
+      StrCpy $VeilDetection "advanced"
+    ${Else}
+      StrCpy $VeilDetection "ready"
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 

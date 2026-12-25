@@ -24,12 +24,13 @@ export function matchesDownload(job: Download, task: DetectionDownload) {
 }
 
 export async function provisionDetection(plan: DetectionDownload[], {
-  command, wait, stopped, update,
+  command, wait, stopped, update, activation = "profile_activate_recommended",
 }: {
   command: <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
   wait: () => Promise<void>;
   stopped: () => boolean;
   update: (job: Download, total: number, completed: number) => void;
+  activation?: "profile_activate_recommended" | "profile_activate_advanced";
 }) {
   let ticket = await command<Download | null>("model_download_status");
   const queue = [...plan];
@@ -73,6 +74,6 @@ export async function provisionDetection(plan: DetectionDownload[], {
     ticket = job;
   }
   if (stopped()) return "cancelled";
-  await command("engine_configuration", { action: "profile_activate_recommended" });
+  await command("engine_configuration", { action: activation });
   return "ready";
 }

@@ -7,10 +7,12 @@ export function DetectionOnboarding() {
   const detection = useDetectionPreference();
   const dialog = useRef<HTMLDialogElement>(null);
   const [started, setStarted] = useState(false);
+  const [advancedSetup, setAdvancedSetup] = useState(false);
+  const preview = !!detection?.previewRequested && !detection.advanced?.active && !!detection.advancedDownloadSize;
   const welcome = detection?.intent?.mode === "essential"
     && detection.intent.id !== detection.handled && !detection.ready && !detection.developer
     && detection.canSetUp && (detection.setupInfoReady || !!detection.job);
-  const show = started || !!welcome;
+  const show = started || !!welcome || preview;
   useEffect(() => {
     const box = dialog.current;
     if (show && box && !box.open) box.showModal();
@@ -21,16 +23,18 @@ export function DetectionOnboarding() {
   const dismiss = () => {
     detection.acknowledge();
     setStarted(false);
+    setAdvancedSetup(false);
   };
+  const complete = advancedSetup ? detection.advanced?.active : detection.ready;
   return <dialog className="detection-onboarding" ref={dialog} aria-labelledby="detection-onboarding-title"
     onCancel={event => { event.preventDefault(); dismiss(); }}>
     <h2 id="detection-onboarding-title">{t(started
-      ? detection.ready ? "Veil is ready to use." : "Preparing Veil"
-      : "Welcome to Veil")}</h2>
-    {started ? detection.ready
+      ? complete ? "Veil is ready to use." : "Preparing Veil"
+      : preview ? "Advanced detection preview" : "Welcome to Veil")}</h2>
+    {started ? complete
       ? <p>{t("You can now process documents offline.")}</p>
-      : <EverydayDetectionSetup />
-      : <>
+      : <EverydayDetectionSetup preview={advancedSetup} />
+      : preview ? <p>{t("The Advanced preview is optional and unverified. Review its suggestions before using them.")}</p> : <>
         <p>{t("Enable automatic detection of sensitive information in multiple languages.")}</p>
         <p>{t("Your documents stay on your device.")}</p>
         {detection.size > 0 && <p>{t("Detection download · {0}", formatSize(detection.size))}</p>}
@@ -38,9 +42,11 @@ export function DetectionOnboarding() {
     <div className="detection-onboarding-actions">
       {!started && <button type="button" className="primary" onClick={() => {
         setStarted(true);
+        setAdvancedSetup(preview);
         if (detection.job) detection.resume();
+        else if (preview) detection.preview();
         else detection.enable();
-      }}>{t("Enable automatic detection")}</button>}
+      }}>{t(preview ? "Download Advanced preview" : "Enable automatic detection")}</button>}
       <button type="button" className="secondary-button" onClick={dismiss}>
         {t(started ? "Continue to Veil" : "Set up later")}
       </button>

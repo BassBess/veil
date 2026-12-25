@@ -108,7 +108,9 @@ $applicationIdentifier = if ($ReviewBuild) { 'org.veilapp.windowsrelease.review'
 $desktop = Join-Path $repo 'apps/desktop'
 $baseConfiguration = Get-Content -LiteralPath (Join-Path $desktop 'src-tauri/tauri.conf.json') -Raw | ConvertFrom-Json
 . (Join-Path $PSScriptRoot 'windows/setup-wizard.ps1')
-$wizard = New-VeilSetupWizard $repo $output $NsisTemplate
+$advancedBytes = & $runtimePython -I -B -c 'from veil_engine.language_pack import SIZES; from veil_engine.tracer_provision import runtime_lock; print(sum(SIZES.values()) + sum(item[''size''] for item in runtime_lock()[0][''wheels''].values()))'
+if ($LASTEXITCODE -ne 0 -or $advancedBytes -notmatch '^\d+$') { throw 'Could not read the pinned Advanced download size.' }
+$wizard = New-VeilSetupWizard $repo $output $NsisTemplate ([long]$advancedBytes)
 $overlay = @{
     identifier = $applicationIdentifier
     bundle = @{
