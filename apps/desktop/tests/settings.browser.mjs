@@ -213,7 +213,13 @@ try {
     '["Anonymize","Pseudonymize","Vault","Settings","Office","Help"]');
   await until("!findButton('.detect-toolbar button','Detect').disabled");
   assert.equal(await evaluate("window.veilTest.statusReads"), 1);
-  assert.equal(await evaluate("window.veilTest.polls"), 0);
+  // First launch reads any persisted download ticket. Idle startup must not keep polling.
+  assert.ok(await evaluate(`(async () => {
+    const startupReads = window.veilTest.polls;
+    await new Promise(resolve => setTimeout(resolve, 500));
+    return startupReads > 0 && window.veilTest.polls === startupReads
+      && !window.veilTest.calls.some(([command]) => command === 'start_model_download');
+  })()`));
   await evaluate("findButton('nav button','Pseudonymize').click()");
   await until("visible(document.querySelector('.document-vault-control'))");
   assert.equal(await evaluate("document.querySelector('.intro h1').textContent"), "Pseudonymize");
