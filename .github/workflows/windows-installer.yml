@@ -1,0 +1,145 @@
+name: Build Windows Installer
+
+on:
+  push:
+    branches:
+      - build/windows-installer-ci
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 120
+
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Prepare Windows build tools
+        run: ./scripts/setup/windows-build.ps1 -HostedRunner
+
+      - name: Install Rust
+        run: rustup default 1.99.1-x86_64-pc-windows-msvc
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop/src-tauri/target
+          key: veil-installer-msvc-1.99.1-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+
+      - name: Prepare frontend
+        working-directory: apps/desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run build
+
+      - name: Fetch locked Rust dependencies
+        working-directory: apps/desktop/src-tauri
+        run: cargo fetch --locked --target x86_64-pc-windows-msvc
+
+      - name: Prepare private Python and PDF runtime
+        run: |
+          ./scripts/windows/prepare-installer-runtime.ps1 `
+            -WorkDirectory "$env:RUNNER_TEMP/veil-inputs"
+
+      - name: Download pinned NSIS template
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://raw.githubusercontent.com/tauri-apps/tauri/tauri-cli-v2.12.4/crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi'
+          Invoke-WebRequest -Uri $url `
+            -OutFile "$env:RUNNER_TEMP/installer.nsi"
+
+      - name: Build Veil setup executable
+        run: |
+          $inputs = "$env:RUNNER_TEMP/veil-inputs"
+
+          ./scripts/package-office-windows.ps1 `
+            -RuntimeDirectory "$inputs/runtime/py" `
+            -PdfWheelDirectory "$inputs/wheels" `
+            -NoticesDirectory "$inputs/runtime/notices" `
+            -NsisTemplate "$env:RUNNER_TEMP/installer.nsi" `
+            -BuildPython "$inputs/runtime/py/python.exe" `
+            -OutputDirectory "$env:RUNNER_TEMP/veil-installer"
+
+      - name: Validate packaged runtime
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = "$env:RUNNER_TEMP/veil-installer"
+          $exe = "$output/portable/Veil.exe"
+
+          $process = Start-Process -FilePath $exe `
+            -ArgumentList '--check-runtime' `
+            -WorkingDirectory "$output/portable" `
+            -RedirectStandardOutput "$output/runtime-check.txt" `
+            -RedirectStandardError "$output/runtime-errors.txt" `
+            -Wait -PassThru
+
+          Get-Content "$output/runtime-check.txt"
+          Get-Content "$output/runtime-errors.txt"
+
+          if ($process.ExitCode -ne 0) {
+            throw "Packaged runtime check failed: $($process.ExitCode)"
+          }
+
+          $report = Get-Content "$output/package-report.json" -Raw |
+            ConvertFrom-Json
+
+          $hash = (Get-FileHash "$output/Veil-Setup.exe" `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+
+          if ($hash -ne $report.installerSha256) {
+            throw 'Installer checksum mismatch.'
+          }
+
+          if ($report.sourceRevision -ne $env:GITHUB_SHA) {
+            throw 'Installer source revision mismatch.'
+          }
+
+          "$hash  Veil-Setup.exe" |
+            Set-Content "$output/SHA256SUMS.txt"
+
+      - name: Archive exact Veil source
+        run: |
+          git archive --format=zip `
+            --output="$env:RUNNER_TEMP/veil-installer/Veil-Source.zip" HEAD
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Veil-Windows-Installer
+          path: |
+            ${{ runner.temp }}/veil-installer/Veil-Setup.exe
+            ${{ runner.temp }}/veil-installer/package-report.json
+            ${{ runner.temp }}/veil-installer/SHA256SUMS.txt
+            ${{ runner.temp }}/veil-installer/Veil-Source.zip
+            ${{ runner.temp }}/veil-installer/runtime-check.txt
+            ${{ runner.temp }}/veil-installer/portable/notices/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload native dependency sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: Veil-Windows-Native-Sources
+          path: ${{ runner.temp }}/veil-inputs/sources/Native-Sources/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error

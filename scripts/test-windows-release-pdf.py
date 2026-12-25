@@ -16,11 +16,26 @@ from veil_engine.document_parser import parse_snapshot
 
 def export(action, **fields):
     response = subprocess.run(
-        [sys.executable, "-I", "-B", "-m", "veil_engine.bridge"],
+        [sys.executable, "-I", "-B", "-X", "faulthandler", "-m", "veil_engine.bridge"],
         input=json.dumps(dict(fields, action=action)), text=True, encoding="utf-8",
-        capture_output=True, check=True, timeout=60,
+        capture_output=True, check=False, timeout=60,
     )
-    result = json.loads(response.stdout)
+    if response.returncode != 0:
+        raise RuntimeError(
+            f"{action} subprocess failed: "
+            f"exit={response.returncode} "
+            f"(0x{response.returncode & 0xffffffff:08X})\n"
+            f"stdout={response.stdout[:8000]!r}\n"
+            f"stderr={response.stderr[:8000]!r}"
+        )
+    try:
+        result = json.loads(response.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(
+            f"{action} returned invalid JSON\n"
+            f"stdout={response.stdout[:8000]!r}\n"
+            f"stderr={response.stderr[:8000]!r}"
+        ) from exc
     if "pdf" not in result:
         raise RuntimeError(result)
     return base64.b64decode(result["pdf"])
@@ -32,6 +47,24 @@ def main():
     if (native / "fonts.conf").is_file():
         os.environ["FONTCONFIG_FILE"] = str(native / "fonts.conf")
         os.environ["FONTCONFIG_PATH"] = str(native)
+
+    print("Private interpreter:", sys.executable, flush=True)
+    print("Native directory:", native, flush=True)
+    print("Native DLL count:", len(list(native.glob("*.dll"))), flush=True)
+    print("Font configuration:", os.environ.get("FONTCONFIG_FILE"), flush=True)
+
+    probe = subprocess.run(
+        [sys.executable, "-I", "-B", "-X", "faulthandler", "-c",
+         "from weasyprint import HTML; "
+         "data = HTML(string='<p>Veil PDF probe</p>').write_pdf(); "
+         "assert data.startswith(b'%PDF'); "
+         "print('Direct WeasyPrint PDF probe passed:', len(data))"],
+        capture_output=True, text=True, encoding="utf-8",
+        errors="replace", timeout=60,
+    )
+    print("WeasyPrint probe exit:", probe.returncode, flush=True)
+    print("WeasyPrint probe stdout:", repr(probe.stdout), flush=True)
+    print("WeasyPrint probe stderr:", repr(probe.stderr), flush=True)
 
     name, alias = "Maya Chen", "PERSON_001"
     email, email_alias = "maya.chen@example.com", "EMAIL_001"
