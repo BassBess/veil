@@ -10,7 +10,7 @@ Open the Windows x64 setup executable supplied with your build. It includes the 
 | --- | --- |
 | **Essential** | Start with manual review and set up automatic detection later. |
 | **Ready to use (Recommended)** | Set up Standard detection on first launch for English, French, Spanish, and Arabic. A fresh setup downloads about 454 MB. |
-| **Advanced (Preview)** | Add an optional AI detector for English, French, and Spanish. Veil asks before downloading up to 2,305 MB on a fresh setup. Arabic uses Standard detection. |
+| **Advanced** | Add an optional AI detector for English, French, and Spanish. Veil asks before downloading up to 2,305 MB on a fresh setup. Arabic uses Standard detection. |
 
 [Windows installation guide in English and French](docs/WINDOWS_INSTALL.md) · [Windows build instructions](docs/OFFICE_PACKAGING.md) · [Build from source](#development)
 

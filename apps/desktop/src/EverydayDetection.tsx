@@ -15,7 +15,7 @@ export function EverydayDetectionSetup({ inSettings = false, preview = false }: 
     {detection.busy ? <p role="status">{t(progress && job ? "Downloading detection files…" : "Preparing detection…")}</p> : <>
       {notice && <p role="status">{t(notice)}</p>}
       {detection.canSetUp && !job && <button type="button" className="secondary-button" onClick={preview ? detection.preview : detection.setup}>
-        {preview ? t("Download Advanced preview") : detection.notice.startsWith("Detection setup could not finish") ? t("Retry detection setup")
+        {preview ? t("Download Advanced detection") : detection.notice.startsWith("Detection setup could not finish") ? t("Retry detection setup")
           : detection.size ? t("Set up detection · {0}", formatSize(detection.size))
           : t(inSettings ? "Enable standard detection" : "Set up detection")}
       </button>}

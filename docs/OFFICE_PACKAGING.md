@@ -34,7 +34,7 @@ The output is `Veil-Setup.exe` with a staged portable copy and a byte count and 
 
 The production identifier is `org.veilapp.desktop`, preserving the existing `%APPDATA%\com.tauri.dev` directory for the Vault, Office storage and model catalog. The design review uses `org.veilapp.windowsrelease.review`.
 
-The bilingual page defaults to **Ready to use**, and shows the setup and model download sizes in MB. **Advanced (Preview)** is an optional download that requires consent at first launch. Its size estimate covers the Advanced files and any missing Standard files. The wizard records the selection and language in `veil-setup.ini` alongside the app. After **Ready to use**, Veil checks for verified detection files on first launch and downloads any missing files. **Essential** opens a welcome screen where users can enable automatic detection or defer setup and review documents manually. Users can manage automatic detection later in Settings.
+The bilingual page defaults to **Ready to use**, and shows the setup and model download sizes in MB. **Advanced** is an optional download that requires consent at first launch. Its size estimate covers the Advanced files and any missing Standard files. The wizard records the selection and language in `veil-setup.ini` alongside the app. After **Ready to use**, Veil checks for verified detection files on first launch and downloads any missing files. **Essential** opens a welcome screen where users can enable automatic detection or defer setup and review documents manually. Users can manage automatic detection later in Settings.
 
 For a production-identity build, prepare the private review files from its package report:
 

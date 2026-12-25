@@ -50,10 +50,10 @@ export function AutomaticDetectionSettings() {
       <p className="helper-note">{t("Advanced detection is optional. Review its suggestions before applying replacements.")}</p>
       <p>{t("Additional AI detection for English, French, and Spanish. Use Standard for Arabic.")}</p>
       <p className="automatic-detection-status" role="status">{t(advancedAvailable
-        ? advancedActive ? "Installed and ready" : "Installed" : detection.advancedDownloadSize ? "Advanced detection preview" : "Unavailable")}</p>
+        ? advancedActive ? "Installed and ready" : "Installed" : detection.advancedDownloadSize ? "Not installed" : "Unavailable")}</p>
       {!advancedAvailable && !!detection.advancedDownloadSize && !detection.busy && !detection.job && <button type="button"
         className="secondary-button" disabled={working || !detection.canSetUp}
-        onClick={detection.preview}>{t("Download Advanced preview")}</button>}
+        onClick={detection.preview}>{t("Download Advanced detection")}</button>}
       {advancedAvailable && !advancedActive && <button type="button" className="secondary-button"
         disabled={working || detection.busy || !!detection.job}
         onClick={() => void changeDetection("profile_activate_advanced")}>{t("Use Advanced detection")}</button>}

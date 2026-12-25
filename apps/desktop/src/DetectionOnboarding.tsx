@@ -30,7 +30,7 @@ export function DetectionOnboarding() {
     onCancel={event => { event.preventDefault(); dismiss(); }}>
     <h2 id="detection-onboarding-title">{t(started
       ? complete ? "Veil is ready to use." : "Preparing Veil"
-      : preview ? "Advanced detection preview" : "Welcome to Veil")}</h2>
+      : preview ? "Advanced detection" : "Welcome to Veil")}</h2>
     {started ? complete
       ? <p>{t("You can now process documents offline.")}</p>
       : <EverydayDetectionSetup preview={advancedSetup} />
@@ -46,7 +46,7 @@ export function DetectionOnboarding() {
         if (detection.job) detection.resume();
         else if (preview) detection.preview();
         else detection.enable();
-      }}>{t(preview ? "Download Advanced preview" : "Enable automatic detection")}</button>}
+      }}>{t(preview ? "Download Advanced detection" : "Enable automatic detection")}</button>}
       <button type="button" className="secondary-button" onClick={dismiss}>
         {t(started ? "Continue to Veil" : "Set up later")}
       </button>
