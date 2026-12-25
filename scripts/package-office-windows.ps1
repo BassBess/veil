@@ -84,7 +84,15 @@ if ($LASTEXITCODE -ne 0) { throw 'The staged Windows runtime failed the PDF expo
 $revision = git -C $repo rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the source revision.' }
 $sourceUrl = "https://github.com/BassBess/veil/tree/$revision"
-@("Veil source revision: $revision", "Source and build instructions: $sourceUrl",
+$sourceChanges = Join-Path $notices 'VEIL-REVIEW.patch'
+git -c core.safecrlf=false -C $repo diff --binary --no-ext-diff "--output=$sourceChanges" HEAD --
+if ($LASTEXITCODE -ne 0) { throw 'Could not capture the source changes used for this package.' }
+$sourceModified = (Get-Item -LiteralPath $sourceChanges).Length -gt 0
+if (!$sourceModified) { Remove-Item -LiteralPath $sourceChanges }
+$sourceState = if ($sourceModified) {
+    'Apply the included VEIL-REVIEW.patch to the base revision to recover the exact private review source.'
+} else { 'This build uses the recorded source revision.' }
+@("Veil base source revision: $revision", "Source and build instructions: $sourceUrl", $sourceState,
   "Build guide: $sourceUrl/docs/OFFICE_PACKAGING.md",
   'PyMuPDF Lite 2.3 upstream source and license: https://pypi.org/project/pymupdf-lite/2.3/#files') |
     Set-Content -LiteralPath (Join-Path $notices 'VEIL-SOURCE.txt') -Encoding utf8
@@ -167,6 +175,7 @@ $portableBytes = (Get-ChildItem -LiteralPath $portable -Recurse -File | Measure-
 $setupFile = Get-Item -LiteralPath $setup
 $report = [ordered]@{
     sourceRevision = $revision
+    sourceModified = $sourceModified
     applicationVersion = $baseConfiguration.version
     applicationIdentifier = $applicationIdentifier
     reviewBuild = [bool]$ReviewBuild

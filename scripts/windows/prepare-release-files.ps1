@@ -29,7 +29,7 @@ New-Item -Path $output -ItemType Directory | Out-Null
 
 $version = $report.applicationVersion
 $setup = Join-Path $output "Veil-$version-windows-x64-setup.exe"
-$source = Join-Path $output "Veil-$version-source.zip"
+$source = Join-Path $output $(if ($report.sourceModified) { "Veil-$version-source-base.zip" } else { "Veil-$version-source.zip" })
 $noticeArchive = Join-Path $output "Veil-$version-windows-x64-notices.zip"
 $runtimeManifest = Join-Path $output 'native-runtime-sha256.txt'
 $native = Join-Path $portable 'lib/veil/engine/native'
@@ -37,7 +37,10 @@ $checksums = Join-Path $output 'SHA256SUMS.txt'
 
 Copy-Item -LiteralPath $installer.FullName -Destination $setup
 git -C $repo archive --format=zip "--prefix=veil-$version/" "--output=$source" $revision
-if ($LASTEXITCODE) { throw 'Could not archive the exact installer source revision.' }
+if ($LASTEXITCODE) { throw 'Could not archive the installer base source revision.' }
+if ($report.sourceModified -and !(Test-Path -LiteralPath (Join-Path $notices 'VEIL-REVIEW.patch') -PathType Leaf)) {
+    throw 'The private review source patch is missing.'
+}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $runtime = Join-Path $portable 'lib/veil/engine'
 $wheelDirectory = Join-Path $runtime 'Lib/site-packages'
