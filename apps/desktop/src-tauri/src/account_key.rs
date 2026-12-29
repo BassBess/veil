@@ -122,3 +122,16 @@ fn mac_unprotect(reference: &[u8]) -> Result<Vec<u8>, String> {
         .get_secret()
         .map_err(|_| "macOS Keychain could not unlock the Vault".to_string())
 }
+
+// Only retire Veil-generated references, never arbitrary items from a file.
+#[cfg(target_os = "macos")]
+pub(crate) fn retire(reference: &[u8]) {
+    let Ok(name) = std::str::from_utf8(reference) else { return };
+    let Some(suffix) = name.strip_prefix("vault-") else { return };
+    let Ok(id) = uuid::Uuid::parse_str(suffix) else { return };
+    if id.to_string() != suffix { return; }
+    if let Ok(entry) = keyring::Entry::new("com.veil.local-vault", name) {
+        // A Keychain denial must never roll back an already published bootstrap.
+        let _ = entry.delete_credential();
+    }
+}
