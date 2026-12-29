@@ -6,7 +6,7 @@ import { EverydayDetectionSetup } from "./EverydayDetection";
 import { useDetectionPreference } from "./useEverydayDetection";
 import { Icon } from "./Icon";
 import { DetectionStatus } from "./DetectionStatus";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { applyReviewDecision, groupDetections, matchKey, manualScalarSelection, prepareProcessing, reconcileScan, type ReviewItem } from "./reviewActions";
 import { privacyCategories } from "./taxonomy";
@@ -108,6 +108,13 @@ export function OfficeReview({ source, name, entities, online, visible, onInfere
   const detectReady = detection?.developer ? readiness.available : detection?.ready;
 
   const activeReview = online && visible;
+  const reviewEpoch = useRef(0);
+  useLayoutEffect(() => {
+    // Invalidate outstanding read operations before a hidden or replacement
+    // review paints. Confirmation receipts remain replayable after reconnect.
+    const token = reviewEpoch;
+    return () => { token.current++; };
+  }, [source, activeReview]);
   const [checkedOnline, setCheckedOnline] = useState(activeReview);
   const [authorized, setAuthorized] = useState(false);
   const [retryPublication, setRetryPublication] = useState(false);
@@ -125,6 +132,7 @@ export function OfficeReview({ source, name, entities, online, visible, onInfere
       if (result.result === "publication_failed") {
         setError(result.message);
         if (result.reason === "source_changed" || result.reason === "access_denied") {
+          reviewEpoch.current++;
           setRows([]);
           setText(null);
           setExcluded([]);
@@ -172,18 +180,20 @@ export function OfficeReview({ source, name, entities, online, visible, onInfere
   const textBytes = useMemo(() => new TextEncoder().encode(text ?? "").length, [text]);
   const disabled = !text?.trim() || textBytes > 500_000;
   const needsIdentity = (items: ReviewRow[]) => groupDetections(items.map(row => ({ ...row, requires_review: false }))).some(group =>
-    group.length > 1 && !["EMAIL_ADDRESS", "IBAN"].includes(group[0].entity_type)
+    group.length > 1 && !["EMAIL_ADDRESS", "IBAN_CODE", "IBAN"].includes(group[0].entity_type)
     && group.slice(1).some(row => !row.identity || row.identity.choice === "auto"));
   const busy = task !== null;
 
   async function detect() {
     if (!authorized || !online || engine.phase !== "ready" || !detectReady) return;
+    const epoch = reviewEpoch.current;
     const playCompletion = prepareCompletionClick();
     cancelled.current = false;
     setTask("detect"); setError(""); setNotice("");
     engineStatus.invalidate("detection");
     try {
       const response = await invoke<ReviewReply>("office_detect", { source, entities: selectedCategories, language });
+      if (epoch !== reviewEpoch.current) return;
       if (cancelled.current) {
         setNotice("Detection cancelled. Previous review kept.");
         return;
@@ -199,6 +209,7 @@ export function OfficeReview({ source, name, entities, online, visible, onInfere
       setPage(0);
 
     } catch (failure) {
+      if (epoch !== reviewEpoch.current) return;
       if (cancelled.current && String(failure).includes("cancelled")) setNotice("Detection cancelled. Previous review kept.");
       else setError(String(failure));
     } finally {
@@ -288,14 +299,16 @@ export function OfficeReview({ source, name, entities, online, visible, onInfere
   }
 
   async function findMatches(row: ReviewRow) {
+    const epoch = reviewEpoch.current;
     setTask("lookup"); setError("");
     try {
       const result = await invoke<{ tokens: string[]; more: boolean }>("office_workspace", { action: {
         action: "request", operation: { action: "identity_candidates", source, span: span(row) },
       } });
+      if (epoch !== reviewEpoch.current) return;
       setSuggestions((old) => ({ ...old, [row.id]: result }));
     } catch (failure) {
-      setError(String(failure));
+      if (epoch === reviewEpoch.current) setError(String(failure));
     } finally {
       setTask(null);
     }
@@ -313,6 +326,7 @@ export function OfficeReview({ source, name, entities, online, visible, onInfere
   async function publish(confirm = false, includePending = true) {
     if (!online || busy || (!authorized && !(confirm && retryPublication))) return;
     if (confirm && !publication) return;
+    const epoch = reviewEpoch.current;
     setError(""); setNotice("");
     try {
       setTask("publish");
@@ -345,6 +359,7 @@ export function OfficeReview({ source, name, entities, online, visible, onInfere
         const result = await invoke<PublicationPreview | PublicationFailure>("office_workspace", {
           action: { action: "publish_review", ...request, preview: true },
         });
+        if (epoch !== reviewEpoch.current) return;
         if (result.result === "publication_failed") { setError(result.message); return; }
         setInspect(false); setSelection(null);
         setPublication({ ...result, request, selected, replacements: previewReplacements(text ?? "", result.text, selected) });
@@ -368,6 +383,7 @@ export function OfficeReview({ source, name, entities, online, visible, onInfere
         setPublication(null);
         if (outcome.reason === "source_changed" || outcome.reason === "access_denied") {
           setAuthorized(false);
+          reviewEpoch.current++;
           setRows([]);
           setText(null);
         }
@@ -377,6 +393,7 @@ export function OfficeReview({ source, name, entities, online, visible, onInfere
       playCompletion();
       onPublished();
     } catch (failure) {
+      if (!confirm && epoch !== reviewEpoch.current) return;
       const message = failure instanceof Error ? failure.message : String(failure);
       setError(message);
       if (confirm) {

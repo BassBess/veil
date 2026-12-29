@@ -84,6 +84,11 @@ pub enum Operation {
         id: String,
         offset: u32,
     },
+    VerifyProcessedDownload {
+        id: String,
+        revision: u32,
+        sha256: [u8; 32],
+    },
     Download {
         id: String,
         revision: u32,
@@ -160,6 +165,7 @@ pub struct Assignment {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum Output {
+    ProcessedDownloadVerified,
     PreviewDiscarded,
     PublicationFailed { reason: PublicationFailure, message: String },
     Entries {
@@ -375,6 +381,8 @@ pub enum WorkAction {
         id: String,
         revision: u32,
         kind: FileKind,
+        #[serde(default)]
+        pdf: bool,
     },
     ReadSource {
         source: Source,
@@ -470,6 +478,7 @@ pub async fn office_workspace(
                     operation,
                     Operation::Upload { .. }
                         | Operation::Download { .. }
+                        | Operation::VerifyProcessedDownload { .. }
                         | Operation::Publish { .. }
                         | Operation::AnalysisSource { .. }
                         | Operation::Restore { .. }
@@ -626,7 +635,10 @@ pub async fn office_workspace(
                     other => other,
                 }))
             }
-            WorkAction::SaveDownload { id, revision, kind } => {
+            WorkAction::SaveDownload { id, revision, kind, pdf } => {
+                if pdf && !matches!(kind, FileKind::Processed) {
+                    return Err("Only processed Office text can be saved as a fresh PDF.".into());
+                }
                 let response = work(
                     Operation::Download {
                         id: id.clone(),
@@ -650,6 +662,15 @@ pub async fn office_workspace(
                 if bytes.len() != length || sha(&bytes) != sha256 {
                     return Err("Office download integrity check failed.".into());
                 }
+                // Use only the host-authorized processed revision, never the original.
+                let (name, bytes) = if pdf {
+                    let text = std::str::from_utf8(&bytes)
+                        .map_err(|_| "Processed Office text is not valid UTF-8.")?;
+                    let rendered = crate::protection::render_fresh_document(text, "pdf")?;
+                    ("veil-processed.pdf".to_string(), Zeroizing::new(rendered))
+                } else {
+                    (name, bytes)
+                };
                 let format = file_format(&name)?;
                 let Some(path) = app
                     .dialog()
@@ -669,6 +690,14 @@ pub async fn office_workspace(
                     .is_some_and(|ext| ext.eq_ignore_ascii_case(format))
                 {
                     return Err("Keep the Office file's original extension.".into());
+                }
+                // The picker can remain open after the host revokes access or
+                // replaces a publication. Revalidate before writing even a temp file.
+                if pdf {
+                    let check = work(Operation::VerifyProcessedDownload { id, revision, sha256 }, None)?;
+                    if !matches!(check.output, Output::ProcessedDownloadVerified) || check.bytes.is_some() {
+                        return Err("The Office did not confirm this processed revision.".into());
+                    }
                 }
                 let outcome = crate::protection::save_output(&path, &bytes, &docx, |pending| {
                     crate::protection::publish_output(pending, &path)
@@ -707,4 +736,15 @@ pub async fn office_detect(
     })
     .await
     .map_err(|_| "The Office detection task stopped unexpectedly.".to_string())?
+}
+
+#[cfg(test)]
+mod office_format_tests {
+    #[test]
+    fn unsupported_tables_cannot_enter_the_plain_text_scan_path() {
+        for name in ["cells.csv", "data.XLSX", "slides.pptx"] {
+            assert!(super::file_format(name).is_err());
+        }
+        assert_eq!(super::file_format("report.PDF").unwrap(), "pdf");
+    }
 }

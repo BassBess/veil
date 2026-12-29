@@ -268,7 +268,7 @@ impl Store {
                             tokens.dedup();
                             match tokens.as_slice() {
                                 [] => allocate(&tx, &project, category, prefix)?,
-                                [token] if matches!(category, "EMAIL_ADDRESS" | "IBAN") =>
+                                [token] if matches!(category, "EMAIL_ADDRESS" | "IBAN_CODE" | "IBAN") =>
                                     find_identity(&tx, &project, category, token)?,
                                 _ => return Err(format!(
                                     "Confirm the identity at position {}. This value matches an existing project identity.",
