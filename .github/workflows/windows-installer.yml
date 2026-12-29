@@ -112,13 +112,15 @@ jobs:
             throw 'Installer source revision mismatch.'
           }
 
-          "$hash  Veil-Setup.exe" |
-            Set-Content "$output/SHA256SUMS.txt"
+          if ($report.sourceModified -or !$report.originalLayoutPdfIncluded) {
+            throw 'Expected clean source and both PDF engines.'
+          }
 
-      - name: Archive exact Veil source
-        run: |
-          git archive --format=zip `
-            --output="$env:RUNNER_TEMP/veil-installer/Veil-Source.zip" HEAD
+      - name: Install and verify the Windows candidate and archive release evidence
+        timeout-minutes: 15
+        env:
+          VEIL_RUNNER: ${{ runner.environment }}
+        run: ./scripts/windows/test-installed-candidate.ps1
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
@@ -130,6 +132,10 @@ jobs:
             ${{ runner.temp }}/veil-installer/SHA256SUMS.txt
             ${{ runner.temp }}/veil-installer/Veil-Source.zip
             ${{ runner.temp }}/veil-installer/runtime-check.txt
+            ${{ runner.temp }}/veil-installer/installed-check.txt
+            ${{ runner.temp }}/veil-installer/Veil-Notices.zip
+            ${{ runner.temp }}/veil-installer/native-runtime-sha256.txt
+            ${{ runner.temp }}/veil-installer/native-sources-sha256.txt
             ${{ runner.temp }}/veil-installer/portable/notices/
           compression-level: 0
           retention-days: 14
