@@ -1,8 +1,10 @@
 """Local-only document extraction. No detector or network dependencies are loaded here."""
+from bisect import bisect_left
+import codecs
 import csv
 import io
 import logging
-from itertools import islice
+import posixpath
 from pathlib import Path, PurePosixPath
 import stat
 import unicodedata
@@ -16,6 +18,9 @@ MAX_MEMBERS = 4096
 MAX_WORKBOOK_CELLS = 1_000_000
 MAX_WORKBOOK_COLUMNS = 4096
 MAX_STRUCTURED_CELLS = 25_000
+# A drawing command costs several parsing tokens (operands plus operator).
+# Keep a separate aggregate operation and decompression budget in _pdf_pages.
+MAX_PDF_STREAM_TOKENS = 500_000
 SUPPORTED_TYPES = {"txt", "docx", "pdf", "csv", "xlsx", "pptx"}
 PDF_WARNING = "This PDF may be scanned or image-based. OCR is not yet supported."
 
@@ -39,9 +44,21 @@ def _join(parts):
     return "\n".join(result)
 
 
+def text_encoding(data):
+    # Check UTF-32 before UTF-16 because the little-endian signatures overlap.
+    for bom, encoding in ((codecs.BOM_UTF32_LE, "utf-32-le"), (codecs.BOM_UTF32_BE, "utf-32-be"),
+                          (codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be"),
+                          (codecs.BOM_UTF8, "utf-8")):
+        if data.startswith(bom):
+            return bom, encoding
+    return b"", "utf-8"
+
+
 def _read_text(source):
+    data = source.getvalue()
+    bom, encoding = text_encoding(data)
     try:
-        text = source.getvalue().decode("utf-8-sig")
+        text = codecs.decode(memoryview(data)[len(bom):], encoding)
     except UnicodeDecodeError:
         raise DocumentError("encoding", "This file is not valid UTF-8. Save it as UTF-8 and try again.") from None
     if "\x00" in text:
@@ -108,7 +125,7 @@ def _pdf(path, page_texts=None):
             run_length_maximum_output_length=MAX_MEMBER_BYTES,
             brotli_maximum_output_length=MAX_MEMBER_BYTES,
             stream_decoding_work_maximum_length=MAX_ARCHIVE_BYTES,
-            stream_parsing_work_maximum_count=200_000,
+            stream_parsing_work_maximum_count=MAX_PDF_STREAM_TOKENS,
             # pypdf counts dictionary fields, not pages.
             page_tree_maximum_page_entries=64_000,
             page_tree_maximum_entries=4096,
@@ -208,7 +225,10 @@ def _pdf_pages(reader, content_stream, page_texts=None):
 class _TableLayout:
     """Optional offsets recorded from the same values that form canonical text."""
 
-    def __init__(self):
+    def __init__(self, selected=None):
+        # During native export only edited cells need physical addresses.
+        # Import keeps the bounded table map used for contextual detection.
+        self.selected = selected
         self.cells = []
         self.offset = 0
         self.complete = True
@@ -220,7 +240,11 @@ class _TableLayout:
     def row(self, value, cells, table, row):
         offset = self.offset
         for column, cell in enumerate(cells):
-            if cell and self.complete:
+            wanted = True
+            if self.selected is not None:
+                index = bisect_left(self.selected, offset)
+                wanted = index < len(self.selected) and self.selected[index] < offset + len(cell)
+            if cell and wanted and self.complete:
                 if len(self.cells) == MAX_STRUCTURED_CELLS:
                     self.complete = False
                 else:
@@ -239,16 +263,46 @@ def _frame_rows(frame, layout=None, table=0, first_row=0):
         yield line
 
 
-def csv_records(text):
+def csv_delimiter(text):
+    """Recognize stable multi-column data. Retain comma precedence for ties."""
+    if ";" not in text and "\t" not in text:
+        return ","
+    valid = []
+    for sep in (",", ";", "\t"):
+        if sep not in text:
+            continue
+        width = count = 0
+        try:
+            for _, row in csv_records(text, sep):
+                if row:
+                    width = len(row)
+                    count += 1
+                    if width < 2:
+                        break
+            if count >= 2 and width >= 2:
+                if sep == ",":
+                    return sep
+                valid.append(sep)
+        except DocumentError:
+            continue
+    if not valid:
+        return ","
+    if len(valid) != 1:
+        raise DocumentError("csv_delimiter", "This CSV has ambiguous delimiters. Save it with one delimiter.")
+    return valid[0]
+
+
+def csv_records(text, delimiter=","):
     """Yield physical record text and values, with the same locators for review and export."""
-    lines = io.StringIO(text, newline="").readlines()
-    reader = csv.reader(lines, strict=True)
+    lines = io.StringIO(text, newline="")
+    reader = csv.reader(lines, delimiter=delimiter, strict=True)
     previous = 0
     width = None
     try:
         for number, row in enumerate(reader, 1):
-            record = "".join(lines[previous:reader.line_num])
-            previous = reader.line_num
+            end = lines.tell()
+            record = text[previous:end]
+            previous = end
             if not record.strip():
                 yield record, []
                 continue
@@ -265,25 +319,12 @@ def csv_records(text):
 
 def _csv(path, layout=None):
     text = _read_text(path)
-    # A consistent alternative delimiter is ambiguous without the sender's intent.
-    # Reject it only when the comma reader sees a single column.
-    sample = text[:8192]
-    alternative = False
-    try:
-        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
-        if dialect.delimiter != ",":
-            alternate_records = csv.reader(io.StringIO(text, newline=""), delimiter=dialect.delimiter, strict=True)
-            widths = {len(row) for row in islice(alternate_records, 8) if row and any(field.strip() for field in row)}
-            alternative = len(widths) == 1 and next(iter(widths)) > 1
-    except csv.Error:
-        pass
+    sep = csv_delimiter(text)
 
     def rows():
-        for index, (_, row) in enumerate(csv_records(text)):
+        for index, (_, row) in enumerate(csv_records(text, sep)):
             if not row:
                 continue
-            if len(row) == 1 and alternative:
-                raise DocumentError("csv_delimiter", "This CSV appears to use semicolons or tabs. Save it as comma-separated UTF-8 or import it as text.")
             cells = [value.replace("\r", " ").replace("\n", " ") for value in row]
             line = " | ".join(cells)
             if layout is not None:
@@ -362,7 +403,31 @@ def _xlsx(path, layout=None):
     return _join(sheets_text()), None, warnings
 
 
-def _check_archive(path):
+def _chart_workbooks(archive):
+    """Permit native chart data only when linked by a chart's package relationship."""
+    from urllib.parse import unquote
+    targets = set()
+    members = set(archive.namelist())
+    for name in members:
+        if not name.startswith(("ppt/charts/_rels/", "word/charts/_rels/")) or not name.endswith(".xml.rels"):
+            continue
+        owner = name.replace("/_rels/", "/")[:-5]
+        if owner not in members:
+            continue
+        chart = xml_root(archive.read(owner))
+        external = {item.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+                    for item in chart.iter("{http://schemas.openxmlformats.org/drawingml/2006/chart}externalData")}
+        for rel in xml_root(archive.read(name)):
+            if (rel.get("Id") and rel.get("Id") in external and rel.get("Type", "").endswith("/package")
+                    and rel.get("TargetMode", "Internal") == "Internal"):
+                target = unquote(rel.get("Target", ""))
+                part = posixpath.normpath(posixpath.join(posixpath.dirname(owner), target)).lstrip("/")
+                if part.startswith(name.split("/")[0] + "/embeddings/") and part.lower().endswith(".xlsx"):
+                    targets.add(part)
+    return targets
+
+
+def _check_archive(path, *, nested=False):
     with ZipFile(path) as archive:
         entries = archive.infolist()
         if len(entries) > MAX_MEMBERS:
@@ -371,6 +436,8 @@ def _check_archive(path):
             raise DocumentError("archive_too_large", "This document expands beyond the safe parsing limit. Use a smaller document.")
         names = set()
         total = 0
+        embedded = []
+        entry_count = len(entries)
         for entry in entries:
             name = entry.orig_filename
             canonical = unicodedata.normalize("NFC", name.rstrip("/")).casefold()
@@ -392,7 +459,10 @@ def _check_archive(path):
                 actual = 0
                 signature = stream.read(4)
                 if signature in {b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"}:
-                    raise DocumentError("unsafe_archive", "Embedded ZIP archives are unsupported.")
+                    if (nested or not name.startswith(("ppt/embeddings/", "word/embeddings/"))
+                            or not name.lower().endswith(".xlsx")):
+                        raise DocumentError("unsafe_archive", "Embedded ZIP archives are unsupported.")
+                    embedded.append(name)
                 actual += len(signature)
                 while block := stream.read(256 * 1024):
                     actual += len(block)
@@ -406,6 +476,25 @@ def _check_archive(path):
             data = archive.read(types)
             if b"macroenabled" in data.lower() or b"vbaproject" in data.lower():
                 raise DocumentError("unsafe_archive", "Macro-enabled documents are unsupported.")
+
+        if nested:
+            if types not in archive.namelist() or "xl/workbook.xml" not in names:
+                raise DocumentError("unsafe_archive", "Invalid embedded workbook.")
+            if not any(item.get("PartName") == "/xl/workbook.xml" and item.get("ContentType") ==
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+                       for item in xml_root(archive.read(types))):
+                raise DocumentError("unsafe_archive", "Unsupported embedded workbook type.")
+        if embedded:
+            allowed = _chart_workbooks(archive)
+            for part in embedded:
+                if part not in allowed:
+                    raise DocumentError("unsafe_archive", "Unrecognized embedded ZIP archive.")
+                size, count = _check_archive(io.BytesIO(archive.read(part)), nested=True)
+                total += size
+                entry_count += count
+                if total > MAX_ARCHIVE_BYTES or entry_count > MAX_MEMBERS:
+                    raise DocumentError("archive_complexity", "Embedded chart data exceeds the package limits.")
+        return total, entry_count
 
 
 def parse_document(file_path, max_file_bytes=None):
@@ -433,7 +522,8 @@ def validate_limit(limit):
     return limit
 
 
-def parse_snapshot(data, name, max_file_bytes=None, *, include_structure=False, include_pdf_pages=False):
+def parse_snapshot(data, name, max_file_bytes=None, *, include_structure=False, include_pdf_pages=False,
+                   selected_cells=None):
     limit = validate_limit(max_file_bytes)
     kind = PurePosixPath(name).suffix.lower().lstrip(".")
     if kind not in SUPPORTED_TYPES:
@@ -446,7 +536,7 @@ def parse_snapshot(data, name, max_file_bytes=None, *, include_structure=False, 
         source = io.BytesIO(data)
         if kind in {"docx", "xlsx", "pptx"}:
             _check_archive(source)
-        layout = _TableLayout() if include_structure and kind in {"csv", "xlsx"} else None
+        layout = _TableLayout(selected_cells) if include_structure and kind in {"csv", "xlsx"} else None
         pdf_page_texts = [] if include_pdf_pages and kind == "pdf" else None
         if kind == "pdf":
             text, pages, warnings = _pdf(source, pdf_page_texts)

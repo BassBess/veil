@@ -92,10 +92,10 @@ If **Export PDF** reports missing renderer or font libraries before the save dia
 
 ## Extraction and limits
 
-- TXT and CSV require UTF-8, with an optional BOM. Encoding errors are reported
+- TXT and CSV accept UTF-8 and BOM-marked UTF-16 or UTF-32 in either byte order. Encoding errors are reported
   rather than silently replacing characters. Binary/NUL-containing input is rejected.
 - DOCX extracts body paragraphs and tables in their document order, including
-  nested table contents and supported headers and footers. Warnings describe
+  nested tables, ordinary text-box paragraphs in mapped paragraphs and supported headers and footers. Warnings describe
   comments, notes, revisions, hidden content, images and objects when found.
 - PDF extracts page by page, separated by newlines. Pages with fewer than ten
   alphanumeric characters or with embedded images trigger an extraction warning.
@@ -104,7 +104,7 @@ If **Export PDF** reports missing renderer or font libraries before the save dia
   columns, depends on underlying PDF ordering. Password-protected PDFs are rejected.
   A warning indicates when the PDF library recovered malformed or unsupported
   structures. Review the extracted text for omissions before protecting it.
-- CSV uses comma-separated rows and ` | ` between cells, preserving the first
+- CSV uses comma, semicolon or tab delimiters and ` | ` between cells, preserving the first
   row, leading zeros stored as text, and literal `NA` values. Malformed quoting
   and oversized individual fields are rejected.
 - XLSX includes sheet names and rows in workbook order. Formulas use cached
@@ -112,9 +112,11 @@ If **Export PDF** reports missing renderer or font libraries before the save dia
   charts and images are outside extraction. Hidden sheets and cells may contribute
   values, and absent formula caches can be blank. Password-encrypted workbooks are unsupported.
 - Files: configurable in Settings (20, 50 or 100 MiB; default 100 MiB). Extracted text: maximum 500,000 UTF-8 bytes. Oversized extraction fails without truncating text.
-- DOCX/XLSX archive preflight permits 4,096 entries, 32 MiB per member and 100 MiB
-  aggregate expansion. It rejects unsafe or duplicate canonical names, nested ZIPs,
-  macros, encrypted entries and XML document type declarations. Workbook complexity
+- DOCX, PPTX and XLSX preflight permits 4,096 entries, 32 MiB per member and 100 MiB
+  aggregate expansion. A linked chart workbook may add one level of XLSX data
+  within those budgets. It stays in the original format and can contain sensitive
+  data. Other nested ZIPs, unsafe or duplicate canonical names, macro-enabled
+  packages, encrypted entries and XML document type declarations are rejected. Workbook complexity
   and PDF stream sizes have separate limits. PDF supports up to 500 pages. Veil
   configures pypdf's stream limits before reading, scans invoked Form XObjects with
   depth and work bounds, and checks for images without decoding their pixels.
@@ -184,7 +186,28 @@ History export checks known values again using the saved occurrence ledger. Olde
 
 ### Original-layout PDF runtime
 
-Layout export and page preview require PyMuPDF in the actual Veil Python runtime. The current development and test overlays pin version 1.26.7. Current pinned Linux and Windows release runtimes exclude it. Veil will show when that feature is unavailable and offers fresh PDF for eligible reviewed text. Veil does not install the dependency during import. Any release that includes it needs an approved distribution arrangement and separate installed-runtime acceptance. See the [implementation platform matrix](PROJECT_AUDIT_HIGH_SEVERITY_IMPLEMENTATION.md#platform-and-dependency-matrix).
+Layout export and layout preview require the optional PyMuPDF backend. The
+development test overlay pins PyMuPDF 1.26.7 and the Windows installer adds
+PyMuPDF Lite 2.3 from its release wheel lock. A base source environment can
+lack this backend. Import does not download dependencies.
+
+For eligible tagged inputs, Veil creates an untagged page copy in memory.
+It removes structural tags, alternate text, links and attachments. This
+loses accessibility information. Only invisible text that can be removed
+without altering visible content under the comparison checks is eligible.
+Original graphics and image pixels can still contain sensitive values.
+Review the actual saved file as well as the preview. Use a fresh copy to
+exclude source graphics and inherited objects. Neither route can restore
+missing information from a scan.
+
+The tagged path checks rendered pages before replacement at bounded
+resolution. The comparison allows a one-level channel difference. This does
+not certify pixel identity or reading order after saving. Explicit layers,
+active forms, ambiguous content, non-link annotations and cropped or offset
+pages may require a fresh copy. A single selection may span lines and pages
+in an exact glyph review. The alias appears on the first segment. Rotated
+pages can retain their rotation when the text itself is horizontal in page
+coordinates. A single ligature must be selected as a unit.
 
 Layout checks run when importing a PDF with the optional backend. The renderer can still reject an individual replacement when it cannot verify placement or surrounding text. Images, graphics and pages without selectable text require visual review. Fresh PDF remains available when an original layout cannot be exported.
 
@@ -201,19 +224,29 @@ start and skips a spelling that could refer to more than one enabled
 category. The identity table's **Find in document** action searches only
 the selected identity. Both actions send matches to review.
 
-CSV review uses comma-separated UTF-8 data with a consistent width. Quoted
-commas and embedded line breaks are supported. Whitespace-only separator
-records are kept during export. Resave semicolon- or tab-separated tables
-as comma-separated data, or open them as TXT if the fields will be reviewed
-as plain text. A CSV value that a spreadsheet could treat as a formula
-requires a fresh text or Word copy.
+CSV uses consistent physical record widths. Comma takes precedence when
+several delimiters work. Automatic semicolon and tab detection requires at
+least two nonempty records. Check the imported columns. Export keeps the
+encoding, BOM, delimiters, unchanged fields, quotes and line endings, and
+rejects new formula-like fields. Review large tables carefully. The context
+map for detection stops at 25,000 nonempty cells. The exporter can still
+locate a reviewed change later in the table by reparsing the source.
+
+Formatting-preserving Word, Excel and PowerPoint saves discard standard
+core properties, selected extended properties, package thumbnails and ZIP
+comments. They can retain custom properties and embedded data. Known-value
+checks also inspect linked chart workbook XML within the inspection budget.
+They cannot check every representation. Separate cells, slide shapes and
+paragraphs need separate review decisions. A soft break inside a mapped
+Word or PowerPoint paragraph can be included in a selection.
 
 Word review shows a merged cell once per physical cell. Excel preserves
 unaffected text runs, styles and line breaks where the cell can be mapped
 to its editable XML. It does not reconstruct original internal line
 breaks from an exact history record whose canonical review used spaces.
-Single-cell Excel links and PowerPoint run links are detached when their
-text changes. Active links can remain on other objects and shared ranges.
+An Excel hyperlink range intersecting an edited cell is detached as a
+whole. PowerPoint run and shape links are detached on supported edits.
+Other objects and unedited references can retain active links.
 PowerPoint notes are included in known-value inspection without editing
 their content.
 
@@ -226,3 +259,20 @@ sentence context or restore the exact reviewed text from Vault history.
 The layout writer supports approved printable Latin-1 replacements where
 verified placement is possible. Use a fresh copy for scripts that require
 additional glyph coverage or shaping.
+
+### Optional local tools for a development checkout
+
+From the repository root after setting up the Python test overlay, run
+`engines/python/.venv/bin/python scripts/verify-pdf-copy.py file.pdf` with
+Poppler on PATH. Enter a single-line test value at the prompt. The probe
+checks all exact matches through layout export, preview and fresh export.
+It discards the outputs. It does not test automatic detection.
+
+To review a scan, install local Tesseract language data. Run
+`tesseract --list-langs` and then
+`engines/python/.venv/bin/python scripts/veil-ocr.py file.pdf review.txt --lang eng`.
+Use `ara+eng` only with both packs installed. The tool reads rendered
+pages, including selectable content, and writes sensitive plaintext to a
+new file. Compare it with each page before processing it in Veil. OCR
+can omit information or reorder columns. Export a fresh document.
+The original scan is unchanged. This tool is separate from the installer.

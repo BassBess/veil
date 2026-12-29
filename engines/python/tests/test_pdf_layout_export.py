@@ -268,7 +268,7 @@ class PdfLayoutTests(unittest.TestCase):
             self.assertGreater(output[0].search_for("B")[0].x0, original[0].search_for("B")[0].x0)
             self.assertEqual(len(output[0].search_for("[X]B")), 1)
 
-    def test_unsupported_pages_and_wrapped_ranges_fail(self):
+    def test_unsupported_pages_fail_and_exact_wrapped_range_exports(self):
         for data, reason in (
             (self.sample(annotation=True), "annotations"),
             (self.sample(hidden=True), "hidden text"),
@@ -278,8 +278,12 @@ class PdfLayoutTests(unittest.TestCase):
                 export_pdf_layout(data, source, self.replacement(source))
         data = self.sample(split=True)
         source = parse_snapshot(data, "sample.pdf")["text"]
-        with self.assertRaisesRegex(DocumentError, "wraps across lines"):
-            export_pdf_layout(data, source, self.replacement(source, name="Mira\nVale"))
+        output = export_pdf_layout(data, source, self.replacement(source, name="Mira\nVale"))
+        with fitz.open(stream=output.pdf) as result:
+            self.assertIn("Mira", result[0].get_text())
+            self.assertIn("R. Quinn", result[1].get_text())
+            self.assertNotIn("Mira", result[1].get_text())
+            self.assertNotIn("Vale", result[1].get_text())
 
     def test_links_are_removed_and_image_only_pages_are_reported(self):
         url = "https://example.org/employees/mira-vale"

@@ -96,6 +96,7 @@ def main():
                         "image_pages": result.image_pages,
                         "spacing_only": result.spacing_only,
                         "removed_links": result.removed_links,
+                        "tags_removed": result.tags_removed,
                         "inspected_text": result.inspected_text,
                         "inspection_limited": result.inspection_limited,
                         "exact_text_match": result.exact_text_match,

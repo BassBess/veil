@@ -1129,6 +1129,7 @@
   "Port": "Port",
   "PDF layout preview": "Aperçu de la mise en page du PDF",
   "Close PDF preview": "Fermer l’aperçu du PDF",
+  "Original-layout export removes accessibility tags, links, attachments and invisible text. Check the preview and all images before sharing.": "L’export avec la mise en page d’origine supprime les balises d’accessibilité, les liens, les pièces jointes et le texte invisible. Vérifiez l’aperçu et toutes les images avant le partage.",
   "Preview PDF layout": "Afficher la mise en page du PDF",
   "Previous page": "Page précédente",
   "of {0}": "sur {0}",

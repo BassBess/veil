@@ -209,9 +209,9 @@ fn confirm_package(
         format!("{detail}\n\nKnown-value matches in inspected XML and ZIP names or comments: {}. Locations: {locations}. Possible normalized variant: {}. Search limited: {limited}. Media and other binary components are outside text inspection. Numeric or logical cells converted to text: {converted}. Continue saving?", report.exact, report.variant_advisory)
     };
     let safer = if french {
-        "Cette copie peut conserver des données sensibles. Pour les exclure, annulez et exportez le texte révisé dans un nouveau fichier."
+        "Cette copie supprime les propriétés principales et les miniatures du fichier. Elle peut conserver des données sensibles. Pour les exclure, annulez et exportez le texte révisé dans un nouveau fichier."
     } else {
-        "This copy can retain sensitive source data. To omit original package parts, cancel and export a new file from reviewed text."
+        "This copy removes core properties and package thumbnails. It can retain sensitive source data. To omit original package parts, cancel and export a new file from reviewed text."
     };
     app.dialog().message(format!("{safer}\n\n{message}")).title(if french { "Copie avec mise en forme" } else { "Formatting-preserving copy" })
         .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
@@ -359,6 +359,8 @@ struct PdfLayoutReview {
     image_pages: Vec<u32>,
     spacing_only: bool,
     removed_links: usize,
+    #[serde(default)]
+    tags_removed: bool,
     exact_text_match: bool,
     displaced_pages: Vec<u32>,
     changed_pages: Vec<u32>,
@@ -377,6 +379,14 @@ fn pdf_layout_confirmation(
         format!("Images and graphics are outside text inspection. Pages without selectable text: {} ({pages}). Removed links: {}. Known-value matches in extracted output text: {}. Possible normalized variant: {}. Search limited: {}. Save this copy?",
             review.unreviewed_pages.len(), review.removed_links, report.exact, report.variant_advisory, report.limited)
     };
+    if review.tags_removed {
+        let notice = if french {
+            "La copie perd les balises d’accessibilité, les textes alternatifs, le texte invisible et les pièces jointes."
+        } else {
+            "This copy removes accessibility tags, alternative text, invisible text and attachments."
+        };
+        message = format!("{notice}\n\n{message}");
+    }
     if !review.image_pages.is_empty() {
         let images = review.image_pages.iter().take(30).map(u32::to_string).collect::<Vec<_>>().join(", ");
         let hint = if french {
@@ -453,6 +463,7 @@ fn verified_pdf(
         "image_pages": response["image_pages"],
         "spacing_only": response["spacing_only"],
         "removed_links": response["removed_links"],
+        "tags_removed": response["tags_removed"].as_bool().unwrap_or(false),
         "exact_text_match": response["exact_text_match"],
         "displaced_pages": response["displaced_pages"],
         "changed_pages": response["changed_pages"],
@@ -585,6 +596,16 @@ pub async fn export_processed_pdf_layout(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tagged_layout_confirmations_warn_about_accessibility_loss() {
+        let report = crate::export_review::Verification::default();
+        let review = PdfLayoutReview { tags_removed: true, ..Default::default() };
+        assert!(pdf_layout_confirmation(&review, &report, false).contains("accessibility tags"));
+        assert!(pdf_layout_confirmation(&review, &report, true).contains("accessibilité"));
+        let plain = PdfLayoutReview::default();
+        assert!(!pdf_layout_confirmation(&plain, &report, false).contains("accessibility tags"));
+    }
 
     fn replacement() -> Replacement {
         Replacement { start: 2, end: 6, text: "John".into(), replacement: "PERSON_001".into() }

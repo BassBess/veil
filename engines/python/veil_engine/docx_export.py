@@ -3,16 +3,19 @@ from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from io import BytesIO
 import posixpath
+from urllib.parse import unquote
 from zipfile import ZipFile
 
 from docx import Document
 from lxml import etree
 from docx.oxml.ns import qn
 from docx.table import Table
+from docx.text.paragraph import Paragraph
 
 from veil_engine.document_parser import (
     DocumentError, MAX_FILE_BYTES, MAX_TEXT_BYTES, _check_archive,
 )
+from veil_engine.office_package import rewrite_package
 
 
 def _normalize(value):
@@ -59,7 +62,8 @@ def _paragraph_text(paragraph):
         for run in runs:
             for element in run.xpath("w:br | w:cr | w:noBreakHyphen | w:ptab | w:t | w:tab"):
                 value = _normalize(str(element))
-                if element.tag == qn("w:t"):
+                if (element.tag in {qn("w:t"), qn("w:cr")} or
+                        element.tag == qn("w:br") and value == "\n"):
                     nodes.append(TextNode(length, length + len(value), element,
                                           paragraph.part))
                 parts.append(value)
@@ -84,6 +88,12 @@ def _blocks(container):
                 yield _join_mapped(cells, " | ", keep_empty=True)
         else:
             yield _paragraph_text(block)
+            # WordprocessingML and VML text boxes share txbxContent. Their
+            # paragraphs are physical nodes, not included in Paragraph.text.
+            # Keep separate offsets even for duplicate compatibility branches.
+            for para in block._p.iterdescendants(qn("w:p")):
+                if any(parent.tag == qn("w:txbxContent") for parent in para.iterancestors()):
+                    yield _paragraph_text(Paragraph(para, block))
 
 
 def extract_docx(document):
@@ -188,6 +198,14 @@ def export_docx(source, expected_text, replacements):
             continue
         value = _normalize(element.text or "")
         values = unique_edits.pop(element)
+        if element.tag != qn("w:t"):
+            # A selection can bridge a physical soft break. Never replace
+            # arbitrary XML separators or insert a token in a break element.
+            if values != [(0, 1, "")]:
+                raise DocumentError("unsupported_span", "Begin a Word selection on a text character.")
+            element.getparent().remove(element)
+            changed_parts[str(node.part.partname).lstrip("/")] = node.part
+            continue
         # Replacing visible link text must not retain its original destination
         # or tooltip. Keep its styled runs, but remove the hyperlink wrapper.
         for ancestor in element.iterancestors(qn("w:hyperlink")):
@@ -214,8 +232,7 @@ def export_docx(source, expected_text, replacements):
 
     # Copy all unmodified ZIP members verbatim at the content level, including
     # styles, images, and fonts. Edited links also lose unused relationships.
-    output = BytesIO()
-    with ZipFile(BytesIO(source)) as original, ZipFile(output, "w") as protected:
+    with ZipFile(BytesIO(source)) as original:
         changed_relationships = {}
         for part, candidates in removed_relationships.items():
             used = {
@@ -233,13 +250,11 @@ def export_docx(source, expected_text, replacements):
                 if relationship.get("Id") in unused:
                     root.remove(relationship)
             changed_relationships[rel_name] = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
-        for entry in original.infolist():
-            part = changed_parts.get(entry.filename)
-            data = changed_relationships.get(entry.filename)
-            if data is None:
-                data = part.blob if part is not None else original.read(entry)
-            protected.writestr(entry, data)
-    data = output.getvalue()
+        changes = {name: part.blob for name, part in changed_parts.items()}
+        data = rewrite_package(original, {**changes, **changed_relationships})
+    if len(data) > MAX_FILE_BYTES:
+        raise DocumentError("file_too_large", "The edited Word copy exceeds the file limit.")
+    _check_archive(BytesIO(data))
     pieces = []
     cursor = 0
     for item in ordered:
@@ -251,7 +266,7 @@ def export_docx(source, expected_text, replacements):
     return data
 
 
-def inspect_package(data):
+def inspect_package(data, *, nested=False):
     """Extract bounded known-value search material from an Office package."""
     from veil_engine.document_parser import xml_root
 
@@ -283,6 +298,12 @@ def inspect_package(data):
             add(entry.comment.decode("utf-8", "replace"))
             if not entry.filename.lower().endswith((".xml", ".rels")):
                 opaque |= not entry.is_dir()
+                if (not nested and entry.filename.startswith(("word/embeddings/", "ppt/embeddings/"))
+                        and entry.filename.lower().endswith(".xlsx")):
+                    # _check_archive permits one level of validated chart data.
+                    result = inspect_package(archive.read(entry), nested=True)
+                    add(result["text"])
+                    limited |= result["limited"]
                 continue
             root = xml_root(archive.read(entry))
             for node in root.iter():
@@ -290,6 +311,10 @@ def inspect_package(data):
                     break
                 for value in node.attrib.values():
                     add(value)
+                    if "%" in value:
+                        decoded = unquote(value)
+                        if decoded != value:
+                            add(decoded)
                 if node.tag == qn("w:p"):
                     add("".join(node.itertext()))
                 elif node.tag == drawing + "p":

@@ -93,9 +93,11 @@ class TestDocxExport(unittest.TestCase):
         self.assertEqual(run.font.name, 'Arial')
         self.assertEqual(run.font.size, Pt(14))
         with ZipFile(BytesIO(source)) as before, ZipFile(BytesIO(result)) as after:
-            self.assertEqual(before.namelist(), after.namelist())
-            for name in before.namelist():
-                if name != 'word/document.xml':
+            self.assertEqual([n for n in before.namelist() if n != 'docProps/thumbnail.jpeg'], after.namelist())
+            self.assertNotIn(b"thumbnail.jpeg", after.read("_rels/.rels"))
+            for name in after.namelist():
+                if name not in {'word/document.xml', 'docProps/core.xml', 'docProps/app.xml',
+                                '_rels/.rels', '[Content_Types].xml'}:
                     self.assertEqual(before.read(name), after.read(name), name)
 
     def test_only_selected_repeated_occurrence_changes_with_unicode(self):

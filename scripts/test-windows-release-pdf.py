@@ -85,9 +85,23 @@ def main():
                                    "text": name, "replacement": alias},
                                   {"start": email_start, "end": email_start + len(email),
                                    "text": email, "replacement": email_alias}])
+    with pymupdf.open(stream=data, filetype="pdf") as tagged:
+        tagged.xref_set_key(tagged.pdf_catalog(), "StructTreeRoot",
+                            "<< /Type /StructTreeRoot /K [] /Alt (Maya Chen) >>")
+        x = tagged[0].get_contents()[2]
+        tagged.update_stream(x, b"/Span << /ActualText (Maya Chen) >> BDC\n"
+                             + tagged.xref_stream(x) + b"\nEMC")
+        tagged_bytes = tagged.tobytes()
+    from veil_engine.pdf_layout_export import review_pdf_layout
+    review = review_pdf_layout(tagged_bytes, parse_snapshot(tagged_bytes, "tagged.pdf"))
+    assert review.get("pdf_layout_export") and review["text"] == text
+    clean = export("export_pdf_layout", text=text, source_pdf=base64.b64encode(tagged_bytes).decode("ascii"),
+                   replacements=[dict(start=i, end=i + len(v), text=v, replacement=a)
+                                 for i, v, a in ((name_start, name, alias), (email_start, email, email_alias))])
+    assert "/StructTreeRoot" not in PdfReader(BytesIO(clean)).root_object
     fresh = export("export_pdf", text=text.replace(name, alias).replace(email, email_alias))
     with TemporaryDirectory(prefix="veil-pdf-") as directory:
-        for mode, payload in (("original-layout", layout), ("fresh", fresh)):
+        for mode, payload in (("original-layout", layout), ("tagged", clean), ("fresh", fresh)):
             path = Path(directory) / f"Export {mode}.pdf"
             path.write_bytes(payload)
             with path.open("rb") as saved_file:
@@ -98,7 +112,7 @@ def main():
                     assert original_value not in extracted and original_value not in str(result.metadata)
                 for expected in (alias, email_alias, "Status: Active", "Fictional report"):
                     assert expected in extracted
-                if mode == "original-layout":
+                if mode != "fresh":
                     assert result.pages[0].mediabox == original.pages[0].mediabox
     print("Passed original-layout and fresh PDF exports, independently reopened from disk with pypdf.")
 
