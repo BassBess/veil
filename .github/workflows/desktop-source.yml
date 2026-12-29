@@ -73,7 +73,6 @@ jobs:
           scripts/test-rust-selection.sh export_outcomes --locked
           bash scripts/test-rust-selection.sh known_value_tests --locked
           bash scripts/test-rust-selection.sh office_format_tests --locked
-          bash scripts/test-rust-selection.sh office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions --locked
           scripts/test-rust-selection.sh publication_preview_tests --locked
           scripts/test-rust-selection.sh delete_one_history_record --locked
 
@@ -190,6 +189,9 @@ jobs:
           scripts/test-rust-selection.sh destination_identity --locked
           scripts/test-rust-selection.sh delete_one_history_record --locked
           scripts/test-rust-selection.sh publication_preview_tests --locked
+      - name: Run required native Office TLS fixture
+        run: |
+          bash scripts/test-rust-selection.sh office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions --locked
       - name: Check macOS document format fixtures
         if: runner.os == 'macOS'
         run: |
