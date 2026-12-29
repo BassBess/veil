@@ -60,7 +60,7 @@ type WorkAction =
   | { action: "request"; operation: Operation }
   | { action: "pick_upload"; dropped_path?: string; project: string; document: string | null; version: number | null; transfer: string }
   | { action: "restore"; id: string; revision: number }
-  | { action: "save_download"; id: string; revision: number; kind: FileKind };
+  | { action: "save_download"; pdf?: boolean; id: string; revision: number; kind: FileKind };
 
 const pageSize = 25;
 const request = (operation: Operation) => invoke<Result>("office_workspace", { action: { action: "request", operation } });
@@ -504,6 +504,9 @@ export default function OfficeWorkspace({ username, onTeam, online, visible, adm
                   })}>{t("View")} {t(String(kind))}</button>}
                 {canSave && <button className="secondary-button" type="button" disabled={busy}
                   onClick={() => void run({ action: "save_download", id: history.doc.id, revision: revision.number, kind: kind as FileKind }, result => { if (result.result === "download_saved") setNotice(exportOutcomes[result.outcome]); })}>{t("Download")} {t(String(kind))}</button>}
+                {canSave && kind === "processed" && <button className="secondary-button" type="button" disabled={busy}
+                  onClick={() => void run({ action: "save_download", id: history.doc.id, revision: revision.number, kind: "processed", pdf: true },
+                    result => { if (result.result === "download_saved") setNotice(exportOutcomes[result.outcome]); })}>{t("PDF from reviewed text (.pdf)")}</button>}
               </span>)}
             {revision.restorable && <button type="button" className="secondary-button" disabled={busy}
               onClick={() => {

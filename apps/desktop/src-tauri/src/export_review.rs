@@ -63,6 +63,7 @@ impl KnownValues {
             source_cursor = item.end;
         }
         let word = |c: char| c.is_alphanumeric() || c == '_';
+        let mut exact_by_value = std::collections::HashMap::<String, usize>::new();
         if let Some(matcher) = &self.exact {
             for (index, hit) in matcher.find_overlapping_iter(text).enumerate() {
                 if index == MAX_SCANNED_MATCHES {
@@ -75,6 +76,9 @@ impl KnownValues {
                     || (value.ends_with(word) && text[hit.end()..].starts_with(word));
                 if inside_word {
                     continue;
+                }
+                if value.chars().take(4).count() == 4 {
+                    *exact_by_value.entry(folded(value)).or_default() += 1;
                 }
                 if generated.get(cursor).is_some_and(|range| range.start < hit.end()) {
                     report.token_matches += 1;
@@ -94,18 +98,25 @@ impl KnownValues {
                 }
             }
         }
-        if report.exact == 0 && report.token_matches == 0 {
-            if let Some(matcher) = &self.variants {
-                let normalized = folded(text);
-                for (index, hit) in matcher.find_overlapping_iter(&normalized).enumerate() {
-                    if index == MAX_SCANNED_MATCHES {
-                        report.limited = true;
-                        break;
-                    }
-                    if !normalized[..hit.start()].ends_with(word) && !normalized[hit.end()..].starts_with(word) {
-                        report.variant_advisory = true;
-                        break;
-                    }
+        // Subtract exact hits per folded value. An exact hit for one name
+        // must never suppress a case/spacing variant elsewhere.
+        if let Some(matcher) = &self.variants {
+            let normalized = folded(text);
+            for (index, hit) in matcher.find_overlapping_iter(&normalized).enumerate() {
+                if index == MAX_SCANNED_MATCHES {
+                    report.limited = true;
+                    break;
+                }
+                let value = &normalized[hit.start()..hit.end()];
+                if (value.starts_with(word) && normalized[..hit.start()].ends_with(word))
+                    || (value.ends_with(word) && normalized[hit.end()..].starts_with(word)) {
+                    continue;
+                }
+                if let Some(count) = exact_by_value.get_mut(value).filter(|n| **n > 0) {
+                    *count -= 1;
+                } else {
+                    report.variant_advisory = true;
+                    break;
                 }
             }
         }
@@ -146,6 +157,7 @@ struct ExportSession {
     version: u64,
     preview: Option<Arc<Preview>>,
     pdf: Option<(String, crate::docx::PdfPreviewSlot)>,
+    fresh: crate::docx::PdfPreviewSlot,
 }
 
 pub struct Preview {
@@ -165,6 +177,7 @@ impl ReviewExports {
         }
         let preview = Arc::new(operation()?);
         current.preview = Some(preview.clone());
+        current.fresh = Default::default();
         current.pdf = None;
         Ok(preview)
     }
@@ -173,6 +186,14 @@ impl ReviewExports {
         let current = self.0.lock().map_err(|_| "Export state is unavailable.")?;
         current.preview.as_ref().filter(|preview| preview.record.id == id).cloned()
             .ok_or_else(|| "The review changed. Process the current review before exporting.".into())
+    }
+
+    pub(crate) fn fresh_pdf_slot(&self, id: &str) -> Result<crate::docx::PdfPreviewSlot, String> {
+        let current = self.0.lock().map_err(|_| "Export state is unavailable.")?;
+        if current.preview.as_ref().is_none_or(|preview| preview.record.id != id) {
+            return Err("The review changed. Process the current review before exporting.".into());
+        }
+        Ok(current.fresh.clone())
     }
 
     pub(crate) fn pdf_preview_slot(&self, id: &str, source_id: &str) -> Result<crate::docx::PdfPreviewSlot, String> {
@@ -215,6 +236,7 @@ impl ReviewExports {
         if expected.is_none() || current.preview.as_ref().is_some_and(|preview| Some(preview.record.id.as_str()) == expected) {
             current.version = current.version.checked_add(1).ok_or("Export state is unavailable.")?;
             current.preview = None;
+            current.fresh = Default::default();
             current.pdf = None;
         }
         Ok(())
@@ -241,6 +263,17 @@ mod known_value_tests {
         assert_eq!(report.ambiguous_numeric, 2);
         assert_eq!(report.offsets_utf8.len(), 5);
         assert!(report.needs_confirmation());
+    }
+
+    #[test]
+    fn exact_and_normalized_hits_are_independent() {
+        let known = KnownValues::new(&[Replacement {
+            start: 0, end: 9, text: "Mira Vale".into(), replacement: "[PERSON]".into(),
+        }]).unwrap();
+        assert!(!known.check("Mira Vale", &[]).variant_advisory);
+        let both = known.check("Mira Vale met MIRA  VALE", &[]);
+        assert_eq!(both.exact, 1);
+        assert!(both.variant_advisory);
     }
 
     #[test]

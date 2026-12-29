@@ -25,7 +25,8 @@ function command(method, params = {}) {
 
 function mock() {
   let job = null;
-  let active = "fixture-default";
+  const onboarding = location.search.includes("setup-regression");
+  let active = onboarding ? null : "fixture-default";
   let generation = 0;
   let savedProfile = null;
   let vaultUnlocked = true;
@@ -39,6 +40,23 @@ function mock() {
   const metadata = { currentWindow: { label: "main" }, currentWebview: { label: "main" } };
   window.__TAURI_INTERNALS__ = { metadata, transformCallback: () => 1, invoke: async (cmd, args) => {
     window.veilTest.calls.push([cmd, args]);
+    if (onboarding) {
+      if (cmd === "installer_setup_choice") return location.search.includes("choice")
+        ? { id: "test", mode: "advanced", language: "en" } : null;
+      if (cmd === "engine_configuration" && args.action === "recommended_downloads")
+        return [{ source: "local-test", size: 1234567 }];
+      if (cmd === "start_model_download") {
+        job = { id: args.source, source: args.source, status: args.source === "local-test" ? "running" : "finished" };
+        return job;
+      }
+      if (cmd === "pause_model_download") { job = { ...job, status: "paused" }; return null; }
+      if (cmd === "resume_model_download") { job = { ...job, status: "finished" }; return job; }
+      if (cmd === "engine_configuration" && args.action === "profile_activate_recommended") {
+        active = "fixture-default";
+        return null;
+      }
+      if (cmd === "engine_configuration" && args.action === "profile_activate_advanced") return null;
+    }
     if (cmd === "runtime_diagnostics") return { schema: 1, platform: "fictional-runtime", verified: args.verify };
     if (cmd === "office_action") {
       const mode = window.veilTest.officeMode || "personal";
@@ -114,7 +132,13 @@ function mock() {
         profile_template: { name: "", schema: 1, policy: "static", legacy_nlp: false,
           languages: ["en"], budget: { max_latency_ms: 1750, max_memory_mb: 0, max_invocations: 50 }, steps: [] },
         recommended_profile: { name: "Veil Default", id: "veil.default", version: 1, saved_id: "fixture-default",
-          models: [{ id: "fixture", name: "Verified variant", size: 500, installed_id: "fixture" }] },
+          models: [{ id: "fixture", name: "Verified variant", size: 500, source: "local-test",
+            installed_id: onboarding ? null : "fixture" }] },
+        ...(onboarding ? {
+          tracer_pack: { ready: false, source: "addon", size: 1200000000, runtime_ready: false,
+            runtime_download: { source: "runtime", size: 650000000 } },
+          advanced_profile: { active: false, available: false },
+        } : {}),
         profiles: [{ ...fixtureProfile, id: "fixture-default", name: "Default v1" }, fixtureProfile, ...(savedProfile ? [savedProfile] : [])],
         active_profile: active, custom_categories: ["CUSTOM_CASE_TAG"],
         algorithms: [{ id: "affiliated-roles-v1", name: "Explicit affiliated roles", capabilities: ["span_detection"], experimental: true }],
@@ -417,11 +441,17 @@ try {
   await until("!document.querySelector('#vault-panel-history textarea')");
   await until("document.querySelector('.vault-reactive.is-open') !== null");
   await evaluate("findButton('button','Lock Vault').click()");
+  assert.ok(await evaluate("!!document.querySelector('.vault-reactive.is-open')"));
+  await evaluate(`{ const previous = window.confirm;
+    window.confirm = () => true;
+    try { findButton('button','Lock Vault').click(); } finally { window.confirm = previous; }
+  }`);
   await until("document.querySelector('.vault-locked .vault-door')?.getAnimations().some(animation => animation.playState === 'running')");
   await until("document.querySelector('.vault-reactive:not(.is-open)') && getComputedStyle(document.querySelector('.vault-reactive .vault-door')).transform === 'none'");
   await until("document.querySelector('.vault-locked .vault-door')?.getAnimations().length === 0");
   await evaluate("findButton('nav button','Anonymize').click()");
   await until("!document.querySelector('.vault-locked')");
+  await until(`document.querySelector('[aria-label="Document input"]')?.value === ""`);
   await evaluate("findButton('nav button','Vault').click()");
   assert.ok(await evaluate(`[...document.querySelectorAll('.vault-locked .vault-door, .vault-locked .vault-wheel')]
     .filter(element => getComputedStyle(element).transform === 'none' && getComputedStyle(element).animationName === 'none').length === 2`));
@@ -530,6 +560,31 @@ try {
   await until("document.querySelector('#settings-panel-office-activity').textContent.includes('No Office activity recorded yet.')");
   await click("#settings-tab-office-overview");
   await until("visible(document.querySelector('.office-metrics'))");
+  // Isolate first-launch state from earlier profile and Office scenarios.
+  await evaluate("localStorage.clear()");
+  await command("browsingContext.navigate", { context, url: appUrl + "/?setup-regression", wait: "complete" });
+  await until("window.veilTest.statusReads > 0 && !!document.querySelector('nav button')");
+  await evaluate(`window.actButton = (text) => [...document.querySelectorAll('button')].find(
+    el => el.getClientRects().length > 0 && !el.disabled && el.textContent.trim() === text);
+    window.confirm = () => true;`);
+  for (const action of ["Settings", "Automatic detection", "Download Advanced detection", "Pause download", "Resume download"]) {
+    if (action === "Automatic detection") {
+      await click("#settings-tab-automatic");
+      continue;
+    }
+    await until(`!!actButton('${action}')`);
+    await evaluate(`actButton('${action}').click()`);
+  }
+  await until("window.veilTest.calls.some(([,a]) => a?.action === 'profile_activate_advanced')");
+  assert.equal(await evaluate(`JSON.stringify(window.veilTest.calls.filter(([cmd]) =>
+    cmd === 'start_model_download').map(([,a]) => a.source))`), JSON.stringify(["local-test", "runtime", "addon"]));
+  assert.equal(await evaluate("window.veilTest.calls.filter(([cmd]) => cmd === 'resume_model_download').length"), 1);
+  await command("browsingContext.navigate", { context, url: appUrl + "/?setup-regression&choice", wait: "complete" });
+  await until("!!document.querySelector('dialog.detection-onboarding[open] .primary')");
+  await click("dialog.detection-onboarding[open] .primary");
+  await until("window.veilTest.confirmed === 1");
+  assert.equal(await evaluate("document.querySelector('dialog.detection-onboarding h2').textContent"), "Advanced detection");
+  assert.equal(await evaluate("window.veilTest.calls.some(([cmd]) => cmd === 'start_model_download')"), false);
   console.log("Browser at 850px and 1180px: navigation, categories, profiles, model actions, history and Office receipt retry, project creation and upload passed (mock IPC).");
 } finally {
   if (userContext) await command("browser.removeUserContext", { userContext }).catch(() => {});

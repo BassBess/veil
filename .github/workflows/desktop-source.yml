@@ -12,6 +12,9 @@ on:
       - "scripts/test-export-formats.py"
       - "scripts/audit-format-fixtures.py"
       - "scripts/windows/fonts.conf"
+      - "scripts/windows/test-installed-candidate.ps1"
+      - "scripts/windows/prepare-release-files.ps1"
+      - ".github/workflows/windows-installer.yml"
       - "scripts/setup/check-runtime-pins.py"
       - "scripts/package-office-windows.ps1"
       - "scripts/setup/windows-build.ps1"
@@ -68,6 +71,9 @@ jobs:
         run: |
           scripts/test-rust-selection.sh vault_matching_filters --locked
           scripts/test-rust-selection.sh export_outcomes --locked
+          bash scripts/test-rust-selection.sh known_value_tests --locked
+          bash scripts/test-rust-selection.sh office_format_tests --locked
+          bash scripts/test-rust-selection.sh office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions --locked
           scripts/test-rust-selection.sh publication_preview_tests --locked
           scripts/test-rust-selection.sh delete_one_history_record --locked
 
@@ -104,7 +110,7 @@ jobs:
       - name: Run Windows installer staging contract fixtures
         if: matrix.suite == 'base'
         working-directory: engines/python
-        run: PYTHONPATH=tests python -m unittest -v test_runtime_pins.RuntimePinTests
+        run: PYTHONPATH=.:tests python -m unittest -v test_runtime_pins.RuntimePinTests test_audit_regressions test_diagnostics
 
   native-source:
     name: Native source checks (${{ matrix.os }})

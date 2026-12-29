@@ -208,7 +208,12 @@ fn confirm_package(
     } else {
         format!("{detail}\n\nKnown-value matches in inspected XML and ZIP names or comments: {}. Locations: {locations}. Possible normalized variant: {}. Search limited: {limited}. Media and other binary components are outside text inspection. Numeric or logical cells converted to text: {converted}. Continue saving?", report.exact, report.variant_advisory)
     };
-    app.dialog().message(message).title(if french { "Copie avec mise en forme" } else { "Formatting-preserving copy" })
+    let safer = if french {
+        "Cette copie peut conserver des données sensibles. Pour les exclure, annulez et exportez le texte révisé dans un nouveau fichier."
+    } else {
+        "This copy can retain sensitive source data. To omit original package parts, cancel and export a new file from reviewed text."
+    };
+    app.dialog().message(format!("{safer}\n\n{message}")).title(if french { "Copie avec mise en forme" } else { "Formatting-preserving copy" })
         .kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::YesNo).blocking_show()
 }
 
@@ -348,9 +353,11 @@ pub async fn export_processed_native(
     }).await.map_err(|_| "The same-format export task stopped unexpectedly".to_string())?
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct PdfLayoutReview {
     unreviewed_pages: Vec<u32>,
+    image_pages: Vec<u32>,
+    spacing_only: bool,
     removed_links: usize,
     exact_text_match: bool,
     displaced_pages: Vec<u32>,
@@ -370,7 +377,22 @@ fn pdf_layout_confirmation(
         format!("Images and graphics are outside text inspection. Pages without selectable text: {} ({pages}). Removed links: {}. Known-value matches in extracted output text: {}. Possible normalized variant: {}. Search limited: {}. Save this copy?",
             review.unreviewed_pages.len(), review.removed_links, report.exact, report.variant_advisory, report.limited)
     };
-    if !review.exact_text_match {
+    if !review.image_pages.is_empty() {
+        let images = review.image_pages.iter().take(30).map(u32::to_string).collect::<Vec<_>>().join(", ");
+        let hint = if french {
+            "Des images peuvent conserver des informations sensibles. Utilisez un PDF créé à partir du texte révisé pour les exclure. Pages concernées (30 premières)"
+        } else {
+            "Images may still show sensitive information. Choose a PDF from reviewed text to omit them. Image pages (first 30)"
+        };
+        message = format!("{hint} ({images}).\n\n{message}");
+    }
+    if review.spacing_only {
+        message.push_str(if french {
+            "\nLes espaces ou sauts de ligne diffèrent. Pour une restauration exacte, utilisez l’historique du Coffre."
+        } else {
+            "\nSpacing or line breaks differ. Use Vault history for exact restoration."
+        });
+    } else if !review.exact_text_match {
         message.push_str(if french {
             "\nLe texte extrait de ce PDF diffère du texte révisé. Pour une restauration exacte, utilisez l’historique du Coffre."
         } else {
@@ -393,7 +415,7 @@ pub(crate) type PdfPreviewSlot = Arc<Mutex<Option<Arc<VerifiedPdf>>>>;
 
 pub(crate) struct VerifiedPdf {
     source_id: String,
-    bytes: Zeroizing<Vec<u8>>,
+    pub(crate) bytes: Zeroizing<Vec<u8>>,
     scope: PdfLayoutReview,
     report: crate::export_review::Verification,
 }
@@ -428,6 +450,8 @@ fn verified_pdf(
     }
     let scope = serde_json::from_value(serde_json::json!({
         "unreviewed_pages": response["unreviewed_pages"],
+        "image_pages": response["image_pages"],
+        "spacing_only": response["spacing_only"],
         "removed_links": response["removed_links"],
         "exact_text_match": response["exact_text_match"],
         "displaced_pages": response["displaced_pages"],
@@ -440,6 +464,29 @@ fn verified_pdf(
     let pdf = Arc::new(VerifiedPdf { source_id: source.id.clone(), bytes, scope, report });
     exports.while_current(&preview.record.id, || {
         *artifact = Some(pdf.clone());
+        Ok(pdf)
+    })
+}
+
+pub(crate) fn fresh_pdf(
+    exports: &crate::export_review::ReviewExports, record_id: &str,
+) -> Result<Arc<VerifiedPdf>, String> {
+    let preview = exports.preview(record_id)?;
+    let slot = exports.fresh_pdf_slot(record_id)?;
+    let mut current = slot.lock().map_err(|_| "PDF preview state is unavailable.")?;
+    exports.while_current(record_id, || Ok(()))?;
+    if let Some(pdf) = current.as_ref() {
+        return Ok(pdf.clone());
+    }
+    let bytes = crate::protection::render_fresh_document(&preview.record.text, "pdf")?;
+    let pdf = Arc::new(VerifiedPdf {
+        source_id: String::new(),
+        bytes: Zeroizing::new(bytes),
+        scope: PdfLayoutReview::default(),
+        report: preview.verification.clone(),
+    });
+    exports.while_current(record_id, || {
+        *current = Some(pdf.clone());
         Ok(pdf)
     })
 }
@@ -457,7 +504,11 @@ fn raster_pdf_page(pdf: &VerifiedPdf, page: u32) -> Result<serde_json::Value, St
         return Err(error["message"].as_str().unwrap_or("PDF preview failed.").into());
     }
     let fields = response.as_object_mut().ok_or("Invalid PDF page preview response.")?;
-    fields.insert("exact_text_match".into(), pdf.scope.exact_text_match.into());
+    fields.insert("image_pages".into(), serde_json::json!(pdf.scope.image_pages));
+    fields.insert("spacing_only".into(), pdf.scope.spacing_only.into());
+    if !pdf.source_id.is_empty() {
+        fields.insert("exact_text_match".into(), pdf.scope.exact_text_match.into());
+    }
     fields.insert("displaced_pages".into(), serde_json::json!(pdf.scope.displaced_pages));
     fields.insert("changed_pages".into(), serde_json::json!(pdf.scope.changed_pages));
     Ok(response)
@@ -466,11 +517,19 @@ fn raster_pdf_page(pdf: &VerifiedPdf, page: u32) -> Result<serde_json::Value, St
 #[tauri::command]
 pub async fn preview_processed_pdf_page(
     app: tauri::AppHandle,
-    source_id: String,
+    source_id: Option<String>,
     record_id: String,
     page: u32,
     state: tauri::State<'_, DocxState>,
 ) -> Result<serde_json::Value, String> {
+    let Some(source_id) = source_id else {
+        return tauri::async_runtime::spawn_blocking(move || {
+            let exports = app.state::<crate::export_review::ReviewExports>();
+            let pdf = fresh_pdf(&exports, &record_id)?;
+            let response = raster_pdf_page(&pdf, page)?;
+            exports.while_current(&record_id, || Ok(response))
+        }).await.map_err(|_| "The fresh PDF preview task stopped unexpectedly.".to_string())?;
+    };
     let state = state.inner().clone();
     let source = state.layout_source(&source_id, LayoutFormat::Pdf)?;
     let preview = app.state::<crate::export_review::ReviewExports>().preview(&record_id)?;

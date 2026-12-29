@@ -194,7 +194,7 @@ class Engine:
                                         "runtime_download": runtime_download},
                         "recommended_profile": {**RECIPE, "name": NAME, "saved_id": saved, "models": required},
                         "advanced_profile": {
-                            "available": bool(standard_artifacts and pack_ready and runtime_ready and runtime_download),
+                            "available": bool(standard_artifacts and pack_ready and runtime_ready),
                             "active": bool(profile and profile.get("recipe") == ADVANCED_RECIPE),
                         },
                         "profiles": profiles, "active_profile": active,

@@ -595,6 +595,8 @@ function App() {
   }
 
   async function lockVault() {
+    if ((text || importedDocument || detections.length) &&
+        !window.confirm(t("Locking clears the current document and unsaved review. Lock Vault?"))) return;
     void invalidateOutput();
     ++vaultLoadRef.current;
     ++vaultActionEpoch.current;
@@ -602,6 +604,11 @@ function App() {
     setHistoryRestoration(null);
     try {
       await invoke("lock_vault");
+      replaceDocumentText("");
+      setImportedDocument(null);
+      setReviewQuery(""); setReviewFilter("all"); setReviewCategory("all");
+      setProjectName(""); setProjectQuery(""); setExportMessage("");
+      setReviewPage(0); setResultNeedsRefresh(false);
       animateVaultLock.current = true;
       setVaultStatus((status) => ({ ...status, unlocked: false }));
       setRestoreInput(null);
@@ -679,7 +686,10 @@ function App() {
     }
     setVaultBusy(true); setVaultError(""); setSettingsMessage("");
     try {
-      await invoke("set_vault_protection", { useAccount: vaultProtection !== "passphrase", requireAuthentication: vaultProtection === "system", password });
+      const retirement = event.currentTarget.querySelector<HTMLInputElement>('[name="retire-previous"]');
+      const retirePrevious = retirement?.checked === true;
+      if (retirement) retirement.checked = false;
+      await invoke("set_vault_protection", { retirePrevious, useAccount: vaultProtection !== "passphrase", requireAuthentication: vaultProtection === "system", password });
       await refreshVault();
       setSettingsMessage("Vault protection updated. Saved identities and documents were kept.");
     } catch (error) { setVaultError(String(error)); }
@@ -916,12 +926,17 @@ function App() {
 
   async function uploadDocument(droppedPath?: string) {
     if (loading || importInFlightRef.current) return;
+    const epoch = outputEpoch.current;
     importInFlightRef.current = true;
     setLoading(true);
     setImporting(true);
     setImportError("");
     try {
       const document = droppedPath ? await invoke<ParsedDocument>("parse_dropped_document", { path: droppedPath, maxFileMb: importLimitMb }) : await invoke<ParsedDocument | null>("parse_document", { maxFileMb: importLimitMb, interfaceLanguage });
+      if (epoch !== outputEpoch.current) {
+        if (document?.source_id) void invoke("clear_docx_source", { sourceId: document.source_id }).catch(() => undefined);
+        return;
+      }
       // Cancellation and failures preserve the current text and review decisions.
       if (document) {
         replaceDocumentText(document.text);
@@ -1722,6 +1737,9 @@ function App() {
               </>}
               {vaultStatus.exists && !vaultStatus.unlocked && <p>{t("Unlock the Vault before changing its password setting.")}</p>}
               {!vaultStatus.exists && <p>{t("Your choice will be used when you create the Vault.")}</p>}
+              {vaultStatus.unlocked && !vaultStatus.code_required && /Macintosh/.test(navigator.userAgent) &&
+                <label><input type="checkbox" name="retire-previous" disabled={vaultBusy} />
+                  {t("Remove the previous Keychain entry after saving. Older Vault backups that depend on it will stop opening.")}</label>}
               {vaultStatus.unlocked && <button className="primary" disabled={vaultBusy || loading}>{t("Apply Vault setting")}</button>}
             </form>
           </SettingsPanel>
@@ -2160,9 +2178,9 @@ function App() {
               {verificationDetails}
             </details>}
           />
-          {hasOriginalPdf && importedDocument?.source_id && currentPreview && (
-            <PdfResultPreview key={currentPreview.record.id}
-              sourceId={importedDocument.source_id} recordId={currentPreview.record.id} />
+          {importedDocument?.file_type === "pdf" && currentPreview && pdfLayoutReason !== "missing_runtime" && (
+            <PdfResultPreview key={currentPreview.record.id + (hasOriginalPdf ? "-layout" : "-fresh")}
+              sourceId={hasOriginalPdf ? importedDocument.source_id ?? null : null} recordId={currentPreview.record.id} />
           )}
           </div>
         </div>}
@@ -2212,6 +2230,9 @@ function App() {
             <p role="status">{t("The PDF layout exporter cannot place these replacements. Choose a fresh PDF or Word copy.")}</p>}
           {pdfLayoutReason && <p role="status">{t(pdfLayoutMessages[pdfLayoutReason] ?? pdfLayoutReason)}</p>}
           <p role="status">{t(exportScope[exportChoice])}</p>
+          {["original-pdf", "original-docx", "pptx", "xlsx"].includes(exportChoice) &&
+            <label key={exportChoice}><input type="checkbox" required />
+              {t("I have checked the content outside text review that this copy may retain.")}</label>}
           {currentPreview && <details><summary>{t("Processed text")}</summary>
             <textarea readOnly rows={5} dir="auto" aria-label={t("Processed text")} value={currentPreview.record.text} />
           </details>}

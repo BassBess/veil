@@ -3,12 +3,13 @@ import { t } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import "./PdfResultPreview.css";
 
-type PdfPage = { png: string; pages: number; unreviewed_pages: number[]; changed_pages: number[]; displaced_pages: number[]; exact_text_match: boolean };
+type PdfPage = { image_pages?: number[]; spacing_only?: boolean; png: string; pages: number; unreviewed_pages: number[]; changed_pages: number[]; displaced_pages: number[]; exact_text_match?: boolean };
 
 const zoomLevels = [50, 75, 100, 125, 150, 200, 250, 300] as const;
 const fitWidth = 2;
 
-export function PdfResultPreview({ sourceId, recordId }: { sourceId: string; recordId: string }) {
+export function PdfResultPreview({ sourceId, recordId }: { sourceId: string | null; recordId: string }) {
+  const [fresh, setFresh] = useState(false);
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageInput, setPageInput] = useState("1");
@@ -24,7 +25,7 @@ export function PdfResultPreview({ sourceId, recordId }: { sourceId: string; rec
   useEffect(() => {
     if (!open) return;
     let active = true;
-    invoke<PdfPage>("preview_processed_pdf_page", { sourceId, recordId, page }).then(image => {
+    invoke<PdfPage>("preview_processed_pdf_page", { sourceId: fresh ? null : sourceId, recordId, page }).then(image => {
       if (!active) return;
       setTotal(image.pages);
       setResult({ page, image });
@@ -32,7 +33,7 @@ export function PdfResultPreview({ sourceId, recordId }: { sourceId: string; rec
       if (active) setResult({ page, error: String(error) });
     });
     return () => { active = false; };
-  }, [open, page, recordId, sourceId]);
+  }, [open, page, recordId, sourceId, fresh]);
 
   useLayoutEffect(() => {
     const element = viewport.current;
@@ -115,7 +116,7 @@ export function PdfResultPreview({ sourceId, recordId }: { sourceId: string; rec
         stopDrag();
       }
       setOpen(!open);
-    }}>{t(open ? "Close PDF preview" : "Preview PDF layout")}</button>
+    }}>{t(open ? "Close PDF preview" : sourceId && !fresh ? "Preview PDF layout" : "Preview PDF from reviewed text")}</button>
     {open && <div aria-busy={busy}>
       <div className="pdf-preview-toolbar">
         <form className="pdf-preview-controls" onSubmit={event => {
@@ -146,9 +147,17 @@ export function PdfResultPreview({ sourceId, recordId }: { sourceId: string; rec
       </div>
       {busy && <p role="status">{t("Rendering page {0}…", page)}</p>}
       {current?.error && <p role="alert">{t(current.error)}</p>}
+      {sourceId && <button type="button" className="secondary-button" disabled={busy}
+        onClick={() => {
+          stopDrag(); setFresh(!fresh); setPage(1); setPageInput("1"); setTotal(undefined); setResult(undefined);
+        }}>{t(fresh ? "Preview PDF layout" : "Preview PDF from reviewed text")}</button>}
+      {(fresh || !sourceId) && <p>{t("PDF from reviewed text (.pdf)")}</p>}
       {nextChangedPage !== undefined && nextChangedPage !== page &&
         <button type="button" className="secondary-button" onClick={() => goTo(nextChangedPage)}>{t("Next changed page")}</button>}
-      {current?.image?.exact_text_match === false &&
+      {current?.image?.image_pages?.includes(page) && !current.image.unreviewed_pages.includes(page) &&
+        <p role="alert">{t("Images on this page may still show sensitive information. Export from reviewed text to omit images.")}</p>}
+      {current?.image?.spacing_only ? <p>{t("Spacing or line breaks differ. Use Vault history for exact restoration.")}</p>
+        : current?.image?.exact_text_match === false &&
         <p>{t("Text extracted from this PDF differs from the reviewed text. Use Vault history for exact restoration.")}</p>}
       {!!current?.image?.displaced_pages?.length &&
         <p>{t("Some replacements are in a separate margin on pages {0}. Choose a fresh PDF to keep them in context.", current.image.displaced_pages.join(", "))}</p>}

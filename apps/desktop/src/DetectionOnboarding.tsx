@@ -41,11 +41,12 @@ export function DetectionOnboarding() {
       </>}
     <div className="detection-onboarding-actions">
       {!started && <button type="button" className="primary" onClick={() => {
+        if (preview) {
+          if (!detection.preview()) return;
+        } else if (detection.job) detection.resume();
+        else detection.enable();
         setStarted(true);
         setAdvancedSetup(preview);
-        if (detection.job) detection.resume();
-        else if (preview) detection.preview();
-        else detection.enable();
       }}>{t(preview ? "Download Advanced detection" : "Enable automatic detection")}</button>}
       <button type="button" className="secondary-button" onClick={dismiss}>
         {t(started ? "Continue to Veil" : "Set up later")}

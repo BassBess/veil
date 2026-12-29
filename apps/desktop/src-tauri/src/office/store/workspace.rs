@@ -185,6 +185,13 @@ impl Store {
                     truncated: end != text.len(),
                 }
             }
+            Operation::VerifyProcessedDownload { id, revision, sha256 } => {
+                let bytes = self.read_content(actor, &id, revision, ContentKind::Processed, true)?;
+                if bytes.len() > FILE_LIMIT || sha(&bytes) != sha256 {
+                    return Err(CONFLICT.into());
+                }
+                Output::ProcessedDownloadVerified
+            }
             Operation::Download { id, revision, kind } => {
                 return self.download(actor, &id, revision, kind);
             }

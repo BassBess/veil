@@ -359,6 +359,13 @@ fn office_workspace_real_tls_filters_metadata_and_commits_atomic_revisions() {
             .as_slice(),
         b"Fictional processed output"
     );
+    let verify = |value: &[u8]| Operation::VerifyProcessedDownload {
+        id: id.clone(), revision: 1, sha256: sha(value),
+    };
+    let receipt = second.work(reviewer.clone(), verify(b"Fictional processed output"), None).unwrap();
+    assert!(matches!(receipt.output, Output::ProcessedDownloadVerified));
+    assert!(receipt.bytes.is_none());
+    assert!(second.work(reviewer.clone(), verify(b"stale revision"), None).is_err());
     assert!(second.work(reviewer, download(), None).is_err());
     assert_eq!(admin_work(download()).bytes.unwrap().as_slice(), bytes);
     assert!(

@@ -69,3 +69,33 @@ test("an unrelated saved transfer is preserved and failed verification cannot ac
   const failed = fixture([["model_download_status", null], ["start_model_download", first("failed")]]);
   assert.equal(await provisionDetection(bundles, failed.options), "failed");
 });
+
+test("transient polling failure never starts a second transfer or loses Advanced activation", async () => {
+  const { calls, options } = fixture([
+    ["model_download_status", null], ["start_model_download", first("running")],
+    ["model_download_status", first("finished")], ["engine_configuration"],
+  ]);
+  let polls = 0;
+  const command = (name, args) => {
+    if (name === "model_download_status" && ++polls === 2) return Promise.reject(new Error("transient"));
+    return options.command(name, args);
+  };
+  assert.equal(await provisionDetection([bundles[0]], {
+    ...options, command, activation: "profile_activate_advanced",
+  }), "ready");
+  assert.equal(polls, 3);
+  assert.equal(calls.filter(([name]) => name === "start_model_download").length, 1);
+  assert.deepEqual(calls.at(-1), ["engine_configuration", "profile_activate_advanced"]);
+});
+
+test("a sustained poll failure stops after three attempts without activating", async () => {
+  const { options } = fixture([]);
+  let attempts = 0;
+  const command = async name => {
+    assert.equal(name, "model_download_status");
+    attempts++;
+    throw new Error("unavailable");
+  };
+  await assert.rejects(provisionDetection([], { ...options, command }), /unavailable/);
+  assert.equal(attempts, 3);
+});

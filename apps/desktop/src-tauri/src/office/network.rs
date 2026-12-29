@@ -953,6 +953,7 @@ fn serve_workspace(
             respond(stream, result);
         }
         download @ (Operation::Download { .. }
+        | Operation::VerifyProcessedDownload { .. }
         | Operation::AnalysisSource { .. }
         | Operation::Restore { .. }) => {
             let _slot = match TransferSlot::acquire() {

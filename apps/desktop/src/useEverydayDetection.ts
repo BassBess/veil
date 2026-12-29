@@ -8,6 +8,7 @@ import { pendingDownload, activeDownload, isStandardDownload, provisionDetection
   type Download, type DetectionDownload } from "./provisionDetection";
 
 const preference = "veil.developerMode";
+const targetKey = "veil.advancedDownloadTarget";
 const setupPreference = "veil.handledInstallerSetup";
 type SetupChoice = { id: string; mode: "essential" | "ready" | "advanced"; language: "en" | "fr" | null };
 
@@ -40,6 +41,24 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
   const [notice, setNotice] = useState("");
   const [stopping, setStopping] = useState(false);
   const cancelled = useRef(false);
+  const lastTarget = useRef<string | null>(null);
+  const pollFailures = useRef(0);
+  const [pollRetry, setPollRetry] = useState(0);
+  function rememberTarget(value: string | null) {
+    lastTarget.current = value;
+    try {
+      if (value) localStorage.setItem(targetKey, value);
+      else localStorage.removeItem(targetKey);
+    } catch { /* Session-only if preferences are unavailable. */ }
+  }
+  function target(ticket: Download) {
+    return JSON.stringify([ticket.id, ticket.source, ticket.model_id, addon?.source, addon?.runtime_download?.source]);
+  }
+  function continuingAdvanced(ticket: Download) {
+    let previous = lastTarget.current;
+    try { previous ??= localStorage.getItem(targetKey); } catch { /* Session-only. */ }
+    return previous === target(ticket);
+  }
   const running = useRef(false);
   const autoAttempt = useRef("");
   const snapshot = status.snapshot;
@@ -85,6 +104,9 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
     const timer = window.setTimeout(() => {
       void invoke<Download | null>("model_download_status").then(next => {
         if (mounted) {
+          if (pollFailures.current >= 3) setNotice("");
+          pollFailures.current = 0;
+          setPollRetry(0);
           setTransfer(next);
           if (!next || !activeDownload(next)) {
             setStopping(false);
@@ -92,11 +114,14 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
           }
         }
       }).catch(() => {
-        if (mounted) setStopping(false);
+        if (!mounted) return;
+        setStopping(false);
+        if (++pollFailures.current >= 3) setNotice("Detection setup could not finish. Check your connection or try again.");
+        setPollRetry(value => value + 1);
       });
-    }, 350);
+    }, Math.min(5000, 350 * (1 + pollRetry)));
     return () => { mounted = false; window.clearTimeout(timer); };
-  }, [job, busy]);
+  }, [job, busy, pollRetry]);
 
   function acknowledge() {
     if (!intent) return;
@@ -108,11 +133,8 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
   async function perform(mode: "local" | "installer" | "confirm" | "resume" | "preview") {
     if (running.current || !required.length || status.phase !== "ready") return;
     const runtime = addon?.runtime_download;
-    const preview = mode === "preview" || (mode === "resume" && (previewJob || previewRequested));
+    const preview = mode === "preview" || (mode === "resume" && !!job && continuingAdvanced(job));
     if (preview && (!addon?.size || !runtime)) return;
-    if (mode === "preview" && advancedDownloadSize
-        && !window.confirm(t("Download Advanced detection? It may require up to {0} plus any missing Standard files.",
-          formatSize(advancedDownloadSize)))) return;
     running.current = true;
     cancelled.current = false;
     setBusy(true);
@@ -136,6 +158,7 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
         wait: () => new Promise(resolve => window.setTimeout(resolve, 350)),
         stopped: () => cancelled.current,
         update(next, total, completed) {
+          if (pendingDownload(next)) rememberTarget(preview ? target(next) : null);
           storageNeeded = next.error === "Free local storage before resuming this model download.";
           setTransfer(next);
           setProgress({ received: Math.min(total, completed + (next.progress?.received ?? 0)), total });
@@ -150,6 +173,7 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
         result = await provisionDetection(extras, { ...options, activation: "profile_activate_advanced" });
         if (result === "ready" || result === "cancelled") acknowledge();
       }
+      if (result === "ready" || result === "cancelled" || result === "failed") rememberTarget(null);
       switch (result) {
         case "blocked": setNotice("Finish or cancel the other download, then try again."); break;
         case "interrupted": setNotice(storageNeeded ? "Free storage on this device, then select Resume download."
@@ -208,6 +232,7 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
           current = await invoke<Download | null>("model_download_status");
         } while (current?.id === job.id && current.status === "cancelling");
         setTransfer(current);
+        if (current?.status === "cancelled") rememberTarget(null);
         acknowledge();
         setNotice(current?.status === "cancelled" ? "Download cancelled. Manual review is available."
           : "Detection setup could not finish. Try again.");
@@ -233,8 +258,21 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
     advancedRemovable: addon?.removable === true, advancedInUse: addon?.active === true,
     unavailable: status.phase === "error" || status.phase === "stale",
     intent, handled, acknowledge, setupInfoReady: amount !== null || !!notice,
-    setup: () => void perform("confirm"), enable: () => void perform("installer"), resume: () => void perform("resume"),
-    preview: () => void perform("preview"),
+    setup: () => void perform("confirm"), enable: () => void perform("installer"), resume: () => {
+      if (job && (previewJob || previewRequested) && !continuingAdvanced(job)) {
+        if (!advancedDownloadSize || !window.confirm(t("Download Advanced detection? It may require up to {0} plus any missing Standard files.",
+          formatSize(advancedDownloadSize)))) return;
+        void perform("preview");
+      } else void perform("resume");
+    },
+    preview: () => {
+      if (running.current || !canSetUp || !advancedDownloadSize || !required.length) return false;
+      if (!(job && continuingAdvanced(job)) &&
+          !window.confirm(t("Download Advanced detection? It may require up to {0} plus any missing Standard files.",
+            formatSize(advancedDownloadSize)))) return false;
+      void perform("preview");
+      return true;
+    },
     cancel: () => void cancel(), pause: () => void pause() };
 }
 

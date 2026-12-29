@@ -115,6 +115,31 @@ pub fn inspect(path: &Path) -> Result<Snapshot> {
     }
 }
 
+// A newly generated macOS reference belongs to the staged bootstrap until
+// publication. The atomic rename transfers ownership even if directory sync fails.
+#[cfg(target_os = "macos")]
+struct PendingReference(Option<Vec<u8>>);
+
+#[cfg(target_os = "macos")]
+impl PendingReference {
+    fn for_bootstrap(bootstrap: &Bootstrap) -> Self {
+        Self(match &bootstrap.protection {
+            bootstrap::Protection::Account { platform, wrapped, .. } if platform == "macos" =>
+                Some(wrapped.clone()),
+            _ => None,
+        })
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for PendingReference {
+    fn drop(&mut self) {
+        if let Some(reference) = self.0.as_deref() {
+            crate::account_key::retire(reference);
+        }
+    }
+}
+
 pub struct Vault {
     pub repo: Repository,
     key: Zeroizing<[u8; 32]>,
@@ -178,9 +203,21 @@ impl Vault {
         connection::verify(&self.repo.0)
     }
 
+    #[cfg(test)]
     pub fn change_protection(&mut self, mode: Mode, password: &str) -> Result<()> {
+        self.update_protection(mode, password, false)
+    }
+
+    pub fn update_protection(&mut self, mode: Mode, password: &str, retire_previous: bool) -> Result<()> {
+        #[cfg(not(target_os = "macos"))]
+        let _ = retire_previous;
         let generation = self.bootstrap.generation;
+        if inspect(&self.path)? != Snapshot(Source::Database(self.bootstrap.clone())) {
+            return Err("The Vault bootstrap changed. Reopen the Vault before updating protection.".into());
+        }
         let bootstrap = Bootstrap::wrap(generation, &self.key, mode, password)?;
+        #[cfg(target_os = "macos")]
+        let mut pending = PendingReference::for_bootstrap(&bootstrap);
         let verified = bootstrap.unwrap(password)?;
         let connection = connection::open(
             &verify_generation_path(&self.path, generation)?,
@@ -190,6 +227,15 @@ impl Vault {
         )?;
         drop(connection);
         self.bootstrap_synced = publish_bootstrap(&self.path, &bootstrap)?;
+        #[cfg(target_os = "macos")]
+        {
+            pending.0 = None;
+            // Retire only the previous, authenticated reference. A locked
+            // reset has no such proof and must preserve recovery material.
+            if retire_previous && self.bootstrap_synced && inspect(&self.path).ok() == Some(Snapshot(Source::Database(bootstrap.clone()))) {
+                drop(PendingReference::for_bootstrap(&self.bootstrap));
+            }
+        }
         self.bootstrap = bootstrap;
         Ok(())
     }
@@ -224,6 +270,8 @@ impl Vault {
             let mut key = Zeroizing::new([0; 32]);
             OsRng.fill_bytes(&mut *key);
             let bootstrap = Bootstrap::wrap(generation, &key, mode, password)?;
+            #[cfg(target_os = "macos")]
+            let mut pending = PendingReference::for_bootstrap(&bootstrap);
             let mut conn = connection::open(&db, generation, &key, true)?;
             if let Some(data) = legacy {
                 legacy_migration::import(&mut conn, data)?;
@@ -248,6 +296,8 @@ impl Vault {
             #[cfg(all(test, target_os = "linux"))]
             crate::foundation_tests::crash_checkpoint("generation-synced");
             let bootstrap_synced = publish_bootstrap(&path, &bootstrap)?;
+            #[cfg(target_os = "macos")]
+            { pending.0 = None; }
             Ok(Self {
                 repo: Repository(conn),
                 key,

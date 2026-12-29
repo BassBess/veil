@@ -1,4 +1,12 @@
 {
+  "Remove the previous Keychain entry after saving. Older Vault backups that depend on it will stop opening.": "Supprimer l’ancienne entrée du trousseau après l’enregistrement. Les sauvegardes du Coffre qui en dépendent ne pourront plus être ouvertes.",
+  "Advanced detection stopped before the scan finished. Switch to Standard and retry.": "La détection avancée s’est arrêtée avant la fin de l’analyse. Passez en mode Standard et réessayez.",
+  "{0} pending suggestions need individual review. They stay unchanged until accepted.": "{0} suggestions en attente nécessitent une vérification individuelle. Le texte reste inchangé jusqu’à leur acceptation.",
+  "Preview PDF from reviewed text": "Aperçu du PDF à partir du texte révisé",
+  "I have checked the content outside text review that this copy may retain.": "J’ai vérifié les éléments hors du contrôle textuel que cette copie peut conserver.",
+  "Images on this page may still show sensitive information. Export from reviewed text to omit images.": "Des images sur cette page peuvent encore afficher des informations sensibles. Exportez le texte révisé pour exclure les images.",
+  "Spacing or line breaks differ. Use Vault history for exact restoration.": "Les espaces ou sauts de ligne diffèrent. Pour une restauration exacte, utilisez l’historique du Coffre.",
+  "Locking clears the current document and unsaved review. Lock Vault?": "Le verrouillage efface le document ouvert et les révisions non enregistrées. Verrouiller le Coffre ?",
   "Delete document": "Supprimer le document",
   "Project deleted.": "Projet supprimé.",
   "Document deleted.": "Document supprimé.",

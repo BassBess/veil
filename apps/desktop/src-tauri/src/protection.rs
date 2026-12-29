@@ -731,12 +731,17 @@ pub fn reset_vault(
 }
 
 #[tauri::command]
-pub fn lock_vault(vault: State<'_, VaultState>, exports: State<'_, crate::export_review::ReviewExports>) -> Result<(), String> {
+pub fn lock_vault(
+    vault: State<'_, VaultState>, exports: State<'_, crate::export_review::ReviewExports>,
+    documents: State<'_, crate::docx::DocxState>,
+) -> Result<(), String> {
     let mut session = vault.enter()?;
     session.advance()?;
     session.checked_auto_open = true;
     session.opened = None;
-    exports.invalidate(None)
+    drop(session);
+    exports.invalidate(None)?;
+    documents.clear(None)
 }
 
 pub(crate) fn process_document(
@@ -1492,10 +1497,18 @@ pub async fn export_processed_text(
         if text.len() > 5_000_000 {
             return Err("Processed text exceeds the export size limit.".into());
         }
-        let bytes = if format == "txt" {
-            text.into_bytes()
+        // A preview and save of the current fresh PDF share the exact bytes.
+        // Vault history remains independently authorized and uncached.
+        let cached;
+        let rendered;
+        let bytes: &[u8] = if format == "pdf" && history_epoch.is_none() {
+            cached = crate::docx::fresh_pdf(&exports, &record_id)?;
+            cached.bytes.as_slice()
+        } else if format == "txt" {
+            text.as_bytes()
         } else {
-            render_fresh_document(&text, &format)?
+            rendered = Zeroizing::new(render_fresh_document(&text, &format)?);
+            rendered.as_slice()
         };
         let Some(file) = app.dialog().file().add_filter(&format.to_uppercase(), &[format.as_str()])
             .set_file_name(format!("veil-processed.{format}")).blocking_save_file()
@@ -1503,7 +1516,7 @@ pub async fn export_processed_text(
             return Ok(SaveOutcome::Cancelled);
         };
         let path = output_path(file, &format)?;
-        let outcome = save_output(&path, &bytes, &source, |pending| {
+        let outcome = save_output(&path, bytes, &source, |pending| {
             if let Some((epoch, project)) = history_epoch.zip(history_project.as_deref()) {
                 let session = vault.enter()?;
                 if session.epoch != epoch {
@@ -1910,6 +1923,7 @@ pub async fn set_vault_protection(
     use_account: bool,
     require_authentication: Option<bool>,
     password: String,
+    retire_previous: Option<bool>,
     vault: State<'_, VaultState>,
 ) -> Result<(), String> {
     let password = Zeroizing::new(password);
@@ -1937,7 +1951,7 @@ pub async fn set_vault_protection(
             .opened
             .as_mut()
             .ok_or("Unlock the Vault before changing its protection")?
-            .change_protection(mode, &password)
+            .update_protection(mode, &password, retire_previous.unwrap_or(false))
     })
     .await
     .map_err(|_| "Unable to finish changing Vault protection")?

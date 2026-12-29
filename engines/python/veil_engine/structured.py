@@ -317,6 +317,22 @@ def scan(text, normalized, email_valid):
             if host.lower().endswith(".invalid") or email_valid(local + "@" + host):
                 obfuscated.append((start, end))
                 add("EMAIL_ADDRESS", start, end, source=OBFUSCATED_EMAIL_SOURCE)
+    # Match on a compact view, but always protect the complete original slice.
+    invisible = "\u200b\u2060\ufeff\u00ad"
+    if "@" in normalized and any(c in normalized for c in invisible):
+        indices = [i for i, char in enumerate(normalized) if char not in invisible]
+        compact = "".join(normalized[i] for i in indices)
+        for match in EMAIL.finditer(compact):
+            start, end = indices[match.start()], indices[match.end() - 1] + 1
+            if end - start == len(match[0]) or (fields and fields.overlaps(dict(start=start, end=end))):
+                continue
+            local, host = match[0].rsplit("@", 1)
+            if (local.startswith(".") or local.endswith(".") or ".." in local
+                    or any(not part or part.startswith("-") or part.endswith("-") for part in host.split("."))):
+                continue
+            if email_valid(match[0]) or host.lower().endswith(".invalid"):
+                obfuscated.append((start, end))
+                add("EMAIL_ADDRESS", start, end, source=OBFUSCATED_EMAIL_SOURCE)
     obfuscated_ranges = Exclusions(obfuscated)
     for match in EMAIL.finditer(normalized):
         if obfuscated and obfuscated_ranges.overlaps({"start": match.start(), "end": match.end()}):

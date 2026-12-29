@@ -47,7 +47,7 @@ foreach ($item in @('DLLs', 'Lib', 'native', 'share')) {
     }
 }
 Get-ChildItem -LiteralPath $sourceRuntime -File | Where-Object {
-    $_.Extension -in @('.dll', '.txt', '._pth') -or $_.Name -eq 'python.exe'
+    $_.Extension -in @('.dll', '.txt', '._pth') -or $_.Name -in @('python.exe', 'LICENSE', 'LICENSE.rst')
 } | Copy-Item -Destination $runtime
 
 $modules = Join-Path $runtime 'Lib/site-packages/veil_engine'

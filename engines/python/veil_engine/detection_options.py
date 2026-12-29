@@ -1,5 +1,6 @@
 """Validated, document-scoped detection controls. All offsets reference the source."""
 import re
+from bisect import bisect_left, bisect_right
 import unicodedata
 
 from veil_engine.catalog import canonical_entity
@@ -49,8 +50,23 @@ def filter_candidates(text, candidates, options):
     for rule in options.get("ignored_phrases", []):
         exclusions.setdefault(rule["entity_type"], set()).add(rule["phrase"].strip().casefold())
     contexts = {}
-    for rule in options.get("required_context", []):
-        contexts.setdefault(rule["entity_type"], []).extend(literal_matches(text, rule["phrase"]))
+    for code, phrase in {(r["entity_type"], r["phrase"].strip()) for r in options.get("required_context", [])}:
+        contexts.setdefault(code, []).extend((m.start(), m.end()) for m in literal_matches(text, phrase))
+    for offsets in contexts.values():
+        offsets.sort()
+
+    def nearby(item):
+        offsets = contexts.get(item["entity_type"], [])
+        # Validated context phrases are at most 500 UTF-8 bytes long.
+        lo = bisect_left(offsets, (item["start"] - 80 - 500,))
+        hi = bisect_right(offsets, (item["end"] + 80, len(text)))
+        for pos in range(lo, hi):
+            start, end = offsets[pos]
+            if end >= item["start"] - 80 and not re.search(
+                    r"[\n.!?؟؛]", text[min(end, item["end"]):max(start, item["start"])]):
+                return True
+        return False
+
     required_categories = {rule["entity_type"] for rule in options.get("required_context", [])}
     label_offsets = {match.span(code) for match in FIELD.finditer(normalize(text))
                      if match["separator"] for code in FIELD_LABELS if match[code] is not None}
@@ -69,12 +85,7 @@ def filter_candidates(text, candidates, options):
             reason = "Month named in calendar context"
         elif item["text"].strip().casefold() in exclusions.get(item["entity_type"], set()):
             reason = "Ignored phrase"
-        elif item["entity_type"] in required_categories and not any(
-            hit.start() <= item["end"] + 80 and hit.end() >= item["start"] - 80
-            # Context may not cross lines or sentence punctuation.
-            and not re.search(r"[\n.!?؟؛]", text[min(hit.end(), item["end"]):max(hit.start(), item["start"])])
-            for hit in contexts.get(item["entity_type"], [])
-        ):
+        elif item["entity_type"] in required_categories and not nearby(item):
             reason = "Required context not found nearby"
         if reason:
             suppressed.append({**item, "reason": reason})

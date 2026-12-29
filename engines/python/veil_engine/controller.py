@@ -2,6 +2,7 @@
 from dataclasses import asdict, dataclass
 from pathlib import Path
 import sys
+import subprocess
 from time import monotonic
 
 from veil_engine.components import EngineError
@@ -9,10 +10,10 @@ from veil_engine.components import EngineError
 MAX_SECONDS = 170
 
 
-def memory_bytes():
+def memory_bytes(pid=None):
     try:
         if sys.platform.startswith("linux"):
-            with Path("/proc/self/status").open() as stream:
+            with Path("/proc", str(pid or "self"), "status").open() as stream:
                 for line in stream:
                     if line.startswith("VmRSS:"):
                         return int(line.split()[1]) * 1024
@@ -33,13 +34,31 @@ def memory_bytes():
             process.restype = wintypes.HANDLE
             read = ctypes.windll.psapi.GetProcessMemoryInfo
             read.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
-            if read(process(), ctypes.byref(counters), counters.cb):
-                return counters.working
+            if pid is None:
+                if read(process(), ctypes.byref(counters), counters.cb):
+                    return counters.working
+            else:
+                kernel = ctypes.windll.kernel32
+                kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+                kernel.OpenProcess.restype = wintypes.HANDLE
+                kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+                handle = kernel.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+                if handle:
+                    try:
+                        if read(handle, ctypes.byref(counters), counters.cb):
+                            return counters.working
+                    finally:
+                        kernel.CloseHandle(handle)
+        elif pid is not None:
+            if sys.platform == "darwin":
+                output = subprocess.check_output(["/bin/ps", "-o", "rss=", "-p", str(pid)],
+                                                 timeout=1, stderr=subprocess.DEVNULL)
+                return int(output.strip()) * 1024
         else:
             import resource
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
             return peak if sys.platform == "darwin" else peak * 1024
-    except (OSError, ValueError, AttributeError, ImportError):
+    except (OSError, ValueError, AttributeError, ImportError, subprocess.SubprocessError):
         pass
     return None
 

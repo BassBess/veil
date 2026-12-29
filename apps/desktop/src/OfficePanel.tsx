@@ -138,7 +138,7 @@ export default function OfficePanel({ onPersonal, entities, onInferenceSetup, re
     async function check() {
       if (!current) return;
       if (running.current || document.visibilityState !== "visible") { schedule(); return; }
-      if (mode === "disconnected") attempt += 1;
+      if (mode === "disconnected") attempt = Math.min(attempt + 1, reconnectDelays.length - 1);
       const checkRevision = revision.current;
       try {
         const next = await invoke<Status>("office_action", { action: { action: "reconnect" } });
