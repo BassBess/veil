@@ -50,7 +50,13 @@ pub fn local_worker(
     }
     #[cfg(not(all(target_os = "linux", not(debug_assertions))))]
     {
-        let _ = (catalog, import, download);
+        let _ = (catalog, import);
+        let mut command = command;
+        if !download {
+            command.env("HF_HUB_OFFLINE", "1").env("TRANSFORMERS_OFFLINE", "1")
+                .env("HF_HUB_DISABLE_TELEMETRY", "1").env("ORT_DISABLE_TELEMETRY", "1")
+                .env("DO_NOT_TRACK", "1");
+        }
         Ok(command)
     }
 }
