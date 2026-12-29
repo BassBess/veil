@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from veil_engine.diagnostics import detector_probe, snapshot
+from veil_engine.diagnostics import detector_probe, pdf_probe, snapshot
 from veil_engine.languages import ModelUnavailable
 from veil_engine.default_recipe import profile_template
 from veil_engine.model_store import Store
@@ -12,6 +12,10 @@ from veil_engine.service import Engine, legacy_availability
 
 
 class DiagnosticsTests(unittest.TestCase):
+    def test_missing_pdf_binding_is_a_content_free_status(self):
+        with patch.dict("sys.modules", {"pymupdf": None}):
+            self.assertEqual(pdf_probe(), {"status": "unavailable"})
+
     def test_ignores_untrusted_profile_model_and_run_text(self):
         class Fixture:
             def dispatch(self, action):
@@ -34,6 +38,12 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(report["custom_model_count"], 1)
         self.assertEqual(report["last_detection"], "complete")
         self.assertIsNone(report["runtime"]["tracer"])
+        self.assertIn("pymupdf-lite", report["packages"])
+        fixture = Fixture()
+        state = fixture.dispatch({})
+        state["advanced_profile"] = {"active": True}
+        with patch.object(fixture, "dispatch", return_value=state):
+            self.assertEqual(snapshot(fixture)["profile"], "advanced")
 
     def test_same_capabilities_distinguish_builtin_detectors_fusion_and_ranking(self):
         with TemporaryDirectory() as directory, Store(directory) as store:

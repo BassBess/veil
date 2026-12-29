@@ -16,7 +16,7 @@ from veil_engine.token_decoding import TokenDecoding
 
 PACKAGES = ("numpy", "onnx", "onnxruntime", "tokenizers", "spacy", "stanza", "torch",
             "presidio-analyzer", "phonenumbers", "lxml", "pandas", "openpyxl", "python-docx",
-            "pypdf", "WeasyPrint", "PyMuPDF", "en-core-web-sm", "fr-core-news-sm", "es-core-news-sm")
+            "pypdf", "WeasyPrint", "PyMuPDF", "pymupdf-lite", "en-core-web-sm", "fr-core-news-sm", "es-core-news-sm")
 OUTCOMES = {"complete", "running", "cancelled", "timeout", "memory_budget", "invocation_budget",
             "incomplete", "model_unavailable", "invalid_model", "unsupported_input", "operation_failed"}
 
@@ -75,6 +75,25 @@ def versions():
     return result
 
 
+def pdf_probe():
+    """No user file, path, exception message, or locally supplied version suffix."""
+    try:
+        import pymupdf
+        release = str(pymupdf.VersionBind).split("+", 1)[0]
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", release):
+            release = "unknown"
+        with pymupdf.open() as source:
+            source.new_page().insert_text((40, 60), "Fictional")
+            with pymupdf.open(stream=source.tobytes(), filetype="pdf") as check:
+                if check[0].get_text().strip() != "Fictional":
+                    return {"status": "failed"}
+        return {"status": "passed", "binding": release}
+    except ImportError:
+        return {"status": "unavailable"}
+    except Exception:
+        return {"status": "failed"}
+
+
 def detector_probe():
     profile = {"name": "Fictional diagnostic", "legacy_nlp": False, "languages": ["en"],
                "budget": {}, "steps": [{"component": step.component, "capability": step.capability}
@@ -125,7 +144,8 @@ def snapshot(engine, *, verify=False, smoke=False):
     result = {"python": platform.python_version(), "python_arch": platform.machine(),
               "python_platform": sys.platform, "os_release": platform.release(),
               "packages": versions(), "runtime": tools,
-              "profile": "default" if active and active == status["recommended_profile"]["saved_id"]
+              "profile": "advanced" if status.get("advanced_profile", {}).get("active") else
+                         "default" if active and active == status["recommended_profile"]["saved_id"]
                          else "custom" if profile else "none",
               "fallback": "legacy_only_no_active_profile" if not profile else "none",
               "custom_model_count": sum(entry["active"] for key, entry in models.items() if key not in variants),
@@ -162,6 +182,7 @@ def snapshot(engine, *, verify=False, smoke=False):
             "steps": [{"component": step.component, "capability": step.capability} for step in DEFAULT_STEPS],
         }
     if smoke:
+        result["pdf_binding_probe"] = pdf_probe()
         try:
             result["fictional_core_detection"] = detector_probe()
         except Exception:
