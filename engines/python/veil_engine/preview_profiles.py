@@ -141,7 +141,22 @@ class LocalDetector:
             for a, b in card_ranges(text, bounds):
                 out.append(dict(start=a, end=b, text=text[a:b], entity_type="CREDIT_CARD",
                                 evidence="validated", confidence=.99, source="verified card boundary"))
-        rows = request.infer(self.predict, text, request.checkpoint)
+        def checkpoint():
+            request.checkpoint()
+            child = getattr(self.predict, "process", None)
+            if child is not None and request.check_worker_memory is not None:
+                from veil_engine.controller import memory_bytes
+                import sys
+                if sys.platform.startswith("linux"):
+                    from veil_engine.optional_runtime import tree_rss
+                    measured = tree_rss(child.pid)
+                else:
+                    measured = memory_bytes(child.pid)
+                if not measured:
+                    raise EngineError("Worker memory measurement is unavailable.", "memory_budget")
+                request.check_worker_memory(measured)
+
+        rows = request.infer(self.predict, text, checkpoint)
         error = EngineError("The preview model returned invalid predictions.", "invalid_prediction")
         if not isinstance(rows, list) or len(rows) > 50000:
             raise error

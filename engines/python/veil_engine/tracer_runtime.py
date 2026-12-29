@@ -166,11 +166,11 @@ class TracerWorker:
             return self._read(process)
 
         try:
-            return self._wait(exchange, checkpoint)
+            return self._wait(exchange, checkpoint, 900)
         except (OSError, ValueError) as error:
             if isinstance(error, EngineError):
                 raise
-            raise EngineError("The local Tracer worker stopped before it finished the scan.",
+            raise EngineError("Advanced detection stopped before the scan finished. Switch to Standard and retry.",
                               "incomplete") from None
 
 
@@ -216,8 +216,10 @@ def load_detector(pack, runtime=None):
         with torch.inference_mode():
             total = None
             count = torch.zeros(len(ids), 1)
-            for start in range(0, len(ids), 3840):
-                window = torch.tensor([ids[start:start + 4096]])
+            # Limit peak per-window attention while retaining a global decode.
+            window_size = 1536
+            for start in range(0, len(ids), window_size - 256):
+                window = torch.tensor([ids[start:start + window_size]])
                 logits = model(input_ids=window, attention_mask=torch.ones_like(window)).logits[0].float()
                 if len(logits) != window.shape[1] or not bool(torch.isfinite(logits).all()):
                     raise RuntimeError("Invalid Tracer logits.")
@@ -229,7 +231,7 @@ def load_detector(pack, runtime=None):
                     break
             if not bool((count > 0).all()):
                 raise RuntimeError("Incomplete Tracer windows.")
-            spans = model.viterbi.decode(total / count, offsets, text=text)
+            spans = model.viterbi.decode(total.div_(count), offsets, text=text)
         return [(s.start, s.end, str(getattr(s, "label", getattr(s, "entity_type", "?")))) for s in spans]
 
     return detect
