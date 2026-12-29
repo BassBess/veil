@@ -109,7 +109,9 @@ def _pdf(path, page_texts=None):
             brotli_maximum_output_length=MAX_MEMBER_BYTES,
             stream_decoding_work_maximum_length=MAX_ARCHIVE_BYTES,
             stream_parsing_work_maximum_count=200_000,
-            page_tree_maximum_page_entries=501,
+            # pypdf counts dictionary fields, not pages.
+            page_tree_maximum_page_entries=64_000,
+            page_tree_maximum_entries=4096,
             page_tree_maximum_depth=32,
             xform_maximum_invocations_per_extraction=1000,
             jbig2dec_binary=None,

@@ -13,7 +13,7 @@ except ImportError:
     fitz = None
 
 from veil_engine.document_parser import DocumentError, parse_snapshot
-from veil_engine.pdf_layout_export import _glyphs, _ink_bounds, _placements, export_pdf_layout
+from veil_engine.pdf_layout_export import _glyphs, _ink_bounds, _placements, export_pdf_layout, review_pdf_layout
 
 
 @unittest.skipIf(fitz is None, "layout preview requires PyMuPDF")
@@ -39,6 +39,66 @@ class PdfLayoutTests(unittest.TestCase):
     def replacement(source, name="Mira Vale", alias="R. Quinn"):
         start = source.rindex(name)
         return [{"start": start, "end": start + len(name), "text": name, "replacement": alias}]
+
+    def test_untagged_alternate_text_cannot_survive_redaction(self):
+        for key in (b"Alt", b"E", b"ActualText"):
+            with self.subTest(key=key), fitz.open() as document:
+                page = document.new_page()
+                page.insert_text((40, 60), "Mira Vale")
+                stream = page.get_contents()[0]
+                document.update_stream(stream, b"/Span << /" + key + b" (Mira Vale) >> BDC\n"
+                                       + document.xref_stream(stream) + b"\nEMC")
+                self.assertIn(b"Mira Vale", page.read_contents())
+                data = document.tobytes()
+                parsed = review_pdf_layout(data, parse_snapshot(data, "sample.pdf"))
+                self.assertEqual(parsed["pdf_layout_reason"], "unsupported_structure")
+                with self.assertRaisesRegex(DocumentError, "alternate content"):
+                    export_pdf_layout(data, parsed["text"], self.replacement(parsed["text"]))
+
+    def test_cropped_and_off_page_duplicates_block_both_layout_routes(self):
+        for cropped in (False, True):
+            with self.subTest(cropped=cropped), fitz.open() as document:
+                page = document.new_page(width=430, height=320)
+                page.insert_text((40, 60), "Mira Vale")
+                page.insert_text((40, 260 if cropped else 400), "Mira Vale")
+                if cropped:
+                    page.set_cropbox(fitz.Rect(0, 0, 430, 170))
+                data = document.tobytes()
+                parsed = review_pdf_layout(data, parse_snapshot(data, "sample.pdf"))
+                self.assertFalse(parsed.get("pdf_layout_export"))
+                self.assertIn(parsed["pdf_layout_reason"], {"hidden_text", "unsupported_structure"})
+                with self.assertRaises(DocumentError):
+                    export_pdf_layout(data, parsed["text"], self.replacement(parsed["text"]))
+
+    def test_image_retention_is_reported_even_on_selectable_pages(self):
+        with fitz.open() as document:
+            page = document.new_page()
+            page.insert_text((32, 55), "Mira Vale")
+            pixmap = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 8, 8), False)
+            pixmap.clear_with(96)
+            page.insert_image(fitz.Rect(40, 160, 100, 200), pixmap=pixmap)
+            data = document.tobytes()
+        text = parse_snapshot(data, "mixed.pdf")["text"]
+        result = export_pdf_layout(data, text, self.replacement(text))
+        self.assertEqual(result.unreviewed_pages, [])
+        self.assertEqual(result.image_pages, [1])
+        self.assertNotIn("Mira Vale", PdfReader(BytesIO(result.pdf)).pages[0].extract_text())
+
+    def test_repeated_dense_edits_remove_only_reviewed_values(self):
+        with fitz.open() as document:
+            page = document.new_page()
+            for i in range(25):
+                page.insert_text((40, 30 + i * 27), "Mira Vale     Retain")
+            data = document.tobytes()
+        text = review_pdf_layout(data, parse_snapshot(data, "dense.pdf"))["text"]
+        offsets = [i for i in range(len(text)) if text.startswith("Mira Vale", i)]
+        edits = [dict(start=i, end=i+9, text="Mira Vale", replacement="R. Quinn") for i in offsets]
+        self.assertEqual(len(edits), 25)
+        result = export_pdf_layout(data, text, edits)
+        actual = PdfReader(BytesIO(result.pdf)).pages[0].extract_text()
+        self.assertNotIn("Mira", actual)
+        self.assertEqual(actual.count("Quinn"), 25)
+        self.assertEqual(actual.count("Retain"), 25)
 
     def test_only_approved_occurrence_changes_and_layout_survives(self):
         data = self.sample()

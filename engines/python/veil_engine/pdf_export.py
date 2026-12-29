@@ -125,13 +125,28 @@ def export_pdf(text):
 
     paragraphs = "".join(f'<p dir="{_first_direction(line)}">{html.escape(line) or "&#160;"}</p>'
                          for line in text.split("\n"))
+    # Retry only font/round-trip failures. Every attempt runs the full verifier.
+    for family in (None, '"DejaVu Sans", Arial, sans-serif', '"Liberation Sans", "Times New Roman", serif'):
+        css = PAGE_CSS if family is None else PAGE_CSS + "\nbody { font-family: " + family + "; }"
+        try:
+            return _render_pdf(text, paragraphs, HTML, css)
+        except _FontMismatch as error:
+            last = error
+    raise last
+
+
+class _FontMismatch(ValueError):
+    pass
+
+
+def _render_pdf(text, paragraphs, HTML, css):
     glyphs = MissingGlyphs()
     logger = logging.getLogger("weasyprint")
     propagate = logger.propagate
     logger.propagate = False
     logger.addHandler(glyphs)
     try:
-        rendered = HTML(string=f"<!doctype html><meta charset='utf-8'><style>{PAGE_CSS}</style>{paragraphs}",
+        rendered = HTML(string=f"<!doctype html><meta charset='utf-8'><style>{css}</style>{paragraphs}",
                         url_fetcher=_reject_url).render()
         if len(rendered.pages) > 1000:
             raise ValueError("The PDF exceeds the 1,000-page export limit.")
@@ -143,7 +158,7 @@ def export_pdf(text):
     # through ToUnicode without displaying it or emitting a .notdef warning.
     if glyphs.missing or any(font.family in {".LastResort", "LastResort", "Last Resort"}
                              for font in rendered.fonts.values()):
-        raise ValueError("The installed fonts cannot render every character. Save TXT or DOCX, or install fonts that cover the source.")
+        raise _FontMismatch("The installed fonts cannot render every character. Save TXT or DOCX, or install fonts that cover the source.")
     if len(data) > MAX_PDF_BYTES:
         raise ValueError("The rendered PDF exceeds the output size limit.")
 
@@ -162,5 +177,5 @@ def export_pdf(text):
     else:
         verified = _content("".join(page.extract_text() for page in pdf.pages)) == expected
     if not verified:
-        raise ValueError("PDF text order or content could not be verified. Save TXT or DOCX instead.")
+        raise _FontMismatch("PDF text order or content could not be verified. Save TXT or DOCX instead.")
     return data
