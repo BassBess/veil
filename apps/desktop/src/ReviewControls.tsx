@@ -83,6 +83,7 @@ export function ReviewList<T extends ReviewItem & { suggested_entity_type?: stri
   applyDecision: (ids: string[], status: Decision, repeats?: boolean) => void;
   extra?: (item: T, group: T[]) => ReactNode; headingId?: string;
 }) {
+  const individual = detections.filter(item => item.status === "pending" && item.requires_review).length;
   const bulkAcceptIds = detections.filter(item =>
     item.status === "pending" && !item.requires_review && !item.needsCorrection
   ).map(item => item.id);
@@ -128,6 +129,9 @@ export function ReviewList<T extends ReviewItem & { suggested_entity_type?: stri
             {reviewNotice.truncated && " " + t("More matches are available. Run Find repeats again to continue.")}
             {reviewNotice.skipped > 0 && " " + t("{0} item(s) need correction or overlap another detection.", reviewNotice.skipped)}
           </>}</p>}
+          {individual > 0 && <p role="status" className="selection-hint">
+            {t("{0} pending suggestions need individual review. They stay unchanged until accepted.", individual)}
+          </p>}
           {detections.length > 0 && filteredDetections.length === 0 && <p role="status" className="selection-hint">{t("No detections match these filters.")}</p>}
           {detections.length === 0 ? (
             <div className="empty-results">{analyzed ? t("No detections to review.") : t("No detections yet.")}</div>

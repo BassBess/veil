@@ -286,6 +286,8 @@ class TokenAdapter(LogitAdapter):
                 if active:
                     yield active
                 active = span(request.text, start, end, category, score)
+                if marker in {"I", "L"}:
+                    active["requires_review"] = True
                 if self.native_labels:
                     active["native_labels"] = [self.native_labels[label]]
             if marker in {"L", "U"}:

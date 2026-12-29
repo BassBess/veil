@@ -6,7 +6,7 @@ from veil_engine.adjudication import apply_decisions, candidates as prepare_adju
 from veil_engine.catalog import LANGUAGES, SUPPORTED_ENTITIES, canonical_entity
 from veil_engine.components import (Capability, EngineError, Request, Step, algorithms, select_nonoverlapping)
 from veil_engine.controller import Budget, Controller
-from veil_engine.default_recipe import RECIPE
+from veil_engine.default_recipe import ADVANCED_RECIPE, RECIPE
 from veil_engine.detection_options import filter_candidates, validate_options
 from veil_engine.labels import group_label, is_custom
 from veil_engine.profiles import DEFAULT_STEPS, custom_categories, steps_from
@@ -135,7 +135,7 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
                       controller.checkpoint, controller.infer,
                       check_worker_memory=controller.check_memory if controller.budget.max_memory_mb else None,
                       structure=structure)
-    default_names = bool(profile and profile.get("recipe") == RECIPE and "PERSON" in enabled)
+    default_names = bool(profile and profile.get("recipe") in (RECIPE, ADVANCED_RECIPE) and "PERSON" in enabled)
     internal_parts = NAME_PARTS - enabled if default_names else frozenset()
     model_request = replace(request, entities=request.entities | internal_parts)
     arabic_request = replace(request, language="ar", entities=frozenset({"PERSON"}), structure=None)
@@ -304,6 +304,9 @@ def run_detection(text, entities, language, rules=None, options=None, *, profile
                     item["suggested_entity_type"] = "EMPLOYEE_ID"
             result = select_nonoverlapping([{**item, "requires_review": True} for item in hints], reserved=result)
             suppressed = merge_suppressions(suppressed, rejected, result)
+        if profile and profile.get("recipe") in (RECIPE, ADVANCED_RECIPE):
+            from veil_engine.review_safety import refine
+            result = refine(request, result, options, suppressed)
         invoke(VERIFY, request, result)
         trace_spans("selected", result)
         return {"detections": [{key: value for key, value in span.items() if key != "fusion_score"}
