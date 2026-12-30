@@ -51,8 +51,9 @@ class NativeFormatExportTests(unittest.TestCase):
         self.assertEqual(self.apply(b'Name,Note\nMira,"left;right"\n', "csv", "Mira"),
                          b'Name,Note\n[PERSON_001],"left;right"\n')
         self.assertEqual(self.apply(b'"left;Mira"\n', "csv", "Mira", "right;tail"), b'"left;right;tail"\n')
-        with self.assertRaisesRegex(DocumentError, "semicolons or tabs"):
-            parse_snapshot(b"Name;Note\nMira;Other\n", "fixture.csv")
+        data = b"Name;Note\nMira;Other\n"
+        self.assertEqual(parse_snapshot(data, "fixture.csv")["text"], "Name | Note\nMira | Other")
+        self.assertEqual(self.apply(data, "csv", "Mira"), data.replace(b"Mira", b"[PERSON_001]"))
         with self.assertRaisesRegex(DocumentError, "fresh text or Word"):
             self.apply(b"Name\nMira\n", "csv", "Mira", "+1 555 0100")
 

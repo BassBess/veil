@@ -1,5 +1,5 @@
 """Edit reviewed occurrences in their source cells or slide text runs."""
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from copy import deepcopy
 import csv
@@ -11,7 +11,11 @@ from zipfile import ZipFile
 
 from lxml import etree
 
-from veil_engine.document_parser import DocumentError, MAX_FILE_BYTES, _join, csv_records, parse_snapshot, xml_root
+from veil_engine.document_parser import (
+    DocumentError, MAX_FILE_BYTES, _join, csv_delimiter, csv_records,
+    parse_snapshot, text_encoding, xml_root,
+)
+from veil_engine.office_package import rewrite_package
 
 REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
@@ -46,8 +50,8 @@ def _ordered_parts(archive, directory, file, xpath, relationship_type=None):
 def _slide_runs(archive):
     for name in _ordered_parts(archive, "ppt", "presentation", f"{P}sldIdLst/{P}sldId"):
         part = xml_root(archive.read(name))
-        # Only text stored in slide shapes and tables. Split at actual breaks
-        # and fields rather than combining unrelated text into one target.
+        # Preserve physical breaks inside paragraphs. Fields and different
+        # paragraphs (including cells and other shapes) remain separate.
         groups = []
         tree = part.find(f"{P}cSld/{P}spTree")
         for para in (() if tree is None else tree.iter(A + "p")):
@@ -56,7 +60,9 @@ def _slide_runs(archive):
                 node = item.find(A + "t") if item.tag == A + "r" else None
                 if node is not None:
                     run.append(node)
-                elif item.tag in {A + "br", A + "fld"} and run:
+                elif item.tag == A + "br" and run:
+                    run.append(item)
+                elif item.tag == A + "fld" and run:
                     groups.append(run)
                     run = []
             if run:
@@ -65,7 +71,8 @@ def _slide_runs(archive):
 
 
 def _slide_text(nodes):
-    return "".join(node.text or "" for node in nodes).replace("\r", " ").replace("\n", " ")
+    return "".join("\n" if node.tag == A + "br" else
+                   (node.text or "").replace("\r", " ").replace("\n", " ") for node in nodes)
 
 
 def extract_pptx(source):
@@ -116,14 +123,16 @@ def _table_spans(parsed):
 
 
 def _csv_bytes(data, groups):
-    text = data.decode("utf-8-sig")
+    bom, encoding = text_encoding(data)
+    text = data[len(bom):].decode(encoding)
+    delimiter = csv_delimiter(text)
     edits_by_row = defaultdict(dict)
     for (_, row, column), edits in groups.items():
         edits_by_row[row][column] = edits
-    fields = re.compile(r'(?:"(?:[^"]|"")*"|[^,]*)')
+    fields = re.compile(rf'(?:"(?:[^"]|"")*"|[^{re.escape(delimiter)}]*)')
     output = []
     expected = {}
-    for row_index, (record, row) in enumerate(csv_records(text)):
+    for row_index, (record, row) in enumerate(csv_records(text, delimiter)):
         edits = edits_by_row.get(row_index)
         if not edits:
             output.append(record)
@@ -142,37 +151,28 @@ def _csv_bytes(data, groups):
                 expected[row_index][column] = value
                 if value.lstrip().startswith(("=", "+", "-", "@")):
                     _fail("A CSV replacement would produce a formula-like field. Choose a fresh text or Word copy to preserve this value safely.")
-                if raw_field.startswith('"') or any(char in value for char in ',;"\r\n') or (len(row) == 1 and not value):
+                if raw_field.startswith('"') or any(char in value for char in ',;\t"\r\n') or (len(row) == 1 and not value):
                     value = '"' + value.replace('"', '""') + '"'
                 raw_field = value
             raw.append(raw_field)
-            if column < len(row) - 1 and body[stop:stop + 1] != ",":
+            if column < len(row) - 1 and body[stop:stop + 1] != delimiter:
                 _fail("A CSV field could not be safely located.")
             offset = stop + 1
         if stop != len(body):
             _fail("A CSV record could not be safely located.")
-        output.append(",".join(raw) + ending)
-    encoding = "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8"
+        output.append(delimiter.join(raw) + ending)
     saved = "".join(output)
     # Verify the physical records independently of the flattened review text.
-    before = csv.reader(StringIO(text, newline=""), strict=True)
-    after = csv.reader(StringIO(saved, newline=""), strict=True)
+    before = csv.reader(StringIO(text, newline=""), delimiter=delimiter, strict=True)
+    after = csv.reader(StringIO(saved, newline=""), delimiter=delimiter, strict=True)
     for index, (original, actual) in enumerate(zip_longest(before, after)):
         if original is None or actual != expected.get(index, original):
             _fail("Veil could not verify the saved CSV records and field values.")
     if expected.keys() != edits_by_row.keys():
         _fail("An edited CSV record could not be found.")
-    return saved.encode(encoding)
-
-
-def _rewrite(archive, parts):
-    buffer = BytesIO()
-    with ZipFile(buffer, "w") as output:
-        output.comment = archive.comment
-        for info in archive.infolist():
-            replacement = parts.get(info.filename)
-            output.writestr(info, archive.read(info) if replacement is None else etree.tostring(replacement))
-    return buffer.getvalue()
+    if csv_delimiter(saved) != delimiter:
+        _fail("A replacement changed the inferred CSV delimiter. Choose a fresh text copy.")
+    return bom + saved.encode(encoding)
 
 
 def _drop_orphan_links(archive, name, root, candidates, changed):
@@ -214,7 +214,7 @@ def _xlsx_values(data, keys):
 
 
 def _xlsx_bytes(data, canonical, groups, review):
-    from openpyxl.utils.cell import get_column_letter
+    from openpyxl.utils.cell import get_column_letter, range_boundaries
 
     original = _xlsx_values(data, groups)
     expected_values = {}
@@ -224,6 +224,7 @@ def _xlsx_bytes(data, canonical, groups, review):
         obsolete = set()
         detached = defaultdict(set)
         shared = None
+        touched = defaultdict(list)
         numeric_inputs = 0
         for (table, row, column), edits in groups.items():
             name = names[table]
@@ -262,22 +263,33 @@ def _xlsx_bytes(data, canonical, groups, review):
             cell.set("t", "inlineStr")
             inline = etree.SubElement(cell, S + "is")
             if old_inline is not None and old_inline.find(S + "r") is not None:
-                inline.extend(deepcopy(child) for child in old_inline)
+                # Phonetic guides refer to the original string by character
+                # position. Reusing them can disclose the edited value.
+                inline.extend(deepcopy(child) for child in old_inline if child.tag == S + "r")
                 nodes = list(inline.findall(f"{S}r/{S}t"))
                 if "".join(node.text or "" for node in nodes) != value:
                     _fail(f"{location} has rich text that could not be mapped safely.")
                 _replace_runs(nodes, edits)
             else:
                 etree.SubElement(inline, S + "t", {SPACE: "preserve"}).text = expected_values[key]
+            touched[name].append((row + 1, column + 1))
+        for name, positions in touched.items():
+            positions.sort()
             links = parts[name].find(S + "hyperlinks")
-            if links is not None:
-                for link in list(links):
-                    if link.get("ref") == address:
+            if links is None:
+                continue
+            for link in list(links):
+                x0, y0, x1, y1 = range_boundaries(link.get("ref", ""))
+                i = bisect_left(positions, (y0 or 1, x0 or 1))
+                while i < len(positions) and positions[i][0] <= (y1 or 1048576):
+                    if (x0 or 1) <= positions[i][1] <= (x1 or 16384):
                         if link.get(REL + "id"):
                             detached[name].add(link.get(REL + "id"))
                         links.remove(link)
-                if not len(links):
-                    parts[name].remove(links)
+                        break
+                    i += 1
+            if not len(links):
+                parts[name].remove(links)
         for name, identifiers in detached.items():
             _drop_orphan_links(archive, name, parts[name], identifiers, parts)
         if obsolete:
@@ -297,7 +309,7 @@ def _xlsx_bytes(data, canonical, groups, review):
                     etree.SubElement(item, S + "t").text = ""
                 parts["xl/sharedStrings.xml"] = shared
         review["xlsx_inputs_converted_to_text"] = numeric_inputs
-        output = _rewrite(archive, parts)
+        output = rewrite_package(archive, parts)
     if len(output) > MAX_FILE_BYTES or _xlsx_values(output, groups) != expected_values:
         _fail("Veil could not verify the saved workbook cell values.")
     return output
@@ -306,18 +318,25 @@ def _xlsx_bytes(data, canonical, groups, review):
 def _replace_runs(nodes, edits, touched=None):
     boundaries = [0]
     for node in nodes:
-        boundaries.append(boundaries[-1] + len(node.text or ""))
+        boundaries.append(boundaries[-1] + (1 if node.tag == A + "br" else len(node.text or "")))
     for start, end, alias in reversed(edits):
         left = bisect_right(boundaries, start) - 1
         right = bisect_right(boundaries, end - 1) - 1
+        if nodes[left].tag == A + "br" or nodes[right].tag == A + "br":
+            _fail("Begin and end a PowerPoint selection on text.")
         if touched is not None:
-            touched.update(nodes[left:right + 1])
+            touched.update(node for node in nodes[left:right + 1] if node.tag != A + "br")
         before = (nodes[left].text or "")[:start - boundaries[left]]
         after = (nodes[right].text or "")[end - boundaries[right]:]
         nodes[left].text = before + alias + (after if left == right else "")
         nodes[left].set(SPACE, "preserve")
         for index in range(left + 1, right + 1):
+            if nodes[index].tag == A + "br":
+                nodes[index].getparent().remove(nodes[index])
+                continue
             nodes[index].text = after if index == right else ""
+            if nodes[index].text:
+                nodes[index].set(SPACE, "preserve")
 
 
 def _pptx_bytes(data, source, replacements):
@@ -338,25 +357,33 @@ def _pptx_bytes(data, source, replacements):
             name, root, nodes = runs_to_edit[index]
             touched = set()
             _replace_runs(nodes, edits, touched)
+            properties = {node.getparent().find(A + "rPr") for node in touched}
             for node in touched:
-                properties = node.getparent().find(A + "rPr")
-                if properties is not None:
-                    for link in list(properties):
-                        if link.tag in {A + "hlinkClick", A + "hlinkMouseOver"}:
-                            if link.get(REL + "id"):
-                                detached[name].add(link.get(REL + "id"))
-                            properties.remove(link)
+                shape = next(node.iterancestors(P + "sp"), None)
+                if shape is not None:
+                    properties.add(shape.find(f"{P}nvSpPr/{P}cNvPr"))
+            for owner in properties:
+                if owner is None:
+                    continue
+                for link in list(owner):
+                    if link.tag in {A + "hlinkClick", A + "hlinkMouseOver"}:
+                        if link.get(REL + "id"):
+                            detached[name].add(link.get(REL + "id"))
+                        owner.remove(link)
             parts[name] = root
         for name, identifiers in detached.items():
             _drop_orphan_links(archive, name, parts[name], identifiers, parts)
-        return _rewrite(archive, parts)
+        return rewrite_package(archive, parts)
 
 
 def export_native(data, kind, source, replacements, *, review=None):
     if kind not in {"csv", "xlsx", "pptx"} or not isinstance(replacements, list) or not replacements:
         _fail("Choose a supported imported file and process reviewed replacements first.")
     name = f"document.{kind}"
-    parsed = parse_snapshot(data, name, include_structure=True)
+    if any(not isinstance(item, dict) or type(item.get("start")) is not int for item in replacements):
+        _fail("Invalid replacement range.")
+    selected = sorted(item["start"] for item in replacements)
+    parsed = parse_snapshot(data, name, include_structure=True, selected_cells=selected)
     if source != parsed["text"]:
         _fail("The reviewed text no longer matches the imported file.")
     if kind == "pptx":

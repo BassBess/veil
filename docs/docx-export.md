@@ -23,19 +23,19 @@ The original DOCX snapshot and export mappings are available only in the current
 
 ## Preserved content
 
-Supported replacements cover normal paragraphs, table cells including nested tables, and available header and footer variants. Import and export use the same extraction order and Unicode character positions. Only selected occurrences change, including repeated values.
+Supported replacements cover normal paragraphs, ordinary text boxes inside them, nested table cells, and available header and footer variants. Compatibility branches can have separate copies of text. Review each one. Import and export use the same extraction order and Unicode character positions. Only selected occurrences change, including repeated values.
 
-Run styles, font settings, paragraph styles, tables, images, explicit page breaks, and other unmodified package members are retained. If a selection spans several differently formatted text runs, the replacement inherits the formatting at the start of the selection. Surrounding text retains its own formatting. Fonts still depend on the software and fonts installed on the recipient's computer. Replacement length can change wrapping and pagination; fixed page geometry is not guaranteed.
+The exporter retains run and paragraph styles, tables, images and explicit page breaks. It drops package thumbnails, standard core properties, selected application metadata and ZIP comments. If a selection spans several differently formatted text runs, the replacement inherits the formatting at the start of the selection. Surrounding text retains its own formatting. Fonts still depend on the software and fonts installed on the recipient's computer. Replacement length can change wrapping and pagination; fixed page geometry is not guaranteed.
 
 Links containing replaced text are converted to ordinary styled runs. The hyperlink wrapper, including its tooltip, is removed. Its relationship is removed when no other content in that part references it. Unselected links remain, including a destination intentionally retained by another unselected occurrence.
 
 ## Scope and limitations
 
-Formatting-preserving output replaces reviewed text. Rejected and undetected information remains. Images, comments, tracked changes, text boxes, footnotes, endnotes, field instructions, metadata, custom XML, and embedded files are outside the reviewed text mapping and can retain sensitive information. Review or remove that content separately before sharing. Images are preserved rather than analyzed with OCR.
+Formatting-preserving output replaces reviewed text. Rejected and undetected information remains. Images, comments, tracked changes, unsupported drawings, footnotes, endnotes, field instructions, metadata, custom XML, and embedded files are outside the reviewed text mapping and can retain sensitive information. Review or remove that content separately before sharing. Images are preserved rather than analyzed with OCR.
 
-Selections crossing paragraph boundaries, table-cell separators, tabs, or line breaks are rejected instead of changing document structure. Review smaller selections. A merged table cell can appear multiple times in the extracted text while referring to the same underlying XML; those appearances must receive consistent replacement decisions.
+A selection can span a soft line break within a paragraph. Paragraph boundaries, table-cell separators, tabs and page breaks remain separate. Review smaller selections. A merged table cell can appear multiple times in the extracted text while referring to the same underlying XML; those appearances must receive consistent replacement decisions.
 
-Unsupported or malformed Word structures can fail import or export. DOC, DOCM, and encrypted Word files are not supported by this feature. PDF export remains a separate text-layout export; preserving an original PDF's layout is FYP-18.
+Unsupported or malformed Word structures can fail import or export. DOC, DOCM, and encrypted Word files are not supported by this feature. See the [PDF export guide](document-import.md#original-layout-pdf-runtime) for separate PDF options.
 
 ## Validation and implementation
 

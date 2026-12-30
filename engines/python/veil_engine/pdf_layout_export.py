@@ -5,9 +5,10 @@ from dataclasses import dataclass, field, replace
 from io import BytesIO
 from pypdf import PdfReader
 import re
+import unicodedata
 
 from veil_engine.document_parser import DocumentError, MAX_FILE_BYTES, MAX_TEXT_BYTES, parse_snapshot
-
+from veil_engine.pdf_tags import TAG_WARNING, layout_input, verify_untagged
 
 MAX_LAYOUT_REPLACEMENTS = 2_000
 MAX_LAYOUT_CODE_POINT = 255
@@ -24,6 +25,7 @@ class Glyph:
     color: int
     span: int = -1
     face: str = "Helvetica"
+    cluster: int = -1
 
 
 @dataclass
@@ -38,6 +40,7 @@ class LayoutExport:
     changed_pages: list[int]
     image_pages: list[int] = field(default_factory=list)
     spacing_only: bool = False
+    tags_removed: bool = False
 
 
 def _fail(message, page=None, *, code="pdf_layout_unsupported"):
@@ -56,13 +59,65 @@ def _glyphs(page, fitz, *, full=False):
             for span in line["spans"]:
                 span_start = len(glyphs)
                 for char in span["chars"]:
+                    box = char["bbox"]
+                    # A zero-advance combining mark can make MuPDF infer
+                    # a word space entirely inside the preceding RTL letter.
+                    # Preserve real spaces and synthetic gaps between letters.
+                    if (char.get("synthetic") and char["c"] == " " and len(glyphs) >= line_start + 2
+                            and unicodedata.combining(glyphs[-1].char[0])
+                            and unicodedata.bidirectional(glyphs[-2].char[0]) in {"R", "AL"}
+                            and glyphs[-2].box[0] - .01 <= box[0] <= box[2] <= glyphs[-2].box[2] + .01):
+                        continue
                     glyphs.append(Glyph(
-                        char["c"], char["bbox"], char["origin"], span["size"],
+                        char["c"], box, char["origin"], span["size"],
                         line_start, horizontal, span["color"], span_start, span["font"],
                     ))
             # PDF extraction ordinarily joins lines with whitespace.
             glyphs.append(Glyph("\n", (), (), 0, line_start, horizontal, 0))
+    # Some shapers emit one glyph for several Unicode scalars. MuPDF
+    # reverses individual scalars on RTL lines, sometimes reversing the
+    # interior of a ligature as well. Only reconcile physically corroborated
+    # zero-width continuation slots. Never infer letters from their shape.
+    if any(g.box and g.box[0] == g.box[2] for g in glyphs):
+        _link_clusters(page, glyphs)
     return glyphs
+
+
+def _link_clusters(page, glyphs):
+    clusters = {}
+    for span in page.get_texttrace():
+        chars = span["chars"]
+        for i, (code, gid, origin, _) in enumerate(chars):
+            if gid == -1 or i + 1 == len(chars) or chars[i + 1][1] != -1:
+                continue
+            seq = [chr(code)]
+            j = i + 1
+            while j < len(chars) and j - i <= 32 and chars[j][1] == -1 and chars[j][2] == origin:
+                seq.append(chr(chars[j][0]))
+                j += 1
+            if 1 < len(seq) <= 32 and not any(c.isspace() for c in seq):
+                key = tuple(round(v, 2) for v in origin)
+                clusters[key] = None if key in clusters else "".join(seq)
+    for index, glyph in enumerate(glyphs):
+        if not glyph.box or not glyph.horizontal or glyph.box[0] == glyph.box[2]:
+            continue
+        text = clusters.get(tuple(round(v, 2) for v in glyph.origin))
+        if not text:
+            continue
+        for first in (index, index - len(text) + 1):
+            if first < 0 or first + len(text) > len(glyphs):
+                continue
+            run = glyphs[first:first + len(text)]
+            if any(not g.box or g.line != glyph.line or g.cluster != -1 or g.span != glyph.span
+                   or (g is not glyph and (g.box[0] != g.box[2] or abs(g.box[0] - glyph.box[2]) > .02))
+                   for g in run):
+                continue
+            raw = "".join(g.char for g in run)
+            if raw != text and not (raw == text[::-1] and unicodedata.bidirectional(text[0]) in {"R", "AL"}):
+                continue
+            for offset, char in enumerate(text):
+                glyphs[first + offset] = replace(glyph, char=char, cluster=first)
+            break
 
 
 def _visible(glyphs):
@@ -70,6 +125,30 @@ def _visible(glyphs):
         (glyph.char, tuple(round(value, 2) for value in glyph.origin))
         for glyph in glyphs if not glyph.char.isspace()
     )
+
+
+def _same_positions(expected, actual):
+    """Allow a single rounding step after MuPDF rewrites text matrices.
+
+    Match the character and both coordinates one-to-one. Never reduce the
+    comparison to a string or discard repeated glyphs.
+    """
+    if expected == actual:
+        return True
+    if expected.total() != actual.total():
+        return False
+    extra = actual - expected
+    for (char, (x, y)), count in (expected - actual).items():
+        for dx in (0, -.01, .01):
+            for dy in (0, -.01, .01):
+                key = char, (round(x + dx, 2), round(y + dy, 2))
+                take = min(count, extra[key])
+                if take:
+                    extra[key] -= take
+                    count -= take
+        if count:
+            return False
+    return True
 
 
 def _normalize_for_layout(text):
@@ -157,12 +236,16 @@ def _placement(page, glyphs, page_text, glyph_text_raw, mappings, start, end, al
             if line_match is None:
                 _fail("The approved text cannot be located uniquely on this page.", page)
             glyph_start, glyph_end = line_match
+    for edge in (glyph_start, glyph_end):
+        if (0 < edge < len(glyphs) and glyphs[edge].cluster >= 0
+                and glyphs[edge].cluster == glyphs[edge - 1].cluster):
+            _fail("The selection splits a single printed glyph. Select the whole ligature.", page)
     if glyphs[glyph_start].line != glyphs[glyph_end - 1].line or not glyphs[glyph_start].horizontal:
         _fail("An approved range wraps across lines or uses unsupported text direction.", page)
     return glyph_start, glyph_end, alias
 
 
-def _placements(source, page_texts, page_glyphs, replacements):
+def _placements(source, page_texts, page_glyphs, replacements, *, exact=False):
     if len(page_texts) != len(page_glyphs) or "\n".join(filter(None, page_texts)) != source:
         _fail("The reviewed text could not be mapped to the original pages.")
     bounds = []
@@ -175,6 +258,7 @@ def _placements(source, page_texts, page_glyphs, replacements):
 
     edits = {}
     page_maps = {}
+    segment_count = 0
     cursor = 0
     for replacement in replacements:
         start, end = replacement["start"], replacement["end"]
@@ -184,28 +268,44 @@ def _placements(source, page_texts, page_glyphs, replacements):
                 or not isinstance(alias, str) or not 1 <= len(alias) <= 1000
                 or any(ord(char) > MAX_LAYOUT_CODE_POINT for char in alias) or not alias.isprintable() or not alias.strip()):
             _fail("A reviewed range or pseudonym cannot be exported in place.")
-        page = bisect_right(page_ends, start)
-        page_start, page_end = bounds[page]
-        if start < page_start or end > page_end:
-            _fail("An approved range crosses a page boundary.", page)
-        glyphs = page_glyphs[page]
-        if page not in page_maps:
-            page_text = page_texts[page]
-            glyph_text = "".join(glyph.char for glyph in glyphs)
-            canonical = _normalize_for_layout(page_text)
-            rendered = _normalize_for_layout(glyph_text)
-            spacing_map = None
-            if canonical[0] != rendered[0]:
-                compact_source, compact_offsets = _without_spacing(page_text)
-                compact_glyphs, compact_glyph_offsets = _without_spacing(glyph_text)
-                if compact_source == compact_glyphs:
-                    spacing_map = (compact_offsets, compact_glyph_offsets)
-            page_maps[page] = (glyph_text, (canonical, rendered, spacing_map))
-        glyph_text, mappings = page_maps[page]
-        edit = _placement(page, glyphs, page_texts[page], glyph_text, mappings,
-                          start - page_start, end - page_start, alias)
-        edits.setdefault(page, []).append(edit)
+        # Only split a range in the canonical glyph review, where newlines
+        # and offsets are known exactly. Emit the alias once, then erase all
+        # continuation glyphs. Never guess a wrap in legacy extraction.
+        if exact and "\n" in source[start:end]:
+            if source[start].isspace() or source[end - 1].isspace():
+                _fail("An approved range begins or ends with unmapped spacing.")
+            segments = ((match.start(), match.end()) for match in
+                        re.compile(r"\S(?:[^\n]*\S)?").finditer(source, start, end))
+        else:
+            segments = [(start, end)]
         cursor = end
+        for start, end in segments:
+            page = bisect_right(page_ends, start)
+            page_start, page_end = bounds[page]
+            if start < page_start or end > page_end:
+                _fail("An approved range crosses a page boundary.", page)
+            glyphs = page_glyphs[page]
+            if page not in page_maps:
+                page_maps.clear()  # Ordered edits never go back to a previous page.
+                page_text = page_texts[page]
+                glyph_text = "".join(glyph.char for glyph in glyphs)
+                canonical = _normalize_for_layout(page_text)
+                rendered = _normalize_for_layout(glyph_text)
+                spacing_map = None
+                if canonical[0] != rendered[0]:
+                    compact_source, compact_offsets = _without_spacing(page_text)
+                    compact_glyphs, compact_glyph_offsets = _without_spacing(glyph_text)
+                    if compact_source == compact_glyphs:
+                        spacing_map = (compact_offsets, compact_glyph_offsets)
+                page_maps[page] = (glyph_text, (canonical, rendered, spacing_map))
+            glyph_text, mappings = page_maps[page]
+            edit = _placement(page, glyphs, page_texts[page], glyph_text, mappings,
+                              start - page_start, end - page_start, alias)
+            edits.setdefault(page, []).append(edit)
+            alias = ""
+            segment_count += 1
+            if segment_count > MAX_LAYOUT_REPLACEMENTS:
+                _fail("The selection spans too many separate lines.")
     return edits
 
 
@@ -253,8 +353,17 @@ def _isolated_marks(glyphs, expected, fitz, near=None):
     near = near or _obstacles(glyphs, fitz)
     marks = []
     margin = 0.03
+    # A ligature has one ink box. Redact it once, after checking every
+    # mapped character is selected. Logical verification still counts all.
+    expected = [i for i in expected if glyphs[i].cluster in {-1, i}]
+    if not expected:
+        return None
     for index in expected:
         box = fitz.Rect(glyphs[index].box)
+        if box.width == 0 and unicodedata.combining(glyphs[index].char[0]):
+            # Give a zero-advance mark a narrow hit area. Still require
+            # isolation and exact post-redaction character accounting.
+            box = box + (-.1, 0, .1, 0)
         obstacles = near(box, selected)
         # Test the character center and the gaps between neighbouring glyph edges.
         xs = sorted({box.x0, box.x1, *(x for r in obstacles for x in (r.x0, r.x1)
@@ -418,6 +527,12 @@ def _place_run(page, glyphs, start, end, text, graphics, placed, font, fitz, *, 
     # can start at the left edge of the same line's original text block.
     left = glyphs[first.line].origin[0]
     candidates = [[(text, x, y)]]
+    # Arabic and Hebrew extraction can return the rightmost glyph first.
+    # Anchor the Latin placeholder to that visual edge, respecting the
+    # exact same obstacles and panel bounds as any other candidate.
+    if unicodedata.bidirectional(first.char[0]) in {"R", "AL"}:
+        old_right = max(g.box[2] for g in glyphs[start:end] if not g.char.isspace())
+        candidates.insert(0, [(text, old_right - font.text_length(text, fontsize=first.size), y)])
     lane = fitz.Rect(x, y - first.size, region.x1, y + first.size * 0.25)
     right = min((box.x0 for box in collisions(lane)), default=lane.x1)
     if start == first.line:
@@ -485,8 +600,11 @@ def _place_run(page, glyphs, start, end, text, graphics, placed, font, fitz, *, 
 
 def _edit_page(page, glyphs, edits, fitz):
     near = _obstacles(glyphs, fitz)
-    if page.rotation:
-        _fail("An approved range is on a rotated page.", page.number)
+    # Glyphs, drawing bounds and redactions are expressed in unrotated
+    # space. Keep page.rect in that space for placement as well.
+    rotation = page.rotation
+    if rotation:
+        page.set_rotation(0)
     builtin = {"Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique",
                "Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic",
                "Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique"}
@@ -524,7 +642,7 @@ def _edit_page(page, glyphs, edits, fitz):
         by_line.setdefault(glyphs[start].line, []).append((start, end, alias))
 
     for line_edits in by_line.values():
-        combined = _edited_line(glyphs, line_edits)
+        combined = _edited_line(glyphs, line_edits) if all(alias for _, _, alias in line_edits) else None
         if combined is not None:
             start, end, text = combined
             first, placement = place(start, end, text)
@@ -551,6 +669,9 @@ def _edit_page(page, glyphs, edits, fitz):
             if marks is None:
                 _fail("The approved letters could not be isolated from neighbouring text.", page.number)
             removed.update(range(start, end))
+            if not alias:
+                planned.append((glyphs[start], [], marks))
+                continue
             first, placement = place(start, end, alias)
             if placement is None:
                 overflow.append((glyphs[start], alias, marks))
@@ -588,7 +709,8 @@ def _edit_page(page, glyphs, edits, fitz):
     page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE)
 
     expected = _visible(glyph for index, glyph in enumerate(glyphs) if index not in removed)
-    if _visible(_glyphs(page, fitz)) != expected:
+    remaining = _visible(_glyphs(page, fitz))
+    if not _same_positions(expected, remaining):
         _fail("Veil could not verify removal of the original glyphs and preservation of surrounding text.", page.number)
 
     for first, lines, _ in planned:
@@ -598,6 +720,7 @@ def _edit_page(page, glyphs, edits, fitz):
                 _fail("Veil could not place a pseudonym on the page.", page.number)
     # Compare all additions in drawing order, excluding the verified
     # original glyphs. This also verifies punctuation adjoining an alias.
+    expected = remaining
     added = []
     for glyph in _glyphs(page, fitz):
         if glyph.char.isspace():
@@ -611,7 +734,28 @@ def _edit_page(page, glyphs, edits, fitz):
                       for char in text if not char.isspace())
     if "".join(added) != written or any(expected.values()):
         _fail("Veil could not verify the placed pseudonym.", page.number)
+    if rotation:
+        page.set_rotation(rotation)
     return displaced
+
+
+class _PageGlyphs:
+    """Keep only the last requested page's geometry for sorted selections."""
+
+    def __init__(self, document, fitz):
+        self.document = document
+        self.fitz = fitz
+        self.index = None
+        self.current = None
+
+    def __len__(self):
+        return len(self.document)
+
+    def __getitem__(self, index):
+        if self.index != index:
+            self.current = _glyphs(self.document[index], self.fitz)
+            self.index = index
+        return self.current
 
 
 def _review_text(pages):
@@ -688,8 +832,6 @@ def _layout_structure(document):
         _check_alternate_content(page, checked)
         if _visible(_glyphs(page, fitz)) != _visible(_glyphs(page, fitz, full=True)):
             _fail(f"Page {number} has text outside the review area.", code="hidden_text")
-        if page.rotation:
-            _fail(f"Page {number} is rotated.", code="unsupported_structure")
         if page.first_annot or page.first_widget:
             _fail(f"Page {number} contains annotations or form fields.", code="annotations_or_forms")
         if any(span["type"] == 3 or span["opacity"] == 0 for span in page.get_texttrace()):
@@ -708,7 +850,7 @@ def review_pdf_layout(data, parsed):
         return {**parsed, "pdf_layout_reason": "missing_runtime"}
 
     try:
-        with fitz.open(stream=data, filetype="pdf") as document:
+        with layout_input(data, fitz) as (document, tagged, _):
             if len(document) != parsed["pages"]:
                 return {**parsed, "pdf_layout_reason": "page_mismatch"}
             _layout_structure(document)
@@ -717,10 +859,14 @@ def review_pdf_layout(data, parsed):
         return {**parsed, "pdf_layout_reason": (error.code if error.code in {
             "unsupported_structure", "annotations_or_forms", "hidden_text",
         } else "could_not_inspect")}
-    except (RuntimeError, ValueError):
+    except MemoryError:
+        raise
+    except Exception:  # Optional layout inspection must not discard a valid text review.
         return {**parsed, "pdf_layout_reason": "could_not_inspect"}
     if not text.strip():
         return {**parsed, "pdf_layout_reason": "no_selectable_text"}
+    if tagged:
+        parsed = {**parsed, "warnings": [*parsed.get("warnings", []), TAG_WARNING]}
     return {**parsed, "text": text, "pdf_layout_export": True,
             "pdf_layout_limits": {"replacements": MAX_LAYOUT_REPLACEMENTS,
                                   "max_code_point": MAX_LAYOUT_CODE_POINT}}
@@ -739,24 +885,27 @@ def export_pdf_layout(data, source, replacements):
     previous_heights = fitz.TOOLS.set_small_glyph_heights()
     fitz.TOOLS.set_small_glyph_heights(True)
     try:
-        with fitz.open(stream=data, filetype="pdf") as original, fitz.open() as output:
+        with layout_input(data, fitz) as (original, tagged, links), fitz.open() as output:
             unreviewed_pages, removed_links = _layout_structure(original)
+            removed_links += links
             image_pages = [p.number + 1 for p in original if p.get_image_info()]
             # Copy page graphics into a fresh container without document metadata,
             # embedded files, outlines, or the original file's previous revisions.
             output.insert_pdf(original, links=False, annots=False, widgets=False)
-            glyphs = [_glyphs(page, fitz) for page in output]
-            layout_text, layout_pages = _review_text(glyphs)
+            glyphs = _PageGlyphs(output, fitz)
+            layout_text, layout_pages = _review_text(glyphs[i] for i in range(len(output)))
             if source == layout_text:
                 page_texts = layout_pages
-            elif source == parsed["text"]:
+            elif not tagged and source == parsed["text"]:
                 page_texts = parsed["pdf_page_texts"]
             else:
                 _fail("The reviewed text no longer matches the original PDF. Reimport it before reviewing.")
-            edits = _placements(source, page_texts, glyphs, replacements)
+            edits = _placements(source, page_texts, glyphs, replacements, exact=source == layout_text)
             expected = []
+            rotations = []
             displaced_pages = []
             for index, page in enumerate(output):
+                rotations.append(page.rotation)
                 if index in edits and _edit_page(page, glyphs[index], edits[index], fitz):
                     displaced_pages.append(index + 1)
                 expected.append(_visible(_glyphs(page, fitz)))
@@ -764,6 +913,8 @@ def export_pdf_layout(data, source, replacements):
         if len(result) > MAX_FILE_BYTES:
             _fail("The exported PDF exceeds the local document size limit.")
         with fitz.open(stream=result, filetype="pdf") as reopened:
+            if tagged:
+                verify_untagged(reopened)
             if reopened.page_count != len(expected):
                 _fail("Veil could not verify the saved PDF text.")
             independent = PdfReader(BytesIO(result), strict=True)
@@ -773,12 +924,16 @@ def export_pdf_layout(data, source, replacements):
             checked = set()
             for index, page in enumerate(reopened):
                 _check_alternate_content(page, checked)
+                if page.rotation != rotations[index] or any(
+                        span["type"] == 3 or span["opacity"] == 0 for span in page.get_texttrace()):
+                    _fail("The saved page rotation or text visibility changed.", index)
                 actual = _glyphs(page, fitz)
                 other = independent.pages[index].extract_text()
                 if (Counter(c for c in other if not c.isspace()) !=
                         Counter(c for g in actual for c in g.char if not c.isspace())):
                     _fail("PDF readers disagree on the saved characters.", index)
-                if _visible(actual) != expected[index] or _visible(_glyphs(page, fitz, full=True)) != expected[index]:
+                if (not _same_positions(expected[index], _visible(actual))
+                        or not _same_positions(expected[index], _visible(_glyphs(page, fitz, full=True)))):
                     _fail("Veil could not verify the saved PDF text.")
                 if not limited:
                     part = "".join(glyph.char for glyph in actual).removesuffix("\n")
@@ -801,7 +956,7 @@ def export_pdf_layout(data, source, replacements):
         spacing_only = (not limited and not exact_text_match and
                         "".join(extracted.split()) == "".join("".join(expected_text).split()))
         return LayoutExport(result, unreviewed_pages, removed_links, extracted, limited, exact_text_match,
-                            displaced_pages, [index + 1 for index in edits], image_pages, spacing_only)
+                            displaced_pages, [index + 1 for index in edits], image_pages, spacing_only, tagged)
     except (DocumentError, MemoryError):
         raise
     except Exception:

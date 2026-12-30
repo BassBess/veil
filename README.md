@@ -100,7 +100,7 @@ Veil provides two PDF export methods:
 - **Original-layout PDF:** Preserves the original document layout when the PDF structure supports safe replacement.
 - **PDF from reviewed text:** Generates a new PDF using the reviewed document content.
 
-Some protected, tagged, interactive or structurally complex PDFs may not support original-layout export. In these cases, use the reviewed-text PDF export instead.
+Eligible tagged PDFs can keep the page layout in a copy that loses accessibility tags, alternate text, links and attachments. Interactive or complex structures can still require a fresh PDF. Check images separately. A layout copy can retain sensitive information in graphics.
 
 Scanned PDFs without an extractable text layer may require OCR before importing.
 
