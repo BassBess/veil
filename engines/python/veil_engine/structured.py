@@ -139,6 +139,19 @@ CREDENTIAL_DECLARATION = re.compile(
 )
 
 
+# A bare @handle followed by a period is conventional prose. Quoted
+# credentials remain literal, as do unquoted passwords or API keys.
+DOTTED_HANDLE = re.compile(r"@[\w]+(?:[.-][\w]+)*\.")
+
+
+def credential_value_end(code, token, end, *, narrative=False):
+    if narrative or code == "PIN":
+        return end - (len(token) - len(token.rstrip(".")))
+    if code == "USERNAME" and DOTTED_HANDLE.fullmatch(token):
+        return end - 1
+    return end
+
+
 def credential_bounds(normalized):
     """Recognize bounded declarations. Fold Arabic cue marks without touching values."""
     removed = []
@@ -160,8 +173,7 @@ def credential_bounds(normalized):
             token = normalized[start:end]
             if token.startswith("'"):
                 continue
-            if narrative or code == "PIN":
-                end -= len(token) - len(token.rstrip("."))
+            end = credential_value_end(code, token, end, narrative=narrative)
             token = normalized[start:end]
             if narrative and code != "PIN" and not plausible_bare_credential(token, code):
                 continue
@@ -261,8 +273,9 @@ def scan(text, normalized, email_valid):
             continue
         group = value.lastgroup
         start, end = value.span(group)
-        if group == "bare" and code not in {"PASSWORD", "API_KEY", "SECRET", "USERNAME"}:
-            end -= len(normalized[start:end]) - len(normalized[start:end].rstrip("."))
+        if group == "bare":
+            end = credential_value_end(code, normalized[start:end], end,
+                                       narrative=code not in {"PASSWORD", "API_KEY", "SECRET", "USERNAME"})
         if valid_field(code, normalized[start:end]):
             add(code, start, end, "field")
             last_value_end = value.end()

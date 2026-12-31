@@ -137,17 +137,45 @@ fn six_formats_through_ipc_and_reopened_vault() {
         assert_eq!(original, std::fs::read(&input).unwrap());
         let saved = import_path_with_limit(&output, 20_000_000, &state).unwrap();
         assert_eq!(saved.text, record.text, "{format}");
-        history.push((id, imported.text, saved.text));
+        history.push((id, imported.text, output, saved.text, format));
     }
     drop(vault);
     fixtures(folder, "verify-cycle");
     let reopened = open(false);
     reopened.verify_integrity().unwrap();
-    for (id, original, saved) in history {
+    for (id, original, output, saved, format) in history {
         assert_eq!(
             reopened.repo.history_export_text("default", &id).unwrap(),
             saved
         );
         assert_eq!(reopened.repo.restore("default", &id).unwrap(), original);
+        let state = DocxState::default();
+        let imported = import_path_with_limit(&output, 20_000_000, &state).unwrap();
+        let source_id = imported.source_id.as_deref().unwrap();
+        let plan = protection::restoration_plan(&reopened.repo, "default", &saved, "exact", Some(&id)).unwrap();
+        let fingerprint = plan.fingerprint.clone();
+        assert_eq!(plan.occurrences.len(), 1, "{format}");
+        let restore = protection::apply_restoration(&saved, plan, &fingerprint, vec![0]).unwrap();
+        assert_eq!(restore.text, original, "{format}");
+        validate_output(&saved, &restore.text, &restore.export_replacements).unwrap();
+        let restored = match format {
+            "txt" => restore.text.into_bytes(),
+            "docx" => render_docx(&state.source(source_id).unwrap(), &restore.export_replacements).unwrap().0,
+            "pdf" => protection::render_fresh_document(&restore.text, "pdf").unwrap(),
+            _ => {
+                let layout = match format {
+                    "csv" => LayoutFormat::Csv,
+                    "xlsx" => LayoutFormat::Spreadsheet,
+                    "pptx" => LayoutFormat::Presentation,
+                    _ => unreachable!(),
+                };
+                let source = state.layout_source(source_id, layout).unwrap();
+                render_native(&source, format, &restore.export_replacements).unwrap().0
+            }
+        };
+        let restored_path = folder.join(format!("restored.{format}"));
+        std::fs::write(&restored_path, restored).unwrap();
+        assert_eq!(import_path_with_limit(&restored_path, 20_000_000, &state).unwrap().text, original, "{format}");
+
     }
 }

@@ -157,19 +157,24 @@ try {
     Pop-Location
 }
 
-$binaries = @((Join-Path $release 'Veil.exe'), (Join-Path $release 'app.exe'))
-$built = $binaries | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-    Get-Item | Where-Object { $_.LastWriteTimeUtc -ge $buildStart.AddSeconds(-2) } | Select-Object -First 1
-if ($built) {
-    Copy-Item -LiteralPath $built.FullName -Destination (Join-Path $portable 'Veil.exe')
+if ($buildExit -ne 0) { throw "Tauri bundling failed (exit $buildExit)." }
+# The pinned Tauri config has a single Cargo binary named app, with no
+# mainBinaryName override. An old Veil.exe in the target directory is irrelevant.
+$built = Get-Item -LiteralPath (Join-Path $release 'app.exe')
+if ($built.PSIsContainer -or $built.LastWriteTimeUtc -lt $buildStart.AddSeconds(-2)) {
+    throw 'The expected Cargo app.exe is stale or missing.'
 }
-if ($buildExit -ne 0) { throw "Tauri bundling failed (exit $buildExit). Inspect $output for any freshly built portable executable." }
-if (-not $built) { throw 'Could not identify the newly built desktop executable.' }
-$installer = Get-ChildItem -LiteralPath (Join-Path $release 'bundle/nsis') -Filter '*-setup.exe' |
-    Where-Object { $_.LastWriteTimeUtc -ge $buildStart.AddSeconds(-2) } | Select-Object -First 1
-if (-not $installer) { throw 'The NSIS installer was not produced.' }
+$portableExe = Join-Path $portable 'Veil.exe'
+Copy-Item -LiteralPath $built.FullName -Destination $portableExe
+$installedHash = & $runtimePython -I -B (Join-Path $PSScriptRoot 'windows/nsis-payload.py') $built.FullName
+if ($LASTEXITCODE -ne 0 -or $installedHash -cnotmatch '^[a-f0-9]{64}$') {
+    throw 'Could not derive the expected unsigned NSIS payload checksum.'
+}
+$installer = @(Get-ChildItem -LiteralPath (Join-Path $release 'bundle/nsis') -File -Filter '*-setup.exe' |
+    Where-Object { $_.LastWriteTimeUtc -ge $buildStart.AddSeconds(-2) })
+if ($installer.Count -ne 1) { throw 'The build produced a missing or ambiguous fresh NSIS installer.' }
 $setup = Join-Path $output 'Veil-Setup.exe'
-Copy-Item -LiteralPath $installer.FullName -Destination $setup
+Copy-Item -LiteralPath $installer[0].FullName -Destination $setup
 
 $portableBytes = (Get-ChildItem -LiteralPath $portable -Recurse -File | Measure-Object Length -Sum).Sum
 $setupFile = Get-Item -LiteralPath $setup
@@ -187,6 +192,10 @@ $report = [ordered]@{
     installerSha256 = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
     portable = $portable
     portableBytes = $portableBytes
+    portableExeSha256 = (Get-FileHash -LiteralPath $portableExe -Algorithm SHA256).Hash.ToLowerInvariant()
+    installedExeName = $built.Name
+    installedExeBytes = $built.Length
+    installedExeSha256 = $installedHash
     webViewMode = $webViewMode
 }
 $report | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'package-report.json') -Encoding utf8

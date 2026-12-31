@@ -2,6 +2,7 @@
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from io import BytesIO
 from pypdf import PdfReader
 import re
@@ -11,7 +12,7 @@ from veil_engine.document_parser import DocumentError, MAX_FILE_BYTES, MAX_TEXT_
 from veil_engine.pdf_tags import TAG_WARNING, layout_input, verify_untagged
 
 MAX_LAYOUT_REPLACEMENTS = 2_000
-MAX_LAYOUT_CODE_POINT = 255
+MAX_SHAPED_REPLACEMENTS = 100
 
 
 @dataclass
@@ -41,6 +42,8 @@ class LayoutExport:
     image_pages: list[int] = field(default_factory=list)
     spacing_only: bool = False
     tags_removed: bool = False
+    graphics_pages: list[int] = field(default_factory=list)
+    substituted_pages: list[int] = field(default_factory=list)
 
 
 def _fail(message, page=None, *, code="pdf_layout_unsupported"):
@@ -270,7 +273,7 @@ def _placements(source, page_texts, page_glyphs, replacements, *, exact=False):
         if (type(start) is not int or type(end) is not int or not cursor <= start < end <= len(source)
                 or replacement["text"] != source[start:end]
                 or not isinstance(alias, str) or not 1 <= len(alias) <= 1000
-                or any(ord(char) > MAX_LAYOUT_CODE_POINT for char in alias) or not alias.isprintable() or not alias.strip()):
+                or not alias.isprintable() or not alias.strip()):
             _fail("A reviewed range or pseudonym cannot be exported in place.")
         # Only split a range in the canonical glyph review, where newlines
         # and offsets are known exactly. Emit the alias once, then erase all
@@ -500,7 +503,7 @@ def _edited_line(glyphs, edits, *, include_prefix=False):
         cursor = right
     parts.append("".join(glyph.char for glyph in glyphs[cursor:last]))
     text = "".join(parts).rstrip()
-    if any(ord(char) > MAX_LAYOUT_CODE_POINT for char in text) or not text.isprintable():
+    if _needs_shaping(text) or not text.isprintable():
         return None
     return start, last, text
 
@@ -610,7 +613,29 @@ def _place_run(page, glyphs, start, end, text, graphics, placed, font, fitz, *, 
     return None
 
 
-def _edit_page(page, glyphs, edits, fitz):
+def _needs_shaping(text):
+    return any(ord(char) > 255 for char in text)
+
+
+def _shaped_fragment(data, fitz):
+    with fitz.open(stream=data, filetype="pdf") as document:
+        if document.page_count != 1:
+            _fail("A Unicode replacement is too long to fit in the page layout.")
+        glyphs = _glyphs(document[0], fitz)
+        boxes = [fitz.Rect(glyph.box) for glyph in glyphs if glyph.box and not glyph.char.isspace()]
+        boxes.extend(fitz.Rect(box) for kind, box in document[0].get_bboxlog() if kind == "fill-text")
+        if not boxes:
+            _fail("A Unicode replacement has no visible glyphs.")
+        bounds = fitz.Rect(boxes[0])
+        for box in boxes[1:]:
+            bounds |= box
+        bounds += (-1, -1, 1, 1)
+        if not document[0].rect.contains(bounds):
+            _fail("A Unicode replacement extends beyond its verified text area.")
+        return bounds, glyphs
+
+
+def _edit_page(page, glyphs, edits, fitz, render_shaped, bbox_log):
     near = _obstacles(glyphs, fitz)
     # Glyphs, drawing bounds and redactions are expressed in unrotated
     # space. Keep page.rect in that space for placement as well.
@@ -630,11 +655,13 @@ def _edit_page(page, glyphs, edits, fitz):
 
     graphics = _reflow_graphics(page, fitz)
     # Removing an entire text object can renumber interleaved drawings.
-    plain_text = all(kind == "fill-text" for kind, _ in page.get_bboxlog())
+    plain_text = all(kind == "fill-text" for kind, _ in bbox_log)
     planned = []
     placed = []
     removed = set()
     overflow = []
+    shaped = []
+    substituted = False
 
     def place(start, end, text):
         glyph = glyphs[start]
@@ -687,6 +714,9 @@ def _edit_page(page, glyphs, edits, fitz):
             if not alias:
                 planned.append((glyphs[start], [], marks))
                 continue
+            if _needs_shaping(alias):
+                shaped.append((glyphs[start], alias, marks))
+                continue
             if not glyphs[start].horizontal:
                 # A rotated baseline has no horizontal space we can assume
                 # is clear. Use the existing, explicitly reported margin.
@@ -700,7 +730,8 @@ def _edit_page(page, glyphs, edits, fitz):
             planned.append((first, lines, marks))
             placed.extend(boxes)
 
-    if overflow:
+    shaped_placements = []
+    if overflow or shaped:
         if page.cropbox != page.mediabox or page.rect.x0 or page.rect.y0:
             _fail("The page has a custom crop and no free space for full-size replacement text.", page.number)
         bottom = page.rect.y1 + 8
@@ -715,13 +746,28 @@ def _edit_page(page, glyphs, edits, fitz):
             # This margin has a white background regardless of the source panel.
             planned.append((replace(first, color=0), lines, marks))
             bottom += first.size * 0.4 + 4
+        for first, text, marks in shaped:
+            try:
+                data = render_shaped(text)
+            except ValueError:
+                _fail("The PDF fonts could not shape and verify a Unicode replacement.", page.number)
+            bounds, fragment_glyphs = _shaped_fragment(data, fitz)
+            scale = first.size / 11
+            destination = fitz.Rect(8, bottom, 8 + bounds.width * scale, bottom + bounds.height * scale)
+            if destination.width > 14_000 or destination.y1 > 14_000:
+                _fail("A Unicode replacement exceeds the available page area.", page.number)
+            shaped_placements.append((data, bounds, fragment_glyphs, destination, scale))
+            planned.append((first, [], marks))
+            bottom = destination.y1 + 4
         media = page.mediabox
         media.y0 -= bottom - page.rect.y1
-        media.x1 = max(media.x1, *(media.x0 + 16 + font_for(first).text_length(word, fontsize=first.size)
-                                  for first, text, _ in overflow for word in text.split()))
+        latin_width = max((16 + font_for(first).text_length(word, fontsize=first.size)
+                           for first, text, _ in overflow for word in text.split()), default=0)
+        shaped_width = max((destination.x1 + 8 for _, _, _, destination, _ in shaped_placements), default=0)
+        media.x1 = max(media.x1, media.x0 + max(latin_width, shaped_width))
         page.set_mediabox(media)
 
-    displaced = bool(overflow)
+    displaced = bool(overflow or shaped)
     for _, _, marks in planned:
         for mark in marks:
             page.add_redact_annot(mark, fill=False, cross_out=False)
@@ -744,7 +790,9 @@ def _edit_page(page, glyphs, edits, fitz):
     if prepend:
         insertions.reverse()
     for first, text, x, y in insertions:
-        if page.insert_text((x, y), text, fontname=font_for(first).name, fontsize=first.size,
+        font = font_for(first)
+        substituted |= glyphs[first.span].face != font.name
+        if page.insert_text((x, y), text, fontname=font.name, fontsize=first.size,
                             color=fitz.sRGB_to_pdf(first.color), overlay=not prepend) != 1:
             _fail("Veil could not place a pseudonym on the page.", page.number)
     # Compare all additions in drawing order, excluding the verified
@@ -763,9 +811,20 @@ def _edit_page(page, glyphs, edits, fitz):
                       for char in text if not char.isspace())
     if "".join(added) != written or any(expected.values()):
         _fail("Veil could not verify the placed pseudonym.", page.number)
+    if shaped_placements:
+        expected = _visible(_glyphs(page, fitz))
+        for data, bounds, fragment_glyphs, destination, scale in shaped_placements:
+            with fitz.open(stream=data, filetype="pdf") as fragment:
+                page.show_pdf_page(destination, fragment, 0, clip=bounds)
+            expected.update(_visible(replace(glyph, origin=(
+                destination.x0 + (glyph.origin[0] - bounds.x0) * scale,
+                destination.y0 + (glyph.origin[1] - bounds.y0) * scale,
+            )) for glyph in fragment_glyphs if glyph.origin))
+        if not _same_positions(expected, _visible(_glyphs(page, fitz))):
+            _fail("Veil could not verify the positioned Unicode glyphs.", page.number)
     if rotation:
         page.set_rotation(rotation)
-    return displaced
+    return displaced, substituted or bool(shaped)
 
 
 class _PageGlyphs:
@@ -856,17 +915,26 @@ def _layout_structure(document):
         number = page.number + 1
         # Clipped text can be invisible to review but survive insert_pdf.
         media = page.mediabox
-        if media.x0 or media.y0 or page.cropbox != media:
-            _fail(f"Page {number} has a cropped or offset page box.", code="unsupported_structure")
+        cropped = bool(media.x0 or media.y0 or page.cropbox != media)
         _check_alternate_content(page, checked)
         trace = page.get_texttrace()
-        if _visible(_glyphs(page, fitz, trace=trace)) != _visible(_glyphs(page, fitz, full=True, trace=trace)):
+        visible = _glyphs(page, fitz, trace=trace)
+        full = _glyphs(page, fitz, full=True, trace=trace)
+        if _visible(visible) != _visible(full):
             _fail(f"Page {number} has text outside the review area.", code="hidden_text")
+        if cropped:
+            viewport = page.rect * page.derotation_matrix
+            if any(glyph.box and not glyph.char.isspace()
+                   and not viewport.contains(fitz.Rect(glyph.box)) for glyph in full) or any(
+                       not chr(code).isspace() and not viewport.contains(fitz.Rect(box))
+                       for span in trace for code, _, _, box in span["chars"]
+                   ):
+                _fail(f"Page {number} has partially cropped text.", code="hidden_text")
         if page.first_annot or page.first_widget:
             _fail(f"Page {number} contains annotations or form fields.", code="annotations_or_forms")
         if any(span["type"] == 3 or span["opacity"] == 0 for span in trace):
             _fail(f"Page {number} contains hidden text.", code="hidden_text")
-        if not page.get_text().strip():
+        if not any(not glyph.char.isspace() for glyph in visible):
             unreviewed.append(number)
         removed_links += len(page.get_links())
     return unreviewed, removed_links
@@ -902,7 +970,7 @@ def review_pdf_layout(data, parsed):
         parsed = {**parsed, "warnings": [*parsed.get("warnings", []), TAG_WARNING]}
     return {**parsed, "text": text, "pdf_layout_export": True,
             "pdf_layout_limits": {"replacements": MAX_LAYOUT_REPLACEMENTS,
-                                  "max_code_point": MAX_LAYOUT_CODE_POINT}}
+                                  "max_code_point": 0x10FFFF}}
 
 
 def export_pdf_layout(data, source, replacements):
@@ -926,6 +994,11 @@ def export_pdf_layout(data, source, replacements):
             # embedded files, outlines, or the original file's previous revisions.
             output.insert_pdf(original, links=False, annots=False, widgets=False)
             glyphs = _PageGlyphs(output, fitz)
+            for index, page in enumerate(original):
+                copied = output[index]
+                if (copied.rect != page.rect or copied.cropbox != page.cropbox
+                        or copied.mediabox != page.mediabox or copied.rotation != page.rotation):
+                    _fail("Veil could not preserve the original page boxes and rotation.", index)
             layout_text, layout_pages = _review_text(glyphs[i] for i in range(len(output)))
             if source == layout_text:
                 page_texts = layout_pages
@@ -934,13 +1007,25 @@ def export_pdf_layout(data, source, replacements):
             else:
                 _fail("The reviewed text no longer matches the original PDF. Reimport it before reviewing.")
             edits = _placements(source, page_texts, glyphs, replacements, exact=source == layout_text)
+            if sum(_needs_shaping(alias) for ranges in edits.values() for _, _, alias in ranges) > MAX_SHAPED_REPLACEMENTS:
+                _fail("Too many replacements need Unicode shaping in the original layout.")
+            from veil_engine.pdf_export import export_pdf
+
+            render_shaped = lru_cache(maxsize=16)(export_pdf)
             expected = []
             rotations = []
-            displaced_pages = []
+            displaced_pages, graphics_pages, substituted_pages = [], [], []
             for index, page in enumerate(output):
                 rotations.append(page.rotation)
-                if index in edits and _edit_page(page, glyphs[index], edits[index], fitz):
-                    displaced_pages.append(index + 1)
+                bbox_log = page.get_bboxlog()
+                if any(kind in {"stroke-path", "fill-path", "fill-shade"} for kind, _ in bbox_log):
+                    graphics_pages.append(index + 1)
+                if index in edits:
+                    displaced, substituted = _edit_page(page, glyphs[index], edits[index], fitz, render_shaped, bbox_log)
+                    if displaced:
+                        displaced_pages.append(index + 1)
+                    if substituted:
+                        substituted_pages.append(index + 1)
                 expected.append(_visible(_glyphs(page, fitz)))
             result = output.tobytes(garbage=4, clean=True, deflate=True)
         if len(result) > MAX_FILE_BYTES:
@@ -989,7 +1074,7 @@ def export_pdf_layout(data, source, replacements):
         spacing_only = (not limited and not exact_text_match and
                         "".join(extracted.split()) == "".join("".join(expected_text).split()))
         return LayoutExport(result, unreviewed_pages, removed_links, extracted, limited, exact_text_match,
-                            displaced_pages, [index + 1 for index in edits], image_pages, spacing_only, tagged)
+                            displaced_pages, [index + 1 for index in edits], image_pages, spacing_only, tagged, graphics_pages, substituted_pages)
     except (DocumentError, MemoryError):
         raise
     except Exception:

@@ -8,7 +8,9 @@ export function DetectionOnboarding() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [started, setStarted] = useState(false);
   const [advancedSetup, setAdvancedSetup] = useState(false);
-  const preview = !!detection?.previewRequested && !detection.advanced?.active && !!detection.advancedDownloadSize;
+  const cachedAdvanced = detection?.advanced?.available === true && !detection.job;
+  const preview = !!detection?.previewRequested && !detection.advanced?.active
+    && (cachedAdvanced || !!detection.advancedDownloadSize);
   const welcome = detection?.intent?.mode === "essential"
     && detection.intent.id !== detection.handled && !detection.ready && !detection.developer
     && detection.canSetUp && (detection.setupInfoReady || !!detection.job);
@@ -47,7 +49,9 @@ export function DetectionOnboarding() {
         else detection.enable();
         setStarted(true);
         setAdvancedSetup(preview);
-      }}>{t(preview ? "Download Advanced detection" : "Enable automatic detection")}</button>}
+      }}>{t(preview
+        ? cachedAdvanced ? "Use Advanced detection" : "Download Advanced detection"
+        : "Enable automatic detection")}</button>}
       <button type="button" className="secondary-button" onClick={dismiss}>
         {t(started ? "Continue to Veil" : "Set up later")}
       </button>
