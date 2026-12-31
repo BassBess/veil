@@ -894,6 +894,7 @@ function App() {
       if (analyzed) setDocumentEdited(true);
     }
     setText(value);
+    setImportError("");
     setSuppressed(current => rebaseExclusions(text, value, current, edit));
     setEditingId(null);
     setSelectionHint(false);
@@ -944,7 +945,7 @@ function App() {
         setRestoreInput(workspaceView === "Vault" && vaultTab === "restore" ? document : null);
       }
     } catch (error) {
-      setImportError(importErrorMessage(error));
+      if (epoch === outputEpoch.current) setImportError(importErrorMessage(error));
     } finally {
       setLoading(false);
       setImporting(false);
@@ -2082,7 +2083,10 @@ function App() {
           )}
           {pdfLayoutReason && <p className="document-warning" role="status">{t(pdfLayoutMessages[pdfLayoutReason] ?? pdfLayoutReason)}</p>}
           {importing && <p className="selection-hint" role="status">{t("Choose a document in the local file picker. Its text will be extracted on this device.")}</p>}
-          {importError && <div className="error" role="alert">{localizedImportError(importError)}</div>}
+          {importError && <div className="error" role="alert">
+            {localizedImportError(importError)}
+            {(text || importedDocument) && <> {t("The previous document is still open. Check it before processing.")}</>}
+          </div>}
           {importedDocument?.warnings.map((warning, index) => <div className="document-warning" role="status" key={index}>{t(warning)}</div>)}
           {documentInput}
           {correctionPanel}

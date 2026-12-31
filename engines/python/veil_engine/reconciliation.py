@@ -321,6 +321,10 @@ def complete_repeated_names(text, candidates):
     return [*candidates, *additions]
 
 
+def _serial_character(char):
+    return char.isdecimal() or "a" <= char.lower() <= "z"
+
+
 def respect_anchors(candidates, anchors, extra_phone_ranges=(), normalized="", technical=None, memory_values=None):
     by_type = {}
     for anchor in anchors:
@@ -340,10 +344,17 @@ def respect_anchors(candidates, anchors, extra_phone_ranges=(), normalized="", t
     obfuscated = Exclusions((item["start"], item["end"]) for item in anchors
                             if item.get("source") == OBFUSCATED_EMAIL_SOURCE)
 
+    # Keep the generic date available when birth dates are deselected. When
+    # both are requested, the validated field is more specific on this span.
+    births = {(i["start"], i["end"]) for i in candidates
+              if i["entity_type"] == "DATE_OF_BIRTH" and i.get("evidence") == "field"}
+
     def accepted(item):
         code = item["entity_type"]
         if item.get("evidence") == "field" or item.get("source") == "custom phrase":
             return True
+        if code == "DATE_TIME" and (item["start"], item["end"]) in births:
+            return False
         if code == "EMAIL_ADDRESS" and item.get("source") != OBFUSCATED_EMAIL_SOURCE and obfuscated.contains(item):
             return False
         if technical is not None and technical.contains(item):
@@ -360,6 +371,16 @@ def respect_anchors(candidates, anchors, extra_phone_ranges=(), normalized="", t
                 return False
         if item.get("evidence") == "validated":
             return True
+        # A subword model can label the middle of a serial or a batch
+        # number. Do not discard short standalone values or explicit fields.
+        if normalized and code in {"POSTAL_CODE", "STREET_ADDRESS"}:
+            start, end = item["start"], item["end"]
+            value = normalized[start:end]
+            if len(value) <= 10 and value.isalnum():
+                if start and value[0].isdecimal() and _serial_character(normalized[start - 1]):
+                    return False
+                if end < len(normalized) and value[-1].isdecimal() and _serial_character(normalized[end]):
+                    return False
         if memory_values is not None and code in ADDRESS_CATEGORIES and memory_values.contains(item):
             return False
         if references.contains(item):

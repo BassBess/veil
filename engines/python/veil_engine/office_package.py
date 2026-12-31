@@ -16,7 +16,7 @@ def _remove(root, match):
             root.remove(node)
 
 
-def rewrite_package(archive, parts):
+def rewrite_package(archive, parts, sensitive=()):
     # Remove preview images, which may be screenshots of the original. Only
     # drop package thumbnails, never arbitrary paths from a relationship.
     skip = {name for name in archive.namelist() if name.lower().startswith("docprops/thumbnail.")}
@@ -33,11 +33,19 @@ def rewrite_package(archive, parts):
         types = xml_root(archive.read("[Content_Types].xml"))
         _remove(types, lambda n: unquote(n.get("PartName", "")).lstrip("/") in skip)
         parts["[Content_Types].xml"] = types
+    # Remove exact copies in optional custom properties. Avoid rewriting
+    # arbitrary template XML, formulas or other occurrences in body text.
+    selected = {value.strip().casefold() for value in sensitive if value.strip()}
     # Core properties are optional. Leave the part and its references valid.
     for name in archive.namelist():
         if name.casefold() == "docprops/core.xml":
             root = xml_root(archive.read(name))
             root.clear()
+            parts[name] = root
+        elif selected and name.casefold() == "docprops/custom.xml":
+            root = xml_root(archive.read(name))
+            _remove(root, lambda prop: prop.get("name", "").strip().casefold() in selected or
+                    any(value.strip().casefold() in selected for value in prop.itertext()))
             parts[name] = root
         elif name.casefold() == "docprops/app.xml":
             root = xml_root(archive.read(name))

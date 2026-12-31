@@ -227,3 +227,121 @@ class TaggedTests(unittest.TestCase):
                 return {"blocks": [{"lines": [dict(dir=(1, 0), wmode=0, spans=spans)]}]}
 
         self.assertEqual("".join(g.char for g in _glyphs(Marked(), fitz)), "سّا م\n")
+
+    def test_xmp_and_catalog_attachment_removed_without_changing_image(self):
+        with fitz.open() as doc:
+            page = doc.new_page(width=360, height=220)
+            page.insert_text((34, 40), "Nora Carr")
+            pix = fitz.Pixmap(fitz.csRGB, (0, 0, 20, 20), 0)
+            pix.clear_with(80)
+            image = page.insert_image(fitz.Rect(40, 90, 70, 120), pixmap=pix)
+            metadata = doc.get_new_xref()
+            doc.update_object(metadata, "<< /Type /Metadata /Subtype /XML >>")
+            doc.update_stream(metadata, b"<example>Nora Carr</example>")
+            doc.xref_set_key(image, "Metadata", f"{metadata} 0 R")
+            doc.embfile_add("original.txt", b"Nora Carr")
+            data = doc.tobytes()
+        record = review(data)
+        self.assertTrue(record.get("pdf_layout_export"))
+        self.assertIn(TAG_WARNING, record["warnings"])
+        out = export_pdf_layout(data, record["text"], edits(record["text"]))
+        with fitz.open(stream=out.pdf, filetype="pdf") as pdf:
+            verify_untagged(pdf)
+            self.assertEqual(pdf.embfile_count(), 0)
+            self.assertIn("PERSON_001", pdf[0].get_text())
+            self.assertEqual(fitz.Pixmap(pdf, pdf[0].get_images()[0][0]).samples, pix.samples)
+            for x in range(1, pdf.xref_length()):
+                if pdf.xref_is_stream(x):
+                    self.assertNotIn(b"Nora Carr", pdf.xref_stream(x))
+
+    def test_orphan_markers_do_not_authorize_alternate_text(self):
+        with fitz.open() as doc:
+            page = doc.new_page()
+            page.insert_text((32, 80), "Nora Carr")
+            key = page.get_contents()[0]
+            original = doc.xref_stream(key)
+            doc.update_stream(key, b"/P << /MCID 4 >> BDC\n" + original + b"\nEMC")
+            data = doc.tobytes()
+            doc.update_stream(key, b"/P << /MCID 4 /ActualText (Nora Carr) >> BDC\n" + original + b"\nEMC")
+            unsafe = doc.tobytes()
+        record = review(data)
+        self.assertTrue(record.get("pdf_layout_export"))
+        export_pdf_layout(data, record["text"], edits(record["text"]))
+        self.assertFalse(review(unsafe).get("pdf_layout_export"))
+        with self.assertRaises(DocumentError):
+            export_pdf_layout(unsafe, record["text"], edits(record["text"]))
+
+    def test_rotated_text_uses_verified_margin(self):
+        with fitz.open() as doc:
+            page = doc.new_page(width=320, height=320)
+            page.insert_text((80, 240), "Nora Carr", rotate=90)
+            page.insert_text((120, 95), "Unchanged")
+            data = doc.tobytes()
+        text = review(data)["text"]
+        result = export_pdf_layout(data, text, edits(text))
+        self.assertEqual(result.displaced_pages, [1])
+        content = PdfReader(BytesIO(result.pdf)).pages[0].extract_text()
+        self.assertIn("[PERSON_001]", content)
+        self.assertNotIn("Nora", content)
+        self.assertIn("Unchanged", content)
+
+    def test_ambiguous_glyph_mapping_routes_to_reviewable_text(self):
+        from unittest.mock import patch
+        from veil_engine.pdf_layout_export import _link_clusters
+        with fitz.open() as doc:
+            doc.new_page().insert_text((50, 50), "Legal title")
+            raw = doc.tobytes()
+        def ambiguous(*_args, **_kwargs):
+            trace = [{"chars": [(ord(c), -1 if i else 1, (0, 0), ()) for i, c in enumerate("ab cd")]}]
+            _link_clusters(None, [], trace)
+        with patch("veil_engine.pdf_layout_export._glyphs", side_effect=ambiguous):
+            record = review(raw)
+        self.assertNotIn("pdf_layout_export", record)
+        self.assertEqual(record["text"].strip(), "Legal title")
+        self.assertTrue(any("ambiguous" in msg for msg in record["warnings"]))
+
+    def test_extra_vector_budget_is_bounded_and_text_does_not_use_it(self):
+        from unittest.mock import patch
+        from veil_engine import document_parser as parser
+        def check(raw):
+            with fitz.open() as doc:
+                page = doc.new_page()
+                page.insert_text((50, 50), "Plain text")
+                stream = page.get_contents()[0]
+                doc.update_stream(stream, raw)
+                parse_snapshot(doc.tobytes(), "ops.pdf")
+        with patch.object(parser, "MAX_PDF_OPERATIONS", 4), patch.object(parser, "MAX_EXTRA_PATH_SEGMENTS", 2):
+            check(b"0 0 m 1 1 l 2 2 l 3 3 l 4 4 l S")
+            for raw in (b"0 0 m 1 1 l 2 2 l 3 3 l 4 4 l 5 5 l S", b"q Q q Q q Q"):
+                with self.assertRaises(DocumentError) as caught:
+                    check(raw)
+                self.assertEqual(caught.exception.code, "pdf_complexity")
+
+    def test_unicode_repair_preserves_page_offsets(self):
+        from unittest.mock import patch
+        with patch("pypdf._page.PageObject.extract_text", return_value="Test\ud83d\ude00A\ud800Z"):
+            doc = parse_snapshot(tagged(), "x.pdf", include_pdf_pages=True)
+        self.assertEqual(doc["text"], "Test😀A�Z")
+        self.assertEqual(doc["pdf_page_texts"], [doc["text"]])
+        self.assertTrue(any("repair" in msg for msg in doc["warnings"]))
+
+    def test_missing_aes_dependency_still_reports_encrypted_input(self):
+        from unittest.mock import patch
+        from pypdf.errors import DependencyError
+        with patch("pypdf.PdfReader", side_effect=DependencyError("cryptography is required for AES algorithm")):
+            with self.assertRaises(DocumentError) as caught:
+                parse_snapshot(b"%PDF-1.7", "x.pdf")
+        self.assertEqual(caught.exception.code, "encrypted")
+
+    def test_two_replacements_leave_no_empty_lines_and_keep_plain_prefix_first(self):
+        for tail in ("", "\nSecond row stays here."):
+            with fitz.open() as doc:
+                doc.new_page().insert_text((50, 70), "Rina West works in Porto." + tail)
+                data = doc.tobytes()
+            source = review(data)["text"]
+            items = edits(source, "Rina West") + edits(source, "Porto", "[CITY_002]")
+            saved = export_pdf_layout(data, source, items)
+            expected = "[PERSON_001] works in [CITY_002]." + tail
+            self.assertTrue(saved.exact_text_match)
+            self.assertEqual(saved.inspected_text, expected)
+            self.assertEqual(review(saved.pdf)["text"], expected)

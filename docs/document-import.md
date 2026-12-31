@@ -184,12 +184,50 @@ History export checks known values again using the saved occurrence ledger. Olde
 
 **Vault → Restore from file** offers two paths. Exact restoration finds history entries in the current project with identical canonical processed text and uses their saved occurrences to recover the original wording. It cannot reconstruct the original binary document. External edits or a file format that changes text during extraction can make exact matching unavailable. Project mapping restoration proposes replacements from current mappings, lets you exclude occurrences, and may return a canonical name with different spelling from the original. Keep the relevant history for document-specific aliases and separate tokens. Saving restored content requires confirming that the copy contains original identifying information.
 
+### Review and compatibility checks
+
+After a failed import, the previous text can still be open. Check the
+document name and the text before running detection.
+
+- Word review includes ordinary inline and block content controls. Use a
+  fresh copy if a control can regenerate the original value from a binding,
+  list or date field. Placeholder prompts are outside review.
+- PowerPoint review includes non-placeholder text from linked layouts and
+  masters once. One edit can therefore affect several slides. A SmartArt
+  diagram is editable when each text point has one matching drawing shape
+  with the same paragraphs. Review other diagrams, images, charts, fields
+  and notes separately.
+- Excel can read supported ISO Strict workbooks through a temporary XML
+  view. The exporter edits the original package. Unchanged formulas, links,
+  cached results and embedded files may still contain original information.
+
+The formatting-preserving writers remove custom properties whose names
+or individual text values match a selected value after trimming and case
+folding. A longer description can retain part of a value. Prefer a fresh
+copy when sharing only reviewed text.
+
 ### Original-layout PDF runtime
 
 Layout export and layout preview require the optional PyMuPDF backend. The
 development test overlay pins PyMuPDF 1.26.7 and the Windows installer adds
 PyMuPDF Lite 2.3 from its release wheel lock. A base source environment can
 lack this backend. Import does not download dependencies.
+
+The PDF parser budgets 500,000 operations and allows up to 250,000
+additional simple path segments (move, line, close and rectangle). Text
+operators, form processing, decoded bytes and total text remain bounded.
+A repaired character map needs manual review. If one glyph represents
+several words, use the reviewed-text export. The fresh PDF writer removes
+discretionary soft hyphens before wrapping and keeps visible hyphens.
+It isolates bracketed aliases such as `[PERSON_001]` in right-to-left
+paragraphs. Some readers still reorder punctuation when copying text.
+
+Some otherwise ordinary PDFs contain image XMP streams, catalog attachments
+or leftover marked-content IDs. Veil can rebuild eligible pages without
+these objects. It compares the rendering and cross-checks non-space
+character counts before offering that layout. These checks cannot prove
+reading order or remove personal information in pixels or image payloads.
+A slanted or rotated text line can require an alias in the page margin.
 
 For eligible tagged inputs, Veil creates an untagged page copy in memory.
 It removes structural tags, alternate text, links and attachments. This

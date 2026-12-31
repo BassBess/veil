@@ -49,7 +49,7 @@ def _fail(message, page=None, *, code="pdf_layout_unsupported"):
     raise DocumentError(code, message + " Use the regular PDF export for a fresh layout.")
 
 
-def _glyphs(page, fitz, *, full=False):
+def _glyphs(page, fitz, *, full=False, trace=None):
     flags = fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES
     glyphs = []
     for block in page.get_text("rawdict", flags=flags, clip=fitz.INFINITE_RECT() if full else None)["blocks"]:
@@ -79,13 +79,13 @@ def _glyphs(page, fitz, *, full=False):
     # interior of a ligature as well. Only reconcile physically corroborated
     # zero-width continuation slots. Never infer letters from their shape.
     if any(g.box and g.box[0] == g.box[2] for g in glyphs):
-        _link_clusters(page, glyphs)
+        _link_clusters(page, glyphs, trace)
     return glyphs
 
 
-def _link_clusters(page, glyphs):
+def _link_clusters(page, glyphs, trace=None):
     clusters = {}
-    for span in page.get_texttrace():
+    for span in trace if trace is not None else page.get_texttrace():
         chars = span["chars"]
         for i, (code, gid, origin, _) in enumerate(chars):
             if gid == -1 or i + 1 == len(chars) or chars[i + 1][1] != -1:
@@ -95,6 +95,10 @@ def _link_clusters(page, glyphs):
             while j < len(chars) and j - i <= 32 and chars[j][1] == -1 and chars[j][2] == origin:
                 seq.append(chr(chars[j][0]))
                 j += 1
+            # One physical mark cannot be partially redacted. Never expose
+            # fake word boundaries introduced by a malformed ToUnicode map.
+            if len(seq) > 32 or len("".join(seq).split()) > 1:
+                _fail("A PDF glyph has an ambiguous text mapping.", code="ambiguous_glyph")
             if 1 < len(seq) <= 32 and not any(c.isspace() for c in seq):
                 key = tuple(round(v, 2) for v in origin)
                 clusters[key] = None if key in clusters else "".join(seq)
@@ -240,8 +244,8 @@ def _placement(page, glyphs, page_text, glyph_text_raw, mappings, start, end, al
         if (0 < edge < len(glyphs) and glyphs[edge].cluster >= 0
                 and glyphs[edge].cluster == glyphs[edge - 1].cluster):
             _fail("The selection splits a single printed glyph. Select the whole ligature.", page)
-    if glyphs[glyph_start].line != glyphs[glyph_end - 1].line or not glyphs[glyph_start].horizontal:
-        _fail("An approved range wraps across lines or uses unsupported text direction.", page)
+    if glyphs[glyph_start].line != glyphs[glyph_end - 1].line:
+        _fail("An approved range wraps across lines.", page)
     return glyph_start, glyph_end, alias
 
 
@@ -347,7 +351,7 @@ def _obstacles(glyphs, fitz):
     return near
 
 
-def _isolated_marks(glyphs, expected, fitz, near=None):
+def _isolated_marks(glyphs, expected, fitz, near=None, *, join_spaces=False):
     """Find small redaction marks that hit only the selected glyphs."""
     selected = set(expected)
     near = near or _obstacles(glyphs, fitz)
@@ -386,13 +390,21 @@ def _isolated_marks(glyphs, expected, fitz, near=None):
             break
         else:
             return None
-    # Preserve the original spaces and neighbouring glyphs. Coalesce a
-    # word only when its entire ink area is isolated from other text.
+    # Clear internal word spaces with the range being rewritten. Otherwise
+    # they survive as phantom lines, changing extraction even on one-line
+    # forms. Keep surrounding spaces, large gaps and adjacent ink intact.
     result = []
     first = 0
     for i in range(1, len(marks) + 1):
-        if i < len(marks) and expected[i] == expected[i - 1] + 1:
-            continue
+        if i < len(marks):
+            previous, following = expected[i - 1], expected[i]
+            if following == previous + 1:
+                continue
+            if (join_spaces and following - previous <= 5 and glyphs[previous].line == glyphs[following].line
+                    and glyphs[previous].horizontal and glyphs[following].horizontal
+                    and all(g.char.isspace() for g in glyphs[previous + 1:following])
+                    and 0 <= glyphs[following].box[0] - glyphs[previous].box[2] <= glyphs[previous].size):
+                continue
         ink = fitz.Rect(glyphs[expected[first]].box)
         region = fitz.Rect(marks[first])
         for pos in range(first + 1, i):
@@ -617,6 +629,8 @@ def _edit_page(page, glyphs, edits, fitz):
         return fonts[face]
 
     graphics = _reflow_graphics(page, fitz)
+    # Removing an entire text object can renumber interleaved drawings.
+    plain_text = all(kind == "fill-text" for kind, _ in page.get_bboxlog())
     planned = []
     placed = []
     removed = set()
@@ -642,7 +656,8 @@ def _edit_page(page, glyphs, edits, fitz):
         by_line.setdefault(glyphs[start].line, []).append((start, end, alias))
 
     for line_edits in by_line.values():
-        combined = _edited_line(glyphs, line_edits) if all(alias for _, _, alias in line_edits) else None
+        combined = _edited_line(glyphs, line_edits) if glyphs[line_edits[0][0]].horizontal and all(
+            alias for _, _, alias in line_edits) else None
         if combined is not None:
             start, end, text = combined
             first, placement = place(start, end, text)
@@ -652,7 +667,7 @@ def _edit_page(page, glyphs, edits, fitz):
                     start, end, text = full_line
                     first, placement = place(start, end, text)
             marks = _isolated_marks(glyphs, [index for index in range(start, end)
-                                             if not glyphs[index].char.isspace()], fitz, near)
+                                             if not glyphs[index].char.isspace()], fitz, near, join_spaces=plain_text)
             if marks is not None and (placement is not None or len(line_edits) > 1
                                       or start < line_edits[0][0]):
                 removed.update(range(start, end))
@@ -665,12 +680,17 @@ def _edit_page(page, glyphs, edits, fitz):
                 continue
         for start, end, alias in line_edits:
             marks = _isolated_marks(glyphs, [index for index in range(start, end)
-                                             if not glyphs[index].char.isspace()], fitz, near)
+                                             if not glyphs[index].char.isspace()], fitz, near, join_spaces=plain_text)
             if marks is None:
                 _fail("The approved letters could not be isolated from neighbouring text.", page.number)
             removed.update(range(start, end))
             if not alias:
                 planned.append((glyphs[start], [], marks))
+                continue
+            if not glyphs[start].horizontal:
+                # A rotated baseline has no horizontal space we can assume
+                # is clear. Use the existing, explicitly reported margin.
+                overflow.append((glyphs[start], alias, marks))
                 continue
             first, placement = place(start, end, alias)
             if placement is None:
@@ -713,11 +733,20 @@ def _edit_page(page, glyphs, edits, fitz):
     if not _same_positions(expected, remaining):
         _fail("Veil could not verify removal of the original glyphs and preservation of surrounding text.", page.number)
 
-    for first, lines, _ in planned:
-        for text, x, y in lines:
-            if page.insert_text((x, y), text, fontname=font_for(first).name, fontsize=first.size,
-                                color=fitz.sRGB_to_pdf(first.color)) != 1:
-                _fail("Veil could not place a pseudonym on the page.", page.number)
+    # Replacing the first line of a plain text page should not move it
+    # behind every later line in the content stream. Prepend only when
+    # the removed non-space glyphs form a prefix and nothing could paint
+    # over it. All other pages keep the established overlay behavior.
+    prepend = (plain_text and bool(remaining) and bool(removed) and not displaced
+               and all(g.char.isspace() or i in removed
+                       for i, g in enumerate(glyphs[:max(removed) + 1])))
+    insertions = [(first, text, x, y) for first, lines, _ in planned for text, x, y in lines]
+    if prepend:
+        insertions.reverse()
+    for first, text, x, y in insertions:
+        if page.insert_text((x, y), text, fontname=font_for(first).name, fontsize=first.size,
+                            color=fitz.sRGB_to_pdf(first.color), overlay=not prepend) != 1:
+            _fail("Veil could not place a pseudonym on the page.", page.number)
     # Compare all additions in drawing order, excluding the verified
     # original glyphs. This also verifies punctuation adjoining an alias.
     expected = remaining
@@ -809,7 +838,7 @@ def _check_alternate_content(page, checked):
         xref = image[0]
         # Do not inflate image data. Images themselves are explicitly
         # outside text verification, including inline and vector content.
-        if xref > 0 and any(key in document.xref_get_keys(xref)
+        if xref > 0 and any(document.xref_get_key(xref, key)[0] != "null"
                             for key in ("Alt", "ActualText", "Metadata", "AF")):
             reject()
 
@@ -830,11 +859,12 @@ def _layout_structure(document):
         if media.x0 or media.y0 or page.cropbox != media:
             _fail(f"Page {number} has a cropped or offset page box.", code="unsupported_structure")
         _check_alternate_content(page, checked)
-        if _visible(_glyphs(page, fitz)) != _visible(_glyphs(page, fitz, full=True)):
+        trace = page.get_texttrace()
+        if _visible(_glyphs(page, fitz, trace=trace)) != _visible(_glyphs(page, fitz, full=True, trace=trace)):
             _fail(f"Page {number} has text outside the review area.", code="hidden_text")
         if page.first_annot or page.first_widget:
             _fail(f"Page {number} contains annotations or form fields.", code="annotations_or_forms")
-        if any(span["type"] == 3 or span["opacity"] == 0 for span in page.get_texttrace()):
+        if any(span["type"] == 3 or span["opacity"] == 0 for span in trace):
             _fail(f"Page {number} contains hidden text.", code="hidden_text")
         if not page.get_text().strip():
             unreviewed.append(number)
@@ -856,6 +886,9 @@ def review_pdf_layout(data, parsed):
             _layout_structure(document)
             text, _ = _review_text(_glyphs(page, fitz) for page in document)
     except DocumentError as error:
+        if error.code == "ambiguous_glyph":
+            return {**parsed, "pdf_layout_reason": "unsupported_structure",
+                    "warnings": [*parsed.get("warnings", []), str(error)]}
         return {**parsed, "pdf_layout_reason": (error.code if error.code in {
             "unsupported_structure", "annotations_or_forms", "hidden_text",
         } else "could_not_inspect")}

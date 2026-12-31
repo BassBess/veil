@@ -2,6 +2,7 @@
 from io import BytesIO
 import html
 import logging
+import re
 import unicodedata
 
 from pypdf import PdfReader
@@ -26,6 +27,21 @@ def _first_direction(line):
     return next(("rtl" if direction in {"R", "AL"} else "ltr"
                  for char in line if (direction := unicodedata.bidirectional(char))
                  in {"L", "R", "AL"}), "ltr")
+
+
+_ALIAS = re.compile(r"\[[A-Z][A-Z0-9_]{0,63}\]")
+
+
+def _paragraph(line):
+    direction = _first_direction(line)
+    body = html.escape(line) or "&#160;"
+    # In an Arabic paragraph the brackets are neutral. If Pango resolves
+    # them separately from the identifier, readers can extract ]PERSON_001[.
+    # Isolate complete ASCII tokens without inserting directional characters
+    # into the reviewed text or interpreting user-provided HTML.
+    if direction == "rtl" and "[" in line:
+        body = _ALIAS.sub(r'<bdi dir="ltr">\g<0></bdi>', body)
+    return f'<p dir="{direction}">{body}</p>'
 
 
 def _content(text):
@@ -116,6 +132,12 @@ def export_pdf(text):
         raise ValueError("There is no processed text to export.")
     if len(text.encode("utf-8")) > 5_000_000 or text.count("\n") > 100_000:
         raise ValueError("Processed text exceeds the PDF export size limit.")
+    # U+00AD marks a discretionary break. Shaping may silently discard
+    # it or insert a hyphen at the new page width. Resolve the hint before
+    # laying out and comparing, preserving every printable hyphen.
+    text = text.replace("\u00ad", "")
+    if not text.strip():
+        raise ValueError("There is no processed text to export.")
     if any(unicodedata.category(char) == "Cc" and char not in "\t\n" for char in text):
         raise ValueError("PDF export cannot represent a control character in the preview.")
     try:
@@ -123,11 +145,16 @@ def export_pdf(text):
     except (ImportError, OSError):
         raise ValueError("The PDF renderer or its system font libraries are missing. Check the runtime installation.") from None
 
-    paragraphs = "".join(f'<p dir="{_first_direction(line)}">{html.escape(line) or "&#160;"}</p>'
-                         for line in text.split("\n"))
+    paragraphs = "".join(_paragraph(line) for line in text.split("\n"))
     # Retry only font/round-trip failures. Every attempt runs the full verifier.
+    # A precomposed ligature and an ordinary letter sequence can use
+    # the same glyph ID but need different ToUnicode entries. Preserve
+    # the actual source scalars by disabling optional substitutions here.
+    base_css = PAGE_CSS
+    if any("\ufb00" <= ch <= "\ufb06" for ch in text):
+        base_css += "\nbody { font-variant-ligatures: none; }"
     for family in (None, '"DejaVu Sans", Arial, sans-serif', '"Liberation Sans", "Times New Roman", serif'):
-        css = PAGE_CSS if family is None else PAGE_CSS + "\nbody { font-family: " + family + "; }"
+        css = base_css if family is None else base_css + "\nbody { font-family: " + family + "; }"
         try:
             return _render_pdf(text, paragraphs, HTML, css)
         except _FontMismatch as error:

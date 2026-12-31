@@ -1,4 +1,12 @@
 {
+  "The previous document is still open. Check it before processing.": "Le document précédent est toujours ouvert. Vérifiez-le avant de poursuivre.",
+  "PDF character mappings required repair. Check the extracted text for missing or incorrect characters.": "Certaines correspondances de caractères du PDF ont été réparées. Vérifiez que le texte extrait est complet et correct.",
+  "A PDF glyph has an ambiguous text mapping. Use the regular PDF export for a fresh layout.": "Un glyphe du PDF correspond à plusieurs segments de texte. Créez un nouveau PDF à partir du texte révisé.",
+  "Shared layout and master text appears once. Editing it affects every slide that uses it.": "Le texte partagé des dispositions et des masques apparaît une seule fois. Sa modification affecte toutes les diapositives qui l’utilisent.",
+  "PowerPoint review covers selectable slide text. Notes, unsupported diagrams, layouts, masters, fields, charts and images can contain information outside review.": "La révision porte sur le texte sélectionnable des diapositives. Les notes, diagrammes non pris en charge, dispositions, masques, champs, graphiques et images peuvent contenir des informations non vérifiées.",
+  "Word extraction may omit linked values in data-bound controls.": "L’extraction Word peut omettre les valeurs des contrôles liés à des données.",
+  "Word extraction may omit externally formatted content.": "L’extraction Word peut omettre du contenu provenant d’un autre format.",
+  "A Word control can restore the original value. Use a fresh document.": "Un contrôle Word peut rétablir la valeur d’origine. Créez un nouveau document.",
   "Remove the previous Keychain entry after saving. Older Vault backups that depend on it will stop opening.": "Supprimer l’ancienne entrée du trousseau après l’enregistrement. Les sauvegardes du Coffre qui en dépendent ne pourront plus être ouvertes.",
   "Advanced detection stopped before the scan finished. Switch to Standard and retry.": "La détection avancée s’est arrêtée avant la fin de l’analyse. Passez en mode Standard et réessayez.",
   "{0} pending suggestions need individual review. They stay unchanged until accepted.": "{0} suggestions en attente nécessitent une vérification individuelle. Le texte reste inchangé jusqu’à leur acceptation.",

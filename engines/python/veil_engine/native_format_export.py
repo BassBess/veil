@@ -16,11 +16,10 @@ from veil_engine.document_parser import (
     parse_snapshot, text_encoding, xml_root,
 )
 from veil_engine.office_package import rewrite_package
+from veil_engine.strict_workbook import REL, STRICT_REL, SHEET, STRICT_SHEET, reader_view
 
-REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
-S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 
 
@@ -35,7 +34,7 @@ def _ordered_parts(archive, directory, file, xpath, relationship_type=None):
     targets = {node.get("Id"): node.get("Target") for node in links if node.get("TargetMode") != "External"}
     types = {node.get("Id"): node.get("Type", "").rsplit("/", 1)[-1] for node in links}
     for node in root.findall(xpath):
-        key = node.get(REL + "id")
+        key = node.get(REL + "id") or node.get(STRICT_REL + "id")
         if relationship_type and types.get(key) in {"chartsheet", "dialogsheet", "macrosheet"}:
             continue
         target = targets.get(key)
@@ -47,27 +46,135 @@ def _ordered_parts(archive, directory, file, xpath, relationship_type=None):
         yield name
 
 
-def _slide_runs(archive):
+DGM = "{http://schemas.openxmlformats.org/drawingml/2006/diagram}"
+DSP = "{http://schemas.microsoft.com/office/drawing/2008/diagram}"
+
+
+def _paragraph_runs(tree, *, shared=False):
+    groups = []
+    for para in (() if tree is None else tree.iter(A + "p")):
+        if shared:
+            shape = next(para.iterancestors(P + "sp"), None)
+            # Layout placeholders contain editing prompts, inherited fields,
+            # or examples, not the actual filled-in text of slide instances.
+            if shape is None or shape.find(f"{P}nvSpPr/{P}nvPr/{P}ph") is not None:
+                continue
+        run = []
+        for item in para:
+            node = item.find(A + "t") if item.tag == A + "r" else None
+            if node is not None:
+                run.append(node)
+            elif item.tag == A + "br" and run:
+                run.append(item)
+            elif item.tag == A + "fld" and run:
+                groups.append(run)
+                run = []
+        if run:
+            groups.append(run)
+    return groups
+
+
+def _slide_links(archive, name):
+    directory, leaf = posixpath.split(name)
+    rels = posixpath.join(directory, "_rels", leaf + ".rels")
+    if rels not in archive.NameToInfo:
+        return {}
+    folders = {"slideLayout": "slideLayouts", "slideMaster": "slideMasters",
+               "diagramDrawing": "diagrams", "diagramData": "diagrams"}
+    links = {}
+    for node in xml_root(archive.read(rels)):
+        kind = node.get("Type", "").rsplit("/", 1)[-1]
+        rid = node.get("Id")
+        if kind not in folders or not rid or node.get("TargetMode", "Internal") != "Internal":
+            continue
+        target = posixpath.normpath(posixpath.join(directory, node.get("Target", ""))).lstrip("/")
+        if (posixpath.dirname(target) == "ppt/" + folders[kind]
+                and target.endswith(".xml") and target in archive.NameToInfo):
+            if rid in links:
+                _fail("PowerPoint has conflicting part references.")
+            links[rid] = kind, target
+    return links
+
+
+def _diagram_runs(data, drawing):
+    # SmartArt stores the same text in an editable node and a cached
+    # presentation shape. Match using presOf links, never text alone.
+    shapes = {}
+    for shape in drawing.iter(DSP + "sp"):
+        key = shape.get("modelId")
+        if not key or key in shapes:
+            return
+        shapes[key] = _paragraph_runs(shape.find(DSP + "txBody"))
+    targets = defaultdict(list)
+    for link in data.iter(DGM + "cxn"):
+        if link.get("type") == "presOf":
+            targets[link.get("srcId")].append(link.get("destId"))
+    pairs = []
+    for point in data.iter(DGM + "pt"):
+        runs = _paragraph_runs(point.find(DGM + "t"))
+        if not any(map(_slide_text, runs)):
+            continue
+        # A point can also own non-text geometry (connector, backdrop).
+        keys = [k for k in targets.get(point.get("modelId"), ()) if shapes.get(k)]
+        if len(keys) != 1:
+            return
+        mirror = shapes.pop(keys[0], None)
+        if mirror is None or list(map(_slide_text, mirror)) != list(map(_slide_text, runs)):
+            return
+        pairs.extend(zip(runs, mirror, strict=True))
+    if not any(_slide_text(row) for rows in shapes.values() for row in rows):
+        yield from pairs
+
+
+def _slide_runs(archive, mirrors=None):
+    shared = {}
+    diagrams = {}
     for name in _ordered_parts(archive, "ppt", "presentation", f"{P}sldIdLst/{P}sldId"):
         part = xml_root(archive.read(name))
-        # Preserve physical breaks inside paragraphs. Fields and different
-        # paragraphs (including cells and other shapes) remain separate.
-        groups = []
         tree = part.find(f"{P}cSld/{P}spTree")
-        for para in (() if tree is None else tree.iter(A + "p")):
-            run = []
-            for item in para:
-                node = item.find(A + "t") if item.tag == A + "r" else None
-                if node is not None:
-                    run.append(node)
-                elif item.tag == A + "br" and run:
-                    run.append(item)
-                elif item.tag == A + "fld" and run:
-                    groups.append(run)
-                    run = []
-            if run:
-                groups.append(run)
-        yield name, part, groups
+        yield name, part, _paragraph_runs(tree)
+        links = _slide_links(archive, name)
+        for kind, target in links.values():
+            if kind == "slideLayout" and target not in shared:
+                shared[target] = None
+                for rel, master in _slide_links(archive, target).values():
+                    if rel == "slideMaster":
+                        shared[master] = None
+        for ids in part.iter(DGM + "relIds"):
+            kind, target = links.get(ids.get(REL + "dm"), (None, None))
+            if kind == "diagramData":
+                diagrams.setdefault(target, []).append(links)
+
+    # Preserve offsets in the ordinary slide text. Shared stories occur
+    # once, even when dozens of slides use the same master.
+    for name in shared:
+        root = xml_root(archive.read(name))
+        yield name, root, _paragraph_runs(root.find(f"{P}cSld/{P}spTree"), shared=True)
+    pending = []
+    owners = defaultdict(set)
+    for name, references in diagrams.items():
+        data = xml_root(archive.read(name))
+        ids = {n.get("relId") for n in data.iter("{*}dataModelExt")}
+        if len(ids) != 1:
+            continue
+        rid = ids.pop()
+        for links in references:
+            kind, target = links.get(rid, (None, None))
+            if kind == "diagramDrawing":
+                owners[target].add(name)
+                if len(references) == 1:
+                    pending.append((name, target))
+    for name, target in pending:
+        if len(owners[target]) != 1:
+            continue
+        data = xml_root(archive.read(name))
+        drawing = xml_root(archive.read(target))
+        groups = []
+        for row, mirror in _diagram_runs(data, drawing):
+            groups.append(row)
+            if mirrors is not None:
+                mirrors[row[0]] = target, drawing, mirror
+        yield name, data, groups
 
 
 def _slide_text(nodes):
@@ -76,13 +183,17 @@ def _slide_text(nodes):
 
 
 def extract_pptx(source):
-    lines = []
+    warnings = ["PowerPoint review covers selectable slide text. Notes, unsupported diagrams, layouts, "
+                "masters, fields, charts and images can contain information outside review."]
     with ZipFile(source) as archive:
-        for _, _, groups in _slide_runs(archive):
-            lines.extend(_slide_text(nodes) for nodes in groups)
-    return _join(lines), None, [
-        "PowerPoint review covers selectable slide text. Notes, layouts, masters, fields, charts, and images can contain information outside review."
-    ]
+        def lines():
+            warned = False
+            for name, _, groups in _slide_runs(archive):
+                if groups and not warned and name.startswith(("ppt/slideLayouts/", "ppt/slideMasters/")):
+                    warnings.append("Shared layout and master text appears once. Editing it affects every slide that uses it.")
+                    warned = True
+                yield from map(_slide_text, groups)
+        return _join(lines()), None, warnings
 
 
 def _group_edits(source, spans, replacements, kind):
@@ -109,9 +220,14 @@ def _group_edits(source, spans, replacements, kind):
 
 
 def _replacement_text(text, edits):
-    for start, end, alias in reversed(edits):
-        text = text[:start] + alias + text[end:]
-    return text
+    # _group_edits has validated ascending, disjoint source ranges.
+    pieces = []
+    cursor = 0
+    for start, end, alias in edits:
+        pieces.extend((text[cursor:start], alias))
+        cursor = end
+    pieces.append(text[cursor:])
+    return "".join(pieces)
 
 
 def _table_spans(parsed):
@@ -178,7 +294,7 @@ def _csv_bytes(data, groups):
 def _drop_orphan_links(archive, name, root, candidates, changed):
     if not candidates:
         return
-    used = {value for node in root.iter() for key, value in node.attrib.items() if key.startswith(REL)}
+    used = {value for node in root.iter() for key, value in node.attrib.items() if key.startswith((REL, STRICT_REL))}
     rels = posixpath.join(posixpath.dirname(name), "_rels", posixpath.basename(name) + ".rels")
     if rels not in archive.namelist():
         return
@@ -195,7 +311,7 @@ def _xlsx_values(data, keys):
     sheets = defaultdict(set)
     for table, row, column in keys:
         sheets[table].add((row, column))
-    workbook = load_workbook(BytesIO(data), read_only=True, data_only=True)
+    workbook = load_workbook(reader_view(BytesIO(data)), read_only=True, data_only=True, keep_links=False)
     try:
         values = {}
         for table, coordinates in sheets.items():
@@ -213,12 +329,14 @@ def _xlsx_values(data, keys):
         workbook.close()
 
 
-def _xlsx_bytes(data, canonical, groups, review):
+def _xlsx_bytes(data, canonical, groups, review, sensitive):
     from openpyxl.utils.cell import get_column_letter, range_boundaries
 
     original = _xlsx_values(data, groups)
     expected_values = {}
     with ZipFile(BytesIO(data)) as archive:
+        strict = xml_root(archive.read("xl/workbook.xml")).tag == STRICT_SHEET + "workbook"
+        S, rel = (STRICT_SHEET, STRICT_REL) if strict else (SHEET, REL)
         names = list(_ordered_parts(archive, "xl", "workbook", f"{S}sheets/{S}sheet", "worksheet"))
         parts, cells = {}, {}
         obsolete = set()
@@ -283,8 +401,8 @@ def _xlsx_bytes(data, canonical, groups, review):
                 i = bisect_left(positions, (y0 or 1, x0 or 1))
                 while i < len(positions) and positions[i][0] <= (y1 or 1048576):
                     if (x0 or 1) <= positions[i][1] <= (x1 or 16384):
-                        if link.get(REL + "id"):
-                            detached[name].add(link.get(REL + "id"))
+                        if link.get(rel + "id"):
+                            detached[name].add(link.get(rel + "id"))
                         links.remove(link)
                         break
                     i += 1
@@ -309,7 +427,7 @@ def _xlsx_bytes(data, canonical, groups, review):
                     etree.SubElement(item, S + "t").text = ""
                 parts["xl/sharedStrings.xml"] = shared
         review["xlsx_inputs_converted_to_text"] = numeric_inputs
-        output = rewrite_package(archive, parts)
+        output = rewrite_package(archive, parts, sensitive)
     if len(output) > MAX_FILE_BYTES or _xlsx_values(output, groups) != expected_values:
         _fail("Veil could not verify the saved workbook cell values.")
     return output
@@ -342,38 +460,49 @@ def _replace_runs(nodes, edits, touched=None):
 def _pptx_bytes(data, source, replacements):
     with ZipFile(BytesIO(data)) as archive:
         spans, runs_to_edit, offset = [], {}, 0
-        for name, root, runs in _slide_runs(archive):
+        mirrors = {}
+        for name, root, runs in _slide_runs(archive, mirrors):
             for nodes in runs:
                 value = _slide_text(nodes)
                 if value:
                     index = len(spans)
                     spans.append((offset, offset + len(value), index))
-                    runs_to_edit[index] = name, root, nodes
+                    runs_to_edit[index] = [(name, root, nodes)]
+                    if nodes[0] in mirrors:
+                        runs_to_edit[index].append(mirrors[nodes[0]])
                     offset += len(value) + 1
         groups = _group_edits(source, spans, replacements, "pptx")
         parts = {}
         detached = defaultdict(set)
         for index, edits in groups.items():
-            name, root, nodes = runs_to_edit[index]
-            touched = set()
-            _replace_runs(nodes, edits, touched)
-            properties = {node.getparent().find(A + "rPr") for node in touched}
-            for node in touched:
-                shape = next(node.iterancestors(P + "sp"), None)
-                if shape is not None:
-                    properties.add(shape.find(f"{P}nvSpPr/{P}cNvPr"))
-            for owner in properties:
-                if owner is None:
-                    continue
-                for link in list(owner):
-                    if link.tag in {A + "hlinkClick", A + "hlinkMouseOver"}:
-                        if link.get(REL + "id"):
-                            detached[name].add(link.get(REL + "id"))
-                        owner.remove(link)
-            parts[name] = root
+            for name, root, nodes in runs_to_edit[index]:
+                label = _slide_text(nodes)
+                removed = {label[a:b].strip().casefold() for a, b, _ in edits}
+                removed.add(label.strip().casefold())
+                touched = set()
+                _replace_runs(nodes, edits, touched)
+                properties = {node.getparent().find(A + "rPr") for node in touched}
+                for node in touched:
+                    shape = next(node.iterancestors(P + "sp"), None)
+                    if shape is not None:
+                        properties.add(shape.find(f"{P}nvSpPr/{P}cNvPr"))
+                for owner in properties:
+                    if owner is None:
+                        continue
+                    # Office can duplicate the visible label in a shape's
+                    # accessibility description. Preserve unrelated alt text.
+                    for attr in ("descr", "title"):
+                        if attr in owner.attrib and owner.get(attr).strip().casefold() in removed:
+                            del owner.attrib[attr]
+                    for link in list(owner):
+                        if link.tag in {A + "hlinkClick", A + "hlinkMouseOver"}:
+                            if link.get(REL + "id"):
+                                detached[name].add(link.get(REL + "id"))
+                            owner.remove(link)
+                parts[name] = root
         for name, identifiers in detached.items():
             _drop_orphan_links(archive, name, parts[name], identifiers, parts)
-        return rewrite_package(archive, parts)
+        return rewrite_package(archive, parts, {item["text"] for item in replacements})
 
 
 def export_native(data, kind, source, replacements, *, review=None):
@@ -395,7 +524,7 @@ def export_native(data, kind, source, replacements, *, review=None):
             output = _csv_bytes(data, groups)
         else:
             output = _xlsx_bytes(data, {key: source[start:end] for start, end, key in spans}, groups,
-                                 review if review is not None else {})
+                                 review if review is not None else {}, {item["text"] for item in replacements})
     expected = _replacement_text(source, [(r["start"], r["end"], r["replacement"]) for r in replacements])
     if len(output) > MAX_FILE_BYTES or parse_snapshot(output, name)["text"] != expected:
         _fail("Veil could not verify the saved text against the reviewed replacements.")

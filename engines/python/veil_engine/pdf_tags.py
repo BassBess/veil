@@ -3,10 +3,12 @@
 Treat markup as PDF operations, never search/replace raw stream bytes. A
 property list can itself contain strings, dictionaries and nested delimiters.
 """
+from collections import Counter
 from contextlib import contextmanager
+from io import BytesIO
 
 from PIL import Image, ImageChops
-from pypdf import apply_configuration
+from pypdf import PdfReader, apply_configuration
 from pypdf.generic import ContentStream, DecodedStreamObject, DictionaryObject, NameObject
 
 from veil_engine.document_parser import (
@@ -37,7 +39,7 @@ def _remove_properties(doc, owner):
         doc.xref_set_key(owner, key, "null")
 
 
-def _strip(raw):
+def _strip(raw, *, tagged=True):
     if len(raw) > MAX_MEMBER_BYTES:
         _unsupported()
     decoded = DecodedStreamObject()
@@ -54,6 +56,11 @@ def _strip(raw):
                         not isinstance(args[1], (DictionaryObject, NameObject))
                         or isinstance(args[1], DictionaryObject) and "/OC" in args[1]))):
                 _unsupported()
+            if properties and not tagged and (
+                    not isinstance(args[1], DictionaryObject)
+                    or set(args[1]) - {"/MCID", "/Lang", "/Type", "/Attached", "/Subtype", "/BBox"}):
+                raise DocumentError("unsupported_structure",
+                                    "The PDF has unreviewed alternate content. Use a fresh PDF.")
             if op in (b"BDC", b"BMC"):
                 depth += 1
         elif op == b"EMC":
@@ -64,6 +71,8 @@ def _strip(raw):
             retained.append((args, op))
     if depth:
         _unsupported()
+    if len(retained) == len(content.operations):
+        return raw  # No markup. Keep the original graphics precision and encoding.
     content.operations = retained
     return content.get_data()
 
@@ -121,7 +130,7 @@ def verify_untagged(document):
             _unsupported()
 
 
-def _copy_pages(source, target, fitz):
+def _copy_pages(source, target, fitz, *, tagged=True):
     # No forms, layers, edits to repaired PDFs, or page-level annotations.
     # Document-level attachments leave with the tag tree and Names dictionary.
     if any(source.xref_get_key(source.pdf_catalog(), key)[0] != "null"
@@ -148,7 +157,7 @@ def _copy_pages(source, target, fitz):
                 budget -= len(raw)
                 if budget < 0:
                     _unsupported()
-                target.update_stream(xref, _strip(raw))
+                target.update_stream(xref, _strip(raw, tagged=tagged))
                 for key in ("StructParent", "StructParents"):
                     if key in target.xref_get_keys(xref):
                         target.xref_set_key(xref, key, "null")
@@ -160,19 +169,24 @@ def _copy_pages(source, target, fitz):
             # original stream or an array of streams with different suffixes.
             stream = target.get_new_xref()
             target.update_object(stream, "<<>>")
-            target.update_stream(stream, _strip(raw))
+            target.update_stream(stream, _strip(raw, tagged=tagged))
             page.set_contents(stream)
             for key in ("StructParents", "StructParent", "Tabs"):
                 if key in target.xref_get_keys(page.xref):
                     target.xref_set_key(page.xref, key, "null")
-            _remove_invisible(page, fitz)
+            if tagged:
+                _remove_invisible(page, fitz)
     for owner in seen:
         _remove_properties(target, owner)
     for page in target:
         _remove_properties(target, page.xref)
     for index in range(1, target.xref_length()):
-        if "StructParent" in target.xref_get_keys(index) and target.xref_get_key(index, "Subtype")[1] == "/Image":
-            target.xref_set_key(index, "StructParent", "null")
+        if target.xref_get_key(index, "Subtype")[1] == "/Image":
+            # An image XObject may retain an XMP stream even when the
+            # document catalog is rebuilt. Drop the reference on the copy.
+            for key in ("StructParent", "Metadata"):
+                if key in target.xref_get_keys(index):
+                    target.xref_set_key(index, key, "null")
     # Preserve the original drawing operations until final redaction.
     # An additional clean=True pass can change antialiasing of thin lines.
     result = target.tobytes(garbage=3, deflate=True)
@@ -181,25 +195,50 @@ def _copy_pages(source, target, fitz):
     return result
 
 
+def _needs_clean_copy(source):
+    if source.embfile_count():
+        return True
+    for page in source:
+        if any(x > 0 and source.xref_get_key(x, "Metadata")[0] != "null"
+               for x, *_ in page.get_images()):
+            return True
+        # Some producers leave marked content identifiers without a tag
+        # tree. This is only a routing hint. _strip parses the operations.
+        if b"/MCID" in page.read_contents():
+            return True
+    return False
+
+
 @contextmanager
 def layout_input(data, fitz):
     with fitz.open(stream=data, filetype="pdf") as source:
         if source.is_encrypted or source.is_repaired:
             _unsupported()
-        if (source.xref_get_key(source.pdf_catalog(), "StructTreeRoot")[0] == "null"
-                and source.xref_get_key(source.pdf_catalog(), "MarkInfo/Marked")[1] != "true"):
+        tagged = (source.xref_get_key(source.pdf_catalog(), "StructTreeRoot")[0] != "null"
+                  or source.xref_get_key(source.pdf_catalog(), "MarkInfo/Marked")[1] == "true")
+        if not tagged and not _needs_clean_copy(source):
             yield source, False, 0
             return
         try:
             links = sum(len(page.get_links()) for page in source)
             with fitz.open() as copy:
-                result = _copy_pages(source, copy, fitz)
+                result = _copy_pages(source, copy, fitz, tagged=tagged)
         except (DocumentError, MemoryError):
             raise
         except Exception:
             _unsupported()
         with fitz.open(stream=result, filetype="pdf") as clean:
             verify_untagged(clean)
+            # A page copy can expose text not present in the painted
+            # layout. Mirror the saved-file check before offering this
+            # new path, so the user reviews the full fallback extraction.
+            if not tagged:
+                reader = PdfReader(BytesIO(result), strict=True)
+                for page, other in zip(clean, reader.pages, strict=True):
+                    painted = Counter(c for c in page.get_text() if not c.isspace())
+                    extracted = Counter(c for c in other.extract_text() if not c.isspace())
+                    if painted != extracted:
+                        _unsupported()
             if len(clean) != len(source):
                 _unsupported()
             for old, new in zip(source, clean, strict=True):

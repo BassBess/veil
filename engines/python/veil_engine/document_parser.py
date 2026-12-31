@@ -5,6 +5,7 @@ import csv
 import io
 import logging
 import posixpath
+import re
 from pathlib import Path, PurePosixPath
 import stat
 import unicodedata
@@ -21,6 +22,9 @@ MAX_STRUCTURED_CELLS = 25_000
 # A drawing command costs several parsing tokens (operands plus operator).
 # Keep a separate aggregate operation and decompression budget in _pdf_pages.
 MAX_PDF_STREAM_TOKENS = 500_000
+MAX_PDF_OPERATIONS = 500_000
+MAX_EXTRA_PATH_SEGMENTS = 250_000
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
 SUPPORTED_TYPES = {"txt", "docx", "pdf", "csv", "xlsx", "pptx"}
 PDF_WARNING = "This PDF may be scanned or image-based. OCR is not yet supported."
 
@@ -89,6 +93,10 @@ def _docx(source):
                 root = xml_root(archive.read(name))
                 for node in root.iter():
                     tag = etree.QName(node).localname if isinstance(node.tag, str) else ""
+                    if tag == "dataBinding":
+                        excluded.add("linked values in data-bound controls")
+                    if tag == "altChunk":
+                        excluded.add("externally formatted content")
                     if tag in {"ins", "del", "moveFrom", "moveTo"}:
                         excluded.add("tracked changes")
                     if tag in {"txbxContent", "vanish", "webHidden"}:
@@ -108,7 +116,7 @@ class _PdfDiagnostics(logging.Handler):
 
 def _pdf(path, page_texts=None):
     from pypdf import PdfReader, apply_configuration
-    from pypdf.errors import LimitReachedError
+    from pypdf.errors import DependencyError, LimitReachedError
     from pypdf.generic import ContentStream
 
     logger = logging.getLogger("pypdf")
@@ -143,6 +151,12 @@ def _pdf(path, page_texts=None):
         if diagnostics.warning:
             warnings.append("The PDF structure required recovery or contained unsupported content. Review the extracted text for omissions.")
         return text, page_count, warnings
+    except DependencyError as error:
+        # Some installations cannot even open the encryption dictionary
+        # without the optional AES backend. Never attempt decryption here.
+        if "AES" not in str(error):
+            raise
+        raise DocumentError("encrypted", "Password-protected PDFs are not supported. Choose an unlocked copy.") from None
     except (LimitReachedError, RecursionError):
         raise DocumentError("pdf_complexity", "PDF structure or content streams exceed the parsing limit.") from None
     finally:
@@ -157,10 +171,11 @@ def _pdf_pages(reader, content_stream, page_texts=None):
     names = root.get("/Names")
     embedded = bool(root.get("/AcroForm") or root.get("/AF")
                     or (names is not None and names.get_object().get("/EmbeddedFiles")))
-    decoded_bytes = operations = forms = 0
+    repaired_unicode = False
+    decoded_bytes = operations = forms = path_segments = 0
 
     def scan(stream, resources, ancestors):
-        nonlocal decoded_bytes, operations, forms, page_has_images
+        nonlocal decoded_bytes, operations, forms, page_has_images, path_segments
         if stream is None:
             return
         decoded_bytes += len(stream.get_data())
@@ -168,7 +183,11 @@ def _pdf_pages(reader, content_stream, page_texts=None):
             raise DocumentError("pdf_complexity", "PDF content streams exceed the parsing limit.")
         commands = stream.operations
         operations += len(commands)
-        if operations > 500_000:
+        # A vector drawing may contain many simple path segments. Give
+        # only these operators a capped allowance, never forms or text.
+        if path_segments < MAX_EXTRA_PATH_SEGMENTS:
+            path_segments += sum(op in {b"m", b"l", b"h", b"re"} for _, op in commands)
+        if operations - min(path_segments, MAX_EXTRA_PATH_SEGMENTS) > MAX_PDF_OPERATIONS:
             raise DocumentError("pdf_complexity", "PDF content streams contain too many operations.")
         for operands, operator in commands:
             if operator == b"INLINE IMAGE":
@@ -195,7 +214,7 @@ def _pdf_pages(reader, content_stream, page_texts=None):
     page_has_images = False
 
     def pages():
-        nonlocal all_sparse, sparse_image_page, images, page_has_images, embedded
+        nonlocal all_sparse, sparse_image_page, images, page_has_images, embedded, repaired_unicode
         for page in reader.pages:
             resources = page.get("/Resources")
             page_has_images = False
@@ -205,6 +224,11 @@ def _pdf_pages(reader, content_stream, page_texts=None):
                 raise DocumentError("pdf_complexity", "This PDF page contains too many form invocations.")
             embedded |= bool(page.get("/Annots") or page.get("/AF"))
             content = page.extract_text() or ""
+            if _SURROGATE.search(content):
+                # Bad font maps can expose raw UTF-16 code units. Join
+                # proper pairs and make every unpaired unit visible.
+                content = content.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+                repaired_unicode = True
             sparse = sum(char.isalnum() for char in content) < 10
             all_sparse &= sparse
             sparse_image_page |= sparse and page_has_images
@@ -215,6 +239,8 @@ def _pdf_pages(reader, content_stream, page_texts=None):
 
     text = _join(pages())
     warnings = [PDF_WARNING] if all_sparse or sparse_image_page else []
+    if repaired_unicode:
+        warnings.append("PDF character mappings required repair. Check the extracted text for missing or incorrect characters.")
     if images:
         warnings.append("PDF pages contain images. Text inside images was omitted.")
     if embedded:
@@ -346,6 +372,7 @@ def xml_root(data):
 def _xlsx(path, layout=None):
     from openpyxl.utils.cell import range_boundaries
     import pandas as pd
+    from veil_engine.strict_workbook import reader_view
 
     cell_count = 0
     formulas = hidden = False
@@ -385,7 +412,7 @@ def _xlsx(path, layout=None):
                       for node in xml_root(archive.read("xl/workbook.xml")).iter())
 
     def sheets_text():
-        with pd.ExcelFile(path, engine="openpyxl",
+        with pd.ExcelFile(reader_view(path), engine="openpyxl",
                           engine_kwargs={"keep_links": False, "data_only": True}) as workbook:
             for table, name in enumerate(workbook.sheet_names):
                 title = f"Sheet: {name}"
