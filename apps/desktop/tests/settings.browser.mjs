@@ -26,7 +26,8 @@ function command(method, params = {}) {
 function mock() {
   let job = null;
   const onboarding = location.search.includes("setup-regression");
-  let active = onboarding ? null : "fixture-default";
+  const cachedAdvanced = location.search.includes("cached-advanced");
+  let active = onboarding && !cachedAdvanced ? null : "fixture-default";
   let generation = 0;
   let savedProfile = null;
   let vaultUnlocked = true;
@@ -42,7 +43,7 @@ function mock() {
     window.veilTest.calls.push([cmd, args]);
     if (onboarding) {
       if (cmd === "installer_setup_choice") return location.search.includes("choice")
-        ? { id: "test", mode: "advanced", language: "en" } : null;
+        ? { id: cachedAdvanced ? "test-cached" : "test", mode: "advanced", language: "en" } : null;
       if (cmd === "engine_configuration" && args.action === "recommended_downloads")
         return [{ source: "local-test", size: 1234567 }];
       if (cmd === "start_model_download") {
@@ -55,7 +56,10 @@ function mock() {
         active = "fixture-default";
         return null;
       }
-      if (cmd === "engine_configuration" && args.action === "profile_activate_advanced") return null;
+      if (cmd === "engine_configuration" && args.action === "profile_activate_advanced") {
+        active = "fixture-advanced";
+        return null;
+      }
     }
     if (cmd === "runtime_diagnostics") return { schema: 1, platform: "fictional-runtime", verified: args.verify };
     if (cmd === "office_action") {
@@ -133,11 +137,11 @@ function mock() {
           languages: ["en"], budget: { max_latency_ms: 1750, max_memory_mb: 0, max_invocations: 50 }, steps: [] },
         recommended_profile: { name: "Veil Default", id: "veil.default", version: 1, saved_id: "fixture-default",
           models: [{ id: "fixture", name: "Verified variant", size: 500, source: "local-test",
-            installed_id: onboarding ? null : "fixture" }] },
+            installed_id: onboarding && !cachedAdvanced ? null : "fixture" }] },
         ...(onboarding ? {
-          tracer_pack: { ready: false, source: "addon", size: 1200000000, runtime_ready: false,
-            runtime_download: { source: "runtime", size: 650000000 } },
-          advanced_profile: { active: false, available: false },
+          tracer_pack: { ready: cachedAdvanced, source: "addon", size: 1200000000, runtime_ready: cachedAdvanced,
+            runtime_download: cachedAdvanced ? null : { source: "runtime", size: 650000000 } },
+          advanced_profile: { active: active === "fixture-advanced", available: cachedAdvanced },
         } : {}),
         profiles: [{ ...fixtureProfile, id: "fixture-default", name: "Default v1" }, fixtureProfile, ...(savedProfile ? [savedProfile] : [])],
         active_profile: active, custom_categories: ["CUSTOM_CASE_TAG"],
@@ -584,6 +588,14 @@ try {
   await click("dialog.detection-onboarding[open] .primary");
   await until("window.veilTest.confirmed === 1");
   assert.equal(await evaluate("document.querySelector('dialog.detection-onboarding h2').textContent"), "Advanced detection");
+  assert.equal(await evaluate("window.veilTest.calls.some(([cmd]) => cmd === 'start_model_download')"), false);
+  await command("browsingContext.navigate", {
+    context, url: appUrl + "/?setup-regression&choice&cached-advanced", wait: "complete",
+  });
+  await until("document.querySelector('dialog.detection-onboarding[open] .primary')?.textContent === 'Use Advanced detection'");
+  await click("dialog.detection-onboarding[open] .primary");
+  await until("document.querySelector('dialog.detection-onboarding[open] h2')?.textContent === 'Veil is ready to use.'");
+  assert.equal(await evaluate("window.veilTest.confirmed"), 0);
   assert.equal(await evaluate("window.veilTest.calls.some(([cmd]) => cmd === 'start_model_download')"), false);
   console.log("Browser at 850px and 1180px: navigation, categories, profiles, model actions, history and Office receipt retry, project creation and upload passed (mock IPC).");
 } finally {

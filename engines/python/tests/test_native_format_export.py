@@ -33,6 +33,28 @@ class NativeFormatExportTests(unittest.TestCase):
         expected = original.replace(b"Mike", b"[PERSON_001]")
         self.assertEqual(self.apply(original, "csv", "Mike"), expected)
 
+    def test_utf16_csv_replacement_with_line_breaks_preserves_other_fields(self):
+        data = "Name;Code\r\n[PERSON_001];0042\r\n".encode("utf-16")
+        restored = "ليلى\r\nNóra"
+        output = self.apply(data, "csv", "[PERSON_001]", restored)
+        self.assertEqual(output, 'Name;Code\r\n"ليلى\r\nNóra";0042\r\n'.encode("utf-16"))
+        with self.assertRaisesRegex(DocumentError, "formula-like"):
+            self.apply(data, "csv", "[PERSON_001]", "\t\n=1+1")
+
+    def test_xlsx_replacement_retains_multiline_string_and_style(self):
+        workbook = Workbook()
+        workbook.active["A1"] = "[PERSON_001]"
+        workbook.active["A1"].font = Font(bold=True)
+        workbook.active["B1"] = "=LEN(A1)"
+        buffer = BytesIO()
+        workbook.save(buffer)
+        restored = "ليلى\r\nNóra"
+        output = self.apply(buffer.getvalue(), "xlsx", "[PERSON_001]", restored)
+        sheet = load_workbook(BytesIO(output)).active
+        self.assertEqual(sheet["A1"].value, restored)
+        self.assertTrue(sheet["A1"].font.bold)
+        self.assertEqual(sheet["B1"].value, "=LEN(A1)")
+
     def test_csv_rejects_a_range_across_two_cells(self):
         with self.assertRaisesRegex(DocumentError, "crosses a cell"):
             self.apply(b"Mira,Vale\n", "csv", "Mira | Vale")

@@ -66,6 +66,11 @@ jobs:
           Invoke-WebRequest -Uri $url `
             -OutFile "$env:RUNNER_TEMP/installer.nsi"
 
+      - name: Test NSIS executable identity derivation
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/veil-inputs/runtime/py/python.exe" -I -B ./scripts/test-windows-nsis-payload.py
+
       - name: Build Veil setup executable
         run: |
           $inputs = "$env:RUNNER_TEMP/veil-inputs"
@@ -122,6 +127,20 @@ jobs:
           VEIL_RUNNER: ${{ runner.environment }}
         run: ./scripts/windows/test-installed-candidate.ps1
 
+      - name: Save installer verification evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Veil-Windows-Installer-Diagnostics
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/veil-installer/package-report.json
+            ${{ runner.temp }}/veil-installer/runtime-check.txt
+            ${{ runner.temp }}/veil-installer/runtime-errors.txt
+            ${{ runner.temp }}/veil-installer/installed-check.txt
+            ${{ runner.temp }}/veil-installer/installed-errors.txt
+            ${{ runner.temp }}/veil-installer/installed-diagnostics.json
+
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
@@ -133,6 +152,7 @@ jobs:
             ${{ runner.temp }}/veil-installer/Veil-Source.zip
             ${{ runner.temp }}/veil-installer/runtime-check.txt
             ${{ runner.temp }}/veil-installer/installed-check.txt
+            ${{ runner.temp }}/veil-installer/installed-diagnostics.json
             ${{ runner.temp }}/veil-installer/Veil-Notices.zip
             ${{ runner.temp }}/veil-installer/native-runtime-sha256.txt
             ${{ runner.temp }}/veil-installer/native-sources-sha256.txt

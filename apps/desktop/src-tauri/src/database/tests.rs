@@ -1201,6 +1201,15 @@ fn imported_exact_association_checks_complete_project_text_and_keeps_original_sp
     assert_eq!(plan.matches, [two.id, one.id.clone()]);
     let plan = crate::protection::restoration_plan(&vault.repo, "default", &exported, "exact", Some(&one.id)).unwrap();
     assert_eq!(plan.occurrences.iter().map(|item| item.replacement.as_str()).collect::<Vec<_>>(), ["Mira Vale", "MIRA VALE"]);
+    let fingerprint = plan.fingerprint.clone();
+    let remaining = plan.occurrences[0].text.clone();
+    let restored = crate::protection::apply_restoration(&exported, plan, &fingerprint, vec![1]).unwrap();
+    assert_eq!(restored.text, format!("🧪 {remaining} met MIRA VALE. Mira Vale."));
+    let modified = exported.clone() + ".";
+    let modified_plan = crate::protection::restoration_plan(
+        &vault.repo, "default", &modified, "exact", Some(&one.id),
+    ).unwrap();
+    assert!(crate::protection::apply_restoration(&modified, modified_plan, &fingerprint, vec![1]).is_err());
     assert!(crate::protection::restoration_plan(&vault.repo, "default", &(exported.clone() + "."), "exact", None).unwrap().matches.is_empty());
     let other = vault.repo.create_project("Fictional Other".into()).unwrap();
     assert!(crate::protection::restoration_plan(&vault.repo, &other, &exported, "exact", None).unwrap().matches.is_empty());

@@ -70,6 +70,47 @@ class PdfLayoutTests(unittest.TestCase):
                 with self.assertRaises(DocumentError):
                     export_pdf_layout(data, parsed["text"], self.replacement(parsed["text"]))
 
+    def test_rotated_cropped_page_preserves_visible_layout(self):
+        for rotation in (0, 90, 180, 270):
+            with self.subTest(rotation=rotation), fitz.open() as document:
+                page = document.new_page(width=430, height=320)
+                page.insert_text((90, 80), "Fictional: Mira Vale")
+                page.draw_rect(fitz.Rect(60, 95, 200, 150), fill=(.3, .5, .7))
+                page.set_cropbox(fitz.Rect(25, 50, 400, 220))
+                page.set_rotation(rotation)
+                data = document.tobytes()
+                review = review_pdf_layout(data, parse_snapshot(data, "cropped.pdf"))
+                self.assertTrue(review["pdf_layout_export"])
+                result = export_pdf_layout(data, review["text"], self.replacement(review["text"], alias="Sample"))
+                with fitz.open(stream=result.pdf) as reopened:
+                    self.assertEqual(reopened[0].cropbox, page.cropbox)
+                    self.assertEqual(reopened[0].rotation, rotation)
+                    self.assertEqual(reopened[0].get_drawings(), page.get_drawings())
+                    self.assertEqual(" ".join(reopened[0].get_text().split()), "Fictional: Sample")
+
+    def test_shaped_unicode_replacements_keep_only_the_unselected_duplicate(self):
+        from collections import Counter
+
+        data = self.sample()
+        source = review_pdf_layout(data, parse_snapshot(data, "sample.pdf"))["text"]
+        for alias in ("ليلى ناصر", "ليلى ACME 27", "Jose\u0301", "Łucja"):
+            with self.subTest(alias=alias):
+                output = export_pdf_layout(data, source, self.replacement(source, alias=alias))
+                self.assertEqual(output.displaced_pages, [2])
+                independent = PdfReader(BytesIO(output.pdf), strict=True)
+                self.assertIn("Mira Vale", independent.pages[0].extract_text())
+                self.assertNotIn("Mira Vale", independent.pages[1].extract_text())
+                self.assertNotIn("Mira Vale", str(independent.metadata))
+                with fitz.open(stream=output.pdf) as reopened:
+                    self.assertIn("Status: Active", reopened[1].get_text())
+                    margin = fitz.Rect(0, 550, reopened[1].rect.x1, reopened[1].rect.y1)
+                    actual = reopened[1].get_text(clip=margin)
+                    self.assertEqual(Counter("".join(actual.split())), Counter("".join(alias.split())))
+                    pixels = reopened[1].get_pixmap(clip=margin, colorspace=fitz.csGRAY)
+                    self.assertLess(min(pixels.samples), 128)
+        with self.assertRaises(DocumentError):
+            export_pdf_layout(data, source, self.replacement(source, alias="\U0010fffd"))
+
     def test_image_retention_is_reported_even_on_selectable_pages(self):
         with fitz.open() as document:
             page = document.new_page()
@@ -250,8 +291,10 @@ class PdfLayoutTests(unittest.TestCase):
         latin = export_pdf_layout(data, source, self.replacement(source, "Mira", "Élodie"))
         with fitz.open(stream=latin.pdf) as reopened:
             self.assertIn("Élodie", reopened[0].get_text())
-        with self.assertRaisesRegex(DocumentError, "fresh layout"):
-            export_pdf_layout(data, source, self.replacement(source, "Mira", "ليلى"))
+        arabic = export_pdf_layout(data, source, self.replacement(source, "Mira", "ليلى"))
+        self.assertEqual(arabic.displaced_pages, [1])
+        self.assertIn("ليلى", arabic.inspected_text)
+        self.assertNotIn("Mira", arabic.inspected_text)
 
     def test_adjacent_glyph_is_shifted_and_preserved(self):
         with fitz.open() as document:

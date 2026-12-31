@@ -99,6 +99,8 @@ def main(reply=None):
                         "spacing_only": result.spacing_only,
                         "removed_links": result.removed_links,
                         "tags_removed": result.tags_removed,
+                        "graphics_pages": result.graphics_pages,
+                        "substituted_pages": result.substituted_pages,
                         "inspected_text": result.inspected_text,
                         "inspection_limited": result.inspection_limited,
                         "exact_text_match": result.exact_text_match,

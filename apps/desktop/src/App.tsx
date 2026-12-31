@@ -1191,7 +1191,6 @@ function App() {
       setDocumentEdited(false);
     } catch (err) {
       if (epoch === outputEpoch.current) setError(String(err));
-      else if (String(err).includes("cancelled")) setError("Detection cancelled.");
     } finally {
       setLoading(false);
       setDetecting(false);
@@ -1203,8 +1202,14 @@ function App() {
 
   function cancelDetection() {
     void invalidateOutput(pseudonymizing);
+    const epoch = outputEpoch.current;
     setCancellingDetection(true);
-    void invoke("cancel_detection").catch(error => { setError(String(error)); setCancellingDetection(false); });
+    void invoke("cancel_detection").then(() => {
+      if (epoch === outputEpoch.current) setError("Detection cancelled.");
+    }).catch(error => {
+      if (epoch === outputEpoch.current) setError(String(error));
+      setCancellingDetection(false);
+    });
   }
 
   function openInferenceSetup() {

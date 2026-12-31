@@ -200,11 +200,12 @@ def _group_edits(source, spans, replacements, kind):
     starts = [span[0] for span in spans]
     groups = defaultdict(list)
     cursor = 0
+    whitespace = "\t\r\n" if kind in {"csv", "xlsx"} else ""
     for edit in replacements:
         start, end, value, alias = (edit[key] for key in ("start", "end", "text", "replacement"))
         if (type(start) is not int or type(end) is not int or not cursor <= start < end <= len(source)
                 or value != source[start:end] or not isinstance(alias, str) or not 1 <= len(alias) <= 1000
-                or any(ord(c) < 32 for c in alias)):
+                or any(ord(c) < 32 and c not in whitespace for c in alias)):
             _fail("The approved replacements no longer match the imported document.")
         index = bisect_right(starts, start) - 1
         if index < 0 or end > spans[index][1]:
@@ -525,7 +526,11 @@ def export_native(data, kind, source, replacements, *, review=None):
         else:
             output = _xlsx_bytes(data, {key: source[start:end] for start, end, key in spans}, groups,
                                  review if review is not None else {}, {item["text"] for item in replacements})
-    expected = _replacement_text(source, [(r["start"], r["end"], r["replacement"]) for r in replacements])
+    def reviewed_value(value):
+        return value.replace("\r", " ").replace("\n", " ") if kind in {"csv", "xlsx"} else value
+
+    expected = _replacement_text(source, [(r["start"], r["end"], reviewed_value(r["replacement"]))
+                                          for r in replacements])
     if len(output) > MAX_FILE_BYTES or parse_snapshot(output, name)["text"] != expected:
         _fail("Veil could not verify the saved text against the reviewed replacements.")
     return output

@@ -42,6 +42,15 @@ class CredentialContextTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertCountEqual(self.credentials(text), expected)
 
+    def test_bare_handle_excludes_sentence_period_but_quoted_value_is_literal(self):
+        for label in ("Username", "Nom d’utilisateur", "Nombre de usuario", "اسم المستخدم"):
+            with self.subTest(label=label):
+                self.assertEqual(self.credentials(f"🧭 {label}: @lune.reef_7. Next."),
+                                 [("USERNAME", "@lune.reef_7")])
+                self.assertEqual(self.credentials(f'{label}: "@lune.reef_7."'),
+                                 [("USERNAME", "@lune.reef_7.")])
+        self.assertEqual(self.credentials("Password: violet_79."), [("PASSWORD", "violet_79.")])
+
     def test_prose_and_ambiguous_unquoted_values_do_not_expand(self):
         for text in ("تم تغيير كلمة المرور الخاصة بي.", "كلمة المرور الخاصة بي هي خاطئة!",
                      "Password is weak.", "Password is Incorrect.", "Password is out-of-date.",

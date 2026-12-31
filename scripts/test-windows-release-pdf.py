@@ -1,5 +1,6 @@
 """Exercise both PDF paths with the staged private Windows interpreter."""
 import base64
+from collections import Counter
 from io import BytesIO
 import json
 import os
@@ -114,6 +115,17 @@ def main():
                     assert expected in extracted
                 if mode != "fresh":
                     assert result.pages[0].mediabox == original.pages[0].mediabox
+    shaped_alias = "ليلى ACME 27"
+    shaped = export("export_pdf_layout", text=text, source_pdf=base64.b64encode(data).decode("ascii"),
+                    replacements=[dict(start=name_start, end=name_start + len(name), text=name,
+                                       replacement=shaped_alias)])
+    independent = PdfReader(BytesIO(shaped), strict=True)
+    assert name not in independent.pages[0].extract_text()
+    with pymupdf.open(stream=shaped, filetype="pdf") as rendered:
+        margin = pymupdf.Rect(0, 550, rendered[0].rect.width, rendered[0].rect.height)
+        extracted = rendered[0].get_text(clip=margin)
+        assert Counter("".join(extracted.split())) == Counter("".join(shaped_alias.split()))
+        assert min(rendered[0].get_pixmap(clip=margin, colorspace=pymupdf.csGRAY).samples) < 128
     print("Passed original-layout and fresh PDF exports, independently reopened from disk with pypdf.")
 
 

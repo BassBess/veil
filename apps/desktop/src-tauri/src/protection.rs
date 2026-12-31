@@ -852,7 +852,7 @@ pub struct RestorationPlan {
     pub(crate) matches: Vec<String>,
     pub(crate) occurrences: Vec<crate::docx::Replacement>,
     unmatched: usize,
-    fingerprint: String,
+    pub(crate) fingerprint: String,
 }
 
 pub(crate) fn valid_custom_token(value: &str) -> bool {
@@ -1049,30 +1049,44 @@ pub fn restore_imported_project_text(
     let text = sources.imported_text(&source_id)?;
     vault.read(|opened| {
         let plan = restoration_plan(&opened.repo, &project_id, &text, &mode, history_id.as_deref())?;
-        let selected = selected.into_iter().collect::<std::collections::BTreeSet<_>>();
-        if plan.fingerprint != fingerprint || selected.is_empty()
-            || selected.last().is_some_and(|index| *index >= plan.occurrences.len()) {
-            return Err("Restoration changed. Review the matching occurrences again.".into());
-        }
-        let chars: Vec<_> = text.chars().collect();
-        let mut output = String::new();
-        let mut cursor = 0;
-        let mut replacements = Vec::with_capacity(selected.len());
-        for (index, item) in plan.occurrences.into_iter().enumerate() {
-            if !selected.contains(&index) { continue; }
-            output.extend(chars[cursor..item.start].iter());
-            output.push_str(&item.replacement);
-            cursor = item.end;
-            replacements.push(item);
-        }
-        output.extend(chars[cursor..].iter());
-        if output.len() > 5_000_000 { return Err("Restored text exceeds the export size limit.".into()); }
-        let record = ProcessedRecord {
-            id: uuid::Uuid::new_v4().to_string(), mode: "restore".into(),
-            count: replacements.len(), text: output, export_replacements: replacements,
-        };
+        let record = apply_restoration(&text, plan, &fingerprint, selected)?;
         let preview = exports.process(review_revision, || make_review_preview(&text, record))?;
         Ok(ProcessedResponse::new(preview.record.clone(), preview.verification.clone()))
+    })
+}
+
+pub(crate) fn apply_restoration(
+    text: &str, plan: RestorationPlan, fingerprint: &str, selected: Vec<usize>,
+) -> Result<ProcessedRecord, String> {
+    let selected = selected.into_iter().collect::<std::collections::BTreeSet<_>>();
+    let changed = || "Restoration changed. Review the matching occurrences again.".to_string();
+    if plan.fingerprint != fingerprint || selected.is_empty()
+        || selected.last().is_some_and(|index| *index >= plan.occurrences.len()) {
+        return Err(changed());
+    }
+    let chars: Vec<_> = text.chars().collect();
+    let mut output = String::new();
+    let mut cursor = 0;
+    let mut replacements = Vec::with_capacity(selected.len());
+    for (index, item) in plan.occurrences.into_iter().enumerate() {
+        if !selected.contains(&index) { continue; }
+        if !(cursor <= item.start && item.start < item.end && item.end <= chars.len())
+            || !chars[item.start..item.end].iter().copied().eq(item.text.chars()) {
+            return Err(changed());
+        }
+        output.extend(chars[cursor..item.start].iter());
+        output.push_str(&item.replacement);
+        if output.len() > 5_000_000 {
+            return Err("Restored text exceeds the export size limit.".into());
+        }
+        cursor = item.end;
+        replacements.push(item);
+    }
+    output.extend(chars[cursor..].iter());
+    if output.len() > 5_000_000 { return Err("Restored text exceeds the export size limit.".into()); }
+    Ok(ProcessedRecord {
+        id: uuid::Uuid::new_v4().to_string(), mode: "restore".into(),
+        count: replacements.len(), text: output, export_replacements: replacements,
     })
 }
 

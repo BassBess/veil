@@ -130,7 +130,7 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
     catch { /* The preference still applies to this session. */ }
   }
 
-  async function perform(mode: "local" | "installer" | "confirm" | "resume" | "preview") {
+  async function perform(mode: "local" | "installer" | "confirm" | "resume" | "preview" | "local-advanced") {
     if (running.current || !required.length || status.phase !== "ready") return;
     const runtime = addon?.runtime_download;
     const preview = mode === "preview" || (mode === "resume" && !!job && continuingAdvanced(job));
@@ -142,6 +142,11 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
     setProgress(null);
     engineStatus.invalidate("model_operation");
     try {
+      if (mode === "local-advanced") {
+        await invoke("engine_configuration", { action: "profile_activate_advanced" });
+        acknowledge();
+        return;
+      }
       const plan = preview && previewJob ? [] : await invoke<DetectionDownload[]>("engine_configuration", { action: "recommended_downloads" });
       const bytes = plan.reduce((sum, entry) => sum + entry.size, 0);
       setAmount(bytes);
@@ -266,7 +271,12 @@ export function useEverydayDetection(status: StatusSnapshot<EngineStatus>, devel
       } else void perform("resume");
     },
     preview: () => {
-      if (running.current || !canSetUp || !advancedDownloadSize || !required.length) return false;
+      if (running.current || !canSetUp || !required.length) return false;
+      if (advanced?.available && !job) {
+        void perform("local-advanced");
+        return true;
+      }
+      if (!advancedDownloadSize) return false;
       if (!(job && continuingAdvanced(job)) &&
           !window.confirm(t("Download Advanced detection? It may require up to {0} plus any missing Standard files.",
             formatSize(advancedDownloadSize)))) return false;
