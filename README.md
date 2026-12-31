@@ -4,15 +4,15 @@ Veil is a local-first desktop app for reviewing and replacing personal informati
 
 ## Download Veil
 
-[![Download Veil for Windows](https://img.shields.io/badge/Download-Windows%20x64-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/BassBess/veil/releases/download/v1.0.0/Veil-Setup.exe)
+[![Download Veil for Windows](https://img.shields.io/badge/Download-Windows%20x64-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/BassBess/veil/releases/download/v1.0.1/Veil-Setup.exe)
 
-**Version 1.0.0 · Windows x64 · 147 MB · Pre-release**
+**Version 1.0.1 · Windows x64 · 147 MB · Pre-release**
 
 Free and open source under the AGPL-3.0 license.
 
-[Release notes, checksums and source code](https://github.com/BassBess/veil/releases/tag/v1.0.0)
+[Release notes, checksums and source code](https://github.com/BassBess/veil/releases/tag/v1.0.1)
 
-## Get started with Veil 1.0.0
+## Get started with Veil 1.0.1
 
 Open the Windows x64 setup executable supplied with your build. It includes the Python runtime and both PDF export mechanisms.
 
