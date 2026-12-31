@@ -25,7 +25,9 @@ def _preview_pdf(data, page_number, unreviewed_pages):
                 "pages": len(pdf), "unreviewed_pages": unreviewed_pages}
 
 
-def main():
+def main(reply=None):
+    if reply is None:
+        reply = sys.stdout
     try:
         offline()
         line = sys.stdin.buffer.readline(MAX_REQUEST + 1)
@@ -53,9 +55,9 @@ def main():
                 if request.get("pdf_layout") is True and result["file_type"] == "pdf":
                     from veil_engine.pdf_layout_export import review_pdf_layout
                     result = review_pdf_layout(data, result)
-                json.dump({"document": result}, sys.stdout)
+                json.dump({"document": result}, reply)
             except DocumentError as error:
-                json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
+                json.dump({"error": {"code": error.code, "message": str(error)}}, reply)
             return
 
         if request.get("action") == "preview_verified_pdf":
@@ -67,9 +69,9 @@ def main():
                 data = sys.stdin.buffer.read(size)
                 if len(data) != size:
                     raise DocumentError("invalid_file", "The PDF preview data is incomplete.")
-                json.dump(_preview_pdf(data, request.get("page"), request.get("unreviewed_pages", [])), sys.stdout)
+                json.dump(_preview_pdf(data, request.get("page"), request.get("unreviewed_pages", [])), reply)
             except DocumentError as error:
-                json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
+                json.dump({"error": {"code": error.code, "message": str(error)}}, reply)
             return
 
         if request.get("action") == "export_pdf_layout":
@@ -88,7 +90,7 @@ def main():
                 result = export_pdf_layout(original, request.get("text"), request.get("replacements"))
                 preview_page = request.get("preview_page")
                 if preview_page is not None:
-                    json.dump(_preview_pdf(result.pdf, preview_page, result.unreviewed_pages), sys.stdout)
+                    json.dump(_preview_pdf(result.pdf, preview_page, result.unreviewed_pages), reply)
                 else:
                     json.dump({
                         "pdf": base64.b64encode(result.pdf).decode("ascii"),
@@ -102,9 +104,9 @@ def main():
                         "exact_text_match": result.exact_text_match,
                         "displaced_pages": result.displaced_pages,
                         "changed_pages": result.changed_pages,
-                    }, sys.stdout)
+                    }, reply)
             except DocumentError as error:
-                json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
+                json.dump({"error": {"code": error.code, "message": str(error)}}, reply)
             return
 
         if request.get("action") == "export_native":
@@ -127,9 +129,9 @@ def main():
                 if request["format"] in {"xlsx", "pptx"}:
                     from veil_engine.docx_export import inspect_package
                     payload["package"] = inspect_package(output)
-                json.dump(payload, sys.stdout)
+                json.dump(payload, reply)
             except DocumentError as error:
-                json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
+                json.dump({"error": {"code": error.code, "message": str(error)}}, reply)
             return
 
         if request.get("action") == "export_docx":
@@ -149,43 +151,43 @@ def main():
                 payload = {"docx": base64.b64encode(data).decode("ascii")}
                 if request.get("inspect") is True:
                     payload["package"] = inspect_package(data)
-                json.dump(payload, sys.stdout)
+                json.dump(payload, reply)
             except DocumentError as error:
-                json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
+                json.dump({"error": {"code": error.code, "message": str(error)}}, reply)
             return
 
         if request.get("action") == "export_fresh_docx":
             import base64
             from veil_engine.fresh_docx import export_fresh_docx
             data = export_fresh_docx(request.get("text"))
-            json.dump({"docx": base64.b64encode(data).decode("ascii")}, sys.stdout)
+            json.dump({"docx": base64.b64encode(data).decode("ascii")}, reply)
             return
 
         if request.get("action") == "export_pdf":
             import base64
             from veil_engine.pdf_export import export_pdf
             data = export_pdf(request["text"])
-            json.dump({"pdf": base64.b64encode(data).decode("ascii")}, sys.stdout)
+            json.dump({"pdf": base64.b64encode(data).decode("ascii")}, reply)
             return
 
         if request.get("action") == "parse_document":
             from veil_engine.document_parser import DocumentError, parse_document
             try:
                 result = parse_document(request["file_path"], request.get("max_file_bytes"))
-                json.dump({"document": result}, sys.stdout)
+                json.dump({"document": result}, reply)
             except DocumentError as error:
-                json.dump({"error": {"code": error.code, "message": str(error)}}, sys.stdout)
+                json.dump({"error": {"code": error.code, "message": str(error)}}, reply)
             return
 
         from veil_engine.pipeline import run_detection
         json.dump(run_detection(request["text"], request.get("entities"), request.get("language", "en"),
-                                request.get("rules"), request.get("options")), sys.stdout)
+                                request.get("rules"), request.get("options")), reply)
 
     except MemoryError:
-        json.dump({"error": {"code": "resource_limit", "message": "The document worker exceeded its memory limit."}}, sys.stdout)
+        json.dump({"error": {"code": "resource_limit", "message": "The document worker exceeded its memory limit."}}, reply)
     except ValueError as error:
         # These errors contain validated setup/rule messages, never document text.
-        json.dump({"error": {"message": str(error)}}, sys.stdout)
+        json.dump({"error": {"message": str(error)}}, reply)
     except Exception:
         print(
             "Detection request failed",
@@ -195,4 +197,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # This process serves a single request. Native libraries can print
+    # diagnostics (including document data) to descriptor 1, bypassing
+    # redirect_stdout. Reserve the pipe exclusively for the JSON reply.
+    with os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8") as protocol:
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+            main(protocol)

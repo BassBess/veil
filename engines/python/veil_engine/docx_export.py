@@ -16,6 +16,7 @@ from veil_engine.document_parser import (
     DocumentError, MAX_FILE_BYTES, MAX_TEXT_BYTES, _check_archive,
 )
 from veil_engine.office_package import rewrite_package
+from veil_engine.strict_workbook import SHEET, STRICT_SHEET
 
 
 def _normalize(value):
@@ -52,30 +53,59 @@ def _join_mapped(items, separator="\n", keep_empty=False):
     return DocumentText(separator.join(parts), nodes)
 
 
+def _control_children(parent):
+    """Read only the displayed content, never tag/alias or prompt XML."""
+    for child in parent:
+        if child.tag != qn("w:sdt"):
+            yield child
+            continue
+        body = child.find(qn("w:sdtContent"))
+        if body is not None and child.find(qn("w:sdtPr") + "/" + qn("w:showingPlcHdr")) is None:
+            yield from _control_children(body)
+
+
+def _paragraph_runs(parent):
+    for child in _control_children(parent):
+        if child.tag == qn("w:r"):
+            yield child
+        elif child.tag == qn("w:hyperlink"):
+            yield from _paragraph_runs(child)
+
+
 def _paragraph_text(paragraph):
     nodes = []
     parts = []
     length = 0
-    # Paragraph.text includes runs and hyperlink runs, but excludes text boxes.
-    for content in paragraph._p.inner_content_elements:
-        runs = [content] if content.tag == qn("w:r") else content.r_lst
-        for run in runs:
-            for element in run.xpath("w:br | w:cr | w:noBreakHyphen | w:ptab | w:t | w:tab"):
-                value = _normalize(str(element))
-                if (element.tag in {qn("w:t"), qn("w:cr")} or
-                        element.tag == qn("w:br") and value == "\n"):
-                    nodes.append(TextNode(length, length + len(value), element,
-                                          paragraph.part))
-                parts.append(value)
-                length += len(value)
+    for run in _paragraph_runs(paragraph._p):
+        before = len(parts)
+        for element in run.xpath("w:br | w:cr | w:noBreakHyphen | w:ptab | w:t | w:tab"):
+            value = _normalize(str(element))
+            if value and (element.tag in {qn("w:t"), qn("w:cr")} or
+                          element.tag == qn("w:br") and value == "\n"):
+                nodes.append(TextNode(length, length + len(value), element, paragraph.part))
+            parts.append(value)
+            length += len(value)
+        if "".join(parts[before:]) != _normalize(run.text):
+            raise DocumentError("unsupported_docx", "This Word run cannot be mapped safely for export.")
     text = "".join(parts)
-    if text != _normalize(paragraph.text):
+    if (paragraph._p.find(qn("w:sdt")) is None and
+            paragraph._p.find(qn("w:hyperlink") + "/" + qn("w:sdt")) is None
+            and text != _normalize(paragraph.text)):
         raise DocumentError("unsupported_docx", "This Word paragraph cannot be mapped safely for export.")
     return DocumentText(text, nodes)
 
 
 def _blocks(container):
-    for block in container.iter_inner_content():
+    parent = container._element
+    if parent.tag == qn("w:document"):
+        parent = parent.body
+    for element in _control_children(parent):
+        if element.tag == qn("w:p"):
+            block = Paragraph(element, container)
+        elif element.tag == qn("w:tbl"):
+            block = Table(element, container)
+        else:
+            continue
         if isinstance(block, Table):
             seen = set()
             for row in block.rows:
@@ -196,6 +226,14 @@ def export_docx(source, expected_text, replacements):
         element = node.element
         if element not in unique_edits:
             continue
+        for control in element.iterancestors(qn("w:sdt")):
+            properties = control.find(qn("w:sdtPr"))
+            if properties is not None and any(
+                    isinstance(child.tag, str) and etree.QName(child).localname in {
+                        "dataBinding", "date", "dropDownList", "comboBox", "checkBox", "repeatingSection"
+                    } for child in properties):
+                # The host can regenerate these values when Word opens it.
+                raise DocumentError("unsupported_span", "A Word control can restore the original value. Use a fresh document.")
         value = _normalize(element.text or "")
         values = unique_edits.pop(element)
         if element.tag != qn("w:t"):
@@ -251,7 +289,8 @@ def export_docx(source, expected_text, replacements):
                     root.remove(relationship)
             changed_relationships[rel_name] = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
         changes = {name: part.blob for name, part in changed_parts.items()}
-        data = rewrite_package(original, {**changes, **changed_relationships})
+        data = rewrite_package(original, {**changes, **changed_relationships},
+                               {item["text"] for item in ordered})
     if len(data) > MAX_FILE_BYTES:
         raise DocumentError("file_too_large", "The edited Word copy exceeds the file limit.")
     _check_archive(BytesIO(data))
@@ -271,7 +310,6 @@ def inspect_package(data, *, nested=False):
     from veil_engine.document_parser import xml_root
 
     drawing = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
-    sheet = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
     material = []
     parts = [(0, "ZIP archive")]
     size = 0
@@ -326,7 +364,8 @@ def inspect_package(data, *, nested=False):
                         elif child.tag in {drawing + "r", drawing + "fld"}:
                             runs.append(child.findtext(drawing + "t") or "")
                     add("".join(runs))
-                elif node.tag in {sheet + "si", sheet + "is"}:
+                elif node.tag in {SHEET + "si", SHEET + "is", STRICT_SHEET + "si", STRICT_SHEET + "is"}:
+                    sheet = STRICT_SHEET if node.tag.startswith(STRICT_SHEET) else SHEET
                     add("".join(child.findtext(sheet + "t") or "" if child.tag == sheet + "r"
                                 else child.text or "" for child in node
                                 if child.tag in {sheet + "r", sheet + "t"}))

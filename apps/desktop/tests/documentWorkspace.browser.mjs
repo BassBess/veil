@@ -54,6 +54,7 @@ function mock() {
         return { start, end: start + hit[0].length, text: hit[0], entity_type: "PERSON", confidence: .9 };
       }) };
     }
+    if (cmd === "parse_document" && window.fixture.failImport) throw Error("Cannot open this file.");
     if (cmd === "parse_document") return {
       text: "[PERSON_001]", name: "fictional.txt", file_type: "txt",
       source_id: "fictional-restoration", warnings: [],
@@ -207,6 +208,11 @@ try {
   await until("q('.embedded-document').hidden && !!q('#document .document-input textarea')");
   await evaluate(`fill('[aria-label="Document input"]', fixture.source)`);
   await until(`[...document.querySelectorAll('.detect-toolbar button')].some(el => el.textContent.trim() === 'Detect' && !el.disabled)`);
+  await evaluate("fixture.failImport = true");
+  await click("Upload document", "#document");
+  await until(`q('#document [role="alert"]')?.textContent.includes("previous document is still open")`);
+  assert.equal(await evaluate(`q('[aria-label="Document input"]').value === fixture.source`), true);
+  await evaluate("fixture.failImport = false");
   await click("Detect", ".detect-toolbar");
   await until(`q("#review .detected-text-link") !== null && q(".embedded-document").hidden`);
   await click("Accept all", "#review");

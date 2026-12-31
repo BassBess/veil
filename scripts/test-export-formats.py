@@ -12,7 +12,7 @@ def main():
                 if args.suite == "base" else ("test_pdf_layout_export.py", "test_pdf_compatibility.py"))
     suite = unittest.TestSuite(unittest.TestLoader().discover("tests", pattern=pattern) for pattern in patterns)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    minimum = 33 if args.suite == "base" else 49
+    minimum = 40 if args.suite == "base" else 57
     if result.testsRun < minimum or result.skipped:
         print(f"{args.suite} requires at least {minimum} executed cases and zero skips.", file=sys.stderr)
         return 1

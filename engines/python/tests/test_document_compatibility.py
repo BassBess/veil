@@ -193,3 +193,149 @@ class CompatibilityTests(TestCase):
         data = b"name,number\n" + b"X,42\n" * 12501 + b"Nora,99\n"
         self.assertFalse(parse_snapshot(data, "large.csv", include_structure=True)["structure"]["complete"])
         self.assertEqual(edit(data, "csv", "Nora"), data.replace(b"Nora", b"[PERSON_001]"))
+
+    def test_bridge_stdout_is_exclusive_to_the_reply(self):
+        import json
+        import subprocess
+        import sys
+        script = """
+import os, runpy
+from veil_engine import document_parser
+original = document_parser.parse_snapshot
+def parse(*a, **kw):
+    print("library noise")
+    os.write(1, b"native diagnostic")
+    return original(*a, **kw)
+document_parser.parse_snapshot = parse
+runpy.run_module("veil_engine.bridge", run_name="__main__")
+"""
+        req = {"action": "parse_snapshot", "size": 4, "file_name": "sample.txt"}
+        proc = subprocess.run([sys.executable, "-c", script], input=json.dumps(req).encode() + b"\nTest",
+                              check=True, timeout=30, capture_output=True)
+        self.assertEqual(json.loads(proc.stdout)["document"]["text"], "Test")
+        self.assertNotIn(b"native diagnostic", proc.stderr)
+
+    def test_word_controls_and_unchanged_repeated_text(self):
+        d = Document()
+        para = d.add_paragraph("Call ")
+        control, content = OxmlElement("w:sdt"), OxmlElement("w:sdtContent")
+        first = para.add_run("Nora ")
+        first.bold = True
+        content.append(first._r)
+        content.append(para.add_run("Carr")._r)
+        control.append(content)
+        para._p.append(control)
+        para.add_run(" now.")
+        block = OxmlElement("w:sdt")
+        inner = OxmlElement("w:sdtContent")
+        inner.append(d.add_paragraph("Unchanged")._p)
+        block.append(inner)
+        para._p.addnext(block)
+        d.add_paragraph("Nora Carr")
+        data = saved(d)
+        self.assertEqual(parse_snapshot(data, "x.docx")["text"], "Call Nora Carr now.\nUnchanged\nNora Carr")
+        result = edit(data, "docx", "Nora Carr")
+        self.assertEqual(parse_snapshot(result, "x.docx")["text"], "Call [PERSON_001] now.\nUnchanged\nNora Carr")
+        with ZipFile(BytesIO(result)) as archive:
+            root = xml_root(archive.read("word/document.xml"))
+            self.assertEqual(len(list(root.iter(qn("w:sdt")))), 2)
+            self.assertIsNotNone(next(root.iter(qn("w:b")), None))
+        properties = OxmlElement("w:sdtPr")
+        properties.append(OxmlElement("w:dataBinding"))
+        control.insert(0, properties)
+        with self.assertRaisesRegex(DocumentError, "restore"):
+            edit(saved(d), "docx", "Nora Carr")
+
+    def test_strict_xlsx_keeps_namespace_and_literal_uri(self):
+        from veil_engine.strict_workbook import SHEET, STRICT_SHEET, REL, STRICT_REL
+        book = Workbook()
+        book.active["A1"] = "Nora Carr"
+        book.active["A2"] = "unchanged"
+        with ZipFile(BytesIO(saved(book))) as archive:
+            parts = {key: archive.read(key) for key in archive.namelist()}
+        for key, data in parts.items():
+            for conventional, strict in [(SHEET, STRICT_SHEET), (REL, STRICT_REL)]:
+                data = data.replace(conventional[1:-1].encode(), strict[1:-1].encode())
+            parts[key] = data.replace(b"unchanged", STRICT_REL[1:-1].encode())
+        result = edit(package(parts), "xlsx", "Nora Carr")
+        self.assertIn("[PERSON_001]\n" + STRICT_REL[1:-1], parse_snapshot(result, "x.xlsx")["text"])
+        with ZipFile(BytesIO(result)) as archive:
+            self.assertEqual(archive.read("xl/workbook.xml"), parts["xl/workbook.xml"])
+            sheet = xml_root(archive.read("xl/worksheets/sheet1.xml"))
+            self.assertEqual(sheet.tag, STRICT_SHEET + "worksheet")
+            self.assertFalse(list(sheet.iter(SHEET + "is")))
+
+    def test_workbook_export_does_not_load_external_links(self):
+        from unittest.mock import patch
+        book = Workbook()
+        book.active["B2"] = "Nora Carr"
+        with patch("openpyxl.load_workbook", wraps=load_workbook) as open_book:
+            result = edit(saved(book), "xlsx", "Nora Carr")
+        self.assertIn("[PERSON_001]", parse_snapshot(result, "x.xlsx")["text"])
+        self.assertTrue(open_book.call_args_list)
+        self.assertTrue(all(c.kwargs["keep_links"] is False for c in open_book.call_args_list))
+
+    def test_custom_metadata_removes_selected_values_only(self):
+        document = Document()
+        document.add_paragraph("Nora Carr")
+        with ZipFile(BytesIO(saved(document))) as archive:
+            parts = {name: archive.read(name) for name in archive.namelist()}
+        parts["docProps/custom.xml"] = ('<Properties><property name="owner"><str>Nora Carr</str></property>'
+                                        '<property name="status"><str>final</str></property></Properties>')
+        data = edit(package(parts), "docx", "Nora Carr")
+        with ZipFile(BytesIO(data)) as archive:
+            meta = archive.read("docProps/custom.xml")
+            self.assertNotIn(b"Nora Carr", meta)
+            self.assertIn(b"final", meta)
+
+    def test_shared_master_text_once_and_no_placeholder_prompts(self):
+        from veil_engine.native_format_export import P, A
+        def shape(text, ph=""):
+            return (f'<p:sp><p:nvSpPr><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:txBody>'
+                    f'<a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>')
+        def link(kind, target):
+            return f'<Relationships><Relationship Id="r1" Type="x/{kind}" Target="../{target}"/></Relationships>'
+        data = deck({
+            "ppt/slides/_rels/slide1.xml.rels": link("slideLayout", "slideLayouts/slideLayout1.xml"),
+            "ppt/slideLayouts/slideLayout1.xml": "<layout/>",
+            "ppt/slideLayouts/_rels/slideLayout1.xml.rels": link("slideMaster", "slideMasters/slideMaster1.xml"),
+            "ppt/slideMasters/slideMaster1.xml": f'<p:sldMaster xmlns:p="{P[1:-1]}" xmlns:a="{A[1:-1]}">'
+            '<p:cSld><p:spTree>' + shape("Template prompt", "<p:ph/>") + shape("Shared footer")
+            + "</p:spTree></p:cSld></p:sldMaster>",
+        })
+        parsed = parse_snapshot(data, "x.pptx")
+        self.assertTrue(any("Shared layout" in msg for msg in parsed["warnings"]))
+        self.assertEqual(parsed["text"].count("Shared footer"), 1)
+        self.assertNotIn("Template prompt", parsed["text"])
+        out = edit(data, "pptx", "Shared footer")
+        self.assertTrue(parse_snapshot(out, "x.pptx")["text"].endswith("[PERSON_001]"))
+
+    def test_smartart_two_identical_labels_edit_by_id_in_both_parts(self):
+        from veil_engine.native_format_export import DGM, DSP, A, REL
+        def text(value):
+            return f'<a:p><a:r><a:t>{value}</a:t></a:r></a:p>'
+        header = f'xmlns:a="{A[1:-1]}" xmlns:d="{DGM[1:-1]}" xmlns:s="{DSP[1:-1]}"'
+        data = f'<d:dataModel {header}><d:dataModelExt relId="cache"/>'
+        drawing = f'<s:drawing {header}>'
+        for i in (1, 2):
+            data += (f'<d:pt modelId="x{i}"><d:t>{text("Rania")}</d:t></d:pt>'
+                     f'<d:cxn type="presOf" srcId="x{i}" destId="y{i}"/>')
+        for i in (2, 1):
+            drawing += f'<s:sp modelId="y{i}"><s:txBody>{text("Rania")}</s:txBody></s:sp>'
+        parts = {
+            "ppt/slides/slide1.xml": f'<root {header} xmlns:r="{REL[1:-1]}"><d:relIds r:dm="model"/></root>',
+            "ppt/slides/_rels/slide1.xml.rels": '<Relationships><Relationship Id="model" Type="x/diagramData" '
+            'Target="../diagrams/data.xml"/><Relationship Id="cache" Type="x/diagramDrawing" '
+            'Target="../diagrams/drawing.xml"/></Relationships>',
+            "ppt/diagrams/data.xml": data + "</d:dataModel>",
+            "ppt/diagrams/drawing.xml": drawing + "</s:drawing>",
+        }
+        out = edit(deck(parts), "pptx", "Rania")
+        self.assertEqual(parse_snapshot(out, "x.pptx")["text"], "[PERSON_001]\nRania")
+        with ZipFile(BytesIO(out)) as z:
+            for name, expected in [("data", ["[PERSON_001]", "Rania"]), ("drawing", ["Rania", "[PERSON_001]"])]:
+                root = xml_root(z.read("ppt/diagrams/" + name + ".xml"))
+                self.assertEqual([n.text for n in root.iter(A + "t")], expected)
+        parts["ppt/diagrams/drawing.xml"] = parts["ppt/diagrams/drawing.xml"].replace("Rania", "Stale", 1)
+        with self.assertRaises(DocumentError):
+            parse_snapshot(deck(parts), "x.pptx")
